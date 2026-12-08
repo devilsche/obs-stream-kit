@@ -9,7 +9,8 @@
          /s/<token>/api/fx/friend?cmd=react&event=follow|sub|resub|giftsub|bits|raid|donation|welcome|burnout|pet
          /s/<token>/api/fx/friend?cmd=act&action=walk|run|stand|sit|lie|sleep|paw|roll|bark|wag|turn|come&face=1–12
        URL: size (Höhe in px, Standard 170), fur (pinscher|red|dark|natural), body (pinscher|jack), area (full|left|right|center),
-       roam (1/0), sound (1/0, Standard 1), volume (0–1), on_<event>=happy|roll|zoomies|paw|bark|sit|pet|none, demo=1. -->
+       roam (1/0), sound (1/0, Standard 1), volume (0–1), on_<event>=happy|roll|zoomies|paw|bark|sit|pet|none, demo=1,
+       outfit (1|hat|scarf|0, Standard 1: Strickmütze + Schal), outfit_colors (zwei Hex-Farben ohne #, Standard 5e2a79,f2b705). -->
   <style>
     html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
     #friend { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
@@ -19,6 +20,7 @@
   <canvas id="friend" width="1920" height="1080" aria-hidden="true"></canvas>
   <script src="../js/vendor/three-r128.min.js"></script>
   <script src="../js/vendor/three-r128-GLTFLoader.js"></script>
+  <script src="../js/friend-outfit.js"></script>
   <script src="../js/friend-dog.js"></script>
   <script>
     (function () {
@@ -42,7 +44,9 @@
         canvas: document.getElementById('friend'), model: '../assets/friend/dog.glb', barkSound: '../assets/friend/bark.mp3', growlSound: '../assets/friend/growl.mp3',
         sizePx: num('size', 170, 60, 500), fur: p.get('fur') || 'pinscher', body: p.get('body') || 'pinscher', ears: p.has('ears') ? num('ears', 85, 0, 100) / 100 : null,
         area: p.get('area') || 'full', roam: p.get('roam') !== '0', sound: p.get('sound') !== '0', volume: num('volume', 0.5, 0, 1),
-        reactions: reactions
+        reactions: reactions,
+        outfit: p.get('outfit') !== '0', hat: p.get('outfit') !== 'scarf', scarf: p.get('outfit') !== 'hat',
+        outfitColors: (p.get('outfit_colors') || '').split(',').filter(function (c) { return /^[0-9a-fA-F]{6}$/.test(c); }).map(function (c) { return '#' + c; })
       });
       f.ready.then(function () {
         // ?try=beg|growl|shakeoff|roll|playdead … bzw. ?try=weather:tornado – zum Ausprobieren in der Vorschau

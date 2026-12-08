@@ -124,10 +124,23 @@
         var f = ph.sub(pp); f.y = 0; f.normalize();
         inner.rotation.y = Math.atan2(f.z, f.x);
         shadow.scale.set(2.2 * SIZE, 0.8 * SIZE, 1);
+        fitOutfit();
 
         resolve();
       }, null, function (e) { console.error('[friend] model failed', e); reject(e); });
     });
+
+    // Mütze + Schal (js/friend-outfit.js): aus der Haut des sichtbaren Modells vermessen, in der Grundstellung
+    // (mit Gelenk-Versatz des eigenen Modells), neu bei Körperbau-/Rig-Wechsel. opt.outfit = false: ohne.
+    var outfit = null;
+    function fitOutfit() {
+      if (outfit) { outfit.dispose(); outfit = null; }
+      if (opt.outfit === false || !root.FriendOutfit || !B.head) return;
+      addRigOff(); holder.updateMatrixWorld(true);
+      outfit = root.FriendOutfit.fit({ B: B, meshes: customMesh ? [customMesh] : slimMeshes.map(function (m) { return m.o; }),
+        hat: opt.hat !== false, scarf: opt.scarf !== false, colors: opt.outfitColors });
+      unRigOff(); holder.updateMatrixWorld(true);
+    }
 
     // Fell: Shiba-Textur umfärben. Orange (Deckhaar) → Zielfarbe, Weiß/Creme (Abzeichen an Brust, Beinen, Gesicht)
     // → Abzeichenfarbe. Beim Pinscher wird so Orange zu glänzendem Schwarz und Weiß zu Loh (Black & tan).
@@ -856,6 +869,7 @@
         shadow.scale.set(2.2 * SIZE * (1 - 0.5 * Math.min(1, lift / visH * 2)), 0.8 * SIZE, 1);
       } else if (shadow.scale.x !== 2.2 * SIZE) shadow.scale.set(2.2 * SIZE, 0.8 * SIZE, 1);
 
+      if (outfit) outfit.update(dt);
       renderer.render(scene, cam);
       requestAnimationFrame(frame);
     }
@@ -1017,7 +1031,8 @@
 
     ready.then(function () { setMode('idle'); requestAnimationFrame(frame); });
     if (opt.testPose && opt.testPose.length) root.__friendDbg = { S: S, holder: holder, B: B, FEET: FEET };   // nur Vorschau mit ?pt=
-    var api = { ready: ready, react: react, act: act, weather: weather, setFur: function (k) { FUR_KEY = k; applyFur(k); }, setBody: function (k) { BODY_KEY = k; applyBody(k); } };
+    var api = { ready: ready, react: react, act: act, weather: weather, setFur: function (k) { FUR_KEY = k; applyFur(k); }, setBody: function (k) { BODY_KEY = k; applyBody(k); fitOutfit(); },
+      setOutfit: function (o) { ['outfit', 'hat', 'scarf', 'outfitColors'].forEach(function (k) { if (o && k in o) opt[k] = o[k]; }); fitOutfit(); } };
     // Rig-Editor (tools/friend-rig.html): Zugriff auf Szene, Knochen und Zustand, Haltung festhalten, Rig live tauschen
     if (opt.edit) api.edit = {
       scene: scene, cam: cam, renderer: renderer, holder: holder, B: B, BYNAME: BYNAME, S: S, EDIT: EDIT, FUR: FUR,
