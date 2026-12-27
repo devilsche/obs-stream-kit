@@ -38,7 +38,7 @@ import math
 import time
 
 # Grenzwerte und Strecken wie bei den Car-Drive-Räumen mit Code (fx/drive_room.py)
-from fx.drive_room import (row, stamp, CLOCK_AHEAD, JUMP_MAX, LAP_FACTOR, NITRO_V, PROG_SLACK, SPEED_MARGIN, SPEED_SLACK,
+from fx.drive_room import (motion, row, stamp, CLOCK_AHEAD, JUMP_MAX, LAP_FACTOR, NITRO_V, PROG_SLACK, SPEED_MARGIN, SPEED_SLACK,
                            TRACK_LEN, TRACK_NAMES, Limits, _num)
 
 MAX_CLIENTS = 60           # Verbindungen je Tenant (Piloten + Overlays)
@@ -215,7 +215,7 @@ class Room:
         stamp(d, msg, now)
         d.state = [round(f["x"], 2), round(f["z"], 2), round(f["yaw"], 3), round(f["roll"], 3),
                    round(f["pitch"], 3), round(f["steer"], 3), round(f["speed"], 2), round(f["prog"], 2),
-                   round(f["spin"] % 6283.0, 2)]
+                   round(f["spin"] % 6283.0, 2)] + motion(msg, f["yaw"], f["speed"])
         if d.finish_t is not None:
             return []           # nach dem Ziel nur noch Darstellung (Auslaufen)
         elapsed = now - self.starts_at
@@ -354,7 +354,7 @@ class Room:
             d.lap_start = rt
         d.lap_ai = True
         d.last = (rt, x, z, prog)
-        d.state = [x, z, ev["yaw"], 0.0, 0.0, 0.0, speed, round(prog, 2), 0.0]
+        d.state = [x, z, ev["yaw"], 0.0, 0.0, 0.0, speed, round(prog, 2), 0.0] + motion({}, ev["yaw"], speed)
         self.log.append(ev)
         return ev
 
@@ -388,7 +388,7 @@ class Room:
         return self.starts_at is not None and self.starts_at - STREAM_LEAD < now < self.starts_at + RACE_MAX + STREAM_TAIL
 
     def batch(self, now):
-        """Zustände der (noch nicht übernommenen) Fahrer: [[id, ts, x, z, yaw, roll, pitch, steer, speed, prog, spin], …]."""
+        """Zustände der (noch nicht übernommenen) Fahrer: [[id, ts, x, z, yaw, roll, pitch, steer, speed, prog, spin, vx, vz, r], …]."""
         return [row(d) for d in self.drivers.values()
                 if d.state is not None and not d.taken and now - d.ts < 30]
 

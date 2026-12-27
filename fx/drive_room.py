@@ -54,6 +54,7 @@ LAP_FACTOR = 0.75
 CLOCK_AHEAD = 0.5
 STAMP_BACK = 1.0         # Absender-Zeitstempel (Server-Uhr des Clients) höchstens so alt …
 STAMP_AHEAD = 0.25       # … bzw. so weit voraus, sonst gilt die Empfangszeit
+YAW_RATE_MAX = 8.0       # gemeldete Drehrate (rad/s), darüber begrenzt
 PING_MAX = 5000          # gemeldeter Ping (ms), darüber verworfen
 TAKEOVER_GAP = 3.0       # so lange ohne Zustand im Rennen → die KI fährt das Auto weiter (Ereignis takeover)
 RELEASE_TOL = 25.0       # Rückgabe ans Steuer: Lage höchstens so weit (m) von der letzten KI-Meldung entfernt
@@ -95,8 +96,17 @@ def note_ping(d, msg):
 
 
 def row(d):
-    """Ein Zustand für die Verteilung: [id, ts, x, z, yaw, roll, pitch, steer, speed, prog, spin]."""
+    """Ein Zustand für die Verteilung: [id, ts, x, z, yaw, roll, pitch, steer, speed, prog, spin, vx, vz, r]."""
     return [d.id, round(d.sts, 3)] + d.state
+
+
+def motion(msg, yaw, speed):
+    """Fahrtrichtung und Drehrate einer Meldung: [vx, vz, r] (m/s in der Welt, rad/s). Fehlen sie (alter Client,
+    KI-Meldung) oder passen sie nicht zum geprüften Tempo, gilt Blickrichtung × Tempo ohne Drehung."""
+    vx, vz, r = (_num(msg.get(k)) for k in ("vx", "vz", "r"))
+    if vx is None or vz is None or math.hypot(vx, vz) > abs(speed) * 1.1 + 0.5:
+        vx, vz = math.cos(yaw) * speed, -math.sin(yaw) * speed
+    return [round(vx, 2), round(vz, 2), round(max(-YAW_RATE_MAX, min(YAW_RATE_MAX, r or 0.0)), 3)]
 
 
 def _num(v):
@@ -384,7 +394,7 @@ class Room:
         d.sts = max(now, (d.sts or 0.0) + 0.001)
         d.allow = max(d.allow, prog - (d.base_prog or 0.0))
         d.last = (rt, x, z, prog)
-        d.state = [x, z, ev["yaw"], 0.0, 0.0, 0.0, ev["speed"], round(prog, 2), 0.0]
+        d.state = [x, z, ev["yaw"], 0.0, 0.0, 0.0, ev["speed"], round(prog, 2), 0.0] + motion({}, ev["yaw"], ev["speed"])
         return {"t": "release", "ev": ev}
 
     # ---- Zustand eines Fahrers ----
@@ -409,7 +419,7 @@ class Room:
         stamp(d, msg, now)
         d.state = [round(f["x"], 2), round(f["z"], 2), round(f["yaw"], 3), round(f["roll"], 3),
                    round(f["pitch"], 3), round(f["steer"], 3), round(f["speed"], 2), round(f["prog"], 2),
-                   round(f["spin"] % 6283.0, 2)]
+                   round(f["spin"] % 6283.0, 2)] + motion(msg, f["yaw"], f["speed"])
         if d.finish_t is not None:
             return []           # nach dem Ziel nur noch Darstellung (Auslaufen)
         elapsed = now - self.start_at

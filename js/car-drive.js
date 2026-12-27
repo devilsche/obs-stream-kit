@@ -921,8 +921,10 @@
   // Grundfläche als Rechteck (Länge/Breite des Modells bzw. der Sim), Überlappung und Stoß in CarDrivePhys
   // (stepContacts/collide). Nur das eigene Auto reagiert (andere Clients rechnen dasselbe bei sich), im Solo-Rennen
   // bekommt die KI zusätzlich den Gegenstoß ab. Ausgeschiedene (DNF) sind durchscheinend und kein Hindernis.
-  function poseOf(c, x, z, yaw, v, mass) {
-    var o = { c: c, x: x, z: z, yaw: yaw, len: c.len, w: c.w, shape: c.shape, vx: Math.cos(yaw) * v, vz: -Math.sin(yaw) * v, mass: mass };
+  // q = gemeldeter Zustand (optional): echte Fahrtrichtung vx/vz statt Blickrichtung × Tempo (Drift)
+  function poseOf(c, x, z, yaw, v, mass, q) {
+    var o = { c: c, x: x, z: z, yaw: yaw, len: c.len, w: c.w, shape: c.shape,
+      vx: q && q.vx != null ? q.vx : Math.cos(yaw) * v, vz: q && q.vz != null ? q.vz : -Math.sin(yaw) * v, mass: mass };
     var p = c.cPose;   // Lage im vorigen Bild: wird über die Teilschritte mitgezogen (kein Durchtunneln)
     if (p && Math.hypot(p.x - x, p.z - z) < 8) { o.x0 = p.x; o.z0 = p.z; o.yaw0 = p.yaw; }
     c.cPose = { x: x, z: z, yaw: yaw };
@@ -937,7 +939,7 @@
         if (!c) return;
         if (race.remotes.indexOf(c) >= 0) {
           var r = c.smp; if (!r) return;
-          var po = poseOf(c, r.x, r.z, r.yaw, r.speed || 0, c.st.mass); po.peer = !c.isAi; out.push(po); return;
+          var po = poseOf(c, r.x, r.z, r.yaw, r.speed || 0, c.st.mass, r); po.peer = !c.isAi; out.push(po); return;
         }
         var q = race.sim.cars[i];
         if (q.state === 'dnf') return;   // ausgeschieden: durchscheinend, man fährt hindurch
@@ -956,7 +958,7 @@
     });
     if (race.mp) race.remotes.forEach(function (c) {
       var r = c.smp; if (!r) return;
-      var o = poseOf(c, r.x, r.z, r.yaw, r.speed || 0, c.st.mass);
+      var o = poseOf(c, r.x, r.z, r.yaw, r.speed || 0, c.st.mass, r);
       o.peer = !c.isAi;   // Mitspieler rechnet denselben Kontakt bei sich; übernommene (KI) fahren feste Bahn
       out.push(o);
     });
@@ -1011,7 +1013,7 @@
     var dist = Math.hypot(p.x - pc.x, p.z - pc.z), k = clamp((FAR_PRED - dist) / (FAR_PRED - NEAR_PRED), 0, 1);
     if (k <= 0) return q;
     var o = Object.assign({}, q);
-    ['x', 'z', 'roll', 'pitch', 'steer', 'speed', 'prog'].forEach(function (f) { o[f] = q[f] + (p[f] - q[f]) * k; });
+    ['x', 'z', 'roll', 'pitch', 'steer', 'speed', 'prog', 'vx', 'vz', 'r'].forEach(function (f) { o[f] = q[f] + (p[f] - q[f]) * k; });
     o.yaw = q.yaw + wrapAngle(p.yaw - q.yaw) * k;
     return o;
   }
@@ -1733,7 +1735,7 @@
     if (!mp || !mp.net || !race || !race.mp || race.raceId !== mp.raceId || race.spect) return;
     var pc = race.pc;
     mp.net.sendState({ x: pc.x, z: pc.z, yaw: pc.yaw, roll: pc.roll, pitch: pc.pitch, steer: pc.steerVis != null ? pc.steerVis : pc.steer,
-      speed: Math.hypot(pc.vx, pc.vz), prog: pc.prog, t: race.phase === 'countdown' ? 0 : race.t, spin: pc.spin });
+      speed: Math.hypot(pc.vx, pc.vz), prog: pc.prog, t: race.phase === 'countdown' ? 0 : race.t, spin: pc.spin, vx: pc.vx, vz: pc.vz, r: pc.r });
   }
   function drawRemotes() {
     if (!race.remotes || !mp || !mp.net) return;
@@ -2136,7 +2138,7 @@
     } else {
       // letzter Zustand sofort, dann übernimmt die KI ab hier (mit echtem Tempo)
       mp.net.sendState({ x: pc.x, z: pc.z, yaw: pc.yaw, roll: pc.roll, pitch: pc.pitch, steer: pc.steerVis != null ? pc.steerVis : pc.steer,
-        speed: Math.hypot(pc.vx, pc.vz), prog: pc.prog, t: race.t, spin: pc.spin }, true);
+        speed: Math.hypot(pc.vx, pc.vz), prog: pc.prog, t: race.t, spin: pc.spin, vx: pc.vx, vz: pc.vz, r: pc.r }, true);
       mp.net.send({ t: 'ai' });
       rcTakeover({ t: race.t, type: 'takeover', id: me, by: 'user', local: true, x: pc.x, z: pc.z, yaw: pc.yaw,
         speed: Math.max(0, pc.u), prog: pc.prog, lap: pc.laps });

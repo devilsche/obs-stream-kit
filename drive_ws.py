@@ -13,9 +13,9 @@ Wege:
 
 Nachrichten Client → Server: hello {ticket} · join {car, paint} · leave · release {x, z, yaw, speed, prog, rt} ·
 bump {to, jx, jz, imp, px?, pz?} (Kontakt mit einem Mitspieler samt Kontaktpunkt, nur im Rennen) · ping {c, pg} · s {x, z, yaw, roll, pitch,
-steer, speed, prog, rt (Rennzeit), spin, ts (Server-Uhr des Clients beim Senden), pg (Ping ms)} (~30 Hz).
+steer, speed, prog, rt (Rennzeit), spin, vx, vz, r (Fahrtrichtung m/s, Drehrate rad/s), ts (Server-Uhr des Clients beim Senden), pg (Ping ms)} (~30 Hz).
 Server → Client: welcome {id, room, roster, now, taken, carrier} · roster {list} · joined {ok, msg} · phase {phase, race_id,
-start_at, track, laps, grid, now} · S {now, d: [[id, ts, x, z, yaw, roll, pitch, steer, speed, prog, spin], …],
+start_at, track, laps, grid, now} · S {now, d: [[id, ts, x, z, yaw, roll, pitch, steer, speed, prog, spin, vx, vz, r], …],
 pg?} – jeder neue Zustand sofort einzeln an alle anderen (ts = Absender-Zeitstempel, fx/drive_room.stamp), dazu
 einmal pro Sekunde die volle Liste mit pg = {id: Ping ms} (außerhalb des Rennens d = [], nur pg) · lap {id, lap, time, ok, fin?} · results {race_id, list} · recorded {race_id, counted, points} ·
 rec {id, name, car, track, time, personal, car_rec, track_rec, best_car, best_track} (geprüfte Runde gespeichert,
@@ -631,8 +631,10 @@ def _lap_db(tenant_id, track, car_key, user_id, display, lap_time, source):
 
 async def main(host, port, secret=None, record=None, lap_record=None):
     srv = DriveServer(secret=secret, record=record, lap_record=lap_record)
+    # ohne Kompression: Zustände sind ~120 Byte, Packen je Empfänger kostet nur Rechenzeit und Laufzeit
     async with serve(srv.handler, host, port, process_request=srv.process_request, max_size=8192,
-                     ping_interval=20, ping_timeout=20):
+                     ping_interval=20, ping_timeout=20,
+                     compression=None):
         print("obs-drive serving on %s:%d" % (host, port), flush=True)
         await srv.loop()
 

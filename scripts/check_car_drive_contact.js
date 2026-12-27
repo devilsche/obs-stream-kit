@@ -114,7 +114,7 @@ function mpRun(newWay) {
   var b = carFor('bmw-m3-competition', T, { s: S0, d: W + 0.4 });
   setSpeed(a, 22); setSpeed(b, 22);
   var hist = { a: [], b: [] }, r = { crash: 0, latB: 0, maxJump: 0 }, sendT = 0, ca = {}, cb = {}, prev = null;
-  function snap(car, t) { return { ts: t, x: car.x, z: car.z, yaw: car.yaw, speed: Math.hypot(car.vx, car.vz), prog: car.prog, roll: 0, pitch: 0, steer: 0, spin: 0 }; }
+  function snap(car, t) { return { ts: t, x: car.x, z: car.z, yaw: car.yaw, speed: Math.hypot(car.vx, car.vz), prog: car.prog, roll: 0, pitch: 0, steer: 0, spin: 0, vx: car.vx, vz: car.vz, r: car.r }; }
   function view(list, t) {
     var s = null;
     for (var i = list.length - 1; i >= 0; i--) if (list[i].ts <= t - LAT) { s = list[i]; break; }
@@ -129,7 +129,7 @@ function mpRun(newWay) {
     [[a, vb, inA, cb], [b, va, inB, ca]].forEach(function (x) {
       var me = x[0], v = x[1];
       if (!v) { Phys.step(me, x[2], DT); return; }
-      var o = { x: v.x, z: v.z, yaw: v.yaw, len: me.P.len, w: me.P.width, vx: Math.cos(v.yaw) * v.speed, vz: -Math.sin(v.yaw) * v.speed,
+      var o = { x: v.x, z: v.z, yaw: v.yaw, len: me.P.len, w: me.P.width, vx: newWay ? v.vx : Math.cos(v.yaw) * v.speed, vz: newWay ? v.vz : -Math.sin(v.yaw) * v.speed,
         mass: me.P.mass, peer: newWay, c: x[3] };
       Phys.stepContacts(me, x[2], DT, dims(me), [o], function (oo, h) { if (h.impact >= Phys.CRASH_V) r.crash++; });
     });
@@ -154,10 +154,10 @@ function leanRun(v, massB, lat) {
   var a = carFor('golf', T, { s: S0, d: 1.6 }), b = carFor('golf', T, { s: S0, d: -1.6 });
   b.P.mass *= massB; setSpeed(a, v); setSpeed(b, v);
   var ha = [], hb = [], ca = {}, cb = {}, pa = null, pb = null, lagN = Math.round(lat / DT), r = { crash: 0, jump: 0 };
-  function st(c) { return { x: c.x, z: c.z, yaw: c.yaw, speed: Math.hypot(c.vx, c.vz), prog: c.prog, roll: 0, pitch: 0, steer: 0, spin: 0 }; }
+  function st(c) { return { x: c.x, z: c.z, yaw: c.yaw, speed: Math.hypot(c.vx, c.vz), prog: c.prog, roll: 0, pitch: 0, steer: 0, spin: 0, vx: c.vx, vz: c.vz, r: c.r }; }
   function see(h, c, prev, car) {
     var j = Math.max(0, h.length - 1 - lagN), i = j - j % 2, q = Net.extrapolate(h[i], (h.length - 1 - i) * DT, T);
-    var o = { x: q.x, z: q.z, yaw: q.yaw, len: car.P.len, w: car.P.width, vx: Math.cos(q.yaw) * q.speed, vz: -Math.sin(q.yaw) * q.speed, mass: car.P.mass, peer: true, c: c };
+    var o = { x: q.x, z: q.z, yaw: q.yaw, len: car.P.len, w: car.P.width, vx: q.vx, vz: q.vz, mass: car.P.mass, peer: true, c: c };
     if (prev) { o.x0 = prev.x; o.z0 = prev.z; o.yaw0 = prev.yaw; }
     return o;
   }
@@ -173,11 +173,11 @@ function leanRun(v, massB, lat) {
   return r;
 }
 (function () {
-  var crash = 0, jump = 0;
+  var crash = 0, jump = 0, all = [];
   [12, 24].forEach(function (v) { [1, 3, 0.33].forEach(function (m) { [0.05, 0.15].forEach(function (l) {
-    var r = leanRun(v, m, l); crash = Math.max(crash, r.crash); jump = Math.max(jump, r.jump);
+    var r = leanRun(v, m, l); all.push(r.crash); crash = Math.max(crash, r.crash); jump = Math.max(jump, r.jump);
   }); }); });
-  ok(crash <= 5, 'Hineinlenken wie im Spiel (12 Fälle, 5 s): höchstens ' + crash + ' Crashs je Fall');
+  ok(crash <= 5, 'Hineinlenken wie im Spiel (12 Fälle, 5 s): höchstens ' + crash + ' Crashs je Fall (' + all.join(' ') + ')');
   ok(jump < 0.08, 'Hineinlenken wie im Spiel: größter Versatz je Bild ' + (jump * 100).toFixed(1) + ' cm');
 })();
 

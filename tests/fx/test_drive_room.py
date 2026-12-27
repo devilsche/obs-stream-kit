@@ -383,3 +383,11 @@ def test_set_test_room_track_only_when_idle():
     room.phase = "race"
     ok, room = hub.set_test(1, 1, 1001.0)
     assert not ok and room.track == 4
+
+
+def test_motion_uses_reported_direction_only_if_it_fits_the_speed():
+    from fx.drive_room import motion
+    assert motion({"vx": 6.0, "vz": -8.0, "r": 1.5}, 0.0, 10.0) == [6.0, -8.0, 1.5]      # Drift: nicht die Blickrichtung
+    assert motion({}, 0.0, 10.0)[:2] == [10.0, 0.0]                                     # alter Client / KI
+    assert motion({"vx": 50.0, "vz": 0.0, "r": 99}, 0.0, 10.0) == [10.0, 0.0, 8.0]       # passt nicht zum Tempo
+    assert motion({"vx": "x", "vz": None, "r": float("nan")}, 0.0, 0.0) == [0.0, 0.0, 0.0]
