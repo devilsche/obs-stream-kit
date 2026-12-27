@@ -299,6 +299,7 @@
           <dt>Nitro (once per lap)</dt><dd><kbd>Shift</kbd></dd><dd>B</dd>
           <dt>Camera</dt><dd><kbd>C</kbd></dd><dd>Y</dd>
           <dt>Minimap: follow car / whole track / off</dt><dd><kbd>N</kbd></dd><dd>Back / View</dd>
+          <dt>Motion blur on / off</dt><dd><kbd>B</kbd></dd><dd>–</dd>
           <dt>Back on track</dt><dd><kbd>R</kbd></dd><dd>–</dd>
           <dt>Pause (multiplayer and chat race: menu, the race goes on)</dt><dd><kbd>Esc</kbd></dd><dd>Start</dd>
           <dt>Chat race: let the AI drive / take the wheel</dt><dd><kbd>P</kbd></dd><dd>Start, then the menu</dd>
@@ -352,6 +353,7 @@
         <button type="button" id="aiBtn" hidden><span class="icon" id="aiIcon" aria-hidden="true">smart_toy</span> <span id="aiText">Let AI drive</span> <kbd>P</kbd></button>
         <button type="button" class="ghost" id="menuBtn">Back to menu</button>
         <button type="button" class="ghost" id="mapBtn"><span class="icon" aria-hidden="true">map</span> <span id="mapText">Minimap: follow car</span> <kbd>N</kbd></button>
+        <button type="button" class="ghost" id="blurBtn" aria-pressed="true"><span class="icon" aria-hidden="true">blur_on</span> <span id="blurText">Motion blur: on</span> <kbd>B</kbd></button>
       </div>
       <div class="sound-row">
         <button type="button" class="ghost" id="soundBtn" aria-pressed="true"><span class="icon" aria-hidden="true">volume_up</span> <span id="soundText">Sound on</span></button>
@@ -392,6 +394,7 @@
   <script src="/s/__WIDGET_TOKEN__/js/car-drive-net.js"></script>
   <script src="/s/__WIDGET_TOKEN__/js/car-drive-fx.js"></script>
   <script src="/s/__WIDGET_TOKEN__/js/car-drive-grass.js"></script>
+  <script src="/s/__WIDGET_TOKEN__/js/car-drive-blur.js"></script>
   <script src="/s/__WIDGET_TOKEN__/js/car-drive-minimap.js"></script>
   <script src="/s/__WIDGET_TOKEN__/js/car-race-sound.js"></script>
   <script src="/s/__WIDGET_TOKEN__/js/car-engine-audio.js"></script>

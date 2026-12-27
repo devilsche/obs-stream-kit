@@ -546,6 +546,7 @@
   var GAME_KEYS = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1, ShiftLeft: 1, ShiftRight: 1, KeyR: 1, KeyC: 1 };
   doc.addEventListener('keydown', function (e) {
     if (e.code === 'KeyN' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) { cycleMap(); return; }
+    if (e.code === 'KeyB' && blur && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) { setBlur(!blurOn, true); return; }
     if (e.code === 'KeyI' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) { $('hDebug').hidden = !$('hDebug').hidden; return; }
     if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) { setSound(!sndOn); return; }
     if (e.code === 'Escape' && race && (race.phase === 'race' || race.phase === 'countdown' || race.phase === 'done')) {
@@ -805,7 +806,7 @@
         if (warming !== my || performance.now() > until) { end(); return; }
         var last = i >= list.length;
         // zum Schluss ein echtes Bild in voller Größe, noch hinter dem Ladebalken
-        try { if (last) renderer.render(scene, cam); else chunk(); }
+        try { if (last) { renderer.render(scene, cam); if (blur) blur.prepare(); } else chunk(); }
         catch (e) { console.warn('[car-drive] warm-up stopped: ' + e.message); end(); return; }
         gpuIdle(until, last ? end : next);
       })();
@@ -858,6 +859,30 @@
     if (!grass) return;
     var h = race && race.me && race.me.holder;
     grass.update(dt, cam, h ? { x: h.position.x, z: h.position.z, r: race.me.len * 0.55 } : null);
+  }
+  // Bewegungsunschärfe aus der Kamerabewegung (js/car-drive-blur.js): Taste B / Menü, gemerkt; bei reduzierter Bewegung
+  // von sich aus aus. Nur in Verfolger- und Motorhaubenkamera, ab mittlerem Tempo (blurAmt aus speedFrame).
+  var blur = root.CarDriveBlur ? CarDriveBlur.create(THREE, renderer) : null, blurOn = load('blur', !REDUCE) === true, blurAmt = 0;
+  var blurDir = new THREE.Vector3();
+  function setBlur(on, announce) {
+    blurOn = !!on; save('blur', blurOn);
+    var t = 'Motion blur: ' + (blurOn ? 'on' : 'off');
+    $('blurText').textContent = t; $('blurBtn').setAttribute('aria-pressed', String(blurOn));
+    if (announce) { flash(t, 1.2); say(t); }
+  }
+  if (blur && $('blurBtn')) { setBlur(blurOn); $('blurBtn').addEventListener('click', function () { setBlur(!blurOn, true); }); }
+  else if ($('blurBtn')) $('blurBtn').hidden = true;
+  function blurFrame(dt) {
+    if (!blur) return;
+    var pc = race && race.pc, sp = pc ? Math.hypot(pc.vx, pc.vz) : 0;
+    if (!blurOn || !pc || !race.camPos || !race.camLook || sp < 3 || !(blurAmt > 0)) { blur.reset(); return; }
+    blurDir.set(pc.vx / sp, 0, pc.vz / sp);
+    // eigenes Auto (in der Haubenkamera die Motorhaube) und die nächsten anderen bleiben scharf
+    var hood = race.camMode === 'hood', cars = hood ? [] : [race.me];
+    (race.ai || []).concat(race.remotes || []).filter(function (c, i, a) { return c && c !== race.me && c.holder && c.holder.visible && a.indexOf(c) === i; })
+      .map(function (c) { return { c: c, d: c.holder.position.distanceTo(cam.position) }; })
+      .filter(function (x) { return x.d < 60; }).sort(function (a, b) { return a.d - b.d; }).forEach(function (x) { cars.push(x.c); });
+    blur.render(cam, { pos: race.camPos, look: race.camLook, ground: race.me.holder.position.y, dir: blurDir, dt: dt, amount: blurAmt, cars: cars, hood: hood ? race.me : null });
   }
   // Geländehöhe (nur Optik – die Fahrphysik bleibt 2D)
   function gh(x, z) { return trackRes ? trackRes.heightAt(x, z) : 0; }
@@ -1331,6 +1356,7 @@
     var dim = trackRes && trackRes.theme && trackRes.theme.indoor ? 0.3 : 1;
     if (SPD) SPD.set(onboard ? smooth(0.6, 1.0, r) * (race.camMode === 'hood' ? 1.15 : 1) * dim : 0, onboard ? 0.32 * smooth(0.45, 1.05, r) : 0, dt, W, H);
     if (trackRes && trackRes.setMotionBlur) trackRes.setMotionBlur(onboard && !REDUCE ? 0.3 * smooth(0.3, 1.0, r) : 0);
+    blurAmt = onboard ? smooth(0.3, 0.95, r) : 0;
     if (!race) return;
     if (race.paused) dt = 0;
     if (race.me && race.me.rimBlur) race.me.rimBlur.set(race.pc ? smooth(0.12, 0.45, Math.hypot(race.pc.vx, race.pc.vz) / Math.max(1, race.pc.P.vtop)) : 0, dt);
@@ -2297,7 +2323,12 @@
   // ---- Schleife ----
   var lastT = performance.now(), wasHidden = false;   // Tab seit dem letzten Bild verdeckt → Lücke ist kein Ruckler
   doc.addEventListener('visibilitychange', function () { if (doc.hidden) wasHidden = true; });
-  function draw() { if (!warming) renderer.render(scene, cam); }
+  renderer.info.autoReset = false;   // Zähler je Bild über beide Durchgänge (Debug-Panel)
+  function draw(dt) {
+    if (warming) return;
+    renderer.info.reset(); renderer.render(scene, cam);
+    if (dt > 0) blurFrame(dt); else if (blur) blur.reset();
+  }
   function frame(now) {
     root.requestAnimationFrame(frame);
     // Hänger im Mehrspieler sichtbar machen (3 s ohne Zustand = KI übernimmt): Bildlücke über 0,5 s in die Konsole
@@ -2379,7 +2410,7 @@
     aiHud();
     tagsFrame();
     clogFrame();
-    draw();
+    draw(dt);
     compassFrame(now);
   }
   // Kompass (Blickrichtung der Kamera; Norden = −z der Szene, Osten = +x) und Debug-Panel (Taste I), ~5×/s
