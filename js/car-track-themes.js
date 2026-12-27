@@ -1110,6 +1110,12 @@
     sky: { top: 0x5b8fc4, horizon: 0xcfe0d6 }, fog: { near: 300, far: 1300 },
     sun: { color: 0xfff1d6, k: 0.9, pos: [5, 7, 3] }, hemi: { sky: 0xd8ecd8, ground: 0x3d5a32, k: 1 }, fill: 0.85, exposure: 1.0,
     groundTex: { base: [232, 232, 232], spread: 0.26 },
+    look: { sunUV: [0.545, 0.293], sun: 0xffeccf, sunK: 2.9, hemiK: 0.6, sky: 2.3, bounce: 0x5a6142, skyRot: 3.74,
+      groundTex: { base: [226, 228, 214], spread: 0.34 }, fog: { near: 110, far: 1150 },
+      groundColor: function (ctx) {      // gleicher Boden, Grün ins Olive gezogen
+        var f = THEMES.forest.groundColor(ctx);
+        return function (x, z, h, d) { return mix(f(x, z, h, d), 0x6e6c3a, 0.45); };
+      } },
     surface: { curb: [0xd8262b, 0xf4f4f4], runoff: 'gravel', barrier: 'armco', sausage: true },
     height: function (ctx) {
       var w = waveSet(ctx.rng(11), 3, 2.6, 95, 170);
@@ -1188,6 +1194,8 @@
     sky: { top: 0x2f6fc2, horizon: 0xdbe8f5 }, fog: { near: 380, far: 2100 },
     sun: { color: 0xeef4ff, k: 1.15, pos: [3, 8, 4] }, hemi: { sky: 0xe6f0ff, ground: 0x5d6b52, k: 1.05 }, fill: 1, exposure: 1.02,
     groundTex: { base: [232, 232, 232], spread: 0.24 },
+    look: { sunUV: [0.6, 0.262], sun: 0xfff4e2, sunK: 3.3, hemiK: 0.5, sky: 2.3, bounce: 0x6b7056, skyRot: 3.4,
+      groundTex: { base: [226, 228, 214], spread: 0.34 }, fog: { near: 180, far: 1900 } },
     surface: { curb: [0xd8262b, 0xf4f4f4], runoff: 'gravel', barrier: 'armco', sausage: true },
     height: function (ctx) {
       // schiefe Ebene (weich begrenzt) + Wellen + Anstieg zu den Bergen weit draußen
@@ -1251,6 +1259,8 @@
     sky: { top: 0x46679e, horizon: 0xffbf94 }, fog: { near: 380, far: 1900 },
     sun: { color: 0xffc9a0, k: 1.0, pos: [6, 3.2, 3] }, hemi: { sky: 0xffd9c2, ground: 0x5b6a4a, k: 0.95 }, fill: 0.8, exposure: 1.02,
     groundTex: { base: [232, 232, 232], spread: 0.22 },
+    look: { sunUV: [0.637, 0.457], minElev: 0.42, sun: 0xffbd88, sunK: 3.6, hemiK: 0.6, sky: 1.9, bounce: 0x7d7355,
+      groundTex: { base: [230, 226, 212], spread: 0.32 }, fog: { near: 170, far: 1700 } },
     sea: -3.0,
     surface: { curb: [0x2a6fd6, 0xf4f4f4], runoff: 'sand', barrier: 'armco', sausage: true },
     height: function (ctx) {
@@ -1614,6 +1624,8 @@
     sky: { top: 0x2a2d31, horizon: 0x3b3f44 }, fog: { near: 320, far: 1100 },
     sun: { color: 0xfff3e0, k: 0.85, pos: [0.25, 10, 0.4] }, hemi: { sky: 0xd7dde4, ground: 0x9a948a, k: 1.0 }, fill: 0.7, exposure: 1.0,
     groundTex: { base: [232, 232, 232], spread: 0.3 },
+    // Halle: Studio-Umgebung bleibt, Strahler von oben, nur die Autos werfen Schatten
+    look: { dir: [0.28, 1, 0.22], sun: 0xfff3e0, sunK: 2.2, hemiK: 1.0 },
     rail: false,
     surface: { curb: [0x2a6fd6, 0xf2c200], runoff: 'tarmac', barrier: 'tyres', stripes: false },
     height: function () { return function () { return 0; }; },

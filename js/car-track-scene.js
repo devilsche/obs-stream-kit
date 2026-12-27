@@ -365,6 +365,7 @@
     terrainGeo.setAttribute('uv', new THREE.BufferAttribute(tUv, 2));
     terrainGeo.setIndex(tIdx); terrainGeo.computeVertexNormals();
     var terrain = new THREE.Mesh(terrainGeo, own(new THREE.MeshStandardMaterial({ map: grassTex, vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.6 })));
+    terrain.userData.ground = true;
     g.add(terrain);
 
     // Band entlang der Strecke: Seitenversatz a…b (Zahl oder Funktion des Rasterindex), Höhe ya/yb über dem Gelände

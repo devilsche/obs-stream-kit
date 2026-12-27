@@ -82,10 +82,16 @@
     L.apply = function (res, level) {
       L.clear();
       var look = res.theme && res.theme.look;
-      if (!look || !res.skyImage) { L.ready = Promise.resolve(); return false; }
+      if (!look || (!res.skyImage && !res.theme.indoor)) { L.ready = Promise.resolve(); return false; }
       var dirs = scene.children.filter(function (l) { return l.isDirectionalLight; }), hemi = scene.children.filter(function (l) { return l.isHemisphereLight; });
-      var sun = dirs[0], aux = dirs[1], u = look.sunUV[0] * 2 * Math.PI, v = look.sunUV[1] * Math.PI, rot = look.skyRot || res.theme.skyRot || 0;
-      var dir = new THREE.Vector3(-Math.cos(u) * Math.sin(v), Math.cos(v), Math.sin(u) * Math.sin(v)).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+      var sun = dirs[0], aux = dirs[1], dir;
+      if (res.theme.indoor) dir = new THREE.Vector3().fromArray(look.dir).normalize();
+      else {
+      var u = look.sunUV[0] * 2 * Math.PI, v = look.sunUV[1] * Math.PI, rot = look.skyRot || res.theme.skyRot || 0;
+      dir = new THREE.Vector3(-Math.cos(u) * Math.sin(v), Math.cos(v), Math.sin(u) * Math.sin(v)).applyAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+      // tief stehende Sonne: Licht etwas steiler als im Foto, sonst läge die ganze Strecke im Schatten
+      if (look.minElev && dir.y < Math.sin(look.minElev)) { var hl = Math.cos(look.minElev) / Math.hypot(dir.x, dir.z); dir.set(dir.x * hl, Math.sin(look.minElev), dir.z * hl); }
+      }
       var cfg = LEVEL[level] || null;
       st = { res: res, sun: sun, aux: aux, dir: dir, cfg: cfg, rt: null, cast: [], bright: dirs.concat(hemi).map(function (l) { return [l, l.visible]; }), en: renderer.shadowMap.enabled };
       sun.color.set(look.sun); sun.intensity = look.sunK; sun.position.copy(dir).multiplyScalar(SUN_DIST);
@@ -98,27 +104,27 @@
         light(fix, cfg.soft, -0.0006, 0.12)(sun); light(Math.min(cfg.car, max), cfg.soft, -0.0012, 0.025)(aux);
         sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = false;
         scene.add(sun.target); scene.add(aux.target);
-        fit(sun, res.P);
+        fit(sun, res);
         var c = aux.shadow.camera; c.left = c.bottom = -CAR_BOX; c.right = c.top = CAR_BOX; c.near = 5; c.far = 90; c.updateProjectionMatrix();
       }
       // Aufkleber auf dem Asphalt (Flicken, Gummi): matt, sonst spiegeln sie den hellen Himmel als blaue Flächen
       res.group.traverse(function (o) { var m = o.material; if (o.userData.surface && m && m.polygonOffset && m.roughness != null) { m.roughness = 1; m.envMapIntensity = 0.15; } });
       var my = st;
       L.level = level;
-      L.ready = res.skyImage.then(function (img) {
+      L.ready = !res.skyImage ? Promise.resolve() : res.skyImage.then(function (img) {
         if (st !== my || !img) return;
         my.rt = skyEnv(img, look, rot); scene.environment = my.rt.texture;
       }, function () { /* ohne Foto: Studio-Umgebung bleibt */ });
       return true;
     };
-    // Schattenkamera der Sonne genau um die Strecke legen (Rand 34 m, Höhe bis 30 m)
-    function fit(sun, P) {
-      var b = new THREE.Box3(), p = new THREE.Vector3(), q = new THREE.Box3(), c = new THREE.Vector3(), cam = sun.shadow.camera;
+    // Schattenkamera der Sonne genau um die Strecke legen (Rand 34 m, Höhe bis 30 m über dem Gelände)
+    function fit(sun, res) {
+      var P = res.P, b = new THREE.Box3(), p = new THREE.Vector3(), q = new THREE.Box3(), c = new THREE.Vector3(), cam = sun.shadow.camera;
       P.forEach(function (a) { b.expandByPoint(p.set(a.x, 0, a.z)); });
       b.getCenter(c); sun.target.position.copy(c); sun.position.copy(c).addScaledVector(st.dir, SUN_DIST);
       var o = new THREE.Object3D(), m = new THREE.Matrix4(); o.position.copy(sun.position); m.lookAt(o.position, c, o.up); m.setPosition(o.position); m.invert();
-      P.forEach(function (a) { [[-34, -34], [34, -34], [-34, 34], [34, 34]].forEach(function (e) { [0, 30].forEach(function (y) { q.expandByPoint(p.set(a.x + e[0], y, a.z + e[1]).applyMatrix4(m)); }); }); });
-      cam.left = q.min.x; cam.right = q.max.x; cam.bottom = q.min.y; cam.top = q.max.y; cam.near = Math.max(1, -q.max.z - 60); cam.far = -q.min.z + 20;
+      P.forEach(function (a) { var h = res.heightAt(a.x, a.z); [[-34, -34], [34, -34], [-34, 34], [34, 34]].forEach(function (e) { [-6, 30].forEach(function (y) { q.expandByPoint(p.set(a.x + e[0], h + y, a.z + e[1]).applyMatrix4(m)); }); }); });
+      cam.left = q.min.x; cam.right = q.max.x; cam.bottom = q.min.y; cam.top = q.max.y; cam.near = Math.max(1, -q.max.z - 120); cam.far = -q.min.z + 20;
       cam.updateProjectionMatrix();
       st.texel = Math.max(cam.right - cam.left, cam.top - cam.bottom) / sun.shadow.mapSize.x;
     }
@@ -143,7 +149,8 @@
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
         o.geometry.boundingBox.getSize(size);
         if (o.isInstancedMesh) { if (o.count) { o.getMatrixAt(0, tmpM); s.setFromMatrixColumn(tmpM, 1); size.y *= Math.max(s.length(), 0.01) || 1; } }
-        if (!(size.y > 0.6)) return;                                     // Boden, Aufkleber, Halme
+        // Gelände wirft keinen (Selbstschatten-Muster an Hängen); Halle: Dach läge über allem → nur die Autos werfen
+        if (!(size.y > 0.6) || o.userData.ground || st.res.theme.indoor) return;                                     // Boden, Aufkleber, Halme
         var m = o.material;
         if (m.alphaTest > 0 && m.map && !o.customDepthMaterial) {         // Blätter: ausgestanzt statt als Platte
           o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.map, alphaTest: m.alphaTest, side: THREE.DoubleSide });
