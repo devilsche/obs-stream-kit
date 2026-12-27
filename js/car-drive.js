@@ -763,6 +763,78 @@
     if (minimap) minimap.setTrack(T);
     grass = root.CarDriveGrass ? CarDriveGrass.create(THREE, trackRes, { reduce: REDUCE, quality: renderScale < 1 ? 'light' : 'full' }) : null;
   }
+  // Vorwärmen: jedes Objekt der Szene einmal in ein kleines Ziel zeichnen, damit Shader, Texturen und Geometrie schon auf
+  // der Grafikkarte liegen, bevor man etwas sieht (sonst hing das Bild im Countdown bis 1,6 s, und Kulisse, die erst
+  // beim Fahren ins Bild kommt, ruckelte beim ersten Mal). In Häppchen hinter dem Ladebalken; solange zeichnet frame()
+  // nicht (warming). Auch gerade ausgeblendete Objekte (Detailstufen, Qualm). until = performance.now()-Grenze (ms).
+  var warming = null, WARM_LAYER = 31;
+  function warmUp(until) {
+    var my = warming = {}, list = [], hidden = [], lights = [], i = 0;
+    var rt = new THREE.WebGLRenderTarget(64, 36), wc = cam.clone();
+    rt.texture.encoding = renderer.outputEncoding;       // sonst übersetzt three.js eine andere Shader-Fassung
+    wc.layers.set(WARM_LAYER);
+    scene.updateMatrixWorld(true);
+    scene.traverseVisible(function (o) { if (o.isLight) lights.push(o); });
+    scene.traverse(function (o) { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material) list.push(o); });
+    lights.forEach(function (l) { l.layers.enable(WARM_LAYER); });
+    function chunk() {
+      var t0 = performance.now(), n = 0;
+      hidden.length = 0;
+      scene.traverse(function (o) { if (!o.visible && !o.isLight) { hidden.push(o); o.visible = true; } });
+      renderer.setRenderTarget(rt);
+      try {
+        while (i < list.length && (n === 0 || performance.now() - t0 < 24)) {
+          var part = list.slice(i, i + 4), cull = part.map(function (o) { return o.frustumCulled; });
+          i += part.length; n++;
+          part.forEach(function (o) { o.layers.enable(WARM_LAYER); o.frustumCulled = false; });
+          try { renderer.render(scene, wc); }
+          finally { part.forEach(function (o, k) { o.layers.disable(WARM_LAYER); o.frustumCulled = cull[k]; }); }
+        }
+      } finally {
+        renderer.setRenderTarget(null);
+        hidden.forEach(function (o) { o.visible = false; });
+      }
+    }
+    return new Promise(function (res) {
+      function end() {
+        lights.forEach(function (l) { l.layers.disable(WARM_LAYER); });
+        rt.dispose(); if (warming === my) warming = null;
+        res();
+      }
+      (function next() {
+        if (warming !== my || performance.now() > until) { end(); return; }
+        var last = i >= list.length;
+        // zum Schluss ein echtes Bild in voller Größe, noch hinter dem Ladebalken
+        try { if (last) renderer.render(scene, cam); else chunk(); }
+        catch (e) { console.warn('[car-drive] warm-up stopped: ' + e.message); end(); return; }
+        gpuIdle(until, last ? end : next);
+      })();
+    });
+  }
+  // cb, sobald die Grafikkarte alles Bisherige abgearbeitet hat (sonst staut es sich bis zum ersten sichtbaren Bild)
+  function gpuIdle(until, cb) {
+    var gl = renderer.getContext(), f = gl.fenceSync ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+    if (!f) { setTimeout(cb, 0); return; }
+    gl.flush();
+    (function poll() {
+      var st = gl.clientWaitSync(f, 0, 0);
+      if (st === gl.TIMEOUT_EXPIRED && performance.now() < until) { setTimeout(poll, 4); return; }
+      gl.deleteSync(f); cb();
+    })();
+  }
+  // Szene steht: vorwärmen, dann Ladebalken weg. left = Sekunden bis zum Start (Mehrspieler) – 1 s davor ist Schluss
+  function warmThenShow(left) {
+    var r0 = race;
+    ui.loadText.textContent = 'Preparing the start…'; showPanel('loading');
+    return warmUp(performance.now() + 1000 * Math.min(12, Math.max(0, (left == null ? 13 : left) - 1))).then(function () {
+      // erst ausblenden, wenn der Browser wieder Bilder liefert (verdeckter Tab: keine Bilder → 0,3 s)
+      return new Promise(function (res) { root.requestAnimationFrame(function () { root.requestAnimationFrame(res); }); setTimeout(res, 300); });
+    }).then(function () {
+      if (race !== r0 || !race) return;
+      showPanel(null); ui.hud.hidden = false; ui.countdown.hidden = false;
+      try { canvas.focus({ preventScroll: true }); } catch (e) { /* */ }
+    });
+  }
   // Minimap (js/car-drive-minimap.js): Taste N / Gamepad Back schaltet Mitdrehen → ganze Strecke → aus (gemerkt)
   var MAP_TEXT = { follow: 'Minimap: follow car', track: 'Minimap: whole track', off: 'Minimap: off' };
   var minimap = root.CarDriveMinimap ? CarDriveMinimap.create($('hMap'), { reduce: REDUCE }) : null;
@@ -826,11 +898,11 @@
     ui.countdown.hidden = false;
     say('Get ready');
     canvas.setAttribute('tabindex', '-1');
-    try { canvas.focus({ preventScroll: true }); } catch (e) { /* */ }
+    warmThenShow(null);
   }
 
   function teardown() {
-    begin.token = null;
+    begin.token = null; warming = null;
     if (welcomeUi) welcomeUi.set(null);
     if (race) {
       race.ai.forEach(function (c) { if (c) disposeCar(c); }); disposeCar(race.me);
@@ -1687,12 +1759,13 @@
     var scenery = Promise.resolve(trackRes.props).catch(function () { /* fehlende Modelle: prozedurale Kulisse bleibt */ })
       .then(function () { step(done < keys.length ? 'Scenery ready – loading cars…' : 'Scenery ready.'); });
     var all = Promise.all(keys.map(function (k) { return mpLoad(k).then(function () { step(); }); }).concat([scenery]))
-      .then(function () { ui.loadText.textContent = 'Preparing the start…'; try { renderer.compile(scene, cam); } catch (e) { /* */ } });
+      .then(function () { ui.loadText.textContent = 'Preparing the start…'; });
     var wait = Math.max(0.3, mp.startAt - mp.net.serverNow() - 1.5);
     Promise.race([all, new Promise(function (res) { setTimeout(res, wait * 1000); })]).then(function () {
       mpBeginRace.pending = false;
       if (begin.token !== token || !mp) return;
       setupRaceMP();
+      warmThenShow(mp.startAt - mp.net.serverNow());
     });
   }
   function setupRaceMP() {
@@ -2051,7 +2124,7 @@
       ui.countdown.hidden = false; ui.countdown.textContent = '';
       say('Race starts soon');
       canvas.setAttribute('tabindex', '-1');
-      try { canvas.focus({ preventScroll: true }); } catch (e) { /* */ }
+      warmThenShow(race.cd);
     });
   }
   // Startaufstellung aus dem Rennzustand bauen (beim Start der Szene und neu, wenn sich im Countdown Fahrer, Autos oder
@@ -2222,24 +2295,28 @@
     }
   }
   // ---- Schleife ----
-  var lastT = performance.now();
+  var lastT = performance.now(), wasHidden = false;   // Tab seit dem letzten Bild verdeckt → Lücke ist kein Ruckler
+  doc.addEventListener('visibilitychange', function () { if (doc.hidden) wasHidden = true; });
+  function draw() { if (!warming) renderer.render(scene, cam); }
   function frame(now) {
     root.requestAnimationFrame(frame);
     // Hänger im Mehrspieler sichtbar machen (3 s ohne Zustand = KI übernimmt): Bildlücke über 0,5 s in die Konsole
-    if (race && race.mp && !doc.hidden && lastT && now - lastT > 500) console.warn('[car-drive] frame gap ' + Math.round(now - lastT) + ' ms at race time ' + (race.t || 0).toFixed(1) + ' s');
-    if (race && race.mp && lastT && now - lastT > 250) clog({ k: 'gap', ms: Math.round(now - lastT), hidden: !!doc.hidden });
+    if (race && race.mp && !doc.hidden && !wasHidden && lastT && now - lastT > 500) console.warn('[car-drive] frame gap ' + Math.round(now - lastT) + ' ms at race time ' + (race.t || 0).toFixed(1) + ' s');
+    if (race && race.mp && lastT && now - lastT > 250) clog({ k: 'gap', ms: Math.round(now - lastT), hidden: !!doc.hidden || wasHidden });
+    wasHidden = false;
     var dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+    if (warming && race && !race.mp) return;   // Solo: der Countdown beginnt erst nach dem Vorwärmen
     var p = readPad();
     sm.padThr = p ? p.throttle || 0 : 0;
     if (p && p.back && race) cycleMap();
     if (p && p.start && race && (race.phase === 'race' || race.phase === 'countdown' || race.phase === 'done')) setPaused(!menuOpen());
     else if (p) padMenu(p);
-    if (!race || !trackRes) { idleCam(dt); soundFrame(null); renderer.render(scene, cam); return; }
+    if (!race || !trackRes) { idleCam(dt); soundFrame(null); draw(); return; }
     if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('hMsg').classList.remove('show', 'big'); }
     if (race.paused || race.phase === 'results') {
       if (race.phase === 'results' && !race.paused) stepWorld(dt, cruise(race.pc));
       lookPhase(); fxFrame(dt, null); trackRes.update(race.paused ? 0 : dt); grassFrame(race.paused ? 0 : dt); mapFrame(now);
-      renderer.render(scene, cam); return;
+      draw(); return;
     }
     var pc = race.pc;
     if (pressed.KeyC || (p && p.cam)) {
@@ -2302,7 +2379,7 @@
     aiHud();
     tagsFrame();
     clogFrame();
-    renderer.render(scene, cam);
+    draw();
     compassFrame(now);
   }
   // Kompass (Blickrichtung der Kamera; Norden = −z der Szene, Osten = +x) und Debug-Panel (Taste I), ~5×/s
