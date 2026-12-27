@@ -7,6 +7,7 @@
  * 5) Stoß-Meldung (bump) 30° ans Hinterrad dreht, gerade mittig nicht
  * 4) Mehrspieler mit 150 ms Laufzeit: zwei Clients, einer drückt seitlich hinein – mit Voraussage + weichem Kontakt
  *    wenige Crashs, kein Wegschleudern (zum Vergleich der alte Weg: Puffer-Lage, harter Kontakt)
+ * 6) wie im Spiel mit Lage aus dem vorigen Bild, Verspätung und ungleichen Gewichten: keine Crash-Kette, kein Sprung
  */
 'use strict';
 var path = require('path');
@@ -145,6 +146,39 @@ function mpRun(newWay) {
   ok(newW.crash <= 2, 'Mehrspieler 150 ms: ' + newW.crash + ' Crashs (alter Weg ' + oldW.crash + ')');
   ok(newW.latB < 3, 'Mehrspieler 150 ms: B wird nicht weggeschleudert (quer bis ' + newW.latB.toFixed(2) + ' m/s)');
   ok(newW.maxJump < 0.05, 'Mehrspieler 150 ms: kein Sprung, größter Versatz je Bild ' + (newW.maxJump * 100).toFixed(1) + ' cm');
+})();
+
+// 6) Wie im Spiel: Gegner mit Lage aus dem vorigen Bild (x0/z0/yaw0, Teilschritte werden dazwischen gerechnet), Zustand
+// verspätet, ungleiche Gewichte, A lenkt dauerhaft leicht in B hinein. Die Zwischenlage muss peer/shape behalten.
+function leanRun(v, massB, lat) {
+  var a = carFor('golf', T, { s: S0, d: 1.6 }), b = carFor('golf', T, { s: S0, d: -1.6 });
+  b.P.mass *= massB; setSpeed(a, v); setSpeed(b, v);
+  var ha = [], hb = [], ca = {}, cb = {}, pa = null, pb = null, lagN = Math.round(lat / DT), r = { crash: 0, jump: 0 };
+  function st(c) { return { x: c.x, z: c.z, yaw: c.yaw, speed: Math.hypot(c.vx, c.vz), prog: c.prog, roll: 0, pitch: 0, steer: 0, spin: 0 }; }
+  function see(h, c, prev, car) {
+    var j = Math.max(0, h.length - 1 - lagN), i = j - j % 2, q = Net.extrapolate(h[i], (h.length - 1 - i) * DT, T);
+    var o = { x: q.x, z: q.z, yaw: q.yaw, len: car.P.len, w: car.P.width, vx: Math.cos(q.yaw) * q.speed, vz: -Math.sin(q.yaw) * q.speed, mass: car.P.mass, peer: true, c: c };
+    if (prev) { o.x0 = prev.x; o.z0 = prev.z; o.yaw0 = prev.yaw; }
+    return o;
+  }
+  for (var n = 0; n < 300; n++) {
+    ha.push(st(a)); hb.push(st(b));
+    var oa = see(ha, ca, pa, a), ob = see(hb, cb, pb, b); pa = oa; pb = ob;
+    [[a, ob, -0.15], [b, oa, 0]].forEach(function (m) {
+      var c = m[0], x = c.x, z = c.z, vx = c.vx, vz = c.vz, hit = false;
+      Phys.stepContacts(c, { throttle: 0.6, steer: m[2] }, DT, dims(c), [m[1]], function (o, h) { hit = true; if (h.impact >= Phys.CRASH_V) r.crash++; });
+      if (hit && !c.rail) r.jump = Math.max(r.jump, Math.hypot(c.x - x - (vx + c.vx) / 2 * DT, c.z - z - (vz + c.vz) / 2 * DT));
+    });
+  }
+  return r;
+}
+(function () {
+  var crash = 0, jump = 0;
+  [12, 24].forEach(function (v) { [1, 3, 0.33].forEach(function (m) { [0.05, 0.15].forEach(function (l) {
+    var r = leanRun(v, m, l); crash = Math.max(crash, r.crash); jump = Math.max(jump, r.jump);
+  }); }); });
+  ok(crash <= 5, 'Hineinlenken wie im Spiel (12 Fälle, 5 s): höchstens ' + crash + ' Crashs je Fall');
+  ok(jump < 0.08, 'Hineinlenken wie im Spiel: größter Versatz je Bild ' + (jump * 100).toFixed(1) + ' cm');
 })();
 
 // 5) Stoß von außen (bump) hinten außermittig: dreht das getroffene Auto, mittig kaum

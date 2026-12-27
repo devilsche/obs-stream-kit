@@ -82,7 +82,8 @@
   };
   // Kontakte: Rückprall, Reibung längs der Berührung, Trägheitsfaktor (< 1 = dreht leichter, Arcade),
   // ab CRASH_V m/s Aufprall ist es ein Crash (sonst Schrammen), Knautsch-Tempoverlust je m/s, größte Drehung durch Stoß
-  var PEER_SOFT = 0.3, PEER_CORR = 4;   // Mitspieler: Anteil der Überlappung je Teilschritt, größtes Korrekturtempo (m/s)
+  var PEER_SOFT = 0.3, PEER_CORR = 4, PEER_REFILL = 0.1;   // Mitspieler: Anteil der Überlappung je Teilschritt, größtes Korrekturtempo (m/s)
+  // PEER_REFILL: Zeitkonstante (s), mit der das Stoß-Budget je Berührung nachwächst (dauerhaftes Hineinlenken)
   var RESTITUTION = 0.12, CONTACT_MU = 0.4, INERTIA_K = 0.7, CRASH_V = 2.5, CRUMPLE = 0.014, MAX_DR = 3.2, HIT_T = 0.7;
   var DRIVE = { rwd: [0, 1.4], fwd: [1.4, 0], awd: [0.75, 0.75] };   // Antriebsanteil vorn/hinten (Reibungskreis)
 
@@ -484,9 +485,18 @@
       var st = o.c || o, tick = car.cTick || 0;
       if (!(st.jTick >= tick - 1) || st.jCar !== car) { st.jUsed = 0; st.jMax = (1 + e) * impact * mA * mP / (mA + mP); st.jCar = car; }
       st.jTick = tick;
+      // Mitspieler: Budget wächst langsam nach (PEER_REFILL) – wer dauerhaft hineinlenkt, wird gehalten, statt nach dem
+      // ersten Stoß immer schneller in den anderen hineinzurutschen; ein alter Zustand stößt trotzdem nicht mehrfach
+      if (peer) {
+        st.jUsed *= Math.exp(-(dtSub > 0 ? dtSub : SUB) / PEER_REFILL);
+        st.jMax = Math.max(st.jMax, (1 + e) * impact * mA * mP / (mA + mP));
+      }
       var soft = dtSub > 0 ? 0.5 * mA * (o.grip || P.grip) * dtSub : 0;
       Jn = Math.min(Jn, Math.max(st.jMax - st.jUsed, soft));
       st.jUsed += Jn;
+      // Aufprall = was der Stoß wirklich überträgt: ist das Budget verbraucht, ist es Anlehnen und kein neuer Crash
+      // (sonst Knautschzone und Benommenheit in jedem Teilschritt neu)
+      if (peer) impact = Math.min(impact, Jn * (1 / mP + cn * cn / I + invA) / (1 + e));
     }
     var Jt = clamp(-vt / (1 / mP + ct * ct / I + invA), -CONTACT_MU * Jn, CONTACT_MU * Jn);
     var jx = nx * Jn + tx * Jt, jz = nz * Jn + tz * Jt;
@@ -548,7 +558,7 @@
         var f = k / n, pose = o;
         if (o.x0 != null && f < 1) {
           pose = { x: o.x0 + (o.x - o.x0) * f, z: o.z0 + (o.z - o.z0) * f, yaw: o.yaw0 + wrapAngle(o.yaw - o.yaw0) * f,
-            len: o.len, w: o.w, vx: o.vx, vz: o.vz, mass: o.mass, grip: o.grip, c: o.c || o };
+            len: o.len, w: o.w, shape: o.shape, vx: o.vx, vz: o.vz, mass: o.mass, grip: o.grip, peer: o.peer, c: o.c || o };
         }
         var reach = (o.len + (me && me.len > 0 ? me.len : car.P.len)) / 2 + 1;
         if (Math.abs(pose.x - car.x) > reach || Math.abs(pose.z - car.z) > reach) continue;
