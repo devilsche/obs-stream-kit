@@ -795,6 +795,16 @@
     sky: { top: 0x3d7cc9, horizon: 0xc8dcf0 }, fog: { near: 420, far: 1700 },
     sun: { color: 0xffffff, k: 1.05, pos: [4, 7, 5] }, hemi: { sky: 0xdfeeff, ground: 0x4d6a45, k: 1 }, fill: 1, exposure: 1.0,
     groundTex: { base: [232, 232, 232], spread: 0.12, stripes: true },
+    // realistisches Licht in Car Drive (js/car-drive-light.js, opts.realistic): Sonnenlage im Himmelsfoto (u, v),
+    // Sonne, Himmelslicht (sky = Helligkeit), Boden-Rückstrahlung, natürlicher Rasen, Dunst
+    look: { sunUV: [0.598, 0.235], sun: 0xfff0d8, sunK: 3.3, hemiK: 0.45, sky: 2.3, bounce: 0x6b7056, skyRot: 3.4,
+      groundTex: { base: [226, 228, 214], spread: 0.34, stripes: true }, fog: { near: 140, far: 1500 },
+      groundColor: function () {
+        return function (x, z) {
+          var n = fbm(x / 40, z / 40), m = fbm(x / 9 + 31, z / 9 + 7), c = mix(0x4a662f, 0x5f7a3a, n);
+          return mix(c, 0x7d7f45, Math.max(0, m - 0.55) * 0.9);     // trockene Stellen
+        };
+      } },
     surface: { curb: [0xd8262b, 0xf4f4f4], runoff: 'gravel', barrier: 'wall' },
     height: function () { return function () { return 0; }; },
     groundColor: function (ctx) {

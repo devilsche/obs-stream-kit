@@ -83,12 +83,18 @@
   renderer.localClippingEnabled = true;   // Enten-Fahrer an der Karosserie abschneiden
   var scene = new THREE.Scene();
   if (root.CarStage) CarStage.setup(renderer, scene, { exposure: 1.1 });
+  // Licht je Strecke (js/car-drive-light.js) + Grafikstufe: auto | low | medium | high (Menü, gemerkt). Auto misst die
+  // Bildrate und stellt die Stufe fürs NÄCHSTE Rennen (Schatten mitten im Rennen umschalten würde ruckeln)
+  var LIGHT = root.CarDriveLight ? CarDriveLight.create(THREE, renderer, scene) : null;
+  var GFX = ['low', 'medium', 'high'], GFX_PR = { low: 0.8, medium: 1.5, high: 1.5 }, gfxSet = 'auto', gfxAuto = 'medium', gfxTop = 2;
+  function gfxLevel() { return gfxSet === 'auto' ? gfxAuto : gfxSet; }
   var cam = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 3000);
   cam.position.set(0, 60, 80); cam.lookAt(0, 0, 0);
   var maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
   function resize() {
     var w = Math.max(64, app.clientWidth || root.innerWidth), h = Math.max(36, app.clientHeight || root.innerHeight);
-    renderer.setPixelRatio(Math.min(1.5, root.devicePixelRatio || 1) * renderScale);
+    var pr = root.devicePixelRatio || 1;
+    renderer.setPixelRatio((gfxLevel() === 'low' ? pr * 0.8 : Math.min(GFX_PR[gfxLevel()], pr)) * renderScale);
     renderer.setSize(w, h, false);
     cam.aspect = w / h; cam.updateProjectionMatrix();
   }
@@ -327,6 +333,7 @@
     var sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
     sh.rotation.x = -Math.PI / 2; sh.position.y = 0.07; sh.scale.set(st.len * 1.15, car.w * 1.4, 1); holder.add(sh);
     owned.push(sh.geometry, sh.material);
+    if (LIGHT) LIGHT.car(holder);
     scene.add(holder);
     return car;
   }
@@ -756,8 +763,10 @@
 
   // Strecken-Kulisse (js/car-track-scene.js): Thema je Strecke mit Himmel, Licht, Nebel und optischer Höhe
   function buildTrack(T) {
-    trackRes = CarTrackScene.build(T, { primary: tokenColor('tk-primary', '#5e2a79'), accent: tokenColor('tk-accent', '#f2b705'), maxAniso: maxAniso, reduceMotion: REDUCE });
+    trackRes = CarTrackScene.build(T, { primary: tokenColor('tk-primary', '#5e2a79'), accent: tokenColor('tk-accent', '#f2b705'), maxAniso: maxAniso, reduceMotion: REDUCE, realistic: !!LIGHT });
+    resize();
     trackRes.applyEnv(scene, renderer, { background: true });
+    if (LIGHT) LIGHT.apply(trackRes, gfxLevel());
     scene.add(trackRes.group);
     if (FX && FX.setGround) FX.setGround(trackRes.heightAt);
     // Grashalme nah an der Kamera (js/car-drive-grass.js); Zuschauer „Light“ mit halber Dichte
@@ -806,7 +815,7 @@
         if (warming !== my || performance.now() > until) { end(); return; }
         var last = i >= list.length;
         // zum Schluss ein echtes Bild in voller Größe, noch hinter dem Ladebalken
-        try { if (last) { renderer.render(scene, cam); if (blur) blur.prepare(); } else chunk(); }
+        try { if (last) { if (LIGHT) LIGHT.bake(cam); renderer.render(scene, cam); if (blur) blur.prepare(); } else chunk(); }
         catch (e) { console.warn('[car-drive] warm-up stopped: ' + e.message); end(); return; }
         gpuIdle(until, last ? end : next);
       })();
@@ -827,7 +836,14 @@
   function warmThenShow(left) {
     var r0 = race;
     ui.loadText.textContent = 'Preparing the start…'; showPanel('loading');
-    return warmUp(performance.now() + 1000 * Math.min(12, Math.max(0, (left == null ? 13 : left) - 1))).then(function () {
+    // Kulisse und Himmel erst fertig laden lassen (solo/Chatrennen laden sie nach), sonst fehlen Schatten und Spiegelung
+    var t0 = performance.now(), lim = left == null ? 15 : Math.max(0, left - 5);
+    warming = {};
+    return Promise.race([Promise.all([trackRes.props, LIGHT && LIGHT.ready]).catch(function () { /* fehlende Modelle */ }),
+      new Promise(function (res) { setTimeout(res, lim * 1000); })]).then(function () {
+      if (race !== r0 || !race) return;
+      return warmUp(performance.now() + 1000 * Math.min(12, Math.max(0, (left == null ? 13 : left - (performance.now() - t0) / 1000) - 1)));
+    }).then(function () {
       // erst ausblenden, wenn der Browser wieder Bilder liefert (verdeckter Tab: keine Bilder → 0,3 s)
       return new Promise(function (res) { root.requestAnimationFrame(function () { root.requestAnimationFrame(res); }); setTimeout(res, 300); });
     }).then(function () {
@@ -860,6 +876,14 @@
     var h = race && race.me && race.me.holder;
     grass.update(dt, cam, h ? { x: h.position.x, z: h.position.z, r: race.me.len * 0.55 } : null);
   }
+  gfxSet = load('gfx', 'auto'); if (gfxSet !== 'auto' && GFX.indexOf(gfxSet) < 0) gfxSet = 'auto';
+  (function () {
+    var a = load('gfxAuto', null), sel = $('gfxSel');
+    if (a && GFX.indexOf(a.level) >= 0) { gfxAuto = a.level; gfxTop = a.top >= 0 ? a.top : 2; }
+    if (!sel) return;
+    sel.value = gfxSet;
+    sel.addEventListener('change', function () { gfxSet = sel.value; save('gfx', gfxSet); if (gfxSet === 'auto') { gfxTop = 2; gfxAuto = 'medium'; } resize(); });
+  })();
   // Bewegungsunschärfe aus der Kamerabewegung (js/car-drive-blur.js): Taste B / Menü, gemerkt; bei reduzierter Bewegung
   // von sich aus aus. Nur in Verfolger- und Motorhaubenkamera, ab mittlerem Tempo (blurAmt aus speedFrame).
   var blur = root.CarDriveBlur ? CarDriveBlur.create(THREE, renderer) : null, blurOn = load('blur', !REDUCE) === true, blurAmt = 0;
@@ -936,6 +960,7 @@
     }
     if (grass) { grass.dispose(); grass = null; }
     if (minimap) minimap.setTrack(null);
+    if (LIGHT) LIGHT.clear();
     if (trackRes) { trackRes.dispose(); trackRes = null; }
     if (FX && FX.setGround) FX.setGround(null);
     ui.hud.hidden = true; ui.countdown.hidden = true;
@@ -1797,6 +1822,7 @@
   function setupRaceMP() {
     var idx = mp.room.track | 0, seed = Sim.TRACKS[idx] || 1, T = Sim.track(seed);
     if (!trackRes || trackRes.mpTrack !== idx) {   // sonst schon hinter dem Ladebalken gebaut (mpBeginRace)
+      if (LIGHT) LIGHT.clear();
       if (trackRes) { trackRes.dispose(); trackRes = null; }
       if (grass) { grass.dispose(); grass = null; }
       buildTrack(T);
@@ -2323,9 +2349,23 @@
   // ---- Schleife ----
   var lastT = performance.now(), wasHidden = false;   // Tab seit dem letzten Bild verdeckt → Lücke ist kein Ruckler
   doc.addEventListener('visibilitychange', function () { if (doc.hidden) wasHidden = true; });
+  // Auto-Stufe: nach je 6 s Rennen mittlere Bildzeit bewerten → Stufe fürs nächste Rennen
+  var gfxT = 0, gfxN = 0;
+  function gfxMeasure(dt) {
+    if (gfxSet !== 'auto' || race.phase !== 'race' || doc.hidden || !(dt > 0)) { gfxT = gfxN = 0; return; }
+    gfxT += dt; gfxN++;
+    if (gfxT < 6) return;
+    var ms = gfxT / gfxN * 1000, i = GFX.indexOf(LIGHT.level || gfxAuto); gfxT = gfxN = 0;
+    if (!LIGHT.level) return;                                   // Strecke ohne neues Licht: nicht vergleichbar
+    if (ms > 24 && i > 0) { gfxTop = i - 1; gfxAuto = GFX[i - 1]; }
+    else if (ms < 17.5 && i < gfxTop) gfxAuto = GFX[i + 1];
+    else return;
+    save('gfxAuto', { level: gfxAuto, top: gfxTop });
+  }
   renderer.info.autoReset = false;   // Zähler je Bild über beide Durchgänge (Debug-Panel)
   function draw(dt) {
     if (warming) return;
+    if (LIGHT && race && race.me) { var mh = race.me.holder.position; LIGHT.update(mh.x, mh.z, mh.y); if (LIGHT.missing()) LIGHT.bake(cam); gfxMeasure(dt); }
     renderer.info.reset(); renderer.render(scene, cam);
     if (dt > 0) blurFrame(dt); else if (blur) blur.reset();
   }

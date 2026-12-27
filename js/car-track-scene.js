@@ -353,7 +353,8 @@
       return u + v <= 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d);
     }
     ctx.ground = groundAt;
-    var gt = theme.groundTex || PLAIN.groundTex;
+    var look = opts.realistic && theme.look || null;      // nur Car Drive
+    var gt = look && look.groundTex || theme.groundTex || PLAIN.groundTex;
     var grassTex = own(canvasTex(128, 128, function (x, w, h) {
       noise(x, w, h, gt.base, gt.spread, rnd);
       if (gt.stripes) { x.fillStyle = 'rgba(0,0,0,0.07)'; x.fillRect(0, 0, w, h / 2); }   // Mähstreifen (Stadion)
@@ -974,7 +975,7 @@
       if (disposed) return;
       skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), own(new THREE.MeshBasicMaterial({ map: map, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false })));
       own(skyMesh.geometry);
-      skyMesh.scale.setScalar(SKY_R * 0.98); skyMesh.position.set(cx, theme.skyLift || 0, cz); skyMesh.rotation.y = theme.skyRot || 0;
+      skyMesh.scale.setScalar(SKY_R * 0.98); skyMesh.position.set(cx, theme.skyLift || 0, cz); skyMesh.rotation.y = look && look.skyRot || theme.skyRot || 0;
       skyMesh.renderOrder = -10; skyMesh.frustumCulled = false; g.add(skyMesh);
       skyDome.visible = false;
       skyHz = map.image ? horizonColor(map.image) : null;
@@ -984,12 +985,13 @@
         if (envSaved.scene.background && envSaved.scene.background.isColor) envSaved.scene.background.copy(skyHz);
       }
     }
+    var skyImgDone = null, skyImg = theme.skyImage && PROP_BASE ? new Promise(function (r) { skyImgDone = r; }) : null;   // Bild für das Umgebungslicht
     if (skyDome && theme.skyImage && PROP_BASE) setTimeout(function () {
       gateThen(function () {
         new THREE.TextureLoader().load(PROP_BASE + 'assets/textures/sky/' + theme.skyImage + '.jpg', function (tex) {
-          tex.encoding = THREE.sRGBEncoding; own(tex);
+          tex.encoding = THREE.sRGBEncoding; own(tex); skyImgDone(tex.image);
           gateThen(function () { useSky(tex); propStats.loaded.push('sky:' + theme.skyImage); });
-        }, null, function () { propStats.failed.push('sky:' + theme.skyImage); });
+        }, null, function () { propStats.failed.push('sky:' + theme.skyImage); skyImgDone(null); });
       });
     }, 200);
     else if (skyDome) setTimeout(function () {
@@ -1028,7 +1030,7 @@
       g.add(new THREE.Mesh(own(all.geo()), mat(all.tiled() ? 'atl' : 'v')));
     }
     // Bodenfarbe je Ecke (nach der Deko: Höfe/Ufer stehen erst dann fest)
-    var gc = theme.groundColor(ctx);
+    var gc = (look && look.groundColor || theme.groundColor)(ctx);
     (function () {
       var cols = new Float32Array(NX * NZ * 3);
       for (var i = 0; i < NX * NZ; i++) {
@@ -1112,7 +1114,7 @@
     function applyEnv(scene, renderer, o) {
       restoreEnv();
       envSaved = { scene: scene, renderer: renderer, fog: scene.fog, bg: scene.background, exp: renderer ? renderer.toneMappingExposure : null, lights: [] };
-      scene.fog = new THREE.Fog(skyHz || theme.sky.horizon, theme.fog.near, theme.fog.far);
+      scene.fog = new THREE.Fog(skyHz || theme.sky.horizon, (look && look.fog || theme.fog).near, (look && look.fog || theme.fog).far);
       if (o && o.background) scene.background = new THREE.Color(skyHz || theme.sky.horizon);
       var dirs = 0;
       scene.children.forEach(function (l) {
@@ -1140,7 +1142,9 @@
     // (Matrix 0) kosteten sonst trotzdem Ecken-Rechenzeit. (fx, fz) = Blickrichtung der Kamera: was deutlich dahinter
     // liegt (außer ganz nah), wird ebenfalls weggelassen.
     var COS_BACK = Math.cos(100 * Math.PI / 180);
-    function lod(x, z, fx, fz) {
+    // all: alle Modelle rundum in der leichten Fern-Fassung (Schatten der Kulisse backen, js/car-drive-light.js), kleine
+    // Pflanzen gar nicht
+    function lod(x, z, fx, fz, all) {
       var fl = Math.hypot(fx || 0, fz || 0), dir = fl > 1e-6;
       if (dir) { fx /= fl; fz /= fl; }
       kinds.forEach(function (kd) {
@@ -1153,7 +1157,7 @@
           var dx = s.x - x, dz = s.z - z, d = Math.hypot(dx, dz);
           s.vis = !dir || d < 25 + (cull ? kd.r * s.s * 1.5 : 0) || (dx * fx + dz * fz) / d > COS_BACK;
           if (!heavy) return;
-          var far = s.far ? d > LOD_NEAR : d > LOD_FAR;
+          var far = all || (s.far ? d > LOD_NEAR : d > LOD_FAR);
           if (far !== !!s.far) { s.far = far; applySpot(kd, i); }
           s.dist = d;
         });
@@ -1164,7 +1168,7 @@
             var sp = kd.spots[sl.spot];
             if (ps.farMeshes && sp.far && !sp.hidden && sp.vis) { ps.farMeshes.forEach(function (m) { m.setMatrixAt(kf, sl.m); }); kf++; return; }
             if (sp.hidden || sp.far || !sp.vis) return;
-            if (ps.many && Math.hypot(sp.x - x, sp.z - z) > ps.cut) return;
+            if (ps.many && (all || Math.hypot(sp.x - x, sp.z - z) > ps.cut)) return;
             ps.meshes.forEach(function (m) { m.setMatrixAt(k, sl.m); });
             k++;
           });
@@ -1193,7 +1197,7 @@
 
     return {
       group: g, theme: theme, nearTrack: nearTrack, trackDist: trackDist, decor: decor, P: P, gantry: gantry,
-      heightAt: heightAt, groundAt: groundAt, slopeAt: slopeAt, restAt: restAt, normalAt: normalAt, applyEnv: applyEnv, update: update, lod: lod,
+      heightAt: heightAt, groundAt: groundAt, slopeAt: slopeAt, restAt: restAt, normalAt: normalAt, applyEnv: applyEnv, update: update, lod: lod, skyImage: skyImg,
       props: propsReady, propStats: propStats, surfaceStats: surfaceStats, grassAt: grassAt,
       // Bewegungsunschärfe der Fahrbahn in Metern (Car Drive, Tempogefühl); 0 = aus
       setMotionBlur: function (m) { if (surfaceRes && surfaceRes.setMotionBlur) surfaceRes.setMotionBlur(m); },

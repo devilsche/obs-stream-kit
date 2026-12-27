@@ -60,15 +60,18 @@
     // Bildschirm-Rechteck eines Autos (Mitte, halbe Größe in 0…1); hinter der Kamera → aus
     // hood: Kamera sitzt über der Haube – nur der vordere Teil, nach unten über den Bildrand hinaus
     function rect(c, cam, out, hood) {
-      var x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      var x0 = 9, x1 = -9, y0 = 9, y1 = -9, front = 0;
       c.holder.updateMatrixWorld();
       for (var i = 0; i < 8; i++) {
         v.set((i & 1 ? 0.5 : hood ? 0.3 : -0.5) * c.len, i & 2 ? c.height * (hood ? 0.72 : 1) : hood ? c.height * 0.5 : 0, (i & 4 ? 0.5 : -0.5) * c.w).applyMatrix4(c.holder.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
-        if (v.z > -0.2) return false;
+        // Ecken hinter der Kamera (Auto direkt daneben) an die Bildebene ziehen, das Rechteck reicht dann bis zum Rand
+        if (v.z > -0.2) { if (hood) return false; v.z = -0.2; } else front++;
         v.applyMatrix4(cam.projectionMatrix);
         x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
       }
+      if (!front) return false;
       if (hood) y0 = -1.6;
+      x0 = Math.max(x0, -3); x1 = Math.min(x1, 3); y0 = Math.max(y0, -3); y1 = Math.min(y1, 3);
       if (x1 < -1.1 || x0 > 1.1 || y1 < -1.1 || y0 > 1.1) return false;
       out.set((x0 + x1) / 4 + 0.5, (y0 + y1) / 4 + 0.5, (x1 - x0) / 4 + 0.002, (y1 - y0) / 4 + 0.002);
       return true;
