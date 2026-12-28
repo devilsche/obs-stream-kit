@@ -67,6 +67,8 @@
  *   pump    Reifen mit eingedrückter Standfläche wieder rund machen (Mitte aus der Felge), sonst holpern sie beim Drehen
  *   hinge   [[Muster, x oder y, [p, q], Grad], …] offene Klappen schließen: Knoten um ihr Scharnier drehen (y: Punkt [x, z] der Hochachse, x: Punkt [y, z]
  *           der Querachse), Punkt in Einheiten und Achsen des Originals, zählt vor allen anderen Regeln
+ *   fat     [[Muster, [x0, x1], [y0, y1], [vorn, z0, z1], [hinten, z0, z1]], …] Breitbau: Blech so viele Meter nach außen; wirkt ab x0 (voll ab x1),
+ *           bis zur Höhe y0 (null ab y1) und läuft in z von z0 bis z1 an (Türseite → Rad); Räder im Muster ausnehmen, die setzt track
  *   track   [vorn, hinten] Räder je Seite so viele Meter nach außen setzen (Reifen stehen im Original bündiger im Radlauf)
  *   ring    [Muster, [x0, y0, z0, x1, y1, z1]] Lenkradkranz aus mehreren Stücken (Autoachsen, wie steer); held = Muster der Netze, die als Ganzes mitdrehen
  *   flip    gespiegelte Netze (Maßstab −1) wieder richtig herum wickeln, sonst fehlt ihr Glas von außen
@@ -153,6 +155,7 @@ function gather(doc, scale, car = {}) {
       for (const [pat, [x, z], deg] of car.spin || []) if (new RegExp(pat).test(path.join('<') + '|' + (mat ? mat.getName() : ''))) { const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180); for (let i = 0; i < N * 3; i += 3) { const a = P[i] - x, b = P[i + 2] - z, u = Q[i], v = Q[i + 2]; P[i] = x + a * c - b * s; P[i + 2] = z + b * c + a * s; Q[i] = u * c - v * s; Q[i + 2] = v * c + u * s; } }
       for (const [pat, box, at, ax, deg] of car.swing || []) if (new RegExp(pat).test(path.join('<') + '|' + (mat ? mat.getName() : ''))) closeLid(P, Q, I, box, at, 'xyz'.indexOf(ax), deg * Math.PI / 180);
       for (const [pat, box, by, k] of car.move || []) if (new RegExp(pat).test(path.join('<') + '|' + (mat ? mat.getName() : ''))) shift(P, I, box, by, k);
+      for (const f of car.fat || []) if (new RegExp(f[0]).test(path.join('<') + '|' + (mat ? mat.getName() : ''))) fatten(P, I, f);
       for (const [pat, box, mx] of car.pair || []) if (new RegExp(pat).test(path.join('<') + '|' + (mat ? mat.getName() : ''))) ({ P, Q, U, I } = pair(P, Q, U, I, box, mx));
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
       for (let i = 0; i < P.length / 3; i++) for (let k = 0; k < 3; k++) { const v = P[i * 3 + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
@@ -252,6 +255,14 @@ function closeLid(P, Q, I, b, at, ax, w) {
   for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((j) => Math.round(P[i * 3 + j] * 5000)).join(); if (on.has(k)) up[top(i)] = top(on.get(k)); else on.set(k, i); } for (let i = 0; i < I.length; i += 3) { up[top(I[i])] = top(I[i + 1]); up[top(I[i + 2])] = top(I[i + 1]); }
   for (let i = 0; i < n; i++) { const r = top(i), e = bb.get(r) || bb.set(r, [9, 9, 9, -9, -9, -9]).get(r); for (let j = 0; j < 3; j++) { e[j] = Math.min(e[j], P[i * 3 + j]); e[j + 3] = Math.max(e[j + 3], P[i * 3 + j]); } }
   for (let i = 0; i < n; i++) { if (!inside(bb.get(top(i)), b)) continue; m++; for (const [A, o] of [[P, at], [Q, [0, 0, 0]]]) { const a = A[i * 3 + u] - o[u], d = A[i * 3 + v] - o[v]; A[i * 3 + u] = o[u] + a * c - d * s; A[i * 3 + v] = o[v] + a * s + d * c; } } if (m) console.log('geschwenkt:', m, 'Punkte');
+}
+// Breitbau (Regel fat): Kotflügel weich nach außen ziehen; kleine Teile (Lampen, Blinker) wandern als Ganzes mit, damit sie rund bleiben
+function fatten(P, I, [, [x0, x1], [y0, y1], [front, f0, f1], [rear, r0, r1]]) {
+  const st = (v, a, b) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, by = (x, y, z) => (front * st(z, f0, f1) + rear * st(-z, -r0, -r1)) * st(Math.abs(x), x0, x1) * (1 - st(y, y0, y1)) * Math.sign(x);
+  const n = P.length / 3, up = Int32Array.from({ length: n }, (_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, at = new Map(), bb = new Map();
+  for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((j) => Math.round(P[i * 3 + j] * 5000)).join(); if (at.has(k)) up[top(i)] = top(at.get(k)); else at.set(k, i); } for (let i = 0; i < I.length; i += 3) { up[top(I[i])] = top(I[i + 1]); up[top(I[i + 2])] = top(I[i + 1]); }
+  for (let i = 0; i < n; i++) { const r = top(i), e = bb.get(r) || bb.set(r, [9, 9, 9, -9, -9, -9]).get(r); for (let j = 0; j < 3; j++) { e[j] = Math.min(e[j], P[i * 3 + j]); e[j + 3] = Math.max(e[j + 3], P[i * 3 + j]); } }
+  for (let i = 0; i < n; i++) { const e = bb.get(top(i)), small = Math.max(e[3] - e[0], e[4] - e[1], e[5] - e[2]) < 0.32; P[i * 3] += small ? by(Math.abs(e[0] + e[3]) / 2 > x0 ? Math.sign(e[0] + e[3]) * 9 : 0, (e[1] + e[4]) / 2, (e[2] + e[5]) / 2) : by(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); }
 }
 function pair(P, Q, U, I, b, mx = 0) {
   const n = P.length / 3, up = Int32Array.from({ length: n }, (_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, at = new Map(), bb = new Map(), J = [], neu = new Map(), p = [], q = [], u = [];

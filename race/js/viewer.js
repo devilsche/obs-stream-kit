@@ -39,7 +39,7 @@ export function createViewer({ cam, post, still }) {
   $('vwSave').addEventListener('click', async () => { const car = id; said('Saving'); try { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ car, text: $('vwNote').value }) }), d = await r.json(); if (!r.ok || !d.ok) throw 0; notes = d.notes; said('Saved'); } catch { said('Could not save the note. Try again.'); } });
 
   return {
-    get on() { return on; }, get inside() { return inside(); }, toggle, view,
+    get on() { return on; }, get inside() { return inside(); }, toggle, view, aim(y, p) { yaw = y; pitch = p; },
     choose(car) { if (car === id) return; id = car; if (notes) fill(); },
     drive(s, dt) {
       if (!on) return; const v = s.v; ease(st, $('vwSteer').value / 100 * 0.6, 12, dt); v.steer = st.x; if ($('vwSpin').checked) rot = (rot + dt * 7) % (Math.PI * 2); for (let n = 0; n < 4; n++) v.rot[n] += rot;

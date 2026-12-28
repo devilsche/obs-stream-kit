@@ -236,8 +236,8 @@ export const SPECS = {
     grip: 1.22, stab: 1, hood: [1.0, 0.8], man: [0.07, 0.06, 0.98], eye: [0.3, 1.42, 1.0], hands: 0.6, pedal: [0.6, 1.62], com: 0.44, front: 0.46, spring: [2.2, 2.3], damp: 0.64, roll: [13000, 10000], brake: 2700, bias: 0.62,
     drag: 0.58, aero: 0.5, travel: [0.035, 0.12], yaw: 1.6, upright: 0.4, hull: [[-2.05, 2.15, 0.2, 1.1], [-1.9, 1.85, 1.1, 1.74, 0.88]], colors: ['#2f8f86', '#c8551b', '#1c4f8a', '#8e1f26', '#e0b02c', '#5b3a78']
   },
-  moon: { // Umbau: 2,6-l-Typ-4 mit Turbolader statt 50 PS, Porsche-Getriebe und -Bremsen, breite Räder; Heckmotor
-    cls: 'tuning', name: 'VW 1303 Moon Turbo', year: 1973, engine: 'b4a', drive: 'Rear-wheel drive', power: 265, mass: 960,
+  moon: { // Umbau: 2,6-l-Typ-4 mit Turbolader statt 50 PS, Porsche-Getriebe und -Bremsen, Breitbau (1,93 m), hinten 40 cm breite Räder; Heckmotor
+    cls: 'tuning', name: 'VW 1303 Moon Wide Body', year: 1973, engine: 'b4a', drive: 'Rear-wheel drive', power: 265, mass: 960,
     torque: 335, rpm: [950, 7000], curve: [[0, 0.52], [0.25, 0.78], [0.45, 1], [0.7, 1], [0.9, 0.86], [1, 0.74]], inertia: 0.16,
     gears: [3.4, 2.0, 1.4, 1.06, 0.82], final: 3.75, shift: 0.13, up: 6700, down: 4000, split: [0, 1], lsd: 1.35,
     grip: 1.22, stab: 1, mid: true, hood: [1.4, 0.5], man: [0, -0.06, 1.02], eye: [0.313, 1.155, -0.08], com: 0.4, front: 0.42, spring: [2.2, 2.4], damp: 0.64, roll: [10000, 7000], brake: 2200, bias: 0.58,
