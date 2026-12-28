@@ -533,6 +533,9 @@
     // Weltposition (x, z) eines Punkts mit Streckenkoordinaten s / d
     function worldAt(s, d) { var a = T.at(s); return [a.x + a.nx * d, a.z + a.nz * d]; }
     var rnd = rng(opts.seed | 0), contactSpin = opts.contactSpin == null ? 1 : +opts.contactSpin;   // Car Drive solo: 0 = Treffer lösen keinen 360°-Dreher aus
+    // tight: Überlappungen je Schritt höchstens um STEP_S m auflösen (sonst springt ein Auto um eine Wagenlänge)
+    var STEP_S = opts.tight ? 0.05 : Infinity;
+    var GAP_L = opts.tight ? 0.08 : 0.4, GAP_W = opts.tight ? 0.04 : 0.25;   // tight (Car Drive solo): Rempler erst bei sichtbarer Berührung
     var cars = [], P = [];
     var steps = 0, finCount = 0, deadline = Infinity;
     var events = [], hazards = [], pendingOil = null, lastContact = {};
@@ -735,17 +738,17 @@
     }
     // Längsabstand b vor a entlang der Strecke (−L/2 … L/2)
     function gap(a, b) { return mod(b.s - a.s + L / 2, L) - L / 2; }
-    function minGap(i, j) { return (P[i].st.len + P[j].st.len) / 2 + 0.4; }
+    function minGap(i, j) { return (P[i].st.len + P[j].st.len) / 2 + GAP_L; }
     // Seitliche Überlappung (keine Ausnahme: auch Wracks sind fest)
     function latOverlap(i, j, di) {
-      return Math.abs(di - cars[j].d) < (P[i].w + P[j].w) / 2 + 0.25;
+      return Math.abs(di - cars[j].d) < (P[i].w + P[j].w) / 2 + GAP_W;
     }
     // Berührt Auto i gerade ein anderes?
     function touching(i) {
       for (var j = 0; j < cars.length; j++) {
         if (j === i) continue;
         if (Math.abs(gap(cars[i], cars[j])) < minGap(i, j) - 0.05 &&
-            Math.abs(cars[i].d - cars[j].d) < (P[i].w + P[j].w) / 2 + 0.25) return true;
+            Math.abs(cars[i].d - cars[j].d) < (P[i].w + P[j].w) / 2 + GAP_W) return true;
       }
       return false;
     }
@@ -900,6 +903,11 @@
       setObstacles: function (list) { obst = (list || []).filter(function (o) { return o && isFinite(o.s) && isFinite(o.d); }); },
       // Car Drive solo: Stoß vom Spieler – Tempo längs (dv), Seitenschub (dLat, m/s), harter Treffer kann drehen
       hit: function (i, dv, dLat, spinChance) { hitCar(i, dv, dLat, spinChance); },
+      // Car Drive solo: Auto i um dl (m, längs) und dd (m, quer) versetzen – es wurde sichtbar weggedrückt
+      nudge: function (i, dl, dd) {
+        var c = cars[i]; if (!c || P[i].parked) return;
+        c.s += clamp(+dl || 0, -0.5, 0.5); c.d = clamp(c.d + clamp(+dd || 0, -0.5, 0.5), -railLim(i, -1), railLim(i, 1));
+      },
       // Seitentempo (m/s, Richtung Streckennormale) aus Schubsern, für Kontakte in Car Drive
       pushOf: function (i) { return P[i] ? P[i].pushV : 0; },
       step: function () {
@@ -1217,7 +1225,7 @@
                 var closing = cars[i].v - cars[j].v;
                 if (bullies(i, j)) {                 // Schwerer schiebt den Leichten vor sich her und zur Seite
                   if (it === 0) contact(i, j, Math.max(2, closing + 1.5), 'shove');
-                  cars[j].s += (mg - gg);
+                  cars[j].s += Math.min(mg - gg, STEP_S);
                   continue;
                 }
                 if (it === 0 && closing > CONTACT_MIN && !sim.done) {
@@ -1226,8 +1234,8 @@
                   contact(i, j, closing, 'rear');
                 }
                 // ein stehendes Wrack wird nicht zurückgeschoben – dann rückt das vordere Auto auf
-                if (frozen(i) && !frozen(j)) cars[j].s += (mg - gg);
-                else cars[i].s -= (mg - gg);
+                if (frozen(i) && !frozen(j)) cars[j].s += Math.min(mg - gg, STEP_S);
+                else cars[i].s -= Math.min(mg - gg, STEP_S);
                 if (cars[i].v > cars[j].v) cars[i].v = cars[j].v;
               }
             }
@@ -1238,7 +1246,9 @@
           if (cars[i].state === 'dnf') continue;
           for (j = 0; j < obst.length; j++) {
             var ob2 = obst[j], g3 = gap(cars[i], ob2), mg3 = obsGap(i, ob2) - 0.4;
-            if (g3 >= 0 && g3 < mg3 && obsLat(i, ob2, cars[i].d)) { cars[i].s -= (mg3 - g3); if (cars[i].v > ob2.v) cars[i].v = Math.max(0, ob2.v); }
+            // nur echtes Auffahren (höchstens 0,8 m tief), in kleinen Schritten: zieht der Spieler von der Seite herüber, steckt
+            // das Auto tief „drin“ und wird vom Kontakt seitlich weggedrückt (Car Drive giveHit) statt hinter ihn gesetzt
+            if (g3 >= 0 && g3 < mg3 && mg3 - g3 < 0.8 && Math.abs(cars[i].d - ob2.d) < (P[i].w + ob2.w) / 2 - 0.15) { cars[i].s -= Math.min(mg3 - g3, 0.05); if (cars[i].v > ob2.v) cars[i].v = Math.max(0, ob2.v); }
           }
         }
         // 4) Runden, Ziel, Darstellung

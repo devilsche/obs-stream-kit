@@ -471,15 +471,17 @@
     // Mitspieler (o.peer): der andere Client rechnet denselben Kontakt bei sich – jeder nimmt nur seinen Massenanteil,
     // weich über die Teilschritte (zusammen einmal, nicht doppelt; kein Sprung)
     var peer = !!o.peer && invA > 0;
-    var share = peer ? clamp(mA / (mA + mP), 0.1, 0.9) : invA && oIn > 0.05 && oIn >= myIn ? Math.max(0.08, mA / (mA + mP)) * 0.45 : 1;
+    // o.give (KI-Auto mit eigener Ausweich-Lage, giveHit): beide geben nach Masse nach, voller Stoß, nie durchfahren
+    var give = !!o.give && invA > 0;
+    var share = give ? mA / (mA + mP) : peer ? clamp(mA / (mA + mP), 0.1, 0.9) : invA && oIn > 0.05 && oIn >= myIn ? Math.max(0.08, mA / (mA + mP)) * 0.45 : 1;
     // Steckt ein leichterer Rammer schon tiefer drin: weder schieben noch Stoß – er fährt durch (wie im Overlay, wo die Sim
     // fährt), statt mich Bild für Bild auf sein Tempo mitzunehmen
     // (auch wenn die Berührungsnormale beim Durchfahren umklappt – sonst ein Sprung um die halbe Breite; 0,45 m liegt
     // über dem Teilschritt CHUNK, eigenes Hineinfahren erreicht das nie)
-    if (!peer && invA && mA < mP * 0.9 && h.pen > 0.45) return { impact: 0, slide: 0, scrape: false, jx: 0, jz: 0, px: h.px, pz: h.pz, nx: nx, nz: nz, pen: h.pen, tx: tx, tz: tz };
+    if (!give && !peer && invA && mA < mP * 0.9 && h.pen > 0.45) return { impact: 0, slide: 0, scrape: false, jx: 0, jz: 0, px: h.px, pz: h.pz, nx: nx, nz: nz, pen: h.pen, tx: tx, tz: tz };
     // leichterer Schieber: keine Lagekorrektur (sie würde mich Bild für Bild mit seinem Tempo mitnehmen), nur der
     // begrenzte Stoß unten; gleich schwere/schwerere drängen weich nach Massenanteil ab
-    var lightPush = !peer && share < 1 && mA < mP * 0.9;
+    var lightPush = !give && !peer && share < 1 && mA < mP * 0.9;
     if (peer) {
       var corr = Math.min(h.pen * share * PEER_SOFT, PEER_CORR * (dtSub > 0 ? dtSub : SUB));
       car.x += nx * corr; car.z += nz * corr;
@@ -490,7 +492,7 @@
     var rvx = car.vx + car.r * rz - (o.vx || 0), rvz = car.vz - car.r * rx - (o.vz || 0);
     var vn = rvx * nx + rvz * nz, vt = rvx * tx + rvz * tz;
     var res = { impact: 0, slide: Math.abs(vt), scrape: false, jx: 0, jz: 0, px: h.px, pz: h.pz, nx: nx, nz: nz, pen: h.pen,
-      tx: vt < 0 ? -tx : tx, tz: vt < 0 ? -tz : tz };
+      tx: vt < 0 ? -tx : tx, tz: vt < 0 ? -tz : tz, give: give ? h.pen * (1 - share) : 0 };
     if (vn >= 0) return res;                            // trennt sich schon: nur Lage korrigieren
     var impact = -vn;
     var cn = rz * nx - rx * nz, ct = rz * tx - rx * tz;
@@ -500,7 +502,7 @@
     // Reifen hergeben (Masse × Haftung) – ein leichter Wagen bewegt einen Lkw kaum, gleich schwere drängen ab;
     // Aufprall-Stöße (hartes Auffahren) bleiben
     // (halbe Haftung: der Schieber lenkt ja nicht absichtlich in mich hinein – ein Anstupser drängt, wirft aber nicht raus)
-    if (!peer && share < 1 && dtSub > 0 && impact < CRASH_V) Jn = Math.min(Jn, 0.5 * mA * (o.grip || P.grip) * dtSub);
+    if (!give && !peer && share < 1 && dtSub > 0 && impact < CRASH_V) Jn = Math.min(Jn, 0.5 * mA * (o.grip || P.grip) * dtSub);
     // Ein leichterer Schieber auf fester Bahn gibt nie nach: ohne Grenze stieße er in jedem Teilschritt neu, bis ich
     // sein Tempo habe (ein Golf beschleunigt dann einen Bus wie ein Lkw). Je Kontakt bekommt er deshalb nur den Schwung,
     // den ein echter Stoß überträgt (reduzierte Masse × Anfahrtempo × (1 + e)), danach nur noch das weiche Drängen nach Haftung.
@@ -530,7 +532,7 @@
     // ein Anstupser am Heck, um mich aus der Kurve zu drehen; eigene Treffer und harte Aufpralle drehen voll
     // (auch beim Crash, wenn ein leichteres Auto mich anfährt: ein Golf dreht keinen Bus)
     // Mitspieler: der andere bekommt seinen Teil ebenfalls – zusammen nicht doppelt drehen; Anlehnen kaum
-    var turnK = peer ? (impact < CRASH_V ? 0.15 : 0.8) : impact < CRASH_V || (share < 1 && mA < mP * 0.9) ? 0.35 : 1;
+    var turnK = peer ? (impact < CRASH_V ? 0.15 : 0.8) : impact < CRASH_V || (!give && share < 1 && mA < mP * 0.9) ? 0.35 : 1;
     car.r += clamp((rz * jx - rx * jz) / I, -MAX_DR, MAX_DR) * turnK;
     var scrape = impact < CRASH_V;
     if (!scrape) {
@@ -577,6 +579,50 @@
     return k;
   }
 
+  // ---- KI-Autos geben nach: Ausweich-Lage off = { x, z (m), vx, vz (m/s) } zusätzlich zur Bahn der Sim ----
+  var GIVE_MAX = 2.5;
+  function newOff() { return { x: 0, z: 0, vx: 0, vz: 0 }; }
+  // Treffer h (collide mit o.give) auf das andere Auto: Lage sofort weg von mir, Tempo für die nächsten Teilschritte;
+  // keepV = Tempo in der Ausweich-Lage halten (Chatrennen: die Sim erfährt den Stoß erst über den Server)
+  function giveHit(off, o, h, keepV) {
+    var gx = -h.nx * h.give, gz = -h.nz * h.give, dvx = -h.jx / o.mass, dvz = -h.jz / o.mass;
+    off.x += gx; off.z += gz; o.x += gx; o.z += gz;
+    if (o.x0 != null) { o.x0 += gx; o.z0 += gz; }
+    o.vx = (o.vx || 0) + dvx; o.vz = (o.vz || 0) + dvz;
+    if (keepV) { off.vx += dvx; off.vz += dvz; }
+  }
+  // je Bild: ausrollen und weich zurück auf die Bahn (back = false: bleibt, der Aufrufer übergibt die Lage der Sim)
+  function offStep(off, dt, back) {
+    for (var t = Math.min(dt, 0.1); t > 1e-6; t -= SUB) {
+      var h = Math.min(SUB, t), k = back === false ? 0 : 4;
+      off.vx += (-k * off.x - 4 * off.vx) * h; off.vz += (-k * off.z - 4 * off.vz) * h;
+      off.x += off.vx * h; off.z += off.vz * h;
+    }
+    return off;
+  }
+  // Zwei KI-Autos überlappen sichtbar: beide nach Masse auseinander → { px, pz, nx, nz, impact, slide } oder null
+  function pairGive(a, b, offA, offB) {
+    var h = overlap(a, b); if (!h) return null;
+    var fa = isFinite(a.mass) ? b.mass / (a.mass + b.mass) : 0;
+    if (!isFinite(b.mass)) fa = 1;
+    var da = h.pen * fa, db = h.pen * (1 - fa);
+    offA.x += h.nx * da; offA.z += h.nz * da; a.x += h.nx * da; a.z += h.nz * da;
+    offB.x -= h.nx * db; offB.z -= h.nz * db; b.x -= h.nx * db; b.z -= h.nz * db;
+    var rx = a.vx - b.vx, rz = a.vz - b.vz;
+    h.impact = Math.max(0, -(rx * h.nx + rz * h.nz)); h.slide = Math.abs(-rx * h.nz + rz * h.nx);
+    return h;
+  }
+  // Berührung als Ganzes (map je Paar): → true, wenn sie jetzt hör- und sichtbar werden soll – beim ersten Kontakt
+  // immer (auch sanft), danach nur, wenn es deutlich härter kracht als bisher
+  function touch(map, key, t, impact) {
+    var e = map[key], fresh = !e || t - e.t > 0.3 || t < e.t;
+    if (fresh) { map[key] = { t: t, v: impact, at: t }; return true; }
+    e.t = t;
+    if (impact > e.v * 1.4 + 0.6 && t - e.at > 0.06) { e.v = impact; e.at = t; return true; }
+    e.v = Math.max(0, e.v - 0.05);
+    return false;
+  }
+
   var CHUNK = 0.3;
   function stepContacts(car, inp, dt, me, others, onHit) {
     others = others || [];
@@ -596,7 +642,7 @@
         var f = k / n, pose = o;
         if (o.x0 != null && f < 1) {
           pose = { x: o.x0 + (o.x - o.x0) * f, z: o.z0 + (o.z - o.z0) * f, yaw: o.yaw0 + wrapAngle(o.yaw - o.yaw0) * f,
-            len: o.len, w: o.w, shape: o.shape, vx: o.vx, vz: o.vz, mass: o.mass, grip: o.grip, peer: o.peer, c: o.c || o };
+            len: o.len, w: o.w, shape: o.shape, vx: o.vx, vz: o.vz, mass: o.mass, grip: o.grip, peer: o.peer, give: o.give, c: o.c || o };
         }
         var reach = (o.len + (me && me.len > 0 ? me.len : car.P.len)) / 2 + 1;
         if (Math.abs(pose.x - car.x) > reach || Math.abs(pose.z - car.z) > reach) continue;
@@ -613,6 +659,6 @@
 
   return {
     params: params, trackInfo: trackInfo, project: project, create: create, step: step, reset: reset,
-    speedKmh: speedKmh, nitroReady: nitroReady, impulse: impulse, kickHit: kickHit, kickStep: kickStep, overlap: overlap, outline: outline, roundedRect: roundedRect, collide: collide, stepContacts: stepContacts, CRASH_V: CRASH_V, MAX_STEER: MAX_STEER, NITRO_T: NITRO_T, REV_V: REV_V
+    speedKmh: speedKmh, nitroReady: nitroReady, impulse: impulse, kickHit: kickHit, kickStep: kickStep, GIVE_MAX: GIVE_MAX, newOff: newOff, giveHit: giveHit, offStep: offStep, pairGive: pairGive, touch: touch, overlap: overlap, outline: outline, roundedRect: roundedRect, collide: collide, stepContacts: stepContacts, CRASH_V: CRASH_V, MAX_STEER: MAX_STEER, NITRO_T: NITRO_T, REV_V: REV_V
   };
 });

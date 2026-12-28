@@ -935,7 +935,7 @@
     });
     var me = makeCar(s.car, TC.paintAt(s.car, s.paint), { loaded: ok[s.car], duck: s.duck, outfit: null });
     var simSeed = (Math.random() * 1e9) | 0;
-    var sim = ai.length ? Sim.create({ seed: simSeed, contactSpin: 0, track: T, laps: s.laps, finishWindow: 1e6, maxTime: s.laps * 100 + 120,
+    var sim = ai.length ? Sim.create({ seed: simSeed, contactSpin: 0, tight: true, track: T, laps: s.laps, finishWindow: 1e6, maxTime: s.laps * 100 + 120,
       cars: ai.map(function (c, i) { return { id: 'ai' + i, stats: c.st }; }) }) : null;
     // Startplatz des Spielers wie die Sim es täte: Zweierreihen, ungerade Zahl → neben dem letzten Gegner
     var k = ai.length, sP, dP;
@@ -1042,14 +1042,20 @@
       } else if (o.userData.solidMat) o.material = o.userData.solidMat;
     });
   }
+  // Lage eines KI-Autos im Bild: eine Sim-Stufe zurück, weich dazwischen, plus Ausweich-Lage. Kontakt und Bild nehmen
+  // DIESELBE Lage – die neueste Sim-Stufe liegt bei Tempo bis 0,45 m davor, dann krachte es neben dem sichtbaren Auto
+  function aiPose(c, i) {
+    var a = clamp((race.t - race.sim.time) / Sim.DT, 0, 1), q = race.sim.cars[i], p = race.prev[i] || q, f = c.off;
+    return { x: lerp(p.x, q.x, a) + (f ? f.x : 0), z: lerp(p.z, q.z, a) + (f ? f.z : 0), yaw: p.yaw + (q.yaw - p.yaw) * a, a: a };
+  }
   function drawAI() {
     if (!race.sim) return;
-    var a = clamp((race.t - race.sim.time) / Sim.DT, 0, 1);   // eine Sim-Stufe zurück, weich dazwischen
     race.ai.forEach(function (c, i) {
       var q = race.sim.cars[i], p = race.prev[i] || q;
       if (!c || q.ghost) return;   // Chatrennen: Piloten zeichnet rcDraw
       ghostCar(c, q.state === 'dnf');
-      placeCar(c, lerp(p.x, q.x, a), lerp(p.z, q.z, a), p.yaw + (q.yaw - p.yaw) * a + (c.kick ? c.kick.y : 0), lerp(p.roll, q.roll, a), lerp(p.pitch, q.pitch, a),
+      var o = aiPose(c, i), a = o.a;
+      placeCar(c, o.x, o.z, o.yaw + (c.kick ? c.kick.y : 0), lerp(p.roll, q.roll, a), lerp(p.pitch, q.pitch, a),
         lerp(p.steer, q.steer, a), p.spin + wrapAngle(q.spin - p.spin) * a);
     });
   }
@@ -1071,9 +1077,64 @@
   // KI der Sim: echte Bewegung = Bahntempo + seitlicher Schub vom letzten Rempler (sonst stieße man das Auto doppelt)
   function simVel(q, i) {
     var a = race.T.at(q.s), pv = race.sim.pushOf ? race.sim.pushOf(i) : 0;
-    return { vx: Math.cos(q.yaw) * q.v + a.nx * pv, vz: -Math.sin(q.yaw) * q.v + a.nz * pv };
+    var f = race.ai[i] && race.ai[i].off;
+    return { vx: Math.cos(q.yaw) * q.v + a.nx * pv + (f ? f.vx : 0), vz: -Math.sin(q.yaw) * q.v + a.nz * pv + (f ? f.vz : 0) };
   }
   function kickAI(o, h) { o.c.kick = Phys.kickHit(o.c.kick || { y: 0, v: 0 }, o, h); }
+  // KI-Auto weicht beim Kontakt aus (Lage nach Masse geteilt), solange es nicht schon GIVE_MAX neben seiner Bahn steht
+  function canGive(o) { var f = o.c.off || (o.c.off = Phys.newOff()); o.give = Math.hypot(f.x, f.z) < Phys.GIVE_MAX; }
+  // je Bild: KI-Autos, die sich sichtbar berühren, auseinander; Ausweich-Lage ausrollen. Solo übernimmt die Sim sie
+  // Stück für Stück (das Auto bleibt, wo es hingedrückt wurde), im Chatrennen kehrt es weich auf die gemeinsame Bahn zurück
+  function aiContacts(dt) {
+    if (!race.sim || !race.ai) return;
+    var L = [];
+    race.ai.forEach(function (c, i) {
+      var q = race.sim.cars[i];
+      if (!c || q.ghost || q.state === 'dnf') return;
+      var p = aiPose(c, i), v = simVel(q, i);
+      c.off = c.off || Phys.newOff();
+      L.push({ c: c, i: i, x: p.x, z: p.z, yaw: p.yaw + (c.kick ? c.kick.y : 0), len: c.len, w: c.w, shape: c.shape, vx: v.vx, vz: v.vz, mass: c.st.mass });
+    });
+    for (var a = 0; a < L.length; a++) for (var b = a + 1; b < L.length; b++) {
+      var A = L[a], B = L[b], r = (A.len + B.len) / 2;
+      if (Math.abs(A.x - B.x) > r || Math.abs(A.z - B.z) > r) continue;
+      var h = Phys.pairGive(A, B, A.c.off, B.c.off);
+      if (h && race.phase === 'race') contactFx('ai' + A.i + '-' + B.i, h, h.impact, 0.5);
+    }
+    L.forEach(function (o) {
+      var f = o.c.off;
+      Phys.offStep(f, dt, !!race.chat);
+      if (race.chat || !race.sim.nudge) return;
+      var k = 1 - Math.exp(-8 * dt), mx = f.x * k, mz = f.z * k, t = race.T.at(race.sim.cars[o.i].s), hx = Math.cos(t.yaw), hz = -Math.sin(t.yaw);
+      if (Math.hypot(mx, mz) < 1e-4) return;
+      race.sim.nudge(o.i, mx * hx + mz * hz, mx * t.nx + mz * t.nz);
+      f.x -= mx; f.z -= mz;
+    });
+  }
+  // Rempler zwischen KI-Autos, die die Sim meldet (kurz vor der sichtbaren Berührung): Ton und Funken dazwischen
+  function simPushes() {
+    var ev = race.sim && race.sim.events; if (!ev) return;
+    if (race.evN == null || race.evN > ev.length) race.evN = ev.length;
+    for (; race.evN < ev.length; race.evN++) {
+      var e = ev[race.evN]; if (e.type !== 'push' || race.t - e.t > 0.3) continue;
+      var i = -1, j = -1; race.sim.cars.forEach(function (q, k) { if (q.id === e.id) i = k; else if (q.id === e.other) j = k; });
+      var A = race.ai[i], B = race.ai[j]; if (!A || !B || A === B) continue;
+      var pa = aiPose(A, i), pb = aiPose(B, j), dx = pa.x - pb.x, dz = pa.z - pb.z, l = Math.hypot(dx, dz) || 1;
+      contactFx('ai' + Math.min(i, j) + '-' + Math.max(i, j), { px: (pa.x + pb.x) / 2, pz: (pa.z + pb.z) / 2, nx: dx / l, nz: dz / l }, Math.max(e.push || 0, (e.loss || 0) * 1.4), 0.5);
+    }
+  }
+  // Berührung hör- und sichtbar machen: je Paar einmal je Kontakt (Phys.touch), sanft = dumpfer Stoß, hart = Crash mit
+  // Splittern; weiter weg leiser. heavy = Gewicht des anderen 0…1. → Stärke 0…1 (0 = nichts Neues)
+  function contactFx(key, h, impact, heavy) {
+    var map = race.touch || (race.touch = {});
+    if (!Phys.touch(map, key, race.t, impact)) return 0;
+    var d = Math.hypot(h.px - race.pc.x, h.pz - race.pc.z), near = clamp(1.15 - d / 45, 0, 1);
+    if (near <= 0) return 0;
+    var lvl = clamp((0.6 + impact) / 18 * (0.55 + 0.9 * heavy), 0.06, 1);
+    if (FX) FX.crash(h.px, h.pz, lvl, h.nx, h.nz);
+    if (impact >= Phys.CRASH_V) sfx('crash', clamp(lvl * near, 0.05, 1)); else sfx('thud', false, clamp((1.6 + impact * 1.6) * near, 0.8, 8));
+    return lvl;
+  }
   function contactList() {
     var out = [];
     if (race.chat) {
@@ -1087,8 +1148,8 @@
         }
         var q = race.sim.cars[i];
         if (q.state === 'dnf') return;   // ausgeschieden: durchscheinend, man fährt hindurch
-        var o = poseOf(c, q.x, q.z, q.yaw, q.v, c.st.mass, simVel(q, i));
-        if (!q.ghost) { o.rq = q; o.i = i; }   // KI der Sim: Treffer gehen als Ereignis an alle (rcHitSend)
+        var p0 = q.ghost ? q : aiPose(c, i), o = poseOf(c, p0.x, p0.z, p0.yaw, q.v, c.st.mass, simVel(q, i));
+        if (!q.ghost) { o.rq = q; o.i = i; canGive(o); }   // KI der Sim: Treffer gehen als Ereignis an alle (rcHitSend)
         out.push(o);
       });
       return out;
@@ -1097,8 +1158,8 @@
       if (!c) return;
       var q = race.sim.cars[i];
       if (q.state === 'dnf') return;     // ausgeschieden: durchscheinend, man fährt hindurch
-      var o = poseOf(c, q.x, q.z, q.yaw, q.v, c.st.mass, simVel(q, i));
-      o.q = q; o.i = i; out.push(o);
+      var p1 = aiPose(c, i), o = poseOf(c, p1.x, p1.z, p1.yaw, q.v, c.st.mass, simVel(q, i));
+      o.q = q; o.i = i; canGive(o); out.push(o);
     });
     if (race.mp) race.remotes.forEach(function (c) {
       var r = c.smp; if (!r) return;
@@ -1144,7 +1205,11 @@
     var pc = race.pc, jx = clamp(-m.jx, -60, 60), jz = clamp(-m.jz, -60, 60);
     Phys.impulse(pc, jx, jz, m.px, m.pz, m.imp);   // Schub + Drehstoß im Kontaktpunkt
     if (c) c.contactAt = race.t;
-    if ((m.imp || 0) >= Phys.CRASH_V) { race.crashT = Math.max(race.crashT || 0, 0.25); pc.hitT = Math.max(pc.hitT || 0, 0.2); }
+    // auch hör- und sichtbar: vorher schob mich ein Treffer des anderen stumm weg
+    var ox = c && c.smp ? c.smp.x : pc.x - jx, oz = c && c.smp ? c.smp.z : pc.z - jz, dl = Math.hypot(pc.x - ox, pc.z - oz) || 1, mo = c ? c.st.mass : pc.P.mass;
+    var lv = contactFx('me-' + String(m.from), { px: isFinite(m.px) ? m.px : (pc.x + ox) / 2, pz: isFinite(m.pz) ? m.pz : (pc.z + oz) / 2, nx: (pc.x - ox) / dl, nz: (pc.z - oz) / dl }, m.imp || 0, mo / (mo + pc.P.mass));
+    if (lv && m.imp > 1) race.shake = Math.min(0.7, race.shake + lv * 0.55);
+    if ((m.imp || 0) >= Phys.CRASH_V) { pc.hitT = Math.max(pc.hitT || 0, 0.2); }
   }
   // Fremdauto für Anzeige + Kontakt: Puffer (ruhig, Vergangenheit), in der Nähe weich auf die Voraussage (Gegenwart)
   // überblendet – dort, wo man sich berühren kann, stimmen Bild und Kontakt mit der echten Lage überein
@@ -1255,26 +1320,21 @@
     Phys.stepContacts(pc, inp, dt, { len: race.me.len, w: race.me.w, shape: race.me.shape }, contactList(), function (o, h) {
       if (race.mp) clogHit(o, h);
       if (o.peer) peerHit(o, h);
+      if (o.give) Phys.giveHit(o.c.off, o, h, !!race.chat);
+      var cm = o.mass, key = 'me-' + (o.i != null ? o.i : o.c ? o.c.id : 'x'), fx = contactFx(key, h, h.impact, isFinite(cm) ? cm / (cm + pc.P.mass) : 0.8);
+      if (fx && h.impact > 1) race.shake = Math.min(0.7, race.shake + fx * 0.55);
       if (h.impact > 0 && o.q) nudgeAI(o, h);
       else if (h.impact > 0 && o.rq) rcHitAdd(o, h);
       if (h.impact >= Phys.CRASH_V) { if (!crash || h.impact > crash.impact) crash = h; }
       else if (h.slide > 1.5 && (!scrape || h.slide > scrape.slide)) scrape = h;
     });
     race.ai.forEach(function (c) { if (c && c.kick) Phys.kickStep(c.kick, dt); });
+    aiContacts(dt); simPushes();
     if (race.chat) rcHitSend();
     if (race.mp) {
       peerBumpSend();
       var dvj = Math.hypot(pc.vx - v0x, pc.vz - v0z);
       if (dvj > 3) clog({ k: 'dv', dv: r3(dvj), v0: r3(Math.hypot(v0x, v0z)), v1: r3(Math.hypot(pc.vx, pc.vz)), crash: crash ? r3(crash.impact) : null, dt: r3(dt) });
-    }
-    race.crashT = Math.max(0, (race.crashT || 0) - dt);
-    if (crash && race.crashT <= 0) {
-      var mP = pc.P.mass, mO = isFinite(crash.o.mass) ? crash.o.mass : mP * 4, heavy = mO / (mO + mP);
-      var lvl = clamp(crash.impact / 18 * (0.55 + 0.9 * heavy), 0.08, 1);
-      race.shake = Math.min(0.7, race.shake + lvl * 0.55);
-      race.crashT = 0.08;
-      if (FX) FX.crash(crash.px, crash.pz, lvl, crash.nx, crash.nz);
-      sfx('crash', lvl);
     }
     race.scrape = scrape && !crash ? clamp((scrape.slide - 1.5) / 14, 0.12, 1) : 0;
     if (race.scrape && FX) FX.scrape(scrape.px, scrape.pz, race.scrape, dt, scrape.tx, scrape.tz);

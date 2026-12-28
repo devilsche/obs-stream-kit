@@ -10,7 +10,8 @@
  *     per Wellenform-Vergleich (WSOLA) fein angesetzt, damit sich überlappende Körner nicht auslöschen.
  *   - Gas weg (off-load): Abfall-Mitschnitt genauso (fehlt er: Hochlauf dumpfer und leiser), dazu Knallen
  *   - Leerlauf: Schleife, unterhalb ~1,5 × Leerlauf eingeblendet
- *   - Turbo-Pfeifen (synthetisch, nach Ladedruck), Abblasen beim Gaswegnehmen
+ *   - Turbo-Pfeifen (synthetisch, nach Ladedruck), Abblasen beim Gaswegnehmen; mit opts.synth (Car Drive) als
+ *     Luftgeräusch mit träger Laderwelle (Model.charger) und berechnetem Abblasen (blowOff) statt Sinuston + Aufnahme
  *   - Begrenzer: unter Last am Begrenzer (Stand/ausgekuppelt, Gang gehalten) Kraftstoff-Schnitte 5–20 / s je Motorart –
  *     Pegel-Einbruch + kurz tiefere Tonhöhe je Schnitt, auf der Audio-Uhr geplant, manche Motorarten knistern dazu
  *   - gleichbleibende Drehzahl (Höchsttempo, Begrenzer): langes Fenster mit zufälligen Sprüngen und unregelmäßigem
@@ -129,6 +130,15 @@
       if (c && c.k === k) return c;
       c = Object.assign({ k: k }, TUNE_DEF, TUNE[k] || {}, spec && spec.tuneOv || {});   // tuneOv: Car editor (soundSpec)
       if (spec) spec._tune = c;
+      return c;
+    },
+    // Turbolader (Car Drive, opts.synth): c = { n Laderwelle 0…1, p Ladedruck 0…1 }. Die Welle läuft träge hoch und
+    // dreht ohne Gas lange nach, der Druck fällt sofort (Drosselklappe zu) – darum pfeift er beim Schalten nicht neu los
+    charger: function (c, load, rf, dt) {
+      var want = clamp((rf - 0.18) * 1.5, 0, 1) * (0.25 + 0.75 * load);
+      c.n = (c.n || 0) + (want - (c.n || 0)) * (1 - Math.exp(-dt / (want > (c.n || 0) ? 0.55 : 1.1)));
+      var wp = c.n * c.n * load;
+      c.p = (c.p || 0) + (wp - (c.p || 0)) * (1 - Math.exp(-dt / (wp > (c.p || 0) ? 0.15 : 0.06)));
       return c;
     },
     // Übersetzungen: oberster Gang 1, erster Gang erreicht den Begrenzer bei g1 · vmax; dazwischen geometrisch
@@ -840,6 +850,27 @@
         s.onended = function () { try { g.disconnect(); } catch (e) { /* schon getrennt */ } };
       }
 
+      // Abblasen (Car Drive): Luftstoß „pschh“ – Rauschen, dessen Band beim Entspannen absinkt; flut = Flattern (Luft
+      // schlägt durch den Verdichter zurück: Stöße, die langsamer und schwächer werden). a = Stärke, len in s
+      function blowOff(a, len, flut) {
+        var w = ctx.currentTime + 0.01, s = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), f = ctx.createBiquadFilter(), g = ctx.createGain(), k = a * MIX * gainK * lastAtt;
+        s.buffer = noiseBuf();
+        hp.type = 'highpass'; hp.frequency.value = 450;
+        f.type = 'bandpass'; f.Q.value = 0.7;
+        f.frequency.setValueAtTime(3400 + Math.random() * 900, w); f.frequency.exponentialRampToValueAtTime(1100 + Math.random() * 300, w + len);
+        g.gain.setValueAtTime(0.0001, w);
+        if (flut) {
+          for (var x = 0, i = 0; x < len; i++) {
+            var per = 0.036 + 0.006 * i + Math.random() * 0.005, h = Math.max(0.0002, k * Math.exp(-2.6 * x / len));
+            g.gain.exponentialRampToValueAtTime(h, w + x + per * 0.22); g.gain.exponentialRampToValueAtTime(h * 0.12, w + x + per); x += per;
+          }
+          g.gain.exponentialRampToValueAtTime(0.0001, w + len + 0.08);
+        } else { g.gain.exponentialRampToValueAtTime(k, w + 0.012); g.gain.exponentialRampToValueAtTime(k * 0.35, w + len * 0.35); g.gain.exponentialRampToValueAtTime(0.0001, w + len); }
+        s.connect(hp); hp.connect(f); f.connect(g); g.connect(pan || out);
+        s.start(w, Math.random() * 1.2, len + 0.12);
+        s.onended = function () { try { g.disconnect(); } catch (e) { /* schon getrennt */ } };
+      }
+
       var v = {
         type: type,
         update: function (dt, p) {
@@ -933,7 +964,21 @@
           }
           // Turbo: Ladedruck folgt Last × Drehzahl träge (Aufladen ~0,6 s, Abfall schnell); Klang je Motorart (TUNE.tb):
           // Pfeifen 2,5–7 kHz + Abblasventil, beim Diesel tiefes Rauschen (großer, träger Lader) und leises Zischen
-          if (turbo) {
+          if (turbo && turbo.air) {
+            // Car Drive: Laderpfeifen als schmales, unruhiges Luftband + Ansaughauch, fast kein reiner Ton
+            var ch = Model.charger(turbo.ch, loadS, rpm / sp.red, dt); boost = ch.p;
+            var fw = (1500 + 4300 * Math.pow(ch.n, 1.4)) * dop * (1 + wob * 0.6);
+            turbo.g.gain.setTargetAtTime((0.25 * ch.n * ch.n + 0.75 * ch.p) * 0.15 * MIX * gainK * att, t, 0.05);
+            turbo.bp.frequency.setTargetAtTime(fw, t, 0.05); turbo.o.frequency.setTargetAtTime(fw, t, 0.05);
+            turbo.br.frequency.setTargetAtTime(700 + 1100 * ch.n, t, 0.08);
+            turbo.peak = Math.max(ch.p, (turbo.peak || 0) * Math.exp(-dt / 0.25));
+            if (lastThr > 0.5 && thr < 0.2 && turbo.peak > 0.25 && t > turbo.hissT) {
+              var fl = type === 't4' && Math.random() < 0.35;
+              blowOff((fl ? 0.3 : 0.22) * (0.4 + 0.6 * turbo.peak), 0.28 + 0.3 * turbo.peak, fl); turbo.hissT = t + 0.6;
+            } else if (st.shifted > 0 && thr > 0.5 && turbo.peak > 0.35 && t > turbo.hissT) {
+              blowOff(0.09 * turbo.peak, 0.16, false); turbo.hissT = t + 0.3;   // Schalten: nur ein kurzes Pusten
+            }
+          } else if (turbo) {
             var tb = tn.tb, want = clamp((rpm / sp.red - 0.25) * 1.5, 0, 1) * loadS;
             boost += (want - boost) * (1 - Math.exp(-dt / (want > boost ? (tb.tone ? 0.6 : 1.1) : 0.15)));
             turbo.g.gain.setTargetAtTime((sp.boost === true ? 0.12 : +sp.boost || 0.12) * MIX * boost * gainK * att, t, 0.05);
@@ -1152,6 +1197,13 @@
             if (pan) tg.connect(pan); else tg.connect(out);
             o.start(); n.start();
             turbo = { o: o, n: n, g: tg, bp: bp, hissT: 0 };
+            if (opts.synth && tbc.tone) {
+              var br = ctx.createBiquadFilter(), bg = ctx.createGain();
+              turbo.air = true; turbo.ch = { n: 0, p: 0 }; turbo.br = br;
+              bp.Q.value = 9; ng.gain.value = 1; og.gain.value = 0.035;
+              br.type = 'bandpass'; br.frequency.value = 700; br.Q.value = 0.6; bg.gain.value = 0.3;
+              n.connect(br); br.connect(bg); bg.connect(tg);
+            }
           }
           started = true;
         });

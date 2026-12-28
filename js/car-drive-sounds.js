@@ -60,6 +60,19 @@
     function activate() {
       snd.silence();
       snd.crash = function (level) { hit(clamp(level || 0, 0, 1)); };
+      // Nitro: Gasstoß (Zischen, das abfällt) + tiefes Fauchen über die Schubdauer – ohne Pfeifton
+      snd.nitro = function () {
+        var t = ctx.currentTime, b = ctx.createBuffer(1, Math.round(ctx.sampleRate * 2.4), ctx.sampleRate), d = b.getChannelData(0);
+        for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        [['bandpass', 5200, 2400, 0.5, 0.11, 0.015, 0.7], ['bandpass', 420, 260, 0.8, 0.3, 0.12, 2.1]].forEach(function (x) {
+          var s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+          s.buffer = b; f.type = x[0]; f.Q.value = x[3];
+          f.frequency.setValueAtTime(x[1], t); f.frequency.exponentialRampToValueAtTime(x[2], t + x[6]);
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(x[4], t + x[5]);
+          g.gain.setTargetAtTime(0.0001, t + x[5] + 0.05, x[6] / 4);
+          s.connect(f); f.connect(g); g.connect(snd.master); s.start(t); s.stop(t + x[6] + 0.2);
+        });
+      };
       snd.thud = function (heavy, v) { hit(clamp((v != null ? v : heavy ? 8 : 3) / 18, 0.05, 1) * 0.9); };
       // leichtes Rutschen: heller, leiser Reifen; quer: der zweite, kreischende dazu
       snd.skid = function (level) {

@@ -530,6 +530,11 @@ if (bankJ) {
   ok(ds.on.every(function (o) { return !o.from; }), 'dsl: keine geliehenen Hochläufe');
   ok(tbd.tone === 0 && tbd.hi <= 1500 && tbd.hiss && ds.boost <= 0.04, 'dsl: Lader tief und leise, kein Pfeifton/Abblasventil');
   ok(M.tune({ type: 't4' }).tb.tone === 1 && M.tune({ type: 't4' }).tb.lo === 2500, 'Benziner-Turbo unverändert (Pfeifen 2,5–7 kHz)');
+  // Lader in Car Drive: baut träge auf, Druck fällt beim Gaswegnehmen sofort, die Welle dreht nach
+  var cg = { n: 0, p: 0 }, k0; for (k0 = 0; k0 < 12; k0++) M.charger(cg, 1, 0.9, 1 / 60);
+  var early = cg.p; for (; k0 < 180; k0++) M.charger(cg, 1, 0.9, 1 / 60);
+  var full = cg.p; for (k0 = 0; k0 < 15; k0++) M.charger(cg, 0, 0.9, 1 / 60);
+  ok(early < 0.25 && full > 0.8 && cg.p < 0.1 && cg.n > 0.7, 'Car-Drive-Lader: nach 0,2 s ' + early.toFixed(2) + ', voll ' + full.toFixed(2) + ', 0,25 s ohne Gas Druck ' + cg.p.toFixed(2) + ' / Welle ' + cg.n.toFixed(2));
   // echte Stücke (ffmpeg dekodiert): nach dem Angleich an jeder Übergabe ±2 dB
   var cp = require('child_process'), hasFF = !cp.spawnSync('ffmpeg', ['-version']).error;
   if (hasFF) {
