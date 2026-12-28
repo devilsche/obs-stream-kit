@@ -5,6 +5,7 @@
  *   A.cars(cars, me, cam, dt[, cockpit])  je Bild; ohne Aufruf (Menü, Pause) wird nach 0,4 s alles leise
  *   A.crash(h, abstand, mine)      Treffer mit Schaden; h.mat = 'rail' | 'tyre' | 'car' (sonst aus der Lage erraten)
  *   A.hit(v, rutsch), A.quiet()    Streifen und Schrammen des eigenen Autos
+ *   A.show(schau, cam, me, dt)      Flugzeug, Raketen und Sandsturm der Wüstenstrecke (audio-show.js), nach A.cars aufrufen
  *   A.stats()                      Promise { voices, shots, min (Begrenzer), peak, bad }
  *
  * Wege: eigener Motor | außen (Gegner, Umgebung, Abrollen) | innen (Körperschall) → je nach Kamera gefiltert → Hall → Lautstärke →
@@ -13,6 +14,7 @@
  * mehr Motorraum, von hinten mehr Auspuff. Ohne AudioWorklet (Seite ohne https) spielen die Aufnahmen aus js/car-engine-audio.js. */
 import { DATA } from './engines.js';
 import { build } from './track.js';
+import { createShowSound } from './audio-show.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), SND = new URL('../assets/sounds/', import.meta.url).href;
 // Motorarten ohne eigenes Modell; v8h über 8800/min ist die Flachwelle (Porsche 918)
 const ALIAS = { i6: 'i6t', v6t: 'i6t', v8t: 'v8m', v10: 'v8p', v12: 'v8p', f1: 'v8p', dsl: 'd4' }, OLD = { v8h: 'v8f', v8p: 'v8f', i6t: 'i6', b4a: 'i4', b4w: 'i4', d4: 'dsl', d6: 'dsl' };
@@ -56,7 +58,10 @@ export function createAudio(vol, o = {}) {
   shots.rubber = [0, 1, 2].map((k) => gen(0.5, (d, n, sr) => { let a = 0, b = 0, p = 0; for (let i = 0; i < n; i++) { const t = i / sr; a += (rnd() - a) * 0.05; b += (a - b) * 0.12; p += (62 + 46 * Math.exp(-t * 26) + k * 7) / sr; d[i] = Math.sin(6.283 * p) * Math.exp(-t * 13) * (1 - Math.exp(-t * 500)) + b * 5 * Math.exp(-t * 17) + (t > 0.09 ? 0.35 * Math.sin(6.283 * 74 * t) * Math.exp(-(t - 0.09) * 20) : 0); } }));
   shots.boom = [0, 1].map((k) => gen(0.6, (d, n, sr) => { let a = 0, p = 0; for (let i = 0; i < n; i++) { const t = i / sr; a += (rnd() - a) * 0.03; p += (38 + 60 * Math.exp(-t * 30) + k * 6) / sr; d[i] = Math.sin(6.283 * p) * Math.exp(-t * 9) + a * 3 * Math.exp(-t * 12); } }));
   shots.bump = [0, 1].map((k) => gen(0.22, (d, n, sr) => { let a = 0; for (let i = 0; i < n; i++) { const t = i / sr; a += (rnd() - a) * 0.09; d[i] = Math.sin(6.283 * (78 + k * 15) * t) * Math.exp(-t * 30) + a * 1.6 * Math.exp(-t * 40); } }));
-  shots.stone = [0, 1, 2, 3].map((k) => gen(0.09, (d, n, sr) => { const f = [820, 1330, 1870, 2600][k]; for (let i = 0; i < n; i++) { const t = i / sr; d[i] = (Math.sin(6.283 * f * t) + 0.6 * Math.sin(6.283 * f * 1.71 * t)) * Math.exp(-t * 95) + rnd() * 0.7 * Math.exp(-t * 420); } }));
+  shots.stone = [0, 1, 2, 3].map((k) => gen(0.12, (d, n, sr) => { let a = 0; const f = [150, 215, 290, 380][k]; for (let i = 0; i < n; i++) { const t = i / sr; a += (rnd() - a) * 0.16; d[i] = Math.sin(6.283 * f * t) * Math.exp(-t * 75) + a * 1.6 * Math.exp(-t * 130); } }));
+  // Sand und Schotter: dumpfes Rollen und einzelne knirschende Körner (kurze gefilterte Stöße, viele leise, wenige laute) statt gleichmäßigem Rauschen
+  loops.dirt = (() => { const b = gen(6, (d, n, sr) => { let a = 0, q = 0; for (let i = 0; i < n; i++) { const t = i / sr; a += (rnd() - a) * 0.014; q += (a - q) * 0.02; d[i] = q * 4.2 * (0.8 + 0.2 * Math.sin(6.283 * t / 1.5)); }
+    for (let k = 0; k < 6 * 190; k++) { const at = Math.floor(Math.random() * n), u = Math.random(), g = 0.05 + 0.5 * u ** 5, f = 320 + 1300 * Math.random() * (1 - 0.6 * u), len = Math.round(sr * (0.006 + 0.016 * u)), w = 2 * Math.sin(Math.PI * f / sr); let l = 0, v = 0; for (let i = 0; i < len * 3; i++) { const e = i < len ? Math.sin(Math.PI * i / len) : 0; l += w * v; v += w * (rnd() * e - l - 0.7 * v); d[(at + i) % n] += v * g * 2.4; } } }); return { b, ls: 0, le: b.duration }; })();
   // Randstein: Zähne alle 0,6 m, Puffer für 10 m/s, Abspielrate = Tempo
   loops.kerb = (() => { const T0 = 0.06, N = 20, b = gen(T0 * N, (d, n, sr) => { for (let z = 0; z < N; z++) { const at = Math.round(z * T0 * sr), g = 0.75 + 0.5 * Math.random(); let a = 0; for (let i = 0; i < sr * 0.055; i++) { const t = i / sr; a += (rnd() - a) * 0.16; d[(at + i) % n] += g * (Math.sin(6.283 * 52 * t) * Math.exp(-t * 70) + a * 1.3 * Math.exp(-t * 95)); } } }); return { b, ls: 0, le: b.duration }; })();
   function shot(kind, gain, rate = 1, bus = out, pan = 0, cut = 0) {
@@ -76,6 +81,7 @@ export function createAudio(vol, o = {}) {
   /* ---------- je Bild ---------- */
   // Meer: zwei Wellen je 14 s, die anrollen, brechen und zurücklaufen
   if (o.T?.def?.sea) loops.sea = (() => { const b = gen(14, (d, n, sr) => { let a = 0, l = 0; for (let i = 0; i < n; i++) { const t = i / sr / 14 * 2, u = t - Math.floor(t), w = Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.35)), 3), x = rnd(); a += (x - a) * 0.05; l += (x - l) * 0.35; d[i] = a * (0.9 + 1.6 * w) + l * (0.1 + 0.55 * w * w); } }); return { b, ls: 0, le: b.duration }; })();
+  const showy = o.T?.def?.sand ? createShowSound({ gen, loops, shots, set, shot, out, inn }) : null;
   let T = o.T || null, tn = 0, tk = -1, stand = null, fresh = 0, idle = true, inside = -1, airT = 0, crowd = 0, cheerT = 0, cele = 0, lastHit = 0, susp = null, stoneT = 0, bumpT = 0, meC = null, camP = [0, 0, 0], held = true; const MAXV = o.voices ?? 6;
   function track() { if (T) return; try { T = build(); } catch { T = { none: true }; } }
   function place() { if (stand) return stand; track(); if (T.none) return (stand = { x: 1e9, z: 0, tx: 0, tz: 1, y: 0 }); const sd = T.def?.stand || -1, p = T.point(25, sd * (T.rail(25, sd) + 15)); return (stand = { x: p[0], y: p[1] + 4, z: p[2], tx: T.TX[25], tz: T.TZ[25] }); }
@@ -120,8 +126,9 @@ export function createAudio(vol, o = {}) {
     set('skid1#s', 0.055 * lim * go, 0.62 * tr, 900, 0, out, 0.09); set('skid1', 0.17 * ts * Math.pow(f, 1.25) * go, tr * wob * (0.95 + 0.12 * f - 0.05 * sp), 9000, 0, out, f > 0 ? 0.05 : 0.09); set('skid2', 0.16 * ts * Math.pow(r, 1.4) * go, tr * wob * (0.9 + 0.12 * r), 9000, 0, out, r > 0 ? 0.06 : 0.1);
     // Abrollen, Randstein, Kies, Gras
     set('road', (0.105 * Math.pow(sp, 1.15) * as + 0.03 * lim), 0.72 + 0.5 * sp, k ? 1500 : 9000, 0, k ? inn : out); set('kerb', 0.3 * Math.min(1, kb * 1.6) * clamp(v / 9, 0, 1), v / 10, k ? 700 : 3500, 0, inn, 0.03);
-    set('gravel', 0.26 * gv * clamp(v / 14, 0, 1), 0.82 + 0.35 * sp, k ? 5000 : 14000, 0, k ? inn : out); set('gravel#g', 0.17 * gr * clamp(v / 18, 0, 1), 0.68 + 0.3 * sp, 750, 0, k ? inn : out); set('forest#g', 0.09 * gr * clamp(v / 16, 0, 1), 1.5, 5000, 0, out);
-    if (gv > 0 && v > 4) { stoneT -= dt; if (stoneT < 0) { stoneT = 0.02 + Math.random() * 0.22 / (gv * clamp(v / 15, 0.3, 2)); shot('stone', (0.05 + 0.13 * Math.random()) * (k ? 1.2 : 0.8), 0.7 + 0.7 * Math.random(), inn, Math.random() - 0.5, k ? 2600 : 0); } }
+    // im Sand rollt es dumpf, quer schiebend wird es lauter und heller; Gras und weiches Gelände noch dumpfer
+    const roll = clamp(v / 16, 0, 1), dig = on ? clamp(num(sd) * 0.8, 0, 1) : 0, dry = T?.def?.sand; set('dirt', (0.2 + 0.14 * dig) * gv * roll, 0.8 + 0.35 * sp + 0.08 * dig, (k ? 900 : 2200) + 1500 * dig + 900 * sp, 0, k ? inn : out, 0.1); set('dirt#g', (dry ? 0.17 : 0.13) * gr * roll, 0.66 + 0.25 * sp, k ? 420 : 800, 0, k ? inn : out, 0.1); set('forest#g', dry ? 0 : 0.09 * gr * clamp(v / 16, 0, 1), 1.5, 5000, 0, out);
+    if (gv > 0 && v > 6) { stoneT -= dt; if (stoneT < 0) { stoneT = 0.12 + Math.random() * 0.9 / (gv * clamp(v / 15, 0.3, 2)); shot('stone', 0.03 + 0.11 * Math.random() ** 2, 0.8 + 0.5 * Math.random(), inn, Math.random() - 0.5, k ? 900 : 2200); } }
     // Wind: wächst mit dem Quadrat, im Windschatten weniger
     let lee = 0; for (const c of cars) if (c !== me) { const dx = c.cur.x - me.cur.x, dz = c.cur.z - me.cur.z, a = dx * me.fx + dz * me.fz, q = Math.abs(dx * me.rx + dz * me.rz); if (a > 2 && a < 28 && q < 1.6) lee = Math.max(lee, (1 - a / 28) * (1 - q / 1.6)); }
     const wd = 0.2 * Math.pow(sp, 2.1) * (1 - 0.35 * lee) * (k ? 0.85 : w ? 1.15 : 0.9); set('wind', wd, 0.85 + 0.3 * sp, (k ? 500 : 900) + (k ? 2300 : 6000) * sp * sp, 0, inn, 0.12);
@@ -140,7 +147,7 @@ export function createAudio(vol, o = {}) {
     // Zieleinlauf: der Erste und das eigene Auto bringen die Tribüne zum Toben
     for (const c of cars) if (c.done && !c._cheer) { c._cheer = true; if (c === me || !cars.some((x) => x !== c && x._cheer)) { cele = 12; cheerT = 0; shot('cheer', g * 0.6, 1, out, pan, cut); } }
     if (held && !me.held && me.dmg) { cele = Math.max(cele, 4); cheerT = 0; } held = me.held && cars.every((c) => c.held);
-    const q = clamp(1 - me.speed / 45, 0.15, 1) * 0.055 * (T.def?.sea ? 0.45 : 1) * (1 - tn); if (T.def?.sea) { const n = T.def.sea(camP[0], camP[2]) * (1 - tn) * clamp(1.15 - me.speed / 60, 0.3, 1); set('sea', 0.2 * n, 1, 7000, 0.35, out, 0.4); set('sea#r', 0.13 * n, 0.83, 5000, -0.3, out, 0.4); } set('forest', q, 1, 9000, -0.7, out, 0.4); set('forest#r', q, 0.93, 9000, 0.7, out, 0.4);
+    const q = clamp(1 - me.speed / 45, 0.15, 1) * 0.055 * (T.def?.sea ? 0.45 : 1) * (1 - tn); if (T.def?.sea) { const n = T.def.sea(camP[0], camP[2]) * (1 - tn) * clamp(1.15 - me.speed / 60, 0.3, 1); set('sea', 0.2 * n, 1, 7000, 0.35, out, 0.4); set('sea#r', 0.13 * n, 0.83, 5000, -0.3, out, 0.4); } if (!showy) { set('forest', q, 1, 9000, -0.7, out, 0.4); set('forest#r', q, 0.93, 9000, 0.7, out, 0.4); }
   }
   // Woran ist das Auto gestoßen? Reifenstapel, anderes Auto oder Leitplanke – aus der Lage des Treffers
   function material(h, c) {
@@ -159,6 +166,7 @@ export function createAudio(vol, o = {}) {
     cars(cars, me, cam, dt, cockpit) {
       if (!me || !cam) return; if (!me.fx && !me.fz) return; fresh = performance.now(); idle = false; meC = me; camP = [cam.position.x, cam.position.y, cam.position.z]; const w = cockpit ? 2 : view(me, cam); room(me, w); motors(cars, me, cam, dt, w); ground(me, cars, dt, w, cam); people(cars, me, cam, dt);
     },
+    show(s, cam, me, dt) { if (showy && s && me) showy(s, cam, me, dt, inside); },
     hit(v, slide) { const t = performance.now(); if (v > 0.8 && v < 2.2 && t - lastHit > 160) { lastHit = t; bang(Math.min(0.18, v / 14), material(null, meC), true, 0, 0); } const s = clamp(slide / 30, 0, 1), sp = clamp(slide / 45, 0, 1); set('scrape1', 0.24 * Math.min(s, 1 - 0.6 * s), 0.8 + 0.35 * sp, inside === 2 ? 4200 : 16000, 0, inn, 0.03); set('scrape2', 0.28 * s * s, 0.8 + 0.3 * sp, inside === 2 ? 4200 : 16000, 0, inn, 0.03); }, quiet() { set('scrape1', 0, 1, 16000, 0, inn, 0.08); set('scrape2', 0, 1, 16000, 0, inn, 0.08); },
     crash(h, d, mine) { const t = performance.now(), k = clamp(h.dv / 13, 0.03, 1); if ((!mine && (k * falloff(d, 8) < 0.03 || t - lastHit < 90))) return; lastHit = t; const q = V.get(h.car); bang(k, material(h, h.car), mine, d, mine ? clamp(-(h.x || 0) * 0.5, -0.6, 0.6) : q && q.now ? q.now.pan : 0); },
     stop() { V.forEach(drop); V.clear(); hush(); live.forEach((x) => { try { x.s.stop(); } catch { /* schon aus */ } }); live.length = 0; inside = -1; susp = null; crowd = cele = airT = 0; S.silence(); },

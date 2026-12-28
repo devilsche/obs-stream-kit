@@ -98,7 +98,7 @@ function tick(dt) {
   // Detailstufe nach Größe im Bild statt nach Entfernung: die Streckenkameras zoomen stark
   for (const c of cars) { const p = c.model.root.position; eye.position.copy(cam.position).sub(p).multiplyScalar(Math.min(1, o.zoom)).add(p); c.model.pose(c.v, c, eye, o.kind === 'hood' && c === o.car, dt); if (p.distanceTo(eye.position) < 90) fx.car(c, c.v, dt, c.id + '_'); }
   cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); world.update(dt, cam, o.focus); if (world.show) post.storm(world.show(dt, { cars, me: o.car, clock: race.clock, net: true, storm: !pod }), dt); post.eye(world.eye()); R.info.reset(); const by = (c) => c.model.root.position.distanceToSquared(o.car.model.root.position);
-  post.render(world.scene, cam, [...cars].sort((a, b) => by(a) - by(b)).map((c) => c.model), dt, 0); tags.draw(cars, o.car, cam, !['grid', 'lights', 'podium'].includes(o.kind)); sound(() => { audio.cars(cars, o.car, cam, dt, false); audio.quiet(); });
+  post.render(world.scene, cam, [...cars].sort((a, b) => by(a) - by(b)).map((c) => c.model), dt, 0); tags.draw(cars, o.car, cam, !['grid', 'lights', 'podium'].includes(o.kind)); sound(() => { audio.cars(cars, o.car, cam, dt, false); audio.show(world.show, cam, o.car, dt); audio.quiet(); });
 }
 
 window.__stage = {

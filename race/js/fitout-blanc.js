@@ -5,8 +5,8 @@ import { screen, map, txt, NIGHT } from './fitout-screens.js';
 import { label, text } from './fitout-truck.js';
 export function blanc() {
   const body = new THREE.Group(), at = (x, y, z, nx, ny, nz) => { const D = new THREE.Group(); D.position.set(x, y, z); D.lookAt(x + nx, y + ny, z + nz); body.add(D); return D; };
-  const sign = (D, w, h) => label(D, w, h, (x, W, H) => { x.fillStyle = '#15171a'; x.fillRect(0, 0, W, H); x.strokeStyle = '#d8dadd'; x.lineWidth = H * 0.035; x.strokeRect(H * 0.06, H * 0.06, W - H * 0.12, H - H * 0.12); text(x, 'BLANC 2', W / 2, H * 0.54, H * 0.6, '#eceef0', 800); }, 0, 0, 0, 1024, { transparent: false, roughness: 0.45 });
-  sign(at(0, 0.555, 2.366, 0, -0.02, 1), 0.46, 0.1); sign(at(0, 0.715, -2.472, 0, 0.24, -0.97), 0.46, 0.1);
+  const sign = (D, w, h) => label(D, w, h, (x, W, H) => { x.fillStyle = '#15171a'; x.fillRect(0, 0, W, H); x.strokeStyle = '#d8dadd'; x.lineWidth = H * 0.035; x.strokeRect(H * 0.06, H * 0.06, W - H * 0.12, H - H * 0.12); text(x, 'BLANC', W * 0.42, H * 0.54, H * 0.62, '#eceef0', 800); const X = W * 0.83, Y = H / 2, r = H * 0.27; x.lineWidth = H * 0.075; x.beginPath(); for (let i = 0; i < 6; i++) x.lineTo(X + Math.sin(i / 3 * Math.PI) * r, Y - Math.cos(i / 3 * Math.PI) * r); x.closePath(); x.stroke(); x.beginPath(); x.moveTo(X - r * 0.35, Y + r * 0.45); x.lineTo(X + r * 0.35, Y - r * 0.45); x.stroke(); }, 0, 0, 0, 1024, { transparent: false, roughness: 0.45 });
+  sign(at(0, 0.607, 2.362, 0, 0.0, 1), 0.46, 0.1); sign(at(0, 0.715, -2.472, 0, 0.24, -0.97), 0.46, 0.1);
   // Kombiinstrument: links Akku und Räder, rechts Karte; in der Mitte liegt die Anzeige aus dash-ev.js davor
   screen(body, [0.3915, 1.1346, 0.5668], [0, 0.4, -0.917], 0.29, 0.082, (x, w, h) => {
     x.fillStyle = '#05070a'; x.fillRect(0, 0, w, h); map(x, w * 0.79, 0, w * 0.21, h, { ...NIGHT, way: '#57d3f2' }, 17); const X = w * 0.105; txt(x, 'Battery', X, 40, 25, '#9fb0bd', 600, 'center');

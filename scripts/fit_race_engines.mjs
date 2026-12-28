@@ -61,6 +61,8 @@ function evaluate(type, over, max) { const L = refs(type).map((r) => { const R =
 const SPEC = { v8h: [900, 8300], v8p: [1000, 9150], i6t: [850, 7500], b4a: [850, 5000], b4w: [850, 5600], d4: [850, 4600], d6: [600, 2900], i4: [900, 7250], t4: [900, 6600], i6: [800, 7800], f6: [900, 7600], v8m: [750, 6000], v8f: [1100, 8000], v6t: [950, 8000], v8t: [700, 7000], v10: [1000, 8700], v12: [1000, 8800] };
 const spec = (t) => ({ idle: (SPEC[t] || [800, 7000])[0], red: (SPEC[t] || [800, 7000])[1] });
 // Suchraum: [untere, obere Grenze, Schritt relativ]
+// v8m ist von Hand nachgestimmt (race/js/engines.js): die Anpassung hatte den Ton durch Rauschen ersetzt (hiss 1.75, über 250 Hz 90 % Rauschen).
+// Beim nächsten Lauf v8m auslassen oder die Grenze für hiss und air vorher senken.
 const BOX = { un: [0.03, 0.35], w: [24, 100], push: [0.05, 1.2], x: [0, 1], refl: [0.1, 0.8], refl2: [0, 0.7], steep: [0, 0.8], hiss: [0.05, 3], hf: [350, 4000], air: [0, 1], jit: [0.02, 0.09], in: [0, 1.2], ifr: [90, 700], mech: [0.02, 1.2], knock: [0.1, 1.6], fan: [0.1, 1.2], muf0: [250, 3000], muf1: [700, 9000], pipe: [0.5, 1.6], tail: [0.5, 1.8], hdrs: [0.3, 3], drv: [0.5, 2.5] };
 const get = (C, k) => k === 'muf0' ? C.muf[0] : k === 'muf1' ? C.muf[1] : k === 'pipe' || k === 'tail' || k === 'hdrs' ? 1 : C[k];
 function build(type, p) { const C = TYPES[type], o = {}; for (const k in p) if (!['muf0', 'muf1', 'pipe', 'tail', 'hdrs'].includes(k)) o[k] = p[k]; o.muf = [p.muf0, Math.max(p.muf0, p.muf1)]; o.pipe = C.pipe.map((v) => v * p.pipe); o.tail = C.tail.map((v) => v * p.tail); const m = mean(C.hdr); o.hdr = C.hdr.map((v) => m + (v - m) * p.hdrs); return o; }

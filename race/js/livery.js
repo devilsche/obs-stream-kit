@@ -12,7 +12,7 @@ export const seedOf = (t) => { let h = 7; for (const c of t) h = (h * 31 + c.cod
 // list = [{ cls, deco }] in Startreihenfolge → Design je Platz; gleicher seed, gleiches Ergebnis (alle Mitspieler sehen dasselbe)
 export function deal(list, seed) {
   const R = rnd(seed), mix = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }, used = new Set(list.map((e) => e.deco)), calm = mix(CALM); let k = Math.floor(R() * 5), c = 0;
-  return list.map((e) => { if (e.deco && e.deco !== 'mix') return e.deco; if (k++ % 5 > 2) return calm[c++ % calm.length]; const p = mix(LOUD[e.cls] || ANY), d = p.find((x) => !used.has(x)) || calm[c++ % calm.length]; used.add(d); return d; });
+  return list.map((e) => { if (e.deco && e.deco !== 'mix') return e.deco; if (k++ % 5 > (e.cls === 'pubg' ? 0 : 2)) return e.cls === 'pubg' ? 'none' : calm[c++ % calm.length]; const p = mix(LOUD[e.cls] || ANY), d = p.find((x) => !used.has(x)) || calm[c++ % calm.length]; used.add(d); return d; });
 }
 const PIC = { luckor: 'assets/sticker_luckor.webp', entry: 'assets/sticker_entry.webp', luke: 'models/sticker_luke.webp' }, IMG = {};
 const image = (k) => (IMG[k] ||= new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = PIC[k]; }));

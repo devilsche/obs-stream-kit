@@ -278,109 +278,109 @@ export const SPECS = {
     grip: 0.985, stab: 1, man: [0, 0, 0.98], eye: [0.802, 2.65, 2.59], com: 0.9, front: 0.5, spring: [1.7, 1.8], damp: 0.7, roll: [5000, 4500], brake: 13000, bias: 0.55,
     drag: 4.7, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 130, clutch: 340, hand: 24000, yaw: 3.6, dual: 0.17, upright: 1.1, hull: [[-3.8, 3.65, 0.5, 1.35, 0.84], [1.42, 3.6, 1.2, 3.5, 0.8]], colors: ['#a3201c', '#ffffff', '#1f58c8', '#f2b705', '#1d6b45', '#26282c']
   },
-  zima: { // PUBG Zima = Lada Niva; race-tuned: 1,7-l mit Doppelvergaser und Nockenwelle, 205 statt 80 PS, breite Straßenreifen, 40 mm tiefer gefedert
-    cls: 'pubg', name: 'PUBG Zima', year: 1977, engine: 'i4', drive: 'All-wheel drive', power: 205, mass: 1180,
+  zima: { // PUBG Zima = Lada Niva; race-tuned: 1,7-l mit Doppelvergaser und Nockenwelle, 205 statt 80 PS, grobe Stollenreifen, 40 mm tiefer gefedert
+    cls: 'pubg', wear: 0.8, matt: 1, name: 'PUBG Zima', year: 1977, engine: 'i4', drive: 'All-wheel drive', power: 205, mass: 1180,
     torque: 232, rpm: [900, 7000], curve: [[0, 0.55], [0.35, 0.86], [0.6, 1], [0.82, 0.96], [1, 0.8]], inertia: 0.17,
     gears: [3.67, 2.1, 1.45, 1.1, 0.9], final: 4.1, shift: 0.18, up: 6750, down: 4000, split: [0.5, 0.5], lsd: 1.3,
     loose: 0.85, grip: 1.135, stab: 0.9, hood: [1.2, 0.6], man: [-0.04, 0.05, 0.98], eye: [0.396, 1.3, -0.2], com: 0.5, front: 0.54, spring: [2.2, 2.3], damp: 0.66, roll: [12000, 9500], brake: 2100, bias: 0.6,
-    drag: 0.55, aero: 0.3, travel: [0.06, 0.16], colors: ['#8a3322', '#d8d6cc', '#3f5c3a', '#c98a1b', '#2f5f86', '#26282b']
+    drag: 0.55, aero: 0.3, travel: [0.06, 0.16], colors: ['#50240f', '#b9b7ad', '#34492f', '#9c6c1c', '#274c69', '#26282b']
   },
   mirado: { // PUBG Mirado = AMC Javelin AMX 401 von 1971; 335 PS nach alter SAE-Bruttonorm sind rund 275 PS netto; race-tuned: Vierkolbenbremsen, breitere Reifen, 3,54er Achse
-    cls: 'pubg', name: 'PUBG Mirado', year: 1971, engine: 'v8m', drive: 'Rear-wheel drive', power: 275, mass: 1520,
+    cls: 'pubg', wear: 0.7, name: 'PUBG Mirado', year: 1971, engine: 'v8m', drive: 'Rear-wheel drive', power: 275, mass: 1520,
     torque: 500, rpm: [750, 5700], curve: [[0, 0.72], [0.3, 0.95], [0.52, 1], [0.8, 0.88], [1, 0.68]], inertia: 0.26,
     gears: [2.23, 1.77, 1.35, 1.0], final: 3.54, shift: 0.22, up: 5450, down: 3200, split: [0, 1], lsd: 1.4,
     grip: 1.035, stab: 0.8, hood: [1.65, 0.6], man: [0.02, 0, 0.95], eye: [0.37, 1.12, -0.17], com: 0.42, front: 0.55, spring: [1.8, 1.9], damp: 0.6, roll: [12500, 7000], brake: 2250, bias: 0.6,
-    drag: 0.5, aero: 0.25, travel: [0.05, 0.16], colors: ['#8a6532', '#9c2a1c', '#23486f', '#d9a21b', '#d9d5c8', '#1b1c1f']
+    drag: 0.5, aero: 0.25, travel: [0.05, 0.16], colors: ['#6f4622', '#9c2a1c', '#23486f', '#d9a21b', '#d9d5c8', '#1b1c1f']
   },
   pbuggy: { // PUBG Buggy, race-tuned: Rohrrahmen mit 2,0-l-Vierzylinder im Heck (Sandrail der Achtziger, rund 120 PS), hier 175 PS mit Einzeldrosseln; grobe Reifen, kaum Gewicht, viel Luftwiderstand
-    cls: 'pubg', name: 'PUBG Buggy', year: 1985, engine: 'i4', drive: 'Rear-wheel drive', power: 175, mass: 850,
+    cls: 'pubg', wear: 0.85, name: 'PUBG Buggy', year: 1985, engine: 'i4', drive: 'Rear-wheel drive', power: 175, mass: 850,
     torque: 215, rpm: [950, 7000], curve: [[0, 0.52], [0.35, 0.84], [0.62, 1], [0.84, 0.95], [1, 0.8]], inertia: 0.14,
     gears: [3.4, 2.1, 1.5, 1.14, 0.9], final: 4.3, shift: 0.17, up: 6750, down: 4100, split: [0, 1], lsd: 1.35,
-    loose: 0.88, grip: 1.09, stab: 0.8, hood: [1.35, 0.6], man: [0, 0, 0.98], eye: [0.3135, 1.33, -0.335], com: 0.45, front: 0.44, spring: [1.6, 1.7], damp: 0.6, roll: [6500, 5000], brake: 1500, bias: 0.57,
-    drag: 0.62, aero: 0.15, travel: [0.07, 0.2], colors: ['#e0a81c', '#d9d4c6', '#c4511a', '#4f6b3a', '#2f5f8f', '#a3231c']
+    loose: 0.88, grip: 1.09, stab: 0.8, hood: [1.35, 0.6], man: [0, 0, 0.98], eye: [0.3135, 1.17, -0.335], com: 0.42, front: 0.44, spring: [1.6, 1.7], damp: 0.6, roll: [6500, 5000], brake: 1500, bias: 0.57,
+    drag: 0.62, aero: 0.15, travel: [0.07, 0.2], colors: ['#c98b1f', '#b9b3a2', '#8a4a22', '#4f6b3a', '#2f5f8f', '#8f231c']
   },
   rony: { // PUBG Rony = Toyota Hilux/Pickup der 80er; race-tuned: 2,4-l mit Turbolader, 215 statt 105 PS, breite Straßenreifen
-    cls: 'pubg', name: 'PUBG Rony', year: 1985, engine: 't4', drive: 'All-wheel drive', power: 215, mass: 1330,
+    cls: 'pubg', wear: 0.85, name: 'PUBG Rony', year: 1985, engine: 't4', drive: 'All-wheel drive', power: 215, mass: 1330,
     torque: 285, rpm: [900, 6200], curve: [[0, 0.5], [0.3, 0.8], [0.5, 1], [0.8, 0.95], [1, 0.78]], inertia: 0.18,
     gears: [3.95, 2.2, 1.45, 1.05, 0.85], final: 3.7, shift: 0.18, up: 5950, down: 3500, split: [0.45, 0.55], lsd: 1.3,
     loose: 0.84, grip: 1.13, stab: 0.95, hood: [1.35, 0.7], man: [0.02, 0.01, 0.98], eye: [0.355, 1.36, 0], com: 0.52, front: 0.55, spring: [2.2, 2.3], damp: 0.66, roll: [13000, 10500], brake: 2300, bias: 0.6,
-    drag: 0.6, aero: 0.3, travel: [0.06, 0.16], colors: ['#23418f', '#d9d7ce', '#a3271d', '#c9a227', '#2f6b4a', '#26282b']
+    drag: 0.6, aero: 0.3, travel: [0.06, 0.16], colors: ['#0e2c5e', '#cbc8be', '#8a2a20', '#b08c2c', '#2f5a42', '#26282b']
   },
   dacia: { // PUBG Dacia = Dacia 1310; race-tuned: 1,4-l mit Doppelvergaser und scharfer Nockenwelle, 160 statt 54 PS, 940 → 900 kg, breitere Reifen, Sportbremsen
-    cls: 'pubg', name: 'PUBG Dacia', year: 1983, engine: 'i4', drive: 'Front-wheel drive', power: 160, mass: 900,
+    cls: 'pubg', wear: 0.9, name: 'PUBG Dacia', year: 1983, engine: 'i4', drive: 'Front-wheel drive', power: 160, mass: 900,
     torque: 188, rpm: [900, 7200], curve: [[0, 0.52], [0.35, 0.84], [0.62, 1], [0.84, 0.95], [1, 0.82]], inertia: 0.13,
     gears: [3.4, 2.1, 1.5, 1.14, 0.92], final: 4.0, shift: 0.18, up: 6950, down: 4200, split: [1, 0], lsd: 1.3,
     grip: 1.14, stab: 0.8, hood: [1.42, 0.6], man: [0.02, 0.06, 0.98], eye: [0.36, 1.095, -0.15], com: 0.44, front: 0.57, spring: [1.9, 2.0], damp: 0.62, roll: [8000, 7000], brake: 1500, bias: 0.62,
-    drag: 0.46, aero: 0.3, travel: [0.05, 0.16], colors: ['#d8d5cb', '#b9862b', '#6d8a94', '#7a2a22', '#4d5f3e', '#c2622a']
+    drag: 0.46, aero: 0.3, travel: [0.05, 0.16], colors: ['#cfcac1', '#a87c34', '#5f7a86', '#6f2b24', '#4d5a41', '#a8562c']
   },
   foodtrk: { // PUBG Food Truck = Chevrolet P30 Step Van von 1992, race-tuned: Small Block mit 5,7 l mit Kompressor auf 430 statt 190 PS, tiefer gefedert, breite Reifen auf Stahlrädern
-    cls: 'pubg', body: 'bus', name: 'PUBG Food Truck', year: 1992, engine: 'v8m', drive: 'Rear-wheel drive', power: 430, mass: 2600,
+    cls: 'pubg', wear: 0.7, body: 'bus', name: 'PUBG Food Truck', year: 1992, engine: 'v8m', drive: 'Rear-wheel drive', power: 430, mass: 2600,
     torque: 710, rpm: [700, 5400], curve: [[0, 0.72], [0.3, 0.96], [0.5, 1], [0.8, 0.9], [1, 0.72]], inertia: 0.32,
     gears: [3.06, 1.85, 1.3, 1.0, 0.78], final: 4.1, shift: 0.24, up: 5000, down: 2900, split: [0, 1], lsd: 1.3,
     grip: 1.25, stab: 0.9, hood: [2.0, 0.9], man: [0.18, 0.01, 0.98], eye: [0.5515, 1.98, 0.66], com: 0.62, front: 0.5, spring: [1.7, 1.8], damp: 0.62, roll: [5000, 5000], brake: 4300, bias: 0.6,
-    drag: 1.3, aero: 0.2, travel: [0.05, 0.16], yaw: 1.9, upright: 1, hull: [[-3.55, 3.0, 0.38, 1.25], [-3.55, 1.7, 1.2, 2.5, 0.95]], colors: ['#f2efe6', '#7fc4b4', '#f0c25a', '#e79aa8', '#7fb2d8', '#c8402f']
+    drag: 1.3, aero: 0.2, travel: [0.05, 0.16], yaw: 1.9, upright: 1, hull: [[-3.55, 3.0, 0.38, 1.25], [-3.55, 1.7, 1.2, 2.5, 0.95]], colors: ['#dcd8cd', '#d9b45c', '#cf8495', '#86a9bf', '#5d4a63', '#a63a2c']
   },
   couperb: { // PUBG Coupe RB = Volvo 1800 E von 1972, race-tuned: 2,0-l-Vierzylinder B20 mit Doppelvergasern und scharfer Nockenwelle, 205 statt 124 PS, breitere Reifen, Sperrdifferenzial
-    cls: 'pubg', name: 'PUBG Coupe RB', year: 1972, engine: 'i4', drive: 'Rear-wheel drive', power: 205, mass: 1110,
+    cls: 'pubg', wear: 0.55, name: 'PUBG Coupe RB', year: 1972, engine: 'i4', drive: 'Rear-wheel drive', power: 205, mass: 1110,
     torque: 235, rpm: [850, 7000], curve: [[0, 0.55], [0.35, 0.86], [0.6, 1], [0.82, 0.96], [1, 0.8]], inertia: 0.16,
     gears: [3.13, 1.99, 1.36, 1.0, 0.8], final: 4.1, shift: 0.19, up: 6750, down: 4000, split: [0, 1], lsd: 1.35,
     grip: 1.11, stab: 0.8, hood: [1.5, 0.6], man: [-0.02, 0, 0.92], eye: [0.3175, 1.1, -0.25], com: 0.42, front: 0.53, spring: [1.9, 2.0], damp: 0.62, roll: [9500, 6000], brake: 1700, bias: 0.6,
-    drag: 0.48, aero: 0.25, travel: [0.05, 0.16], colors: ['#c4511a', '#e3dccb', '#1f4e79', '#8f1f1d', '#c9a227', '#2e4a3a']
+    drag: 0.48, aero: 0.25, travel: [0.05, 0.16], colors: ['#d97a12', '#e3dccb', '#1f4e79', '#8f1f1d', '#c9a227', '#2e4a3a']
   },
   blanc: { // PUBG Blanc, race-tuned: elektrisches SUV-Coupé mit je einem Motor pro Achse (Vorbild im Spiel frei erfunden, Maße eines X6), 330 PS und 2,2 t; ein Gang, tiefer Akku
-    cls: 'pubg', name: 'PUBG Blanc', year: 2023, engine: 'ev', drive: 'All-wheel drive', power: 330, mass: 2200,
+    cls: 'pubg', wear: 0.25, name: 'PUBG Blanc', year: 2023, engine: 'ev', drive: 'All-wheel drive', power: 330, mass: 2200,
     torque: 640, rpm: [200, 16000], curve: [[0, 1], [0.22, 1], [0.3, 0.75], [0.4, 0.56], [0.55, 0.4], [0.75, 0.29], [1, 0.2]], inertia: 0.09,
     gears: [1], final: 11.5, shift: 0.1, up: 15600, down: 100, split: [0.42, 0.58], lsd: 1.3,
     grip: 1.05, stab: 1, hood: [1.9, 0.6], man: [0, 0, 0.96], eye: [0.3915, 1.41, -0.16], com: 0.5, front: 0.49, spring: [1.8, 1.85], damp: 0.62, roll: [14000, 11000], brake: 3700, bias: 0.6,
-    drag: 0.55, aero: 0.3, travel: [0.05, 0.15], vmax: 58, colors: ['#e8e6e0', '#1c1e22', '#2f5f8f', '#8a1f1c', '#5f6b52', '#a7adb3']
+    drag: 0.55, aero: 0.3, travel: [0.05, 0.15], vmax: 58, colors: ['#c4baac', '#1c1e22', '#2f5f8f', '#8a1f1c', '#5f6b52', '#a7adb3']
   },
-  pubgpick: { // PUBG Pickup Truck = Chevrolet K5 Blazer der 70er; race-tuned: 5,7-l-V8 mit 330 statt 170 PS, Straßenreifen
-    cls: 'pubg', name: 'PUBG Pickup Truck', year: 1979, engine: 'v8m', drive: 'All-wheel drive', power: 330, mass: 1980,
+  pubgpick: { // PUBG Pickup Truck = Chevrolet K5 Blazer der 70er; race-tuned: 5,7-l-V8 mit 330 statt 170 PS, 14 cm höher gelegt auf 37-Zoll-Stollenreifen
+    cls: 'pubg', wear: 0.8, name: 'PUBG Pickup Truck', year: 1979, engine: 'v8m', drive: 'All-wheel drive', power: 330, mass: 1980,
     torque: 540, rpm: [700, 5400], curve: [[0, 0.7], [0.3, 0.95], [0.55, 1], [0.8, 0.93], [1, 0.76]], inertia: 0.28,
     gears: [3.1, 1.95, 1.4, 1.05, 0.82], final: 3.5, shift: 0.2, up: 5150, down: 2900, split: [0.45, 0.55], lsd: 1.3,
-    loose: 0.85, grip: 1.13, stab: 0.95, hood: [1.5, 0.85], man: [0.03, 0.09, 0.98], eye: [0.468, 1.56, -0.35], com: 0.55, front: 0.55, spring: [2.2, 2.3], damp: 0.66, roll: [15000, 12000], brake: 3300, bias: 0.6,
-    drag: 0.75, aero: 0.35, travel: [0.07, 0.17], colors: ['#1f7d78', '#a8622c', '#7a1f1c', '#2b4a7d', '#4b5a33', '#26282b']
+    loose: 0.85, grip: 1.13, stab: 0.95, hood: [1.5, 0.85], man: [0.03, 0.09, 0.98], eye: [0.468, 1.702, -0.35], com: 0.55, front: 0.55, spring: [2.2, 2.3], damp: 0.66, roll: [15000, 12000], brake: 3300, bias: 0.6,
+    drag: 0.75, aero: 0.35, travel: [0.07, 0.17], colors: ['#1f4b45', '#8a4a22', '#6a1b19', '#263e66', '#434f30', '#26282b']
   },
-  uaz: { // PUBG UAZ = UAZ-469 mit Planenverdeck; race-tuned: 2,7-l-Vierzylinder mit Einzeldrosseln, 240 statt 75 PS, 1650 → 1420 kg, straffere Federn
-    cls: 'pubg', name: 'PUBG UAZ', year: 1973, engine: 'i4', drive: 'All-wheel drive', power: 240, mass: 1420,
+  uaz: { // PUBG UAZ = UAZ-469 mit festem Dach; race-tuned: 2,7-l-Vierzylinder mit Einzeldrosseln, 240 statt 75 PS, 1650 → 1420 kg, straffere Federn
+    cls: 'pubg', wear: 0.95, matt: 1, name: 'PUBG UAZ', year: 1973, engine: 'i4', drive: 'All-wheel drive', power: 240, mass: 1420,
     torque: 300, rpm: [850, 6200], curve: [[0, 0.58], [0.32, 0.88], [0.55, 1], [0.82, 0.95], [1, 0.8]], inertia: 0.2,
     gears: [3.78, 2.35, 1.6, 1.18, 0.95], final: 4.3, shift: 0.19, up: 5950, down: 3600, split: [0.45, 0.55], lsd: 1.3,
     loose: 0.87, grip: 1.145, stab: 1, hood: [1.3, 0.85], man: [-0.04, 0.08, 0.98], eye: [0.43, 1.6, -0.16], com: 0.42, front: 0.53, spring: [2.2, 2.3], damp: 0.68, roll: [9000, 7500], brake: 2600, bias: 0.6,
-    drag: 0.68, aero: 0.3, travel: [0.06, 0.16], colors: ['#59603f', '#8f7b4f', '#c9c6b6', '#7c2a20', '#2f4d63', '#2b2d2b']
+    drag: 0.68, aero: 0.3, travel: [0.06, 0.16], colors: ['#3d3c29', '#75633c', '#a9a593', '#5f241c', '#2c4354', '#2b2d2b']
   },
   ponyc: { // PUBG Pony Coupe = Hyundai Pony Coupe Concept von 1974 (als Karosserie der eng verwandte DeLorean), race-tuned: Vierzylinder mit Turbolader, 205 statt 82 PS, breitere Reifen
-    cls: 'pubg', name: 'PUBG Pony Coupe', year: 1974, engine: 't4', drive: 'Rear-wheel drive', power: 205, mass: 1130,
+    cls: 'pubg', wear: 0.35, name: 'PUBG Pony Coupe', year: 1974, engine: 't4', drive: 'Rear-wheel drive', power: 205, mass: 1130,
     torque: 275, rpm: [900, 6600], curve: [[0, 0.5], [0.3, 0.8], [0.5, 1], [0.8, 0.95], [1, 0.8]], inertia: 0.17,
     gears: [3.4, 2.05, 1.42, 1.05, 0.83], final: 3.8, shift: 0.18, up: 6350, down: 3700, split: [0, 1], lsd: 1.35,
     grip: 1.1, stab: 0.8, hood: [1.5, 0.55], man: [-0.03, 0.01, 0.9], eye: [0.385, 0.96, -0.27], com: 0.4, front: 0.5, spring: [1.9, 2.0], damp: 0.62, roll: [9500, 7500], brake: 1750, bias: 0.6,
     drag: 0.42, aero: 0.3, travel: [0.05, 0.15], colors: ['#e9e8e2', '#b3281e', '#2c5a8a', '#d08a1e', '#2f4a3c', '#2a2c30']
   },
   porter: { // PUBG Porter = Fuso Canter T200 von 1975, race-tuned: 3,3-l-Diesel mit Turbolader auf 270 statt 90 PS, leere Pritsche, tiefer Schwerpunkt, Straßenreifen
-    cls: 'pubg', body: 'bus', name: 'PUBG Porter', year: 1975, engine: 'd4', drive: 'Rear-wheel drive', power: 270, mass: 1650,
+    cls: 'pubg', wear: 0.6, body: 'bus', name: 'PUBG Porter', year: 1975, engine: 'd4', drive: 'Rear-wheel drive', power: 270, mass: 1650,
     torque: 540, rpm: [700, 4600], curve: [[0, 0.6], [0.3, 0.95], [0.5, 1], [0.8, 0.9], [1, 0.7]], inertia: 0.3,
     gears: [4.1, 2.5, 1.7, 1.25, 1.0], final: 3.6, shift: 0.22, up: 4300, down: 2500, split: [0, 1], lsd: 1.35,
     grip: 1.21, stab: 0.9, hood: [2.2, 0.6], man: [0.14, 0.02, 0.98], eye: [0.438, 1.66, 1.04], com: 0.6, front: 0.52, spring: [1.9, 2], damp: 0.62, roll: [11000, 8000], brake: 2850, bias: 0.6,
-    drag: 0.85, aero: 0.2, travel: [0.05, 0.16], yaw: 1.7, upright: 1, hull: [[-2.4, 2.22, 0.4, 1.1], [0.95, 2.1, 1.05, 1.92, 0.78]], colors: ['#e9e7df', '#2f62a3', '#3f8f8b', '#c9a02a', '#a3271d', '#4d5f3e']
+    drag: 0.85, aero: 0.2, travel: [0.05, 0.16], yaw: 1.7, upright: 1, hull: [[-2.4, 2.22, 0.4, 1.1], [0.95, 2.1, 1.05, 1.92, 0.78]], colors: ['#d8d3c9', '#34557f', '#4a7b78', '#b08a35', '#8a2f27', '#505b42']
   },
   brdm: { // PUBG BRDM-2: Spähpanzer mit 5,5-l-V8 (GAZ-41); race-tuned: 850 statt 140 PS, 7000 → 6400 kg, breite Bremsen – fährt auf Augenhöhe mit den Autos der Klasse
-    cls: 'pubg', matt: 1, name: 'PUBG BRDM-2', year: 1966, engine: 'v8m', drive: 'All-wheel drive', power: 850, mass: 6400,
+    cls: 'pubg', wear: 0.9, matt: 1, name: 'PUBG BRDM-2', year: 1966, engine: 'v8m', drive: 'All-wheel drive', power: 850, mass: 6400,
     torque: 1750, rpm: [650, 4600], curve: [[0, 0.62], [0.28, 0.9], [0.5, 1], [0.8, 0.9], [1, 0.72]], inertia: 1.1,
     gears: [4.1, 2.6, 1.78, 1.3, 1.02], final: 4.0, shift: 0.22, up: 4350, down: 2500, split: [0.5, 0.5], lsd: 1.35,
     loose: 0.87, grip: 1.14, stab: 1, man: [-0.02, 0.01, 0.98], eye: [0.3, 1.79, 1.53], com: 0.78, front: 0.52, spring: [1.6, 1.7], damp: 0.7, roll: [9000, 8000], brake: 11500, bias: 0.63,
-    drag: 1.5, aero: 0.8, travel: [0.06, 0.18], clutch: 40, hand: 20000, wheel: 60, yaw: 2.4, upright: 1, hull: [[-2.55, 3.05, 0.6, 1.5], [-2.3, 2.1, 1.4, 2.05, 0.9]], colors: ['#5d6646', '#a08a5c', '#6b4a34', '#cfccbe', '#39505f', '#2c2e2d']
+    drag: 1.5, aero: 0.8, travel: [0.06, 0.18], clutch: 40, hand: 20000, wheel: 60, yaw: 2.4, upright: 1, hull: [[-2.55, 3.05, 0.6, 1.5], [-2.3, 2.1, 1.4, 2.05, 0.9]], colors: ['#4d553f', '#a08a5c', '#6b4a34', '#cfccbe', '#39505f', '#2c2e2d']
   },
   picobus: { // PUBG Pico Bus, race-tuned: elektrischer Kleinbus auf dem Fahrgestell des ID. Buzz, 360 PS an der Hinterachse, Begrenzer bei 185 km/h, Renndämpfer; ein Gang
-    cls: 'pubg', body: 'bus', name: 'PUBG Pico Bus', year: 2024, engine: 'ev', drive: 'Rear-wheel drive', power: 360, mass: 2100,
+    cls: 'pubg', wear: 0.2, body: 'bus', name: 'PUBG Pico Bus', year: 2024, engine: 'ev', drive: 'Rear-wheel drive', power: 360, mass: 2100,
     torque: 640, rpm: [200, 16000], curve: [[0, 1], [0.22, 1], [0.3, 0.75], [0.4, 0.56], [0.55, 0.4], [0.75, 0.29], [1, 0.2]], inertia: 0.09,
     gears: [1], final: 12.4, shift: 0.1, up: 15600, down: 100, split: [0, 1], lsd: 1.35,
     grip: 1.11, stab: 1, hood: [1.95, 0.6], man: [0, -0.02, 0.98], eye: [0.4, 1.6, 0.19], com: 0.58, front: 0.49, spring: [1.7, 1.75], damp: 0.62, roll: [12000, 9000], brake: 3500, bias: 0.62,
     drag: 0.7, aero: 0.3, travel: [0.05, 0.16], vmax: 52, yaw: 1.7, upright: 1, hull: [[-2.05, 2.05, 0.3, 1.2], [-2.0, 1.98, 1.15, 1.92, 0.86]], colors: ['#7fa8d6', '#e6e7e3', '#d9a01e', '#3d6b4f', '#b83a22', '#3a3e44']
   },
   tukshai: { // PUBG Tukshai = Auto-Rikscha mit einem Vorderrad, race-tuned: Motorrad-Vierzylinder mit 1,0 l im Heck, 105 PS statt 10, tiefer Schwerpunkt; die Physik rechnet vorn mit zwei eng stehenden Rädern (extras.wheels.FL.vx)
-    cls: 'pubg', name: 'PUBG Tukshai', year: 2010, engine: 'i4', drive: 'Rear-wheel drive', power: 105, mass: 520,
+    cls: 'pubg', wear: 0.9, name: 'PUBG Tukshai', year: 2010, engine: 'i4', drive: 'Rear-wheel drive', power: 105, mass: 520,
     torque: 110, rpm: [1200, 9500], curve: [[0, 0.5], [0.35, 0.82], [0.65, 1], [0.85, 0.96], [1, 0.84]], inertia: 0.08,
     gears: [2.9, 2.0, 1.5, 1.2, 1.0], final: 4.4, shift: 0.14, up: 9100, down: 5600, split: [0, 1], lsd: 1.3, wheel: 14,
     grip: 1.13, stab: 1, hood: [0.95, 0.4], man: [0.02, -0.02, 0.98], eye: [0, 1.47, 0.07], duck: [0.13, -0.17], pedal: [0.46, 0.6], com: 0.24, front: 0.42, spring: [2.1, 2.2], damp: 0.7, roll: [0, 3000], brake: 900, bias: 0.5,
-    drag: 0.55, aero: 0.1, travel: [0.04, 0.13], yaw: 1.9, upright: 1, hull: [[-1.35, 1.15, 0.3, 0.98], [-1.3, 0.85, 0.95, 1.72, 0.92]], colors: ['#d96a16', '#e3b21f', '#2f8f4e', '#2a63a8', '#b3261e', '#e6e0d0']
+    drag: 0.55, aero: 0.1, travel: [0.04, 0.13], yaw: 1.9, upright: 1, hull: [[-1.35, 1.15, 0.3, 0.98], [-1.3, 0.85, 0.95, 1.72, 0.92]], colors: ['#cc741a', '#b8952c', '#3f7350', '#33587f', '#94291f', '#c9c2b0']
   }
 };

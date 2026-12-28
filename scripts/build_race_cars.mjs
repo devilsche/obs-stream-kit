@@ -94,6 +94,7 @@
  *   lhd     Rechtslenker an der Mittelachse spiegeln (nur wenn keine Schrift dabei falsch wird); alle Kisten und Punkte gelten für das gespiegelte Auto
  *   arc     [vorn, hinten] so oft den Umfang der Räder feiner und runder unterteilen; kit = Datei in scripts/, aus der der Bausatz parts kommt
  *           Teile des Bausatzes mit at = 'FL' … 'RR' (oder 'hubFL' …) gehören zum Rad (Felgen, Bremsen)
+ *           Werkstoff „antenne“ zählt nicht zur Kiste des Autos (Kollision, Kameras)
  *   relief  Rolle livery behält ihr Normalenbild: Fugen und Sicken, die nur dort stehen, bleiben sichtbar
  *   fine    Anteil zusätzlicher Dreiecke im Lack für die Verschattung (sonst 0.11); mehr, wenn große Blechdreiecke an Griffmulden Schlieren zeigen
  *   vcol    Netze, deren Farbe nur in den Punktfarben steht: jede Farbe wird ein eigenes Material „Name#rrggbb“ (linear), Metall und Rauheit kommen gemittelt aus
@@ -530,7 +531,8 @@ for (const car of cars) {
       root.addChild(doc.createNode(k).setMesh(mesh).setTranslation(o));
     }
     // Verschattung: Rumpf gegen alles, Räder gegen sich selbst und (gemittelt über eine Umdrehung) gegen den Rumpf
-    const solid = jobs.filter((j) => !/^(glass|clear|mirror)$/.test(j.role)), tree = (f) => occluder(solid.filter(f).map((j) => ({ ...j.g, o: j.o }))), all = tree(() => true), still = tree((j) => !j.wheel), wheels = {};
+    // durchsichtige Aufkleber der Bausätze werfen keinen Schatten auf das Blech darunter
+    const solid = jobs.filter((j) => !/^(glass|clear|mirror)$/.test(j.role) && !(/^kit_/.test(j.mat.getName()) && j.mat.getAlphaMode() === 'BLEND')), tree = (f) => occluder(solid.filter(f).map((j) => ({ ...j.g, o: j.o }))), all = tree(() => true), still = tree((j) => !j.wheel), wheels = {};
     for (const j of jobs) {
       let g = j.g; if (solid.includes(j) && !process.env.RACE_NOAO) { const two = j.mat.getDoubleSided() && !/^(paint|livery)$/.test(j.role), q = { rays: li ? 64 : 96, lift: [0.003, 0.008, 0.02][li], foot: dark, o: j.o, two, max: li > 1 ? 0 : /^(paint|livery)$/.test(j.role) ? (car.lean ? 0.03 : [car.fine || 0.11, 0.04][li]) : car.lean || li ? 0 : 0.01, steps: 31 >> (li ? 1 : 0) + (car.lean ? 1 : 0) }; g = j.wheel ? bakeAO(g, wheels[j.k] ??= occluder(solid.filter((x) => x.k === j.k).map((x) => x.g)), { ...q, rays: 48, spin: still, max: 0 }) : bakeAO(g, all, q); }
       const pr = doc.createPrimitive().setMaterial(j.mat).setIndices(doc.createAccessor().setType('SCALAR').setArray(g.P.length / 3 < 65536 ? Uint16Array.from(g.I) : g.I))
@@ -544,7 +546,7 @@ for (const car of cars) {
   const wh = {}; for (const k in W) wh[k] = { x: car.trike && k[0] === 'F' ? (k === 'FL' ? 1 : -1) * car.trike : W[k].c[0], ...(car.trike && k[0] === 'F' ? { vx: 0 } : {}), y: W[k].c[1] - ground, z: W[k].c[2] - mid, r: W[k].r, w: W[k].w, ...(W[k].cam ? { cam: W[k].cam } : {}) };
   // Doppelachse: gerechnet wird ein Rad in ihrer Mitte, gezeigt werden beide
   let twin; if (wh.RL2) { twin = {}; for (const s of ['RL', 'RR']) { const a = wh[s], b = wh[s + '2']; twin[s] = [[s, a.z], [s + '2', b.z]]; a.z = (a.z + b.z) / 2; delete wh[s + '2']; } }
-  const B = groups.body.reduce((b, g) => { for (let i = 0; i < 3; i++) { b.lo[i] = Math.min(b.lo[i], g.lo[i]); b.hi[i] = Math.max(b.hi[i], g.hi[i]); } return b; }, { lo: [9, 9, 9], hi: [-9, -9, -9] });
+  const B = groups.body.filter((g) => g.name !== 'kit_antenne').reduce((b, g) => { for (let i = 0; i < 3; i++) { b.lo[i] = Math.min(b.lo[i], g.lo[i]); b.hi[i] = Math.max(b.hi[i], g.hi[i]); } return b; }, { lo: [9, 9, 9], hi: [-9, -9, -9] });
   const box = { x: B.hi[0], y0: B.lo[1] - ground, y1: B.hi[1] - ground, z0: B.lo[2] - mid, z1: B.hi[2] - mid };
   scene.setExtras({ wheels: wh, box, ...(twin ? { twin } : {}), ...info });
   for (const m of car.maps ? doc.getRoot().listMaterials() : []) for (const [k, t] of [['base', m.getBaseColorTexture()], ['normal', m.getNormalTexture()], ['mr', m.getMetallicRoughnessTexture()]]) { const e = t && car.maps.find((x) => new RegExp(x[0]).test(m.getName() + '|' + k)); if (e && Math.max(...t.getSize()) > e[1]) t.setImage(await sharp(Buffer.from(t.getImage())).resize(e[1], e[1], { fit: 'inside' }).png().toBuffer()).setMimeType('image/png'); }

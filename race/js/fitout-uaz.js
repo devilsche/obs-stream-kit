@@ -7,8 +7,8 @@ export function uaz() {
   const body = new THREE.Group(), steer = new THREE.Group(), steel = mat({ color: 0x8f9290, metalness: 0.8, roughness: 0.45 }), black = mat({ color: 0x121314, roughness: 0.5 });
   const at = (x, y, z, nx, ny, nz) => { const D = new THREE.Group(); D.position.set(x, y, z); D.lookAt(x + nx, y + ny, z + nz); body.add(D); return D; };
   // Kennzeichen: Weiß auf Schwarz wie am alten Militärwagen
-  const sign = (D, w, h, k = 0.64) => { put(D, slab(w + 0.014, h + 0.014, 0.006, 0.006, 0.002), black, 0, 0, -0.003); label(D, w, h, (x, W, H) => { x.fillStyle = '#131416'; x.fillRect(0, 0, W, H); x.strokeStyle = '#e2e1da'; x.lineWidth = H * 0.03; x.strokeRect(H * 0.06, H * 0.06, W - H * 0.12, H - H * 0.12); text(x, '46-90 ERA', W / 2, H * 0.54, H * k, '#ecebe4', 800); }, 0, 0, 0.0055, 1024, { transparent: false, roughness: 0.5 }); };
-  sign(at(0, 0.649, 2.026, 0, 0, 1), 0.46, 0.1); sign(at(0.452, 0.9, -2.032, 0, 0, -1), 0.235, 0.09, 0.44);
+  const sign = (D, w, h, k = 0.64) => { put(D, slab(w + 0.014, h + 0.014, 0.006, 0.006, 0.002), black, 0, 0, -0.003); label(D, w, h, (x, W, H) => { x.fillStyle = '#131416'; x.fillRect(0, 0, W, H); x.strokeStyle = '#e2e1da'; x.lineWidth = H * 0.03; x.strokeRect(H * 0.06, H * 0.06, W - H * 0.12, H - H * 0.12); text(x, 'C4288 IG', W / 2, H * 0.54, H * k, '#ecebe4', 800); }, 0, 0, 0.0055, 1024, { transparent: false, roughness: 0.5 }); };
+  sign(at(-0.12, 0.649, 2.026, 0, 0, 1), 0.46, 0.1); sign(at(0.452, 0.9, -2.032, 0, 0, -1), 0.235, 0.09, 0.44);
   // Schilder in der Ebene des Armaturenbretts
   const D = at(-0.001, 1.262, 0.482, 0, 0.55, -0.835);
   label(D, 0.36, 0.012, (x, w, h) => ['LIGHT', 'WIPER', 'HEATER', 'HORN'].forEach((t, i) => text(x, t, w * (0.1667 + i * 0.2222), h / 2, h * 0.82, '#e9e7da', 700)), 0, -0.094, 0.002, 1024);

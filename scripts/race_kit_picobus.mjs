@@ -12,7 +12,9 @@ const MATS = {
   lining: ['plastic', '#a9aaa8'], sky: ['wool', '#bdbbb4'], deck: ['leather', '#3a3c40'], mat: ['plastic', '#1f2022'], rimd: [null, '#2c2f33', 0.45, 0.42], blue: [null, '#2a7fb0', 0.2, 0.35], steel: [null, '#a4a7aa', 0.9, 0.36], under: [null, '#19191b', 0, 0.9], well: [null, '#131314', 0, 0.96], yellow: [null, '#e6bd1a', 0, 0.45], seam: [null, '#101214', 0, 0.8], lenk_pad: ['leather', '#2a2c30'], lenk_ring: [null, '#2a7fb0', 0.2, 0.35]
 };
 /* ---------- Hülle ---------- */
-const W = 0.985, ZF = 2.07, ZR = -2.07, Y0 = 0.3, Y1 = 1.93, RT = 0.2, RF = 0.3, RB = 0.26;
+const W = 0.985, ZF = 2.07, ZR = -2.07, Y0 = 0.3, Y1 = 1.93, RT = 0.235, RF = 0.35, RB = 0.33;
+// Das Vorbild ist höher und der Dachverlauf gewölbt: oberhalb der Gürtellinie nach oben gezogen, in der Mitte am meisten
+const up = (z) => 0.055 + 0.1 * (1 - (z / 2.1) ** 2), pull = (y) => { const t = clamp((y - 1.0) / 0.9, 0, 1); return t * t * (3 - 2 * t); }, bend = (p) => { p.y += up(p.z) * pull(p.y); return p; };
 const rake = (y) => 0.06 * clamp((y - 0.95) / 0.85, 0, 1.1) ** 1.6;
 // Punkt der Hülle: s = Abschnitt 0…8 (vorn, Ecke, rechts, Ecke, hinten, Ecke, links, Ecke), y = Höhe, i = Einzug (Dachrundung), g = Abstand nach innen
 function ringAt(s, y, i, g) {
@@ -20,7 +22,8 @@ function ringAt(s, y, i, g) {
   const q = TAU / 4; return k === 0 ? [lerp(a - rf, -a + rf, t), f] : k === 1 ? c(-a + rf, f - rf, rf, -q * t) : k === 2 ? [-a, lerp(f - rf, b + rb, t)] : k === 3 ? c(-a + rb, b + rb, rb, -q - q * t) : k === 4 ? [lerp(-a + rb, a - rb, t), b] : k === 5 ? c(a - rb, b + rb, rb, q * 2 - q * t) : k === 6 ? [a, lerp(b + rb, f - rf, t)] : c(a - rf, f - rf, rf, q - q * t);
 }
 // h: 0…1 Wand, 1…2 Dachrundung, 2…3 Dach zur Mitte
-function P(s, h, g = 0) {
+const P = (s, h, g = 0) => bend(P0(s, h, g));
+function P0(s, h, g = 0) {
   if (h <= 1) { const y = lerp(Y0, Y1 - RT, h), i = 0.03 * clamp((0.36 - y) / 0.06, 0, 1) ** 2, [x, z] = ringAt(s, y, i, g); return V(x, y, z); }
   const e = Math.min(1, h - 1) * TAU / 4, y = Y1 - RT + Math.sin(e) * RT, [x, z] = ringAt(s, y, (1 - Math.cos(e)) * RT, g); if (h <= 2) return V(x, y - g * Math.sin(e), z); const q = h - 2; return V(x * (1 - q), y - g + 0.028 * (1 - (1 - q) ** 2), z * (1 - q));
 }
@@ -29,15 +32,15 @@ const SEG = [26, 12, 62, 12, 26, 12, 62, 12], S = SEG.flatMap((n, k) => Array.fr
 const H = [...Array.from({ length: 47 }, (_, i) => i / 46), ...Array.from({ length: 12 }, (_, i) => 1 + (i + 1) / 12), 2.12, 2.3, 2.5, 2.72, 2.999];
 // Teil der Hülle, in dem f(Punkt, s, h) > 0 ist; Kanten liegen genau auf der Nulllinie
 function cut(K, m, f, { g = 0, flip = false, role, lo = 0, hi = 3 } = {}) {
-  const pos = [], nor = [], I = [], id = new Map(), hs = H.filter((h) => h >= lo && h <= hi), F = hs.map((h) => S.map((s) => f(P(s, h, 0), s, h))), v = (s, h) => { const k = Math.round(s * 1e6) + '_' + Math.round(h * 1e6); if (!id.has(k)) { id.set(k, pos.length / 3); pos.push(...P(s, h, g).toArray()); const n = Nrm(s, h, g); if (flip) n.negate(); nor.push(...n.toArray()); } return id.get(k); };
-  const edge = (a, b) => { let [p, q] = a.f > 0 ? [a, b] : [b, a], u = 0, w = 1; for (let i = 0; i < 16; i++) { const t = (u + w) / 2; f(P(lerp(p.s, q.s, t), lerp(p.h, q.h, t), 0), lerp(p.s, q.s, t), lerp(p.h, q.h, t)) > 0 ? (u = t) : (w = t); } return v(lerp(p.s, q.s, u), lerp(p.h, q.h, u)); };
+  const pos = [], nor = [], I = [], id = new Map(), hs = H.filter((h) => h >= lo && h <= hi), F = hs.map((h) => S.map((s) => f(P0(s, h, 0), s, h))), v = (s, h) => { const k = Math.round(s * 1e6) + '_' + Math.round(h * 1e6); if (!id.has(k)) { id.set(k, pos.length / 3); pos.push(...P(s, h, g).toArray()); const n = Nrm(s, h, g); if (flip) n.negate(); nor.push(...n.toArray()); } return id.get(k); };
+  const edge = (a, b) => { let [p, q] = a.f > 0 ? [a, b] : [b, a], u = 0, w = 1; for (let i = 0; i < 16; i++) { const t = (u + w) / 2; f(P0(lerp(p.s, q.s, t), lerp(p.h, q.h, t), 0), lerp(p.s, q.s, t), lerp(p.h, q.h, t)) > 0 ? (u = t) : (w = t); } return v(lerp(p.s, q.s, u), lerp(p.h, q.h, u)); };
   const tri = (T) => { const L = []; for (let i = 0; i < 3; i++) { const a = T[i], b = T[(i + 1) % 3]; if (a.f > 0) L.push(v(a.s, a.h)); if (a.f > 0 !== b.f > 0) L.push(edge(a, b)); } for (let i = 1; i + 1 < L.length; i++) flip ? I.push(L[0], L[i + 1], L[i]) : I.push(L[0], L[i], L[i + 1]); };
   for (let j = 0; j + 1 < hs.length; j++) for (let i = 0; i + 1 < S.length; i++) { const c = (a, b) => ({ s: S[a], h: hs[b], f: F[b][a] }), q = [c(i, j), c(i + 1, j), c(i + 1, j + 1), c(i, j + 1)]; if (q.every((x) => x.f <= 0)) continue; tri([q[0], q[2], q[1]]); tri([q[0], q[3], q[2]]); }
   if (!I.length) return; const t = raw(pos, I, nor), n = V().fromArray(nor, I[0] * 3), A = V().fromArray(pos, I[0] * 3), e1 = V().fromArray(pos, I[1] * 3).sub(A), e2 = V().fromArray(pos, I[2] * 3).sub(A); if (e1.cross(e2).dot(n) < 0) for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; K.add(m, raw(pos, I, nor), [0, 0, 0], [0, 0, 0], role); void t;
 }
 /* ---------- Öffnungen: gerundete Rechtecke in Seiten- und Vorderansicht, Abstand innen positiv ---------- */
 const rr = (u, y, [u0, y0, u1, y1, r]) => { const a = Math.abs(u - (u0 + u1) / 2) - (u1 - u0) / 2 + r, b = Math.abs(y - (y0 + y1) / 2) - (y1 - y0) / 2 + r; return r - Math.hypot(Math.max(a, 0), Math.max(b, 0)) - Math.min(Math.max(a, b), 0); };
-const SIDE = [-1.83, 1.2, 1.78, 1.76, 0.17], WIND = [-0.755, 1.2, 0.755, 1.8, 0.075], BACK = [-0.72, 1.2, 0.72, 1.75, 0.1], PF = [-0.81, 0.8, 0.81, 2.6, 0.06], PB = [-0.79, 0.93, 0.79, 2.6, 0.07], ARCH = 0.445;
+const SIDE = [-1.83, 1.2, 1.78, 1.765, 0.2], WIND = [-0.765, 1.235, 0.765, 1.79, 0.085], BACK = [-0.72, 1.2, 0.72, 1.75, 0.1], PF = [-0.81, 0.8, 0.81, 2.6, 0.06], PB = [-0.79, 0.93, 0.79, 2.6, 0.07], ARCH = 0.445;
 const side = (s) => { const k = s % 8; return k > 1.5 && k < 3.5 ? -1 : k > 5.5 && k < 7.5 ? 1 : 0; }, isF = (s) => { const k = s % 8; return k <= 1.5 || k >= 7.5; };
 const gS = (p, s, h) => (side(s) && h < 2 ? rr(p.z, p.y, SIDE) : -1), gF = (p, s, h) => (!side(s) && isF(s) && h < 2 ? rr(p.x, p.y, WIND) : -1), gB = (p, s, h) => (!side(s) && !isF(s) && h < 2 ? rr(p.x, p.y, BACK) : -1);
 const dark = (p, s, h) => { const top = h >= 2 ? Math.min(0.79 - Math.abs(p.x), 1) : -1; return Math.max(top, h < 2 && !side(s) ? (isF(s) ? rr(p.x, p.y, PF) : rr(p.x, p.y, PB)) : -1); };
@@ -69,7 +72,7 @@ function pico(K, env) {
   cut(K, 'lining', (p, s, h) => Math.min(-Math.max(gS(p, s, h), gF(p, s, h), gB(p, s, h)), p.y - 0.5, arch(p, s) - 0.02), { g: 0.06, flip: true, hi: 2 }); cut(K, 'sky', () => 1, { g: 0.06, flip: true, lo: 2 });
   const shell = occluder(['hull|paint', 'grey|part'].map((k) => { const P0 = [], I0 = []; for (const g of K.parts.get(k)) { const o = P0.length / 3; P0.push(...g.attributes.position.array); for (const i of g.index.array) I0.push(i + o); } return { P: Float32Array.from(P0), I: Uint32Array.from(I0), o: [0, 0, 0] }; }));
   wells(K, env, shell, 0.6, 0.86, 0.5); K.add('under', box(1.2, 0.03, 4.0, 0.012, [6, 4, 8]), [0, 0.315, 0]); K.add('under', box(1.9, 0.03, 1.98, 0.012, [6, 4, 8]), [0, 0.318, 0]); for (const z of [2.0, -2.0]) K.add('under', box(1.36, 0.24, 0.02, 0.008, [4, 4, 4]), [0, 0.44, z * 0.985]);
-  K.add('deck', box(1.76, 0.03, 0.86, 0.014, [10, 4, 10]), [0, 1.165, 1.545], [0.02, 0, 0]);
+  K.add('deck', box(1.76, 0.03, 0.86, 0.014, [24, 4, 24], (v) => { const q = clamp(v.z + 1.545 - 1.7, 0, 0.275), m = 0.6 + Math.sqrt(0.28 ** 2 - q * q); v.x *= Math.min(1, m / 0.88); }), [0, 1.165, 1.545], [0.02, 0, 0]);
   // Radlaufkanten, Schwellerkasten mit Bügeln
   for (const sd of [1, -1]) for (const c of [1.495, -1.495]) { const L = []; for (let i = 0; i <= 44; i++) { const w = lerp(-0.085, Math.PI + 0.085, i / 44); L.push(onSide(sd, c + Math.cos(w) * ARCH, 0.375 + Math.sin(w) * ARCH)); } rail(K, 'grey', L, [[-0.012, -0.03], [-0.012, 0.004], [-0.008, 0.0095], [0.03, 0.0095], [0.036, 0.005], [0.037, -0.003]].map(([u, v]) => [-u, v]).reverse(), { open: true, both: true }); }
   for (const sd of [1, -1]) { const on = (z, y) => onSide(sd, z, y); rail(K, 'black', path(on, [[-0.86, 0.475], [0.86, 0.475]]), band(0.105, 0.012), { open: true }); for (const z of [-0.72, 0.72]) rail(K, 'steel', path(on, [[z, 0.42], [z, 0.53]], 0.02), band(0.016, 0.017), { open: true }); rail(K, 'grey', path(on, [[-0.95, 0.415], [-0.88, 0.54], [0.88, 0.54], [0.95, 0.415]]), band(0.012, 0.009), { open: true });
@@ -93,18 +96,20 @@ function pico(K, env) {
   rail(K, 'redl', path(re, [[-0.475, 0.985], [0.475, 0.985]]), band(0.012, 0.005), { open: true, role: 'red' }); rail(K, 'seam', path(re, [[-0.8, 1.18], [-0.8, 0.56], [-0.74, 0.5], [0.74, 0.5], [0.8, 0.56], [0.8, 1.18]]), LINE, { open: true }); for (const s of [1, -1]) rail(K, 'redl', path(re, [[s * 0.56, 0.46], [s * 0.7, 0.46]], 0.03), band(0.026, 0.007), { open: true, role: 'red' });
   { const o = re(0, 0.87), M = aim(o.p.toArray(), o.n.toArray()); put(K, 'grey', box(0.3, 0.035, 0.02, 0.008, [6, 4, 4]), M, 0, 0, 0.006); rail(K, 'seal', path((x, y) => { const q = re(x, y); q.p.addScaledVector(q.n, 0.009); return q; }, [[-0.3, 1.262], [0.3, 1.27]]), band(0.013, 0.008), { open: true }); }
   // Dach: Sensorhaube vorn, Längsrippen, Klimakasten
-  { K.add('black', box(0.3, 0.07, 0.3, 0.03, [10, 8, 10], (v) => { if (v.y > 0) { v.x *= 0.72; v.z = v.z * 0.7 - 0.02; } }), [0, 1.972, 1.55]); K.add('steel', cyl(0.045, 0.05, 0.05, 32), [0, 2.022, 1.55]); K.add('cyan', cyl(0.0465, 0.0485, 0.018, 32), [0, 2.024, 1.55]); K.add('black', cyl(0.04, 0.045, 0.012, 32), [0, 2.052, 1.55]); for (const x of [-0.5, -0.25, 0.25, 0.5]) K.add('roof', box(0.03, 0.02, 2.4, 0.007, [4, 4, 12]), [x, 1.952 - x * x * 0.03, -0.15]); K.add('roof', box(0.62, 0.07, 0.8, 0.03, [8, 6, 8]), [0, 1.98, -0.95]); for (let i = 0; i < 7; i++) K.add('seal', box(0.44, 0.006, 0.02, 0.002, [4, 4, 4]), [0, 2.0155, -1.15 + i * 0.045]); }
+  { K.add('black', box(0.3, 0.07, 0.3, 0.03, [10, 8, 10], (v) => { if (v.y > 0) { v.x *= 0.72; v.z = v.z * 0.7 - 0.02; } }), [0, 1.972 + up(1.55), 1.55]); K.add('steel', cyl(0.045, 0.05, 0.05, 32), [0, 2.022 + up(1.55), 1.55]); K.add('cyan', cyl(0.0465, 0.0485, 0.018, 32), [0, 2.024 + up(1.55), 1.55]); K.add('black', cyl(0.04, 0.045, 0.012, 32), [0, 2.052 + up(1.55), 1.55]); for (const x of [-0.5, -0.25, 0.25, 0.5]) K.add('roof', box(0.03, 0.02, 2.4, 0.007, [4, 4, 40], (v) => { v.y += up(v.z - 0.15); }), [x, 1.952 - x * x * 0.03, -0.15]); K.add('roof', box(0.62, 0.07, 0.8, 0.03, [8, 6, 24], (v) => { v.y += up(v.z - 0.95); }), [0, 1.98, -0.95]); for (let i = 0; i < 7; i++) K.add('seal', box(0.44, 0.006, 0.02, 0.002, [4, 4, 4]), [0, 2.0155 + up(-1.15 + i * 0.045), -1.15 + i * 0.045]); }
   // Lenkrad: Deckel mit blauem Ring über dem Markenzeichen (dreht mit)
   { const M = aim([0.4, 1.2819, 0.6855], [0, 0.4848, -0.8746]), Q = B.skinOf(env, (g) => /Leather_Smooth_White/.test(g.name)), o = V(0, 0, 0.2).applyMatrix4(M), d = V(0, 0, -1).transformDirection(M), t = 0.2 - Math.min(0.2, cast(Q, o.x, o.y, o.z, 1e-6, d.y, d.z, 0.4)); console.log('picobus: Prallplatte', t.toFixed(3)); const N = M.clone().multiply(M4().makeTranslation(0, 0.013, t + 0.0034)).multiply(M4().makeRotationX(0.254));   // die Prallplatte steht schräg zum Kranz
     put(K, 'lenk_pad', cyl(0.035, 0.037, 0.01, 44), N, 0, 0, 0, [Math.PI / 2, 0, 0]); put(K, 'lenk_ring', torus(0.0335, 0.002, 8, 52), N, 0, 0, 0.0045); put(K, 'lenk_ring', box(0.02, 0.006, 0.003, 0.001, [4, 4, 4]), N, 0, 0, 0.0055); }
 }
 // Felge: dunkle Schüssel, fünf breite Speichen, blauer Nabenring
 function rim(K, w) {
-  const s = Math.sign(w.x), X = Math.abs(w.x) + w.w / 2, R = M4().makeRotationY(s * Math.PI / 2).setPosition(s * (X - 0.03), w.y, w.z), T = w.r * 0.76;
+  const s = Math.sign(w.x), X = Math.abs(w.x) + w.w / 2, R = M4().makeRotationY(s * Math.PI / 2).setPosition(s * (X - 0.03), w.y, w.z), T = w.r * 0.655;
   const lathe = (m, pts) => put(K, m, crease(new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(r, z)), 72).rotateX(Math.PI / 2), 32), R); lathe('rimd', [[T - 0.03, -0.19], [T - 0.03, -0.02], [T - 0.018, 0.006], [T, 0.014], [T + 0.008, 0.01], [T + 0.01, -0.004]].reverse()); lathe('rimd', [[T - 0.03, -0.19], [T - 0.03, -0.02], [T - 0.018, 0.006], [T, 0.014], [T + 0.008, 0.01], [T + 0.01, -0.004]]);
   for (let i = 0; i < 5; i++) { const g = box(0.085, T - 0.05, 0.034, 0.011, [8, 12, 6], (v) => { const q = (v.y / (T - 0.05)) + 0.5; v.x *= lerp(0.82, 1.22, q); v.z -= 0.018 * (1 - Math.sin(q * Math.PI) * 0.4) - 0.022 * (1 - q); }); put(K, 'rimd', g.translate(0, (T - 0.05) / 2 + 0.03, 0), R, 0, 0, -0.012, [0, 0, i / 5 * TAU]); const a = (i + 0.5) / 5 * TAU; put(K, 'steel', cyl(0.009, 0.01, 0.016, 6), R, Math.sin(a) * 0.058, Math.cos(a) * 0.058, 0.008, [Math.PI / 2, 0, 0]); }
   put(K, 'rimd', cyl(0.078, 0.09, 0.03, 48), R, 0, 0, -0.012, [Math.PI / 2, 0, 0]); put(K, 'blue', torus(0.036, 0.0065, 10, 48), R, 0, 0, 0.007); put(K, 'black', cyl(0.033, 0.035, 0.012, 40), R, 0, 0, 0.004, [Math.PI / 2, 0, 0]); put(K, 'blue', box(0.022, 0.007, 0.004, 0.0015, [4, 4, 4]), R, 0.006, 0, 0.0105);
 }
 export function build(name, env) {
+  // Reifen mit höherer Flanke wie im Vorbild: innen bis an die kleinere Felge gezogen, die Lauffläche bleibt
+  for (const k of ['FL', 'FR', 'RL', 'RR']) { const c = env.W[k].c, R0 = env.W[k].r; for (const g of env.groups[k]) if (/Tires_/.test(g.full)) for (let i = 0; i < g.P.length; i += 3) { const y = g.P[i + 1] - c[1], z = g.P[i + 2] - c[2], d = Math.hypot(y, z); if (d < R0 * 0.93 && d > 0.01) { const f = (R0 * 0.93 - (R0 * 0.93 - d) * 1.75) / d; g.P[i + 1] = c[1] + y * f; g.P[i + 2] = c[2] + z * f; } } }
   const K = new Kit(name); pico(K, env); const out = K.out(env); for (const k in env.wheels) { const U = new Kit(name + '_' + k); Object.assign(U.mats, MATS); rim(U, env.wheels[k]); out.push(...U.out(env).map((g) => Object.assign(g, { at: k }))); } return out;
 }
