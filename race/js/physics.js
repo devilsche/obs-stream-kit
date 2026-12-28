@@ -216,7 +216,9 @@ export function createWorld(J, T) {
     c.rx = -(1 - 2 * (qy * qy + qz * qz)); c.ry = -2 * (qx * qy + qw * qz); c.rz = -2 * (qx * qz - qw * qy); c.uy = 1 - 2 * (qx * qx + qz * qz);
     c.fwd = s.vx * c.fx + s.vy * c.fy + s.vz * c.fz; c.side = s.vx * c.rx + s.vy * c.ry + s.vz * c.rz; c.speed = Math.hypot(s.vx, s.vy, s.vz);
     c.beta = Math.abs(c.fwd) > 3 ? Math.atan2(c.side, Math.abs(c.fwd)) : 0;
-    c.rpm = c.ctl.GetEngine().GetCurrentRPM(); c.gear = c.ctl.GetTransmission().GetCurrentGear();
+    c.rpm = c.ctl.GetEngine().GetCurrentRPM(); const g0 = c.gear; c.gear = c.ctl.GetTransmission().GetCurrentGear();
+    // Zwischengas: beim Herunterschalten dreht der Motor auf die neue Drehzahl, sonst müssten ihn die Räder hochreißen und verlören beim Bremsen Grip
+    if (g0 > 1 && c.gear > 0 && c.gear < g0) { const sp = c.spec, r = c.fwd / c.dims.wheels.RL.r * sp.gears[c.gear - 1] * sp.final * 9.549; if (r > c.rpm) c.ctl.GetEngine().SetCurrentRPM(Math.min(sp.rpm[1], r)); }
   }
 
   function drive(c) {
@@ -238,9 +240,10 @@ export function createWorld(J, T) {
 
     // Lenkung: voller Ausschlag = Reifen knapp über dem Höchstgrip, dazu Gegenlenken, wenn das Heck kommt
     // (erst ab knapp 6° Schwimmwinkel: weniger gehört zu jeder schnellen Kurve und darf nicht gegen den Fahrer arbeiten)
-    const aLat = sp.grip * (9.81 + sp.down * v * v / sp.mass), want = v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1;
+    const aLat = sp.grip * (9.81 + sp.aero * v * v / sp.mass), want = v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1;
     const lim = Math.min(0.6, want), slip0 = Math.sign(c.beta) * Math.max(0, Math.abs(c.beta) - 0.1), assist = v > 8 ? clamp(slip0 * 1.1, -0.42, 0.42) : 0, target = clamp(I.steer * lim + (I.pure ? 0 : assist) + dm.pull * Math.min(1, v / 8), -0.6, 0.6);
-    const rate = (Math.abs(target) < Math.abs(c.steer) || target * c.steer < 0 ? 5.5 : 3.4) * (I.fast ? 2.5 : 1); c.steer += clamp(target - c.steer, -rate * DT, rate * DT);
+    // im Schritttempo ist der Einschlag groß, deshalb drehen die Räder dort langsamer ein
+    const rate = (Math.abs(target) < Math.abs(c.steer) || target * c.steer < 0 ? 5.5 : 3.4) * (I.fast ? 2.5 : 1) * (0.42 + 0.58 * clamp((v - 4) / 14, 0, 1)); c.steer += clamp(target - c.steer, -rate * DT, rate * DT);
 
     // Gas/Bremse: unter Schritttempo wird aus Bremsen Rückwärtsfahren
     let fwd = 0, br = 0; const rev = c.gear < 0 || c.fwd < -0.6;
@@ -256,7 +259,7 @@ export function createWorld(J, T) {
 
     // Luft: Widerstand gegen die Fahrtrichtung, Abtrieb nach Gewichtsverteilung; loser Boden bremst
     const V2 = c.speed, D = sp.drag * V2 + (off / 4) * sp.mass * (V2 > 1 ? 3.2 / Math.max(3, V2) * Math.min(1, V2 / 6) : 0.4) + 0.012 * sp.mass * 9.81 / Math.max(8, V2);
-    F.Set(-s.vx * D, -s.vy * D * 0.3 - (touch ? sp.down * v * v : 0), -s.vz * D); c.body.AddForce(F);
+    F.Set(-s.vx * D, -s.vy * D * 0.3 - (touch ? sp.aero * v * v : 0), -s.vz * D); c.body.AddForce(F);
     // Drehdämpfung: hält das Auto beim Rutschen fangbar, ohne es festzunageln; in der Luft ausgerichtet bleiben
     const yaw = s.wy, calm = I.hand > 0.5 ? 1 : 1 - clamp((Math.abs(c.beta) - 0.12) * 3, 0, 0.8) * sp.stab, ref = touch ? -calm * clamp(c.fwd * Math.tan(c.steer) / c.wb, -aLat / Math.max(6, v), aLat / Math.max(6, v)) : 0, I0 = sp.mass * 1.6;
     const k = touch ? (I.hand > 0.5 ? 0.3 : 1.7 + clamp((Math.abs(c.beta) - 0.09) * 16, 0, 3.4) * sp.stab) + (I.hand < 0.5 && yaw * ref >= 0 && Math.abs(yaw) > Math.abs(ref) ? 26 * sp.stab * clamp((Math.abs(yaw) - Math.abs(ref)) * 12, 0, 1) + 6 : 0) : 0.6; let M = clamp((ref - yaw) * k * I0, -I0 * 5, I0 * 5);

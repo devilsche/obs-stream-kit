@@ -4,6 +4,15 @@
 import * as THREE from 'three';
 const TAU = Math.PI * 2, plane = (w, h, x, y, z, ny, nz, tex, u0 = 0, u1 = 1, round) => { const g = round ? new THREE.CircleGeometry(w / 2, 32) : new THREE.PlaneGeometry(w, h), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, u0 + (u1 - u0) * u.getX(i)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, color: 0xb8b8b8, fog: false })); m.position.set(x, y, z); m.lookAt(x, y + ny, z + nz); return m; };
 
+/* Rundinstrumente je Auto: Skalen und Lage vor den Zifferblättern des Modells. at = Mitte, n = Blickrichtung des Blatts, r = Radius (Meter);
+ * v = Tacho bis …, Teilung groß/klein; t = Drehzahl bis …/1000, roter Bereich ab; digit = Tempo und Gang als Zahl im Drehzahlmesser; pod = Gehäuse dazu bauen */
+const DIALS = {
+  m3: { needle: '#ff4a2e', v: { max: 260, big: 40, small: 10, at: [0.389, 0.8685, 0.5685], n: [0, 0.57, -0.82], r: 0.044 }, t: { max: 8, red: 7.1, at: [0.281, 0.8685, 0.5685], n: [0, 0.57, -0.82], r: 0.044 } },
+  e190: { needle: '#ff7a1e', v: { max: 260, big: 40, small: 10, at: [0.342, 0.855, 0.6], n: [-0.02, 0.28, -0.96], r: 0.053 }, t: { max: 9, red: 7.6, at: [0.235, 0.863, 0.601], n: [-0.02, 0.28, -0.96], r: 0.043 } },
+  b2002: { needle: '#f4f4f4', v: { max: 240, big: 40, small: 10, at: [0.288, 0.813, 0.6425], n: [0, 0.53, -0.85], r: 0.037 }, t: { max: 8, red: 6.4, at: [0.19, 0.813, 0.6425], n: [0, 0.53, -0.85], r: 0.037 } },
+  stang: { needle: '#f3efe2', pod: true, v: { max: 240, big: 40, small: 10, at: [0.457, 0.972, 0.2], n: [0, 0.2, -0.98], r: 0.05 }, t: { max: 7, red: 5.7, at: [0.333, 0.972, 0.2], n: [0, 0.2, -0.98], r: 0.05 } },
+  c911: { needle: '#ff2d1c', digit: true, v: { max: 330, big: 50, small: 10, at: [0.4215, 0.805, 0.468], n: [0, 0.31, -0.95], r: 0.036 }, t: { max: 9, red: 7.5, at: [0.333, 0.825, 0.464], n: [0, 0.25, -0.97], r: 0.05 } }
+};
 function dial(x, cx, r, max, step, minor, lab, sub, red) {
   x.fillStyle = '#08090b'; x.beginPath(); x.arc(cx, 128, 128, 0, TAU); x.fill(); x.strokeStyle = '#3a3c40'; x.lineWidth = 3; x.beginPath(); x.arc(cx, 128, 124, 0, TAU); x.stroke();
   const at = (v) => (135 + 270 * v / max) * Math.PI / 180; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 25px "DM Sans", Arial, sans-serif';
@@ -14,11 +23,18 @@ function dial(x, cx, r, max, step, minor, lab, sub, red) {
 export function createDash(kind, spec) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const group = new THREE.Group(); let t = 0, last = '';
   let paint;
-  if (kind === 'm3') {
-    const bg = document.createElement('canvas'); bg.width = 512; bg.height = 256; const b = bg.getContext('2d'), a1 = dial(b, 128, 0, 260, 40, 10, (v) => v, 'km/h'), a2 = dial(b, 384, 0, 8, 1, 0.5, (v) => v, '1/min x1000', 7.1);
-    const needle = (cx, a) => { x.save(); x.translate(cx, 128); x.rotate(a); x.fillStyle = '#ff4a2e'; x.beginPath(); x.moveTo(-24, -4.5); x.lineTo(104, -1.6); x.lineTo(104, 1.6); x.lineTo(-24, 4.5); x.fill(); x.restore(); x.fillStyle = '#1a1b1e'; x.beginPath(); x.arc(cx, 128, 13, 0, TAU); x.fill(); };
-    paint = (car) => { x.drawImage(bg, 0, 0); needle(128, a1(Math.min(262, Math.abs(car.fwd) * 3.6))); needle(384, a2(Math.min(8, car.dmg.wreck ? 0 : car.rpm / 1000))); };
-    group.add(plane(0.088, 0, 0.389, 0.8685, 0.5685, 0.57, -0.82, tex, 0, 0.5, true), plane(0.088, 0, 0.281, 0.8685, 0.5685, 0.57, -0.82, tex, 0.5, 1, true));
+  const K = DIALS[kind];
+  if (K) {
+    const bg = document.createElement('canvas'); bg.width = 512; bg.height = 256; const b = bg.getContext('2d'), a1 = dial(b, 128, 0, K.v.max, K.v.big, K.v.small, (v) => v, 'km/h'), a2 = dial(b, 384, 0, K.t.max, 1, 0.5, (v) => v, K.digit ? '' : '1/min x1000', K.t.red);
+    const needle = (cx, a) => { x.save(); x.translate(cx, 128); x.rotate(a); x.fillStyle = K.needle; x.beginPath(); x.moveTo(-24, -4.5); x.lineTo(104, -1.6); x.lineTo(104, 1.6); x.lineTo(-24, 4.5); x.fill(); x.restore(); x.fillStyle = '#1a1b1e'; x.beginPath(); x.arc(cx, 128, 13, 0, TAU); x.fill(); };
+    paint = (car) => { x.drawImage(bg, 0, 0); needle(128, a1(Math.min(K.v.max, Math.abs(car.fwd) * 3.6)));
+      if (K.digit) { x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffffff'; x.font = '700 40px "DM Sans", Arial, sans-serif'; x.fillText(String(Math.round(Math.abs(car.fwd) * 3.6)), 384, 188); x.font = '700 26px "DM Sans", Arial, sans-serif'; x.fillStyle = '#ffc428'; x.fillText(car.held ? 'N' : car.gear < 0 ? 'R' : String(Math.max(1, car.gear)), 384, 222); }
+      needle(384, a2(Math.min(K.t.max, car.dmg.wreck ? 0 : car.rpm / 1000))); };
+    [K.v, K.t].forEach((d, i) => {
+      const m = plane(d.r * 2, 0, ...d.at, d.n[1], d.n[2], tex, i / 2, (i + 1) / 2, true); group.add(m); if (!K.pod) return;
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(d.r * 1.06, d.r * 0.8, 0.09, 40), new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.6 })), ring = new THREE.Mesh(new THREE.TorusGeometry(d.r * 1.05, d.r * 0.07, 10, 48), new THREE.MeshStandardMaterial({ color: 0xd8dadd, metalness: 1, roughness: 0.18 }));
+      can.quaternion.copy(m.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2)); can.position.copy(m.position).addScaledVector(new THREE.Vector3(...d.n).normalize(), -0.047); ring.quaternion.copy(m.quaternion); ring.position.copy(m.position); group.add(can, ring);
+    });
   } else {
     // digitales Kombiinstrument: fester Grund einmal gezeichnet, darüber Zeiger, Zahlen und Anzeigen
     c.width = 1024; c.height = 512; const F = '"DM Sans", Arial, sans-serif', CX = 512, CY = 262, RR = 214, A0 = Math.PI * 0.75, A1 = Math.PI * 2.25, MAX = 9, ang = (k) => A0 + (A1 - A0) * k / MAX, red = spec.rpm[1] / 1000;

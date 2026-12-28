@@ -11,21 +11,21 @@ const dir = process.argv[2] || new URL('../data/race', import.meta.url).pathname
 const dims = (id) => { const b = readFileSync(`${dir}/${id}.glb`), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); return j.scenes[0].extras; };
 const T = build(); let bad = 0; const ok = (n, c, t) => { if (!c) bad++; console.log((c ? 'ok    ' : 'FEHLER') + ' ' + n + ': ' + t); };
 const run = (W, s, f) => { for (let t = 0; t < s; t += DT) { if (f && f(t) === false) return t; W.tick(); } return s; };
-const D = { m3: dims('m3'), sf90: dims('sf90') }, only = process.argv[3];
-for (const id of ['m3', 'sf90']) {
+const IDS = Object.keys(SPECS), D = Object.fromEntries(IDS.map((id) => [id, dims(id)])), T100 = { m3: [5, 7.6], sf90: [2, 3.4], e190: [5.5, 8], b2002: [6, 8.8], stang: [4.8, 7.4], c911: [3.4, 5.2] }, only = process.argv[3];
+for (const id of IDS) {
   if (only && only !== id) continue; const sp = SPECS[id];
   { // stehen, beschleunigen, bremsen auf der Zielgeraden
     const W = createWorld(J, T), c = W.add(sp, D[id], { i: T.N - 60, q: 0 }); run(W, 1.5); const h = c.cur.y - T.surf(c.loc.i, 0);
     ok(id + ' Ruhelage', Math.abs(h) < 0.03 && c.speed < 0.05, `Höhe ${(h * 100).toFixed(1)} cm, Tempo ${c.speed.toFixed(3)}`);
     c.held = false; c.input.throttle = 1; let t100, t200, sm = 0, q = 0; run(W, 12, (t) => { c.input.steer = -c.loc.q * 0.03; if (!t100 && c.fwd > 27.78) t100 = t; if (!t200 && c.fwd > 55.56) t200 = t; if (t < 1.5) sm = Math.max(sm, c.lon ? c.lon[2] : 0); return c.fwd < 60 && c.loc.i > T.N - 70 || c.loc.i < 200; });
-    ok(id + ' 0–100', id === 'm3' ? t100 > 5 && t100 < 7.6 : t100 > 2 && t100 < 3.4, `${t100?.toFixed(2)} s, 0–200 ${t200?.toFixed(2)} s, Schlupf ${sm.toFixed(2)}, Tempo ${(c.fwd * 3.6).toFixed(0)}, Gang ${c.gear}`);
+    ok(id + ' 0–100', t100 > T100[id][0] && t100 < T100[id][1], `${t100?.toFixed(2)} s, 0–200 ${t200?.toFixed(2)} s, Schlupf ${sm.toFixed(2)}, Tempo ${(c.fwd * 3.6).toFixed(0)}, Gang ${c.gear}`);
     c.repair(); c.place(T.N - 40, 0); c.held = false; c.input = { throttle: 1, brake: 0, steer: 0, hand: 0 }; run(W, 15, () => c.fwd < 27.8); const s0 = c.loc.s; c.input.throttle = 0; c.input.brake = 1; c.input.noReverse = true; run(W, 8, () => c.fwd > 0.5); let d = c.loc.s - s0; if (d < 0) d += T.length;
     ok(id + ' Bremsweg 100–0', d > 22 && d < 46, d.toFixed(1) + ' m, seitlich ' + c.loc.q.toFixed(2) + ' m');
   }
   { // Runde allein
-    const W = createWorld(J, T), c = W.add(sp, D[id], { i: T.N - 6, q: 0 }), dr = createDriver(T, c, 1, 0.3); run(W, 0.5); c.held = false; let laps = 0, last = c.loc.s, t0 = 0, best = 0, out = 0, vm = 0, vn = 99, beta = 0, tilt = 1;
-    run(W, 240, (t) => { dr(DT, W.cars); if (last > T.length * 0.9 && c.loc.s < T.length * 0.1) { laps++; if (laps === 2) best = t - t0; t0 = t; } last = c.loc.s; if (laps === 1) { if (Math.abs(c.loc.q) > HALF + 0.6) out += DT; vm = Math.max(vm, c.fwd); vn = Math.min(vn, c.fwd); beta = Math.max(beta, Math.abs(c.beta)); tilt = Math.min(tilt, c.uy); } return laps < 2; });
-    let ref = 0; for (const v of ideal(T, sp).v) ref += T.ds / v; ok(id + ' Runde', best > 0 && out < 2, `${best.toFixed(2)} s (Rechnung ${ref.toFixed(1)}), neben der Bahn ${out.toFixed(1)} s, ${(vn * 3.6).toFixed(0)}–${(vm * 3.6).toFixed(0)} km/h, Driftwinkel ${(beta * 57.3).toFixed(0)}°, Hits ${W.hits.length}`);
+    const W = createWorld(J, T), c = W.add(sp, D[id], { i: T.N - 6, q: 0 }), dr = createDriver(T, c, 1, 0.3); run(W, 0.5); c.held = false; let laps = 0, last = c.loc.s, t0 = 0, best = 0, out = 0, vm = 0, vn = 99, beta = 0, tilt = 1, low = 0, on = 0;
+    run(W, 240, (t) => { dr(DT, W.cars); if (last > T.length * 0.9 && c.loc.s < T.length * 0.1) { laps++; if (laps === 2) best = t - t0; t0 = t; } last = c.loc.s; if (laps === 1) { if (Math.abs(c.loc.q) > HALF + 0.6) out += DT; vm = Math.max(vm, c.fwd); vn = Math.min(vn, c.fwd); beta = Math.max(beta, Math.abs(c.beta)); tilt = Math.min(tilt, c.uy); if (c.gas > 0.6) { on += DT; if (c.rpm < sp.rpm[1] * 0.42) low += DT; } } return laps < 2; });
+    let ref = 0; for (const v of ideal(T, sp).v) ref += T.ds / v; ok(id + ' Runde', best > 0 && out < 2, `${best.toFixed(2)} s (Rechnung ${ref.toFixed(1)}), neben der Bahn ${out.toFixed(1)} s, ${(vn * 3.6).toFixed(0)}–${(vm * 3.6).toFixed(0)} km/h, Driftwinkel ${(beta * 57.3).toFixed(0)}°, Hits ${W.hits.length}`); ok(id + ' Schaltung', on > 5 && low / on < 0.12, `${(low / on * 100).toFixed(0)} % der Zeit am Gas mit zu niedriger Drehzahl`);
   }
 }
 if (!only || only === 'hit') {

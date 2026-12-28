@@ -25,7 +25,9 @@ export function patch() {
 }
 export function shade(m) {
   if (m.userData.far) return m; m.userData.far = true; m.defines = { ...(m.defines || {}), FAR_SHADOW: '' }; const f = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile'), k = own ? m.customProgramCacheKey.bind(m) : () => '';
-  m.onBeforeCompile = (s, r) => { if (own) f.call(m, s, r); s.uniforms.farMap = FAR.farMap; s.uniforms.farN = FAR.farN; }; m.customProgramCacheKey = () => 'far' + k(); return m;
+  m.onBeforeCompile = (s, r) => { if (own) f.call(m, s, r); s.uniforms.farMap = FAR.farMap; s.uniforms.farN = FAR.farN;
+    // ein einziger ungültiger Bildpunkt (entartete Normale) würde sich im Leuchteffekt über das ganze Bild ausbreiten
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (any(isnan(gl_FragColor.rgb)) || any(isinf(gl_FragColor.rgb))) gl_FragColor.rgb = vec3(0.);'); }; m.customProgramCacheKey = () => 'far' + k(); return m;
 }
 export function bake(R, scene, sun, box, size) {
   const c = sun.shadow.camera, old = { l: c.left, r: c.right, t: c.top, b: c.bottom, n: c.near, f: c.far, s: sun.shadow.mapSize.x, nb: sun.shadow.normalBias }, dir = sun.position.clone().sub(sun.target.position).normalize(), mid = box.getCenter(new THREE.Vector3());

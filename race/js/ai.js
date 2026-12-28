@@ -6,7 +6,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), cache = new Map();
 export function ideal(T, sp) {
   if (!cache.has(sp)) {
     const P = sp.power * 735 * 0.86;
-    cache.set(sp, line(T, sp.grip * 0.93, sp.down / sp.mass / 9.81, (v) => Math.max(0.3, Math.min(sp.grip * 6.5, P / (sp.mass * Math.max(8, v))) - sp.drag * v * v / sp.mass), sp.grip * 7.6, 95));
+    cache.set(sp, line(T, sp.grip * 0.93, sp.aero / sp.mass / 9.81, (v) => Math.max(0.3, Math.min(sp.grip * 6.5, P / (sp.mass * Math.max(8, v))) - sp.drag * v * v / sp.mass), sp.grip * 7.6, 95));
   }
   return cache.get(sp);
 }
@@ -26,7 +26,7 @@ export function createDriver(T, car, skill, seed) {
     shift += clamp(want - shift, -4.5 * dt, 4.5 * dt);
     const look = 5 + v * 0.42, j = at(look), q = clamp(L.q[j] + shift, -HALF + 1.3, HALF - 1.3); T.point(j, q, P);
     const dx = P[0] - s.x, dz = P[2] - s.z, lr = dx * c.rx + dz * c.rz, lf = dx * c.fx + dz * c.fz, ang = Math.atan2(lr, lf);
-    const aLat = c.spec.grip * (9.81 + c.spec.down * v * v / c.spec.mass), lim = Math.min(0.6, v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1);
+    const aLat = c.spec.grip * (9.81 + c.spec.aero * v * v / c.spec.mass), lim = Math.min(0.6, v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1);
     const steer = Math.atan(2 * c.wb * Math.sin(ang) / Math.hypot(dx, dz)) * 1.12; I.steer = clamp(steer / lim, -1, 1); I.fast = true;
     const pace = (0.7 + 0.3 * Math.min(...c.dmg.wheel) - 0.25 * Math.max(...c.dmg.lost)) * (0.9 + 0.1 * skill + 0.012 * Math.sin(c.loc.s * 0.004 + seed * 9)), target = Math.min(hold, L.v[at(3 + v * 0.12)] * pace), e = target - v;
     I.throttle = clamp(e * 0.6 + 0.25, 0, 1) * (Math.abs(c.beta) > 0.2 ? 0.5 : 1); I.brake = e < -0.8 ? clamp(-e * 0.28, 0, 1) : 0; I.hand = 0; I.noReverse = true;
