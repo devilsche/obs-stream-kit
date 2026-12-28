@@ -71,7 +71,7 @@
           var L = 0.16 + 0.84 * load, wn = rnd() * 2 - 1, x0 = 0, x1 = 0, e0 = 0, e1 = 0, env = 0;
           n1 += (wn - n1) * 0.45; n2 += (n1 - n2) * 0.06; var hiss = n1 - n2;
           for (k = 0; k < N; k++) {
-            var x = ph - C.fire[k]; if (x < 0) x += 1;
+            var x = ph - C.fire[k]; if (x < 0) x += 1; if (x >= 1) x = 0;
             if (x < lastX[k]) {                                // neue Zündung: Stärke würfeln
               var J = C.jit * (1 + 2.2 * (1 - load));
               amp[k] = Math.max(0.1, fix[k] + (rnd() + rnd() - 1) * 2 * J);
@@ -87,7 +87,8 @@
             u += hiss * ev * C.rasp * (0.25 + 0.75 * load) * (0.6 + rpm / 9000);
             if (popE > 0.001 && popB === b) { u += wn * popE * 2.2; popE *= 1 - 90 / sr; }
             // Rohr: Hin- und Rückweg, am offenen Ende gedreht und gedämpft zurück
-            var r = p.i - p.d; if (r < 0) r += 8192; var ri = r | 0, rf = r - ri, bk = p.buf[ri] + (p.buf[(ri + 1) & 8191] - p.buf[ri]) * rf;
+            // (−1e−13 + 8192 rundet auf 8192 = hinter dem Puffer → NaN, das legt den ganzen Ton still: v8m bei 48 kHz)
+            var r = p.i - p.d; if (r < 0) r += 8192; if (r >= 8192) r = 0; var ri = r | 0, rf = r - ri, bk = p.buf[ri] + (p.buf[(ri + 1) & 8191] - p.buf[ri]) * rf;
             p.lp += (bk - p.lp) * 0.38;
             var w = u - C.refl * p.lp; p.buf[p.i] = w; p.i = (p.i + 1) & 8191;
             // Schalldämpfer: zweipoliger Tiefpass, unter Last offener
@@ -125,9 +126,16 @@ if (typeof registerProcessor === 'function') {
     constructor(o) {
       super();
       const p = o.processorOptions || {};
-      this.e = globalThis.CarEngineSynth.create(p.type, sampleRate, p.seed, p.eq, p.lv); this.on = true;
+      this.mk = () => globalThis.CarEngineSynth.create(p.type, sampleRate, p.seed, p.eq, p.lv); this.e = this.mk(); this.on = true;
       this.port.onmessage = () => { this.on = false; };
     }
-    process(inp, out, par) { const y = out[0][0]; if (y) this.e.render(y, y.length, Math.max(300, par.rpm[0]), par.load[0]); return this.on; }
+    process(inp, out, par) {
+      const y = out[0][0]; if (!y) return this.on;
+      this.e.render(y, y.length, Math.max(300, par.rpm[0]), par.load[0]);
+      // Sicherung: ein ungültiger Wert würde über den gemeinsamen Kompressor alle Klänge stumm schalten → Block still, neu anfangen
+      let sum = 0; for (let i = 0; i < y.length; i++) sum += y[i];
+      if (!Number.isFinite(sum)) { y.fill(0); this.e = this.mk(); }
+      return this.on;
+    }
   });
 }
