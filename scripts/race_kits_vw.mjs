@@ -48,7 +48,7 @@ function moon(K, env) {
   K.mats.leder = ['leather', '#7c4a2a']; const c = [0.313, 0.895, 0.45], w = helm(K, c, [0, 0.42, -0.91], 0.18, { rim: 'leder', metal: 'alu', spokes: [[0, 0.03], [Math.PI, 0.03], [-Math.PI / 2, 0.034]], hub: 0.046, horn: 'black', drop: 0.05 }), at = (d) => [0, 1, 2].map((k) => c[k] + [w.ax.x, w.ax.y, w.ax.z][k] * d);
   K.add('black', tube([at(-0.06), at(-0.14), at(-0.24)], 0.03, 8, 20)); for (const s of [1, -1]) { K.add('black', tube([at(-0.12), [c[0] + s * 0.09, at(-0.12)[1], at(-0.12)[2] - 0.008], [c[0] + s * 0.16, at(-0.11)[1] + 0.012, at(-0.11)[2] - 0.03]], 0.006, 16, 10)); }
   gauge(K, [0.47, 1.05, 0.6], [-0.18, 0.2, -0.96], 0.038, 'chrome', 0.055, 'black'); K.add('black', tube([[0.47, 1.015, 0.625], [0.47, 0.975, 0.64]], 0.01, 6, 12));
-  for (const s of [1, -1]) { mirror(K, [s * 0.775, 0.97, 0.53], [-s * 0.17, 0.05, -0.98], 0.132, 0.088, null, 0.02); lamp(K, [s * 0.757, 0.59, 1.79], [s * 0.1, 0.16, 1], 0.092, 0.05, { glass: 0.25, ring: 0.008 }); }
+  for (const s of [1, -1]) { mirror(K, [s * 0.772, 0.951, 0.55], [-s * 0.198, 0, -0.98], 0.138, 0.086, null, 0.016); lamp(K, [s * 0.757, 0.59, 1.79], [s * 0.1, 0.16, 1], 0.092, 0.05, { glass: 0.25, ring: 0.008 }); }
   mirror(K, [0, 1.327, 0.39], [0.2, -0.15, -0.96], 0.14, 0.045, 'black', 0.018, 0.02);
   const skin = skinOf(env, (g) => g.role === 'paint' || /jaune|black|Mat\.1_1|material/.test(g.name)); wells(K, env, skin, 0.44, 0.67, 0.5, [0.67, 0.9], 0.2);
 }
