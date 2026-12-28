@@ -248,7 +248,9 @@
         var axw = new THREE.Vector3(spin.userData.ax === 'z' ? 0 : 1, 0, spin.userData.ax === 'z' ? 1 : 0).applyQuaternion(q);
         sgn = axw.z >= 0 ? 1 : -1;
       }
-      wheels.push({ pivot: o, spin: spin, x: w.x, sgn: sgn, flag: o.userData.front, base: spin ? spin.rotation[spin.userData.ax || 'x'] : 0 });
+      // hp = Radmitte im Auto, up = 1 m nach oben im System des Rad-Elternteils (placeCar hält damit das Rad am Boden)
+      var inv = new THREE.Matrix4().copy(o.parent.matrixWorld).invert(), z0 = new THREE.Vector3().applyMatrix4(inv);
+      wheels.push({ hp: w, p0: o.position.clone(), up: new THREE.Vector3(0, 1, 0).applyMatrix4(inv).sub(z0), pivot: o, spin: spin, x: w.x, sgn: sgn, flag: o.userData.front, base: spin ? spin.rotation[spin.userData.ax || 'x'] : 0 });
     });
     wheels = wheels.filter(function (w) {
       var b = new THREE.Box3().setFromObject(w.pivot), sz = new THREE.Vector3(); b.getSize(sz);
@@ -355,10 +357,12 @@
     return c.spinShown || 0;
   }
   function placeCar(c, x, z, yaw, roll, pitch, steer, spin) {
-    // Auflage an den Achsen (nicht nur Wagenmitte); Wanken/Nicken dreht um den Boden-Mittelpunkt – so weit anheben,
-    // dass das tiefere Rad auf dem Boden bleibt (sonst tauchen die Reifen in die Straße)
+    // Auflage an den Achsen (nicht nur Wagenmitte). Wanken/Nicken bewegt nur die Karosserie (leicht angehoben, damit
+    // Schürzen nicht eintauchen); die Räder werden um denselben Betrag zurückgesetzt und bleiben auf der Straße
     var rs = trackRes && trackRes.restAt ? trackRes.restAt(x, z, yaw, c.len * 0.32, c.w * 0.42) : { y: gh(x, z), pitch: 0, roll: 0 };
-    var lift = Math.abs(Math.sin(roll || 0)) * c.w * 0.5 + Math.abs(Math.sin(pitch || 0)) * c.len * 0.35;
+    var lift = (Math.abs(Math.sin(roll || 0)) * c.w * 0.5 + Math.abs(Math.sin(pitch || 0)) * c.len * 0.35) * (c.wheels.length ? 0.4 : 1);
+    var A = roll + rs.roll, B = pitch + rs.pitch, sA = Math.sin(A), cA = Math.cos(A), sB = Math.sin(B), cB = Math.cos(B);
+    var sR = Math.sin(rs.roll), cR = Math.cos(rs.roll), sP = Math.sin(rs.pitch), cP = Math.cos(rs.pitch);
     c.holder.position.set(x, rs.y + lift, z);
     c.holder.rotation.set(roll + rs.roll, yaw, pitch + rs.pitch);
     spin = shownSpin(c, x, z, yaw);
@@ -366,6 +370,8 @@
       var w = c.wheels[i];
       if (w.spin) w.spin.rotation[w.spin.userData.ax || 'x'] = w.base - spin * w.sgn;
       if (w.front) w.pivot.rotation.y = steer;
+      var h = w.hp, up = lift + (cA * sB - cR * sP) * h.x + (cA * cB - cR * cP) * h.y - (sA - sR) * h.z;
+      w.pivot.position.copy(w.p0).addScaledVector(w.up, -up);
     }
     if (c.duck && TC.updateDriverClip) TC.updateDriverClip(c.duck);
   }

@@ -101,11 +101,11 @@
       if (cfg) {
         renderer.shadowMap.enabled = true; aux.visible = true;
         var max = renderer.capabilities.maxTextureSize, fix = Math.min(cfg.fix, max);
-        light(fix, cfg.soft, -0.0006, 0.12)(sun); light(Math.min(cfg.car, max), cfg.soft, -0.0012, 0.025)(aux);
+        light(fix, cfg.soft, -0.0003, 0.12)(sun); light(Math.min(cfg.car, max), cfg.soft, -0.0004, 0.012)(aux);   // klein halten: sonst löst sich der Schatten vom Reifen
         sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = false;
         scene.add(sun.target); scene.add(aux.target);
         fit(sun, res);
-        var c = aux.shadow.camera; c.left = c.bottom = -CAR_BOX; c.right = c.top = CAR_BOX; c.near = 5; c.far = 90; c.updateProjectionMatrix();
+        var c = aux.shadow.camera; c.left = c.bottom = -CAR_BOX; c.right = c.top = CAR_BOX; c.near = 10; c.far = 80; c.updateProjectionMatrix();
       }
       // Aufkleber auf dem Asphalt (Flicken, Gummi): matt, sonst spiegeln sie den hellen Himmel als blaue Flächen
       res.group.traverse(function (o) { var m = o.material; if (o.userData.surface && m && m.polygonOffset && m.roughness != null) { m.roughness = 1; m.envMapIntensity = 0.15; } });
