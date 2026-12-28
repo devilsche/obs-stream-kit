@@ -64,6 +64,11 @@ def may(cmd, role):
     return role.isdecimal() and len(role) < 4 and int(role) >= HOST_ROLE
 
 
+def no_room(host=None):
+    """Antwort, wenn kein Raum offen ist. host: True = darf öffnen, False = Zuschauer, None = ohne Hinweis (Dashboard)."""
+    return {"ok": False, "say": "No race room is open." + ("" if host is None else " Open one with !gp open pubg 3 dustline" if host else " Wait for the host to open one.")}
+
+
 def user(uid, name):
     """Wer schreibt? → {id, name} oder None (Streamer.bot hat %userId% nicht ersetzt)."""
     uid, name = (uid or "").strip(), "".join(c for c in name or "" if c.isprintable()).strip().lstrip("@")[:40]
@@ -76,8 +81,8 @@ def _miss(data, q, near):
     return "I do not know the car \"%s\"." % q[:30] + (" Did you mean %s?" % " or ".join(data.cars[k]["name"] for k in near[:3]) if near else " !gp cars shows them.")
 
 
-def seat(cmd, tenant, url_of, who, garage=None, host=False, q=None, data=None, sub=None):
-    """!gp join [Auto] | leave. who = user(…), garage(id) → Autos der Person, sub = Sub-Stufe für die Coins. Antwort wie run()."""
+def seat(cmd, tenant, url_of, who, garage=None, host=False, q=None, data=None, sub=None, mod=False):
+    """!gp join [Auto] | leave. who = user(…), garage(id) → Autos der Person, sub = Sub-Stufe für die Coins, mod = darf Räume öffnen. Antwort wie run()."""
     if not who:
         return {"ok": False, "say": "Joining by chat is not set up here. Use !gp link."}
     p = {"tenant": tenant, "id": who["id"]}
@@ -90,7 +95,7 @@ def seat(cmd, tenant, url_of, who, garage=None, host=False, q=None, data=None, s
             p["car"] = want
     r = auth.call(cmd, **p)
     if r.get("error"):
-        return {"ok": False, "say": "No race room is open right now."} if r["error"] == "no room open" else {"ok": False, "offline": True, "say": "The race server is offline."}
+        return no_room(mod if cmd == "join" else None) if r["error"] == "no room open" else {"ok": False, "offline": True, "say": "The race server is offline."}
     url, what, n = url_of(r["room"]["code"]), r.get("what"), who["name"]
     want = p.get("car")
     if want and what in ("joined", "changed", "already") and r.get("id") != want and not r.get("online"):      # Platz ja, Wunschauto nein: sagen, warum
@@ -175,7 +180,7 @@ def purse(cmd, conn, tenant, data, who, q=None, target=None, cls=None):
     return {"ok": status == "ok", "status": status, "coins": left, "car": car, "say": say, **({"garage": shop.owned(conn, tenant, uid)} if status == "ok" else {})}
 
 
-def run(cmd, tenant, url_of, **o):
+def run(cmd, tenant, url_of, host=None, **o):
     """open | start | close | link für einen Tenant. url_of(code) → Adresse. → dict mit ok, say, bei offenem Raum code, url, room."""
     now = auth.call("status", tenant=tenant)
     room = now.get("room") if now.get("ok") else None
@@ -195,7 +200,7 @@ def run(cmd, tenant, url_of, **o):
         r = auth.call("set" if room else "open", tenant=tenant, **o)
         return out(True, invite(r["room"]), r["room"]) if r.get("ok") else {"ok": False, "say": "The room could not be opened."}
     if not room:
-        return {"ok": False, "say": "No race room is open."}
+        return no_room(None if cmd == "close" else host)
     if cmd == "link":
         return out(True, invite(room), room)
     if cmd == "close":

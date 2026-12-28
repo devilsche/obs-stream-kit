@@ -115,7 +115,8 @@ def test_chat_command(two):
     assert r["say"] == "Forest circuit, Bus race, 2 laps. Type !gp join to take part or drive yourself: http://localhost/race/BBBBBB/"
     assert not c.get(path % two["tok_b"], query_string={"q": "close", "role": "1"}).json["ok"] and two["b"] in two["rooms"]
     assert c.get(path % two["tok_b"], query_string={"q": "link", "role": "1"}).json["ok"]
-    assert c.get(path % two["tok_a"], query_string={"q": "link"}).json["say"] == "No race room is open."
+    assert c.get(path % two["tok_a"], query_string={"q": "link", "role": "1"}).json["say"] == "No race room is open. Wait for the host to open one."
+    assert c.get(path % two["tok_a"], query_string={"role": "3"}).json["say"].endswith("Open one with !gp open pubg 3 dustline")
     assert c.get(path % "tok_nix", query_string={"q": "link"}).status_code == 404
 
 

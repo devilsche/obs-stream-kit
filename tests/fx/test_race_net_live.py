@@ -233,7 +233,8 @@ def test_chat_answers(monkeypatch):
         r = chat.seat("join", 1, url, me)
         assert not r["ok"] and word in r["say"]
     answer(ok=False, error="no room open")
-    assert "No race room" in chat.seat("join", 1, url, me)["say"]
+    assert chat.seat("join", 1, url, me)["say"].endswith("Wait for the host to open one.")
+    assert "!gp open" in chat.seat("join", 1, url, me, mod=True)["say"] and chat.seat("leave", 1, url, me)["say"] == "No race room is open."
     answer(ok=False, error="race service offline")
     assert chat.seat("leave", 1, url, me)["offline"] and not chat.seat("join", 1, url, None)["ok"]
 

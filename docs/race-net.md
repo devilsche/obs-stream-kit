@@ -47,7 +47,7 @@ braucht `/race/`: `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-
 | `!gp open <class> [laps] [track]` | Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, ändern sich nur Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast`, `dustline` (nur PUBG-Klasse; ohne Klassenangabe wird sie passend gesetzt) |
 | `!gp start` | Mods, Kanal | Rennen starten, ohne auf „Ready“ zu warten |
 | `!gp close` | Mods, Kanal | Raum schließen, auch mitten im Rennen |
-| `!gp link` oder `!gp` | alle | Link des offenen Raums |
+| `!gp link` oder `!gp` | alle | Link des offenen Raums; ist keiner offen, bekommen Mods den Befehl zum Öffnen genannt |
 | `!gp join` | alle | Platz in der Startaufstellung; die KI fährt unter dem eigenen Namen (Auto aus der Garage, sonst Leihauto) |
 | `!gp join <car>` | alle | dasselbe mit Wunschauto (`m3`, `918`, `mustang mach`); gehört es einem nicht, sagt die Antwort den Preis |
 | `!gp leave` | alle | Platz wieder freigeben, solange das Rennen nicht läuft |
