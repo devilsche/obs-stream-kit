@@ -12,6 +12,7 @@
  *   fx.scrape(x, z, level, dt, tx, tz) Schrammen längs eines anderen Autos: Funkenstrom je Bild, level 0..1, (tx, tz) =
  *                                    Gleitrichtung
  *   fx.update(dt, w, h)              Spuren verblassen lassen, Qualm/Funken/Splitter bewegen (Rand-Fade zum Bildrand)
+ *   fx.setLoose(kind)                Auslauf der Strecke (gravel | sand | tarmac): Farbe von Staub und Steinchen
  *   fx.clear()                       alles weg (neues Rennen); fx.forget(id) Spur eines Autos abreißen
  *   fx.setGround(fn)                 Geländehöhe fn(x, z) (js/car-track-scene.js heightAt; null = flach): Spuren und
  *                                    Qualm liegen darauf
@@ -85,8 +86,47 @@
     function wheels(pose) {
       var fx = Math.cos(pose.yaw), fz = -Math.sin(pose.yaw), lx = -Math.sin(pose.yaw), lz = -Math.cos(pose.yaw);
       var back = pose.len * 0.3, half = pose.w * 0.4;
-      return [{ x: pose.x - fx * back + lx * half, z: pose.z - fz * back + lz * half },
-              { x: pose.x - fx * back - lx * half, z: pose.z - fz * back - lz * half }];
+      // 0/1 hinten, 2/3 vorn
+      return [-back, back].reduce(function (a, b) {
+        [half, -half].forEach(function (h) { a.push({ x: pose.x + fx * b + lx * h, z: pose.z + fz * b + lz * h }); });
+        return a;
+      }, []);
+    }
+
+    // ---- Steinchen und Halme, die die Räder hochwerfen: eine Punktwolke (ein Zeichenaufruf), Rand-Fade im Shader ----
+    var MAXC = reduce ? 0 : 420, chips = [], cPos = new Float32Array(MAXC * 3), cCol = new Float32Array(MAXC * 4), cSize = new Float32Array(MAXC);
+    var cGeo = new THREE.BufferGeometry(), cloud = null;
+    if (MAXC) {
+      cGeo.setAttribute('position', new THREE.BufferAttribute(cPos, 3).setUsage(THREE.DynamicDrawUsage));
+      cGeo.setAttribute('aC', new THREE.BufferAttribute(cCol, 4).setUsage(THREE.DynamicDrawUsage));
+      cGeo.setAttribute('aS', new THREE.BufferAttribute(cSize, 1).setUsage(THREE.DynamicDrawUsage));
+      cloud = new THREE.Points(cGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uH: { value: 1000 } },
+        vertexShader: 'attribute vec4 aC; attribute float aS; uniform float uH; varying vec4 vC;\nvoid main() { vec4 m = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * m;\n' +
+          '  gl_PointSize = clamp(aS * uH * projectionMatrix[1][1] / max(0.3, -m.z), 1.5, 40.0); vec2 e = 1.0 - abs(gl_Position.xy / max(gl_Position.w, 0.01)); vC = aC; vC.a *= smoothstep(0.0, 0.14, min(e.x, e.y)) * smoothstep(0.4, 1.6, -m.z); }',
+        fragmentShader: 'varying vec4 vC;\nvoid main() { vec2 p = gl_PointCoord - 0.5; if (abs(p.x) * 1.2 + abs(p.y) > 0.5) discard; gl_FragColor = vec4(vC.rgb * (1.1 - 0.5 * gl_PointCoord.y), vC.a); }' }));
+      cloud.frustumCulled = false; cloud.renderOrder = 2; cGeo.setDrawRange(0, 0); scene.add(cloud);
+    }
+    var LOOSE = { gravel: [[0.72, 0.67, 0.58], [0.55, 0.51, 0.45], [0.85, 0.8, 0.7]], sand: [[0.82, 0.71, 0.49], [0.72, 0.6, 0.4], [0.88, 0.78, 0.57]], tarmac: [[0.3, 0.3, 0.32], [0.4, 0.4, 0.41], [0.22, 0.22, 0.24]],
+      grass: [[0.3, 0.42, 0.14], [0.22, 0.33, 0.1], [0.42, 0.36, 0.2]] }, loose = 'gravel';
+    function chip(kind, w, vx, vz, sp) {
+      if (chips.length >= MAXC) return;
+      var r = Math.random, c = LOOSE[kind][Math.floor(r() * 3)], up = (kind === 'grass' ? 1.2 : 1.6) + r() * Math.min(3.2, sp * 0.16);
+      chips.push({ x: w.x + (r() - 0.5) * 0.25, y: gy(w.x, w.z) + 0.08, z: w.z + (r() - 0.5) * 0.25, vx: vx * (0.15 + r() * 0.45) + (r() - 0.5) * 2.4, vy: up, vz: vz * (0.15 + r() * 0.45) + (r() - 0.5) * 2.4,
+        s: kind === 'grass' ? 0.035 + r() * 0.035 : kind === 'sand' ? 0.015 + r() * 0.025 : 0.025 + r() * 0.045, c: c, age: 0, life: 0.7 + r() * 0.6, g: kind === 'grass' ? 6 : 9.8 });
+    }
+    function chipStep(dt, H) {
+      if (!cloud) return;
+      for (var i = chips.length - 1; i >= 0; i--) {
+        var c = chips[i]; c.age += dt; if (c.age >= c.life) { chips.splice(i, 1); continue; }
+        c.vy -= c.g * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+        var f = gy(c.x, c.z) + 0.03; if (c.y < f) { c.y = f; c.vy = Math.abs(c.vy) * 0.3; c.vx *= 0.5; c.vz *= 0.5; }
+      }
+      for (i = 0; i < chips.length; i++) {
+        c = chips[i]; cPos[i * 3] = c.x; cPos[i * 3 + 1] = c.y; cPos[i * 3 + 2] = c.z; cSize[i] = c.s;
+        cCol[i * 4] = c.c[0]; cCol[i * 4 + 1] = c.c[1]; cCol[i * 4 + 2] = c.c[2]; cCol[i * 4 + 3] = Math.min(1, c.age / 0.05) * Math.min(1, (c.life - c.age) * 4);
+      }
+      cGeo.setDrawRange(0, chips.length); cloud.material.uniforms.uH.value = H * 0.5;
+      if (chips.length) ['position', 'aC', 'aS'].forEach(function (k) { cGeo.attributes[k].needsUpdate = true; });
     }
 
     // ---- Qualm ----
@@ -99,18 +139,20 @@
     }
     var TEX = {
       smoke: softTex([[0, 'rgba(236,236,240,0.85)'], [0.5, 'rgba(220,220,226,0.4)'], [1, 'rgba(210,210,216,0)']]),
-      dust: softTex([[0, 'rgba(214,196,156,0.85)'], [0.5, 'rgba(198,178,138,0.38)'], [1, 'rgba(190,170,130,0)']]),
+      dust: softTex([[0, 'rgba(255,255,255,0.6)'], [0.45, 'rgba(255,255,255,0.3)'], [1, 'rgba(255,255,255,0)']]),
       spark: softTex([[0, 'rgba(255,255,236,1)'], [0.25, 'rgba(255,214,120,0.9)'], [0.6, 'rgba(255,140,40,0.35)'], [1, 'rgba(255,100,20,0)']]),
       shard: softTex([[0, 'rgba(70,72,80,1)'], [0.55, 'rgba(48,50,56,0.9)'], [0.75, 'rgba(40,40,46,0.3)'], [1, 'rgba(30,30,36,0)']])
     };
     var MAXP = reduce ? 10 : 140, puffs = [], pool = { smoke: [], dust: [] }, pv = new THREE.Vector3();
-    function puff(kind, x, z, a, vx, vz) {
+    var DUST = { gravel: 0xc9bda6, sand: 0xdcc391, tarmac: 0x9a9a9c, grass: 0x9c8c66 };
+    function puff(kind, x, z, a, vx, vz, col) {
       if (puffs.length >= MAXP) return;   // voll: verwerfen statt das älteste hart zu entfernen
       var sp = pool[kind].pop();
       if (!sp) {
         sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX[kind], transparent: true, depthWrite: false, opacity: 0 }));
         sp.userData.kind = kind; scene.add(sp);
       }
+      sp.material.color.setHex(col == null ? 0xffffff : col);
       sp.visible = true; sp.material.opacity = 0; sp.position.set(x, gy(x, z) + 0.35, z);
       var r = Math.random;
       puffs.push({ s: sp, age: 0, life: (reduce ? 0.9 : 1.1) + r() * 0.8, size0: 0.6 + r() * 0.4, grow: reduce ? 0.8 : 2.2 + r() * 1.2,
@@ -141,6 +183,7 @@
 
     var watched = {};
     var api = {
+      setLoose: function (k) { loose = LOOSE[k] && k !== 'grass' ? k : 'gravel'; },
       setGround: function (fn) { groundFn = typeof fn === 'function' ? fn : null; },
       drive: function (id, pose, slip, o) {
         o = o || {};
@@ -159,9 +202,12 @@
         var dust = !hard && sp > 3, smoke = hard && slip > SLIP_SMOKE && sp > 3;
         if (dust || smoke) {
           var rate = (dust ? 10 : 16 * (slip - SLIP_SMOKE + 0.2)) * Math.min(1, sp / 12) * (reduce ? 0.15 : 1) * (o.dt || 1 / 60);
-          for (var k = 0; k < 2; k++) {
-            if (Math.random() < rate) puff(dust ? 'dust' : 'smoke', ws[k].x + (Math.random() - 0.5) * 0.4, ws[k].z + (Math.random() - 0.5) * 0.4,
-              dust ? 0.4 : 0.35 + 0.25 * slip, o.vx, o.vz);
+          var kind = surf === 'grass' ? 'grass' : loose;
+          for (var k = 0; k < (dust ? 4 : 2); k++) {
+            var front = k > 1 ? 0.55 : 1, thin = kind === 'grass' ? 0.45 + 0.55 * slip : 1;
+            if (Math.random() < rate * front * (dust ? thin * 1.5 : 1)) puff(dust ? 'dust' : 'smoke', ws[k].x + (Math.random() - 0.5) * 0.4, ws[k].z + (Math.random() - 0.5) * 0.4,
+              dust ? (kind === 'grass' ? 0.3 : 0.55) : 0.35 + 0.25 * slip, o.vx, o.vz, dust ? DUST[kind] : null);
+            if (dust && MAXC) for (var cn = (kind === 'grass' ? 22 : 48) * front * Math.min(1, sp / 14) * (0.6 + 0.8 * slip) * (o.dt || 1 / 60); cn > 0; cn--) if (Math.random() < cn) chip(kind, ws[k], o.vx || 0, o.vz || 0, sp);
           }
         }
       },
@@ -215,6 +261,7 @@
         }
         marks.visible = any;
         if (dirty) { posAttr.needsUpdate = true; aAttr.needsUpdate = true; dirty = false; }
+        chipStep(dt, H);
         for (var i = puffs.length - 1; i >= 0; i--) {
           var p = puffs[i]; p.age += dt;
           if (p.age >= p.life) { p.s.visible = false; pool[p.s.userData.kind].push(p.s); puffs.splice(i, 1); continue; }
@@ -246,13 +293,14 @@
         }
       },
       clear: function () {
+        chips = []; cGeo.setDrawRange(0, 0);
         born.fill(-1e9); trails = {}; watched = {}; dirty = true;
         puffs.forEach(function (p) { p.s.visible = false; pool[p.s.userData.kind].push(p.s); });
         puffs = [];
         bits.forEach(function (b) { b.s.visible = false; bitPool[b.s.userData.kind].push(b.s); });
         bits = [];
       },
-      count: function () { return { puffs: puffs.length, bits: bits.length, marks: Array.prototype.filter.call(born, function (b) { return now - b < MARK_LIFE; }).length }; }
+      count: function () { return { puffs: puffs.length, chips: chips.length, bits: bits.length, marks: Array.prototype.filter.call(born, function (b) { return now - b < MARK_LIFE; }).length }; }
     };
     return api;
   }

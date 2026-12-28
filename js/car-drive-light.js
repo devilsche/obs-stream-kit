@@ -7,6 +7,7 @@
  *   L.car(holder)      Auto wirft und bekommt Schatten (je neuem Auto)
  *   L.bake(cam)        Kulissen-Schatten einmal rechnen (hinter dem Ladebalken, wenn alle Modelle stehen)
  *   L.update(x, z)     je Bild: Schattenausschnitt der Autos um das eigene Auto
+ *   L.sun()            { dir, color, shaft, map() } der Sonne (js/car-drive-detail.js, js/car-drive-grass.js) oder null
  *   L.clear()          alles zurück (vor trackRes.dispose)
  *
  * Schatten in zwei Karten: die Kulisse steht still und wird je Rennen EINMAL über die ganze Strecke gerechnet, je Bild
@@ -18,6 +19,7 @@
   var LEVEL = { low: null, medium: { fix: 4096, car: 1024, soft: 1 }, high: { fix: 8192, car: 2048, soft: 2 } };
   var CAR_BOX = 17, SUN_DIST = 260;
 
+  var BASE = (function () { var s = root.document && document.currentScript && document.currentScript.src || '', m = /^(.*\/)js\/[^/]*$/.exec(s); return m ? m[1] : null; })();
   var patched = false;
   function patch(THREE) {
     if (patched) return;
@@ -54,15 +56,17 @@
 
     // Foto-Himmel → Umgebung: obere Hälfte aus dem Bild (helle Stellen über Weiß hinaus angehoben, ein JPG kennt keine
     // Sonne), untere Hälfte Boden der Strecke; daraus Spiegelung und Umgebungslicht
-    function skyEnv(img, look, rot) {
-      var W = 512, H = 256, cv = root.document.createElement('canvas'); cv.width = W; cv.height = H;
-      var x = cv.getContext('2d'); x.drawImage(img, 0, 0, W, H);
-      var d = x.getImageData(0, 0, W, H).data, out = new Float32Array(W * H * 4), g = new THREE.Color(look.bounce).convertSRGBToLinear();
+    // hdr = assets/textures/sky/<name>_env.png (scripts/build_sky_env.py): echte Helligkeiten, oben Mantisse, unten Exponent
+    function skyEnv(img, look, rot, hdr) {
+      var W = 512, H = 256, cv = root.document.createElement('canvas'); cv.width = W; cv.height = hdr ? 2 * H : H;
+      var x = cv.getContext('2d'); x.drawImage(hdr || img, 0, 0, W, cv.height);
+      var d = x.getImageData(0, 0, W, cv.height).data, out = new Float32Array(W * H * 4), g = new THREE.Color(look.bounce).convertSRGBToLinear();
       var sh = Math.round(rot / (2 * Math.PI) * W);       // Himmelskugel zeigt das Bild von innen = gespiegelt
       function lin(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
       for (var j = 0; j < H; j++) for (var i = 0; i < W; i++) {
         var s = (j * W + ((W - 1 - i - sh) % W + W) % W) * 4, o = ((H - 1 - j) * W + i) * 4, r = lin(d[s]), gg = lin(d[s + 1]), b = lin(d[s + 2]);
-        var lum = 0.21 * r + 0.72 * gg + 0.07 * b, k = look.sky * (1 + 5 * Math.pow(Math.max(0, lum - 0.55) / 0.45, 2));
+        if (hdr) { var ex = Math.pow(2, d[s + W * H * 4] - 128) / 255; r = d[s] * ex; gg = d[s + 1] * ex; b = d[s + 2] * ex; }
+        var lum = 0.21 * r + 0.72 * gg + 0.07 * b, k = look.sky * (hdr ? 1 : 1 + 5 * Math.pow(Math.max(0, lum - 0.55) / 0.45, 2));
         var dn = Math.max(0, Math.min(1, (j - H / 2 + 2) / 6));
         out[o] = r * k * (1 - dn) + g.r * dn; out[o + 1] = gg * k * (1 - dn) + g.g * dn; out[o + 2] = b * k * (1 - dn) + g.b * dn; out[o + 3] = 1;
       }
@@ -73,6 +77,17 @@
       return rt;
     }
 
+    // fehlt die Datei: null, dann wird das JPG angehoben wie bisher
+    function hdrSky(name) {
+      if (!BASE || !name) return Promise.resolve(null);
+      return new Promise(function (r) { var i = new Image(); i.onload = function () { r(i); }; i.onerror = function () { r(null); }; i.src = BASE + 'assets/textures/sky/' + name + '_env.png'; });
+    }
+    L.sun = function () {
+      if (!st) return null;
+      var my = st, k = st.res.theme.look;
+      return { dir: st.dir.clone(), color: k.sun, shaft: st.res.theme.indoor ? 0 : k.shaft != null ? k.shaft : 0.22,
+        map: function () { return st === my && my.baked && my.sun.shadow.map ? { texture: my.sun.shadow.map.texture, matrix: my.sun.shadow.matrix } : null; } };
+    };
     function light(size, soft, bias, nb) {
       return function (l) {
         l.castShadow = true; l.shadow.mapSize.set(size, size); l.shadow.radius = soft; l.shadow.bias = bias; l.shadow.normalBias = nb;
@@ -111,9 +126,10 @@
       res.group.traverse(function (o) { var m = o.material; if (o.userData.surface && m && m.polygonOffset && m.roughness != null) { m.roughness = 1; m.envMapIntensity = 0.15; } });
       var my = st;
       L.level = level;
-      L.ready = !res.skyImage ? Promise.resolve() : res.skyImage.then(function (img) {
+      L.ready = !res.skyImage ? Promise.resolve() : Promise.all([res.skyImage, hdrSky(res.theme.skyImage)]).then(function (im) {
+        var img = im[0];
         if (st !== my || !img) return;
-        my.rt = skyEnv(img, look, rot); scene.environment = my.rt.texture;
+        my.rt = skyEnv(img, look, rot, im[1]); scene.environment = my.rt.texture;
       }, function () { /* ohne Foto: Studio-Umgebung bleibt */ });
       return true;
     };

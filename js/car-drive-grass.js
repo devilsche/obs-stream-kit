@@ -131,7 +131,8 @@
     var U = {
       uTime: { value: 0 }, uSway: { value: reduce ? 0 : 0.5 }, uWind: { value: new THREE.Vector2(Math.cos(wa), Math.sin(wa)).multiplyScalar(pr.wind * 0.35) },
       uCar: { value: new THREE.Vector4(0, 0, 1, 0) }, uFade: { value: new THREE.Vector2(pr.R * 0.7, pr.R) },
-      uLod: { value: new THREE.Vector3(LOD_NEAR, LOD_EXP, q) }, uCurve: { value: pr.curve }, uTint: { value: new THREE.Vector3().fromArray(pr.tint || [1, 1, 1]) }
+      uLod: { value: new THREE.Vector3(LOD_NEAR, LOD_EXP, q) }, uCurve: { value: pr.curve }, uTint: { value: new THREE.Vector3().fromArray(pr.tint || [1, 1, 1]) },
+      uSun: { value: opts.sun ? opts.sun.dir.clone() : new THREE.Vector3(0, 1, 0) }, uBack: { value: opts.sun ? 1.6 : 0 }
     };
     var mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.6 });
     mat.onBeforeCompile = function (sh) {
@@ -139,7 +140,10 @@
       sh.vertexShader = VERT_HEAD + sh.vertexShader
         .replace('#include <beginnormal_vertex>', VERT_MAIN)
         .replace('#include <begin_vertex>', 'vec3 transformed = gPos;');
-      sh.fragmentShader = 'varying vec3 vGC;\n' + sh.fragmentShader
+      sh.fragmentShader = 'varying vec3 vGC;\nuniform vec3 uSun;\nuniform float uBack;\n' + sh.fragmentShader
+        // Gegenlicht: Halme lassen die Sonne durch (nur wo sie hinkommt – der Schatten steckt schon im direkten Licht)
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nvec3 gV = normalize(-vViewPosition), gS2 = (viewMatrix * vec4(uSun, 0.0)).xyz;\n' +
+          'float gBk = max(dot(gV, gS2), 0.0); reflectedLight.directDiffuse *= 1.0 + uBack * gBk * gBk * vec3(1.0, 1.05, 0.6);')
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vGC;')
         // beidseitig, aber ohne Umklappen der Normale (Rückseite sonst dunkel)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);\ngeometryNormal = normal;');

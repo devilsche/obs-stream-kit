@@ -20,6 +20,10 @@
  *   var E = CarEngineAudio.create(snd[, { base }])   snd = CarRaceSound.create(…) (braucht snd.ctx + snd.master);
  *                                                    null ohne Web Audio. base = URL von assets/sounds/engines/
  *                                                    (Standard: neben dem Skript, …/js/ → …/assets/sounds/engines/)
+ *                                                    opts.synth = true (Car Drive): Verbrenner berechnet statt aus Aufnahmen
+ *                                                    zusammengesetzt (js/car-engine-synth.js als AudioWorklet, Klangfarbe
+ *                                                    synth-eq.json); Autos mit eigener Aufnahme aus dem Car editor, Elektro und
+ *                                                    Browser ohne AudioWorklet bleiben bei den Aufnahmen
  *   E.ready                                           Promise: bank.json geladen (false bei Fehler)
  *   var v = E.voice(type, { gain, seed, lite, src, mode, sound })   Motorstimme; type = Motorart (i4 t4 i6 f6 v6t v8m v8f v8t
  *                                                    v10 v12 f1 dsl ev), seed = Autoschlüssel (welche Aufnahme; bank.cars legt
@@ -555,6 +559,12 @@
     if (!snd || !snd.ctx || !snd.master) return null;
     var ctx = snd.ctx, out = snd.master, base = opts.base || BASE;
     var bank = null, bufs = {}, voices = [], HANN = Model.hann(64), noiseB = null;
+    // berechneter Motorklang: { eq } sobald Rechenkern und Klangfarben geladen sind, sonst null
+    var synP = !opts.synth || !ctx.audioWorklet || !root.AudioWorkletNode ? Promise.resolve(null)
+      : Promise.all([ctx.audioWorklet.addModule(opts.synthUrl || base.replace(/assets\/sounds\/engines\/$/, 'js/car-engine-synth.js')),
+        fetch(base + 'synth-eq.json').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })])
+        .then(function (r) { return { eq: r[1] }; })
+        .catch(function (e) { if (root.console) console.warn('Engine synth: ' + (e && e.message) + ' – recordings stay'); return null; });
     // weißes Rauschen (2 s, geteilt): Ansaug-/Auspuffrauschen und Knistern am Begrenzer
     function noiseBuf() {
       if (noiseB) return noiseB;
@@ -712,6 +722,7 @@
       // Rückfall-Schleifen (ohne Sweep)
       var lad = [], srcs = [], gains = [];
       // Sweep-Ebenen: on (Hochlauf), off (Abfall); je Ebene Haupt-Sweep + ggf. ein höher reichender (ext)
+      var syn = null;                                          // berechneter Klang (AudioWorkletNode), ersetzt alle Ebenen
       var layers = {}, idle = null, mixNow = { idle: 0, on: 0, off: 0 };
       var vGain = ctx.createGain(), lp = ctx.createBiquadFilter(), mix = ctx.createGain(), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
       // Begrenzer: limG = Pegel-Einbruch je Schnitt, dly = Tonhöhe (Verzögerung wächst im Schnitt → kurz tiefer)
@@ -861,7 +872,10 @@
           // Last: Gas (nach dem Hochschalten kurz weg, beim Zwischengas kurz da), geglättet
           var load = p.load != null ? clamp(+p.load, 0, 1) : st.cut > 0 ? 0 : st.blip > 0 ? Math.max(thr, 0.6) : thr;
           loadS += (load - loadS) * (1 - Math.exp(-dt / (load > loadS ? 0.05 : 0.08)));
-          if (layers.on) {
+          if (syn) {
+            syn.parameters.get('rpm').setTargetAtTime(rpmG * dop, t, 0.02);
+            syn.parameters.get('load').setTargetAtTime(loadS, t, 0.015);
+          } else if (layers.on) {
             mixNow = Model.layerMix(sp, rpm, loadS, !!idle, !!layers.off);
             if (idle) {
               idle.g.gain.setTargetAtTime(mixNow.idle, t, 0.03);
@@ -890,11 +904,11 @@
           lastAtt = att;
           var air = clamp(14000 * Math.pow(att, 0.7), 900, 14000);
           // Klangfarbe: Sweeps bringen Last und Drehzahl schon mit → Filter nur leicht; Schleifen brauchen mehr
-          var bright = sp.gears <= 1 ? 9000 : layers.on ? (layers.off ? 9000 + 5000 * loadS : 2600 + 9000 * Math.pow(loadS, 0.7) + 2500 * (rpm / sp.red))
+          var bright = syn ? 14000 : sp.gears <= 1 ? 9000 : layers.on ? (layers.off ? 9000 + 5000 * loadS : 2600 + 9000 * Math.pow(loadS, 0.7) + 2500 * (rpm / sp.red))
             : 1600 + 7000 * Math.pow(loadS, 0.8) + 2500 * (rpm / sp.red);
           lp.frequency.setTargetAtTime(Math.min(air, bright), t, 0.05);
           var ev = sp.gears <= 1 ? clamp((p.speed || 0) * 3 + thr * 0.3, 0, 1) : 1;
-          var dyn = layers.on ? (layers.off ? 1 : 0.8 + 0.2 * loadS) : (0.5 + 0.5 * loadS) * (0.75 + 0.25 * rpm / sp.red);
+          var dyn = syn ? 1 : layers.on ? (layers.off ? 1 : 0.8 + 0.2 * loadS) : (0.5 + 0.5 * loadS) * (0.75 + 0.25 * rpm / sp.red);
           // Schalten hörbar machen: während der Zugkraftunterbrechung kurz leiser (Einbruch), danach wieder voll
           var shiftDip = st.cut > 0 && p.rpm == null ? 0.55 : 1;
           level = p.on === false ? 0 : MIX * gainK * att * ev * dyn * shiftDip;
@@ -964,7 +978,7 @@
             limiter: !!st.limiter, limitHz: st.limiter && sp ? Model.tune(sp).hz : 0, steady: steady,
             on: layers.on ? (layers.on.cur || layers.on.sw).f : null, pieces: layers.on ? layers.on.list.length : 0,
             off: layers.off ? (layers.off.cur || layers.off.sw).f : null, idle: idle ? idle.f : null, loops: layers.on ? 0 : lad.length,
-            own: !!cu, limRec: !!limS };
+            synth: !!syn, own: !!cu, limRec: !!limS };
         },
         stop: function () {
           if (!alive) return;
@@ -977,6 +991,7 @@
             if (idle && idle.s) { try { idle.s.stop(); } catch (e) { /* nie gestartet */ } }
             if (turbo) { try { turbo.o.stop(); turbo.n.stop(); } catch (e) { /* schon aus */ } }
             if (noise) { try { noise.s.stop(); } catch (e) { /* schon aus */ } }
+            if (syn) { syn.port.postMessage('stop'); try { syn.disconnect(); } catch (e) { /* schon getrennt */ } }
             if (limS) { try { limS.s.stop(); } catch (e) { /* schon aus */ } }
             try { vGain.disconnect(); if (pan) pan.disconnect(); } catch (e) { /* schon getrennt */ }
           }, 700);
@@ -1035,7 +1050,8 @@
         s.start(ctx.currentTime, (hash(seed) % 1000) / 1000 * buf.duration);
         return s;
       }
-      cuP.then(function (c) {
+      Promise.all([cuP, synP]).then(function (r0) {
+        var c = r0[0], sy = r0[1];
         if (!alive) return;
         sp = spec(type);
         if (!sp) return;
@@ -1044,6 +1060,10 @@
         cu = c && c.sweep && sp.gears > 1 ? c : null;
         src0 = vo.src != null ? +vo.src : ov && ov.src ? ov.src : voiceSrc(sp, seed);
         var waits = [];
+        if (sy && !cu && sp.gears > 1 && sy.eq[type] && vo.mode !== 'loops') {
+          syn = new root.AudioWorkletNode(ctx, 'car-engine-synth', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { type: type, seed: hash(seed) | 0, eq: sy.eq[type].h, lv: sy.eq[type].lv } });
+          syn.connect(mix);
+        }
         if (cu) {
           // markierte Abschnitte: nur diese Aufnahme – Hochlauf (ggf. Abfall) granular, Leerlauf/Begrenzer als Schleife;
           // ohne markierten Leerlauf die Leerlauf-Schleife der Bank (unten)
@@ -1061,7 +1081,7 @@
             limS.s = ownLoop(cu.limiter, limS.g);
           }
         }
-        if (!cu && sp.on && sp.on.length && vo.mode !== 'loops') {
+        if (!syn && !cu && sp.on && sp.on.length && vo.mode !== 'loops') {
           layers.on = makeLayer(sp.on, src0);
           if (!lite) layers.off = makeLayer(sp.off, src0, layers.on.list);
           ['on', 'off'].forEach(function (k) {
@@ -1086,7 +1106,7 @@
             }));
           }
         }
-        if (!layers.on) {
+        if (!layers.on && !syn) {
           lad = Model.ladder(sp.loops, seed, lite ? 4 : 0, src0);
           waits.push(Promise.all(lad.map(function (l) { return load(l.f); })).then(function (bs) {
             if (!alive) return;
@@ -1111,7 +1131,7 @@
           if (layers.on && !layers.on.sw.buf) {                 // Sweep nicht geladen → ohne Sweep weiter (stumm)
             if (root.console) console.warn('Engine sounds: sweep for ' + type + ' missing');
           }
-          if (sp.gears > 1 && Model.tune(sp).noise > 0) {
+          if (!syn && sp.gears > 1 && Model.tune(sp).noise > 0) {
             var ns = ctx.createBufferSource(), nf = ctx.createBiquadFilter(), ng0 = ctx.createGain();
             ns.buffer = noiseBuf(); ns.loop = true;
             nf.type = 'bandpass'; nf.frequency.value = 800; nf.Q.value = 0.6; ng0.gain.value = 0;

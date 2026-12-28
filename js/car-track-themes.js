@@ -1259,7 +1259,7 @@
     sky: { top: 0x46679e, horizon: 0xffbf94 }, fog: { near: 380, far: 1900 },
     sun: { color: 0xffc9a0, k: 1.0, pos: [6, 3.2, 3] }, hemi: { sky: 0xffd9c2, ground: 0x5b6a4a, k: 0.95 }, fill: 0.8, exposure: 1.02,
     groundTex: { base: [232, 232, 232], spread: 0.22 },
-    look: { sunUV: [0.637, 0.457], minElev: 0.42, sun: 0xffbd88, sunK: 3.6, hemiK: 0.6, sky: 1.9, bounce: 0x7d7355,
+    look: { sunUV: [0.637, 0.457], minElev: 0.42, sun: 0xffbd88, sunK: 3.6, shaft: 0.4, hemiK: 0.6, sky: 1.9, bounce: 0x7d7355,
       groundTex: { base: [230, 226, 212], spread: 0.32 }, fog: { near: 170, far: 1700 } },
     sea: -3.0,
     surface: { curb: [0x2a6fd6, 0xf4f4f4], runoff: 'sand', barrier: 'armco', sausage: true },
@@ -1625,7 +1625,7 @@
     sun: { color: 0xfff3e0, k: 0.85, pos: [0.25, 10, 0.4] }, hemi: { sky: 0xd7dde4, ground: 0x9a948a, k: 1.0 }, fill: 0.7, exposure: 1.0,
     groundTex: { base: [232, 232, 232], spread: 0.3 },
     // Halle: Studio-Umgebung bleibt, Strahler von oben, nur die Autos werfen Schatten
-    look: { dir: [0.28, 1, 0.22], sun: 0xfff3e0, sunK: 2.2, hemiK: 1.0 },
+    look: { dir: [0.28, 1, 0.22], sun: 0xfff3e0, sunK: 2.0, hemiK: 0.72 },
     rail: false,
     surface: { curb: [0x2a6fd6, 0xf2c200], runoff: 'tarmac', barrier: 'tyres', stripes: false },
     height: function () { return function () { return 0; }; },
@@ -1729,6 +1729,7 @@
         if (t < nT && t % 2 === 0) sky.add(tx + W / nT / 2, hz, { abs: true, y: 0 });
         if (t > 0 && t < nT) for (var lz = z0 + 10; lz < z1 - 6; lz += 14) {
           lamp.add(tx, lz, { abs: true, y: yb - 2.9 }); lampC.add(tx, lz, { abs: true, y: yb - 2.9 }); lampG.add(tx, lz, { abs: true, y: yb - 2.9 });
+          (ctx.lightSpots = ctx.lightSpots || []).push([tx, yb - 2.9, lz]);   // Lichtkegel (js/car-drive-detail.js)
         }
       }
       // Rolltore und Graffiti an den Wänden (je Wand ein paar, nach innen)

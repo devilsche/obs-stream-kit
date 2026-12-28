@@ -86,6 +86,7 @@
   // Licht je Strecke (js/car-drive-light.js) + Grafikstufe: auto | low | medium | high (Menü, gemerkt). Auto misst die
   // Bildrate und stellt die Stufe fürs NÄCHSTE Rennen (Schatten mitten im Rennen umschalten würde ruckeln)
   var LIGHT = root.CarDriveLight ? CarDriveLight.create(THREE, renderer, scene) : null;
+  var DET = root.CarDriveDetail ? CarDriveDetail.create(THREE, scene) : null;   // feine Oberflächen, Schmutz, Lichtstrahlen (js/car-drive-detail.js)
   var GFX = ['low', 'medium', 'high'], GFX_PR = { low: 0.8, medium: 1.5, high: 1.5 }, gfxSet = 'auto', gfxAuto = 'medium', gfxTop = 2;
   function gfxLevel() { return gfxSet === 'auto' ? gfxAuto : gfxSet; }
   var cam = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 3000);
@@ -335,6 +336,8 @@
     var sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
     sh.rotation.x = -Math.PI / 2; sh.position.y = 0.07; sh.scale.set(st.len * 1.15, car.w * 1.4, 1); holder.add(sh);
     owned.push(sh.geometry, sh.material);
+    car.blob = sh;
+    if (DET) DET.car(car);
     if (LIGHT) LIGHT.car(holder);
     scene.add(holder);
     return car;
@@ -410,7 +413,7 @@
   }
   function disposeCar(c) {
     if (c.rimBlur) { c.rimBlur.dispose(); c.rimBlur = null; }
-    scene.remove(c.holder);
+    scene.remove(c.holder); if (DET) DET.dropCar(c);
     c.owned.forEach(function (x) { if (x && x.dispose) x.dispose(); });   // Modell-Materialien gehören ToyCars (geteilt)
   }
 
@@ -425,7 +428,7 @@
     if (!snd && root.CarRaceSound) snd = root.CarRaceSound.create({ volume: sndOn ? sndVol : 0 });
     if (snd && !fxs && root.CarDriveSounds) fxs = root.CarDriveSounds.create(snd);   // Crash, Reifen, Kies, Wind aus Aufnahmen
     if (snd && !eng && root.CarEngineAudio) {
-      eng = root.CarEngineAudio.create(snd);
+      eng = root.CarEngineAudio.create(snd, { synth: true });   // berechneter Motorklang (js/car-engine-synth.js)
       if (eng) eng.ready.then(function (ok) { engOk = ok; });
     }
     if (snd) snd.resume();
@@ -778,10 +781,11 @@
     trackRes.applyEnv(scene, renderer, { background: true });
     if (LIGHT) LIGHT.apply(trackRes, gfxLevel());
     scene.add(trackRes.group);
-    if (FX && FX.setGround) FX.setGround(trackRes.heightAt);
+    if (DET) DET.track(trackRes, T, gfxLevel(), LIGHT && LIGHT.sun());
+    if (FX && FX.setGround) { FX.setGround(trackRes.heightAt); FX.setLoose((trackRes.theme.surface || {}).runoff); }
     // Grashalme nah an der Kamera (js/car-drive-grass.js); Zuschauer „Light“ mit halber Dichte
     if (minimap) minimap.setTrack(T);
-    grass = root.CarDriveGrass ? CarDriveGrass.create(THREE, trackRes, { reduce: REDUCE, quality: renderScale < 1 ? 'light' : 'full' }) : null;
+    grass = root.CarDriveGrass ? CarDriveGrass.create(THREE, trackRes, { reduce: REDUCE, quality: renderScale < 1 ? 'light' : 'full', sun: LIGHT && LIGHT.sun() }) : null;
   }
   // Vorwärmen: jedes Objekt der Szene einmal in ein kleines Ziel zeichnen, damit Shader, Texturen und Geometrie schon auf
   // der Grafikkarte liegen, bevor man etwas sieht (sonst hing das Bild im Countdown bis 1,6 s, und Kulisse, die erst
@@ -971,6 +975,7 @@
     if (grass) { grass.dispose(); grass = null; }
     if (minimap) minimap.setTrack(null);
     if (LIGHT) LIGHT.clear();
+    if (DET) DET.clear();
     if (trackRes) { trackRes.dispose(); trackRes = null; }
     if (FX && FX.setGround) FX.setGround(null);
     ui.hud.hidden = true; ui.countdown.hidden = true;
@@ -2383,6 +2388,7 @@
   function draw(dt) {
     if (warming) return;
     if (LIGHT && race && race.me) { var mh = race.me.holder.position; LIGHT.update(mh.x, mh.z, mh.y); if (LIGHT.missing()) LIGHT.bake(cam); gfxMeasure(dt); }
+    if (DET && race && race.me) DET.update(cam, race.me.holder.position.y);
     renderer.info.reset(); renderer.render(scene, cam);
     if (dt > 0) blurFrame(dt); else if (blur) blur.reset();
   }
@@ -2554,6 +2560,7 @@
       if (race.phase !== 'countdown') {
         FX.drive('me', { x: pc.x, z: pc.z, yaw: pc.yaw, len: race.me.len, w: race.me.w }, pc.slip,
           { speed: Math.hypot(pc.vx, pc.vz), surface: pc.surface, vx: pc.vx, vz: pc.vz, dt: dt });
+        if (DET) DET.step(race.me, pc.surface, Math.hypot(pc.vx, pc.vz), dt);
         var seen = [];
         (race.ai || []).concat(race.remotes || []).forEach(function (c, i) {
           if (!c || !c.holder || seen.indexOf(c) >= 0) return;
@@ -2561,6 +2568,7 @@
           var q = race.sim && c.idx == null && race.sim.cars[i] ? race.sim.cars[i] : null;
           c.fxSpeed = FX.watch(c.id || 'ai' + i, { x: c.holder.position.x, z: c.holder.position.z, yaw: c.holder.rotation.y, len: c.len, w: c.w },
             dt, q && q.off ? 'grass' : 'asphalt');
+          if (DET) DET.step(c, q && q.off ? 'grass' : 'asphalt', c.fxSpeed || 0, dt);
         });
       }
       FX.update(dt, canvas.clientWidth || root.innerWidth, canvas.clientHeight || root.innerHeight);

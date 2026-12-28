@@ -1199,7 +1199,7 @@
     return {
       group: g, theme: theme, nearTrack: nearTrack, trackDist: trackDist, decor: decor, P: P, gantry: gantry,
       heightAt: heightAt, groundAt: groundAt, slopeAt: slopeAt, restAt: restAt, normalAt: normalAt, applyEnv: applyEnv, update: update, lod: lod, skyImage: skyImg,
-      props: propsReady, propStats: propStats, surfaceStats: surfaceStats, grassAt: grassAt,
+      props: propsReady, propStats: propStats, surfaceStats: surfaceStats, grassAt: grassAt, lightSpots: ctx.lightSpots,
       // Bewegungsunschärfe der Fahrbahn in Metern (Car Drive, Tempogefühl); 0 = aus
       setMotionBlur: function (m) { if (surfaceRes && surfaceRes.setMotionBlur) surfaceRes.setMotionBlur(m); },
       dispose: function () {
