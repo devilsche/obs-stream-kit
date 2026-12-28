@@ -105,6 +105,9 @@
       dome.scale.set(1, 1.05, 0.92); hat.add(dome);
       var brim = new THREE.Mesh(new THREE.TorusGeometry(R * 1.0, R * 0.2, 10, 32), mBrim);
       brim.rotation.x = Math.PI / 2; brim.scale.set(1, 0.92, 1); brim.position.y = R * 0.05; hat.add(brim);
+      // Boden im Umschlag: von hinten und unten sieht man sonst in die leere Mütze
+      var mIn = new THREE.MeshStandardMaterial({ color: 0x1a1016, roughness: 1, metalness: 0, side: THREE.DoubleSide }); mats.push(mIn);
+      var inner = new THREE.Mesh(new THREE.CircleGeometry(R, 28), mIn); inner.rotation.x = -Math.PI / 2; inner.position.y = R * 0.05; inner.scale.y = 0.92; hat.add(inner);
       var pom = new THREE.Mesh(new THREE.IcosahedronGeometry(R * 0.46, 2), mPom);
       pom.position.y = R * 1.22; hat.add(pom);
       hat.traverse(function (m) { if (m.isMesh) m.frustumCulled = false; });

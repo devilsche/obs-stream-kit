@@ -356,15 +356,18 @@ EFFECT_META = {
         {"q": "cmd=play&preset=follow&duration=8", "label": "Follow swirl, 8 seconds"},
         {"q": "cmd=play&preset=follow&flare=0", "label": "Follow swirl without lens flare"},
     ]},
-    # Friend: animierter Hund (js/friend-dog.js), reagiert auf Alerts (Server reicht sie weiter), Burnout und Chat
+    # Friend: animierter Hund (js/luke-dog.js, classic: js/friend-dog.js), reagiert auf Alerts (Server reicht sie weiter), Burnout und Chat
     "friend.html": {"domain": "friend", "preview_query": "demo=1", "switches": [
+        {"key": "dog", "label": "Dog", "type": "select", "default": "luke", "group": "Look",
+         "options": [["luke", "Luke (realistic)"], ["classic", "Classic dog"]],
+         "tooltip": "Luke is modelled on the real dog and moves with real dog animations; coat, build, ears and the rig editor only affect the classic dog"},
         {"key": "size", "label": "Size", "type": "select", "default": "170", "group": "Look",
          "options": [["120", "Small"], ["170", "Medium"], ["230", "Large"], ["300", "Huge"]], "tooltip": "Height of the dog in pixels"},
-        {"key": "fur", "label": "Coat", "type": "select", "default": "pinscher", "group": "Look",
+        {"key": "fur", "label": "Coat (classic dog)", "type": "select", "default": "pinscher", "group": "Look",
          "options": [["pinscher", "Black & tan"], ["red", "Red-brown"], ["dark", "Dark brown"], ["natural", "Shiba (original)"]]},
-        {"key": "body", "label": "Build", "type": "select", "default": "pinscher", "group": "Look",
+        {"key": "body", "label": "Build (classic dog)", "type": "select", "default": "pinscher", "group": "Look",
          "options": [["pinscher", "Slim pinscher"], ["jack", "Big Jack Russell"]]},
-        {"key": "ears", "label": "Ears", "type": "select", "default": "85", "group": "Look",
+        {"key": "ears", "label": "Ears (classic dog)", "type": "select", "default": "85", "group": "Look",
          "tooltip": "How far the upper half of the ears folds forward",
          "options": [["100", "Fully folded"], ["85", "Folded"], ["60", "Half folded"], ["35", "Slightly tipped"], ["0", "Upright"]]},
         {"key": "outfit", "label": "Winter outfit", "type": "select", "default": "1", "group": "Look",
