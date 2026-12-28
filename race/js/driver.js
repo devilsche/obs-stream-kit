@@ -46,7 +46,8 @@ function look(n, m, tone) {
 }
 // Kranz des Lenkrads aus dem Netz: Radius der Mittellinie und Lage entlang der Achse
 export function rimOf(tpl) {
-  if (tpl.rim) return tpl.rim; const ax = V(tpl.steer.axis).normalize(), v = V(), pts = []; let R = 0; tpl.scene.traverse((o) => { if (!o.isMesh) return; const lod = /^lod/.test(o.parent.name) ? o.parent : o.parent.parent, n = /^lod/.test(o.parent.name) ? o.name : o.parent.name; if (lod.name !== 'lod0' || !/^steer/.test(n)) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const h = v.dot(ax), r = v.addScaledVector(ax, -h).length(); if (r < Math.max(0.23, tpl.steer.r)) { pts.push([r, h]); R = Math.max(R, r); } } });
+  if (tpl.rim) return tpl.rim; if (tpl.steer.grips) return (tpl.rim = { r: Math.abs(tpl.steer.grips[0]), c: V(tpl.steer.c), ax: V(tpl.steer.axis).normalize(), h: 0 });   // Lenker (Dreirad)
+  const ax = V(tpl.steer.axis).normalize(), v = V(), pts = []; let R = 0; tpl.scene.traverse((o) => { if (!o.isMesh) return; const lod = /^lod/.test(o.parent.name) ? o.parent : o.parent.parent, n = /^lod/.test(o.parent.name) ? o.name : o.parent.name; if (lod.name !== 'lod0' || !/^steer/.test(n)) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const h = v.dot(ax), r = v.addScaledVector(ax, -h).length(); if (r < Math.max(0.23, tpl.steer.r)) { pts.push([r, h]); R = Math.max(R, r); } } });
   const o = pts.filter((q) => q[0] > R - 0.012), h = o.reduce((a, q) => a + q[1], 0) / (o.length || 1); return (tpl.rim = { r: R - 0.0145, c: V(tpl.steer.c).addScaledVector(ax, h), ax, h });
 }
 export function seatMan(D, tpl, spec, tone = TONES[0]) {
@@ -64,7 +65,7 @@ export function seatMan(D, tpl, spec, tone = TONES[0]) {
     pose(turn, car, dt) {
       const t = hold(turn), k = Math.min(1, dt * 5); qa.setFromAxisAngle(R.ax, t);
       for (const [s, sd] of [['L', 1], ['R', -1]]) {
-        grip(wheel, R.ax, rr, spec.hands ?? C.hand, sd, C.roll, C.tilt, pos, qh); pos.sub(wheel).applyQuaternion(qa).add(wheel); qh.premultiply(qa); w.copy(D.wrist); w.z *= sd; w.applyQuaternion(qh).add(pos);
+        const G = tpl.steer.grips; if (G) grip(a.set(sd * G[0], G[1], G[2]).sub(E).divideScalar(ms), R.ax, 0, Math.PI / 2, sd, C.roll + (spec.wrist ?? 0.6), C.tilt, pos, qh); else grip(wheel, R.ax, rr, spec.hands ?? C.hand, sd, C.roll, C.tilt, pos, qh); pos.sub(wheel).applyQuaternion(qa).add(wheel); qh.premultiply(qa); w.copy(D.wrist); w.z *= sd; w.applyQuaternion(qh).add(pos);
         const A = P['S' + s]; bend(A, w, P['S' + s].distanceTo(P['E' + s]), P['E' + s].distanceTo(P['H' + s]), pole.set(sd * 0.55, -1, -0.15), el); h.crossVectors(a.subVectors(el, A), b.subVectors(w, el)); set('ua' + s, A, frame(a, h).multiply(base['a' + s][0])); const qf = frame(b, h).multiply(base['a' + s][1]); set('fa' + s, el, qf);
         // Unterarm dreht sich zur Hälfte mit der Hand mit
         b.normalize(); up.set(0, 1, 0).applyQuaternion(qh); fl.set(0, 1, 0).applyQuaternion(base['ar' + s]).applyQuaternion(qf); up.addScaledVector(b, -up.dot(b)).normalize(); fl.addScaledVector(b, -fl.dot(b)).normalize(); const an = Math.atan2(h.crossVectors(fl, up).dot(b), fl.dot(up)); set('ft' + s, el, twist.setFromAxisAngle(b, an * 0.5).multiply(qf)); set('ha' + s, pos, qh);
@@ -136,13 +137,13 @@ export function seatDuck(tpl, spec, outfit) {
   const root = new THREE.Group(), [duck, drop] = buildDuck(outfit, true), R = { ...rimOf(tpl) }, E = V(spec.eye), S0 = room(tpl, E), k = Math.min(0.3, Math.max(0.2, (S0.roof - E.y + 0.03) / 0.7)); // Kopf samt Helm unter das Dach, Kamm und Hut legen sich an; Schnabel zeigt im Bausatz nach +x, im Auto nach +z
   R.x = V([1, 0, 0]); R.x.addScaledVector(R.ax, -R.x.dot(R.ax)).normalize(); R.y = V().crossVectors(R.ax, R.x); if (R.y.y < 0) R.y.negate();
   const body = new THREE.Group(); duck.rotation.y = -Math.PI / 2; duck.scale.setScalar(k); duck.position.set(0, -1.12 * k, -0.4 * k); body.add(duck); const gap = E.z - Math.max(...[0.08, 0.03, -0.02, -0.07].map((d) => S0.back(E.y + d))); body.position.copy(E).add(V([0, -0.045, -0.1 + THREE.MathUtils.clamp(0.13 + 0.52 * k - gap, 0, 0.12)]));   // Kopf vor die Kopfstütze
-  press(body, S0); root.add(body);
+  const D = V([0, spec.duck?.[1] || 0, spec.duck?.[0] || 0]); body.position.add(D); press(body, S0); root.add(body); // spec.duck = [vor, hoch]: niedrige Lehne ohne Kopfstütze (Tukshai)
   // Flügel am Lenkrad: ein durchgehendes Netz von der Schulter bis zum Kranz, vorn drei Federfinger, die ihn umgreifen
   const wm = duck.userData.wingMat, wings = [1, -1].map((sd) => { const w = wing(wm, R), g = new THREE.Group(); g.add(w.hand); root.add(w.arm, g); return { ...w, g, sd }; });
   let yaw = 0, on = false; const qa = Q(), p = V(), s0 = V(), el = V(), t = V(), o = V(), m = new THREE.Matrix4();
   const S = { root, lod(n) { root.visible = n < 2; }, cockpit(v) { on = v; body.visible = !on; },
-    pose(turn, car, dt) { for (const h of wings) { const a = (h.sd > 0 ? 0.16 : Math.PI - 0.16); o.copy(R.x).multiplyScalar(Math.cos(a)).addScaledVector(R.y, Math.sin(a)).applyQuaternion(qa.setFromAxisAngle(R.ax, hold(turn))); t.crossVectors(R.ax, o); p.copy(R.c).addScaledVector(o, R.r); h.g.position.copy(p); h.g.quaternion.setFromRotationMatrix(m.makeBasis(o, t, R.ax));
-        s0.copy(E).add(el.set(h.sd * 0.2, -0.3, -0.1)); p.addScaledVector(o, 0.026).addScaledVector(R.ax, 0.012); el.copy(s0).lerp(p, 0.55); el.x += h.sd * 0.1; el.y -= 0.07; h.bend(s0, el, p, t, o); }
+    pose(turn, car, dt) { for (const h of wings) { const a = (h.sd > 0 ? 0.16 : Math.PI - 0.16); o.copy(R.x).multiplyScalar(Math.cos(a)).addScaledVector(R.y, Math.sin(a)).applyQuaternion(qa.setFromAxisAngle(R.ax, hold(turn))); if (tpl.steer.grips) { p.copy(o.copy(R.x).multiplyScalar(h.sd).applyQuaternion(qa)).multiplyScalar(R.r).add(R.c); o.copy(R.y).applyQuaternion(qa); } else p.copy(R.c).addScaledVector(o, R.r); t.crossVectors(R.ax, o); h.g.position.copy(p); h.g.quaternion.setFromRotationMatrix(m.makeBasis(o, t, R.ax));
+        s0.copy(E).add(D).add(el.set(h.sd * 0.2, -0.3, -0.1)); p.addScaledVector(o, 0.026).addScaledVector(R.ax, 0.012); el.copy(s0).lerp(p, 0.55); el.x += h.sd * 0.1; el.y -= 0.07; h.bend(s0, el, p, t, o); }
       yaw += (THREE.MathUtils.clamp(turn * 0.12, -0.12, 0.12) - yaw) * Math.min(1, dt * 5); body.rotation.y = yaw; }, free() { root.removeFromParent(); drop(); wings.forEach((h) => { h.arm.geometry.dispose(); h.hand.geometry.dispose(); }); } };
   S.pose(0, null, 1); return S;
 }

@@ -68,7 +68,7 @@ letzte Reserve die OBS-Quelle „Race live“ (beide `mode`). Mit laufender Quel
 das Spiel öffnet. Kommt oder geht ein Browser mitten im Rennen, wechselt die Zuständigkeit nach höchstens 3 s ohne Meldung. Ist weder ein Spiel noch
 die Quelle da, lehnt `!gp start` mit einem Hinweis ab; nach `!gp open` braucht die Quelle bis zu 5 s, bis sie den Raum bemerkt.
 
-Klassen: classic, muscle, sport, super, tuning, bus (auch `bulli`), truck (auch `lkw`); Runden 1–20. `role` prüft der Server: ab 3 (Mod) darf man
+Klassen: classic, muscle, sport, super, tuning, bus (auch `bulli`), truck (auch `lkw`), pubg; Runden 1–20. `role` prüft der Server: ab 3 (Mod) darf man
 steuern, ein nicht ersetzter Platzhalter zählt als Zuschauer. **Vor dem ersten Einsatz einmal als Zuschauer und einmal als Mod testen**, ob die
 eigene Streamer.bot-Version `%role%` füllt. Antworten kommen immer als `{ok, say, url}`.
 

@@ -3,7 +3,7 @@
  *   evDash(kind, spec) → { group, draw(car, dt), free } */
 import * as THREE from 'three';
 // Mitte, Blickrichtung, Breite, Höhe (Meter, Autoachsen)
-const AT = { idbuzz: [[0.399, 1.3268, 0.8545], [0, 0.16, -0.987], 0.1185, 0.0585] }, F = '"DM Sans", Arial, sans-serif', W = 1024, H = 512;
+const AT = { idbuzz: [[0.399, 1.3268, 0.8545], [0, 0.16, -0.987], 0.1185, 0.0585], blanc: [[0.3915, 1.1362, 0.5627], [0, 0.4, -0.917], 0.156, 0.078] }, F = '"DM Sans", Arial, sans-serif', W = 1024, H = 512;
 export function evDash(kind, spec) {
   const [at, n, w, h] = AT[kind] || AT.idbuzz, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, fog: false })); m.material.color.setScalar(1.35); m.position.set(...at); m.lookAt(at[0] + n[0], at[1] + n[1], at[2] + n[2]); const group = new THREE.Group(); group.add(m);

@@ -24,7 +24,7 @@ export async function load(id) {
       if (glass) { o.material = (silver ||= tune(m, role)); flat(o, null); return; }   // Spiegelglas trägt eigene Texturkoordinaten: mit dem Material des Modells läge dessen Farbtafel oder der Lack darauf
       if (!seen.has(m)) seen.set(m, role === 'paint' && SPECS[id]?.matt ? Object.assign(tune(m, role), { clearcoat: 0.12, clearcoatRoughness: 0.5, roughness: 0.66, metalness: 0.05 }) : tune(m, role)); o.material = seen.get(m);   // matter Lack (Armeelaster)
       if (/^(body|steer)/.test(part(o))) flat(o, /^steer/.test(part(o)) ? d.steer.c : null);
-      else if (/^hub/.test(part(o))) { const [, k, b] = part(o).match(/^hub([FR][LR])(2?)/), w = d.wheels[k], t = d.twin?.[k]; flat(o, [w.x, w.y, t ? t[b ? 1 : 0][1] : w.z]); }   // Bremssattel: Ursprung in der Radmitte
+      else if (/^hub/.test(part(o))) { const [, k, b] = part(o).match(/^hub([FR][LR])(2?)/), w = d.wheels[k], t = d.twin?.[k]; flat(o, [w.vx ?? w.x, w.y, t ? t[b ? 1 : 0][1] : w.z]); }   // Bremssattel: Ursprung in der Radmitte
       const big = role === 'paint' || /Base_|Carbon|3DWheel/.test(m.name) || /^(FL|FR|RL|RR)2?$/.test(part(o)) || (d.box.z1 - d.box.z0 > 5.2 && role === 'part' && !m.userData.inner); o.castShadow = big || role === 'glass' || (d.box.y1 > 1.7 && !!m.userData.inner); if (role === 'glass') o.customDepthMaterial = glassDepth(); o.receiveShadow = role !== 'glass';
       if (/^(glass|red|orange|clear)$/.test(role)) o.renderOrder = 2;
     });
@@ -126,10 +126,10 @@ export function make(tpl, color, spec) {
       Q.setFromAxisAngle(Y, (n < 2 ? -v.steer : 0) + bent * 0.35); if (bent) Q.multiply(QX.setFromAxisAngle(Z, -bent)); if (tw) { // Doppelachse: beide Räder folgen dem Boden, der durch Vorder- und Hinterrad bekannt ist
         const s = tw[IDS[n]], f = tpl.wheels[IDS[n - 2]], yf = car.attach[n - 2] - v.susp[n - 2] - f.r; if (s) { const k = (yf - y + w.r) / (f.z - w.z); QX.setFromAxisAngle(X, v.rot[n]); for (const [nm, z] of s) { const yy = y + clampY(k * (z - w.z)), g = P[nm], hb = P['hub' + nm]; if (g) { g.visible = !dm.lost[n]; g.position.set(w.x, yy, z); g.quaternion.copy(Q).multiply(QX); } if (hb) { hb.position.set(w.x, yy, z); hb.quaternion.copy(Q); } } continue; } }
       if (w.cam) Q.multiply(QX.setFromAxisAngle(AZ, w.cam));   // Sturz außerhalb der Drehung, sonst eiert das Rad
-      if (a) { a.visible = !dm.lost[n]; a.position.set(w.x, y, w.z); a.quaternion.copy(Q).multiply(QX.setFromAxisAngle(X, v.rot[n])); } if (h) { h.position.set(w.x, y, w.z); h.quaternion.copy(Q); }
+      const wx = w.vx ?? w.x; if (a) { a.visible = !dm.lost[n] && !(n === 0 && w.vx !== undefined && dm.lost[1]); a.position.set(wx, y, w.z); a.quaternion.copy(Q).multiply(QX.setFromAxisAngle(X, v.rot[n])); } if (h) { h.position.set(wx, y, w.z); h.quaternion.copy(Q); }
     }
     if (P.steer) { // kleine Ausschläge (Tempo) 1:12 wie echt, große (Rangieren) laufen gegen knapp eine halbe Umdrehung; nie schneller, als Hände drehen
-      const a = Math.abs(v.steer), soll = -Math.sign(v.steer) * 2.7 * (1 - Math.exp(-a * 12 / 2.7)), turn = ease(hand, soll, 20, dt, 7.5); P.steer.quaternion.setFromAxisAngle(AX, turn); if (o.driver) o.driver.pose(turn, car, dt); }
+      const a = Math.abs(v.steer), soll = tpl.steer.grips ? -v.steer : -Math.sign(v.steer) * 2.7 * (1 - Math.exp(-a * 12 / 2.7)), turn = ease(hand, soll, 20, dt, 7.5); P.steer.quaternion.setFromAxisAngle(AX, turn); if (o.driver) o.driver.pose(turn, car, dt); }
     if (dash) dash.draw(car, dt);
     sh.pose(v, car, dm, root); const on = dm.wreck ? 0 : car.brake > 0.1 ? 0.9 : 0.05; for (const m of brake) m.emissiveIntensity = on * (dm.zone[1] > 0.55 ? 0.12 : 1);
   };

@@ -5,10 +5,10 @@ run()   open, start, close, link    seat()  join, leave    purse()  coins, cars,
 from fx import race_db, race_shop
 from race_srv import auth, results, room as rm, shop
 
-NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": "Supercars", "tuning": "Tuning", "bus": "Bus race", "truck": "Trucks"}      # wie CLASSES in race/js/garage.js
+NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": "Supercars", "tuning": "Tuning", "bus": "Bus race", "truck": "Trucks", "pubg": "PUBG"}      # wie CLASSES in race/js/garage.js
 _WORDS = {"classic": "classic classics oldtimer old", "muscle": "muscle", "sport": "sport sports", "super": "super supercar supercars hypercar",
           "tuning": "tuning tuner tuned stance jdm",
-          "bus": "bus buses busses bulli bullis vw van vans", "truck": "truck trucks lkw lorry"}
+          "bus": "bus buses busses bulli bullis vw van vans", "truck": "truck trucks lkw lorry", "pubg": "pubg battlegrounds"}
 TRACKS = {"forest": "Forest circuit", "coast": "Coast circuit"}      # wie TRACKS in race/js/track.js
 _TRACK_WORDS = {"forest": "forest wood woods wald", "coast": "coast coastal sea seaside beach harbour harbor"}
 TRACK_OF = {w: t for t, ws in _TRACK_WORDS.items() for w in ws.split()}

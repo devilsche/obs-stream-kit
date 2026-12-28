@@ -64,6 +64,9 @@
  *   reach   Radius um den Spiegelpunkt für große Gläser (sonst 0.14); in mirrors steht null für einen fehlenden Spiegel
  *   lean    Verschattung sparsam ablegen (kaum zusätzliche Dreiecke, halb so viele Helligkeitsstufen), wenn die Datei sonst zu groß wird
  *   lift    [[Muster, Meter], …] Teile entlang ihrer Normalen verschieben (+ nach außen), wenn sie fast deckungsgleich auf anderem Blech liegen und flackern
+ *   trike   Dreirad: ein Vorderrad in der Mitte. Zahl = halber Abstand der beiden gedachten Vorderräder, mit denen die Physik rechnet (Meter); sichtbar ist
+ *           nur FL in der Mitte (extras.wheels.F?.vx = 0). fork = Muster der Teile, die mit dem Vorderrad lenken (Gabel, Schutzblech)
+ *   bar     { axis: [x, y, z], grips: [x, y, z] } Lenker statt Lenkrad: Achse der Lenksäule und Mitte des linken Griffs (Autoachsen); steer = Punkt auf der Säule
  *   pump    Reifen mit eingedrückter Standfläche wieder rund machen (Mitte aus der Felge), sonst holpern sie beim Drehen
  *   hinge   [[Muster, x oder y, [p, q], Grad], …] offene Klappen schließen: Knoten um ihr Scharnier drehen (y: Punkt [x, z] der Hochachse, x: Punkt [y, z]
  *           der Querachse), Punkt in Einheiten und Achsen des Originals, zählt vor allen anderen Regeln
@@ -84,11 +87,18 @@
  *   swing   [[Muster, [x0, y0, z0, x1, y1, z1], [x, y, z], 'x'|'y'|'z', Grad], …] wie hinge, aber für zusammenhängende Teile in der Kiste eines
  *           gemeinsamen Netzes (Meter, vor move und pair); pair dritter Wert = x der Spiegelebene (sonst 0)
  *   dye     [[Muster, Abstand, [r, g, b], [r, g, b], Kontrast, [u0, v0, u1, v1], …], …] Bezüge im Bild umfärben (nur dort und nur ähnliche Bildpunkte), Nieten, Webmuster und Schatten bleiben
+ *   bleach  [[Muster, Farbe, [u0, v0, u1, v1]?, …], …] eingebackenen Lack (Rost, zwei Farben, Kratzer) durch eine gleichmäßige Farbe ersetzen, Weiß nimmt die gewählte
+ *           Lackfarbe an; Schatten kommen aus dem Verschattungsbild des Modells, schwarze Dichtungen und Gummis bleiben. Mit Kisten nur dort
+ *   even    [[Muster, [u0, v0, u1, v1], …], …] Relief im Normalenbild dort einebnen (erhabene Markenschrift am Reifen)
  *   bare    Bildkoordinaten von Werkstoffen ohne Bild weglassen (SketchUp-Modelle): sonst ist jede Kante eine Naht und nichts lässt sich vereinfachen
  *   lhd     Rechtslenker an der Mittelachse spiegeln (nur wenn keine Schrift dabei falsch wird); alle Kisten und Punkte gelten für das gespiegelte Auto
  *   arc     [vorn, hinten] so oft den Umfang der Räder feiner und runder unterteilen; kit = Datei in scripts/, aus der der Bausatz parts kommt
+ *           Teile des Bausatzes mit at = 'FL' … 'RR' (oder 'hubFL' …) gehören zum Rad (Felgen, Bremsen)
  *   relief  Rolle livery behält ihr Normalenbild: Fugen und Sicken, die nur dort stehen, bleiben sichtbar
  *   fine    Anteil zusätzlicher Dreiecke im Lack für die Verschattung (sonst 0.11); mehr, wenn große Blechdreiecke an Griffmulden Schlieren zeigen
+ *   vcol    Netze, deren Farbe nur in den Punktfarben steht: jede Farbe wird ein eigenes Material „Name#rrggbb“ (linear), Metall und Rauheit kommen gemittelt aus
+ *           dem Bild an den Koordinaten des Netzes; Reliefbilder auf anderen Koordinatensätzen fallen weg
+ *   solid   Muster der Netze, deren Material fälschlich als durchsichtig gespeichert ist: Deckkraft des Bildes zählt nicht
  *   tex     größte Kantenlänge der Bilder, keep = Anteil der Dreiecke in lod0 (sonst 0.42)
  */
 import { createRequire } from 'node:module';
@@ -365,22 +375,36 @@ function straight(k, w, list, hub = [], tyre, pump, lean) {
   if (Math.hypot(cam, toe) > 0.0026 || far > 0.001) console.log(k, `geradegestellt: Sturz ${(cam * 57.3).toFixed(2)}°, Spur ${(toe * 57.3).toFixed(2)}°, Mitte ${(far * 1000).toFixed(1)} mm`);
 }
 
+// Punktfarben → Werkstoffe (Regel vcol)
+async function plain(src) {
+  const px = new Map(), made = new Map(), e = [], hex = (c) => c.map((v) => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, '0')).join('');
+  for (const mesh of src.getRoot().listMeshes()) for (const p of mesh.listPrimitives()) {
+    const m = p.getMaterial(), c = p.getAttribute('COLOR_0'); if (!m || !c) continue; const base = m.getName().replace(/__(native|binding).*/, ''), t = m.getMetallicRoughnessTexture(), q = uvOf(m.getMetallicRoughnessTextureInfo(), t), uv = q && p.getAttribute('TEXCOORD_' + q.n); let me = m.getMetallicFactor(), ro = m.getRoughnessFactor();
+    if (uv) { if (!px.has(t)) px.set(t, await sharp(Buffer.from(t.getImage())).removeAlpha().raw().toBuffer({ resolveWithObject: true })); const { data: d, info: i } = px.get(t), N = uv.getCount(), n = [0, 0]; for (let k = 0; k < N; k++) { uv.getElement(k, e); const x = e[0] * q.s[0], y = e[1] * q.s[1], C = Math.cos(q.r), S = Math.sin(q.r), u = C * x + S * y + q.o[0], v = -S * x + C * y + q.o[1], o = (Math.min(i.height - 1, (v - Math.floor(v)) * i.height | 0) * i.width + Math.min(i.width - 1, (u - Math.floor(u)) * i.width | 0)) * i.channels; n[0] += d[o + 1]; n[1] += d[o + 2]; } ro *= n[0] / N / 255; me *= n[1] / N / 255; }
+    c.getElement(0, e); const f = m.getBaseColorFactor(), col = [0, 1, 2].map((k) => f[k] * e[k]), key = `${base}#${hex(col)}/m${Math.round(me * 5) * 2}r${Math.round(ro * 5) * 2}`;
+    if (!made.has(key)) { const n = m.clone().setName(key).setBaseColorFactor([...col, f[3]]).setMetallicRoughnessTexture(null).setOcclusionTexture(null).setMetallicFactor(Math.round(me * 5) / 5).setRoughnessFactor(Math.max(0.05, Math.round(ro * 5) / 5)), r = uvOf(n.getNormalTextureInfo(), n.getNormalTexture()); if (r && (r.n || r.s[0] !== 1 || !n.getBaseColorTexture())) n.setNormalTexture(null); made.set(key, n); }
+    p.setMaterial(made.get(key));
+  }
+}
+
 for (const car of cars) {
   const src = await io.read(join(SRC, car.uid + '.glb'));
+  if (car.vcol) await plain(src);
   if ((car.swatch || []).some((e) => e[2]?.rgb)) { car.px = {}; for (const m of src.getRoot().listMaterials()) { const t = m.getBaseColorTexture(); if (!t || !car.swatch.some((e) => e[2]?.rgb && new RegExp(e[0], 'i').test('|' + m.getName()))) continue; const b = sharp(Buffer.from(t.getImage())), { data: d, info: n } = await b.clone().removeAlpha().raw().toBuffer({ resolveWithObject: true }); car.px[m.getName()] = { d, w: n.width, h: n.height, a: await b.ensureAlpha().extractChannel(3).raw().toBuffer() }; } }
   car.f = pose(src, car); const all0 = gather(src, 1, car.f ? { drop: car.drop, hinge: car.hinge, f: car.f } : { hinge: car.hinge });
   let z0 = 1e9, z1 = -1e9; all0.forEach((g) => { z0 = Math.min(z0, g.lo[2]); z1 = Math.max(z1, g.hi[2]); });
   let parts = gather(src, car.length / (z1 - z0), car);
   // Räder: Material „…Wheel…“, Sättel „…Callipers…“; Ecke nach Vorzeichen (vorn = +z, links = +x)
   const near = (z) => car.axles.reduce((b, a, k) => (Math.abs(a - z) < Math.abs(car.axles[b] - z) ? k : b), 0);
-  const corner = (g) => { const s = g.lo[0] + g.hi[0] > 0 ? 'L' : 'R', k = car.axles ? near((g.lo[2] + g.hi[2]) / 2) : g.lo[2] + g.hi[2] > 0 ? 0 : 1; return (k ? 'R' : 'F') + s + (k > 1 ? k : ''); }, NW = car.axles?.length === 3 ? 6 : 4;
+  const corner = (g) => { const fr = g.lo[2] + g.hi[2] > 0, s = g.lo[0] + g.hi[0] > 0 || (car.trike && fr) ? 'L' : 'R', k = car.axles ? near((g.lo[2] + g.hi[2]) / 2) : g.lo[2] + g.hi[2] > 0 ? 0 : 1; return (k ? 'R' : 'F') + s + (k > 1 ? k : ''); }, NW = car.axles?.length === 3 ? 6 : 4;
   let T0; const W = {}, groups = { body: [] }, rx = (x) => (x ? new RegExp(x, 'i') : /$^/);
   if (car.tyre) {
     const two = new RegExp(car.tyre + (car.wheel ? '|' + car.wheel : '') + (car.hub ? '|' + car.hub : ''), 'i');
     // gemeinsame Netze beider Seiten trennen, Reifen vermessen, Auto seitlich ausmitten
     if (car.axles) parts = parts.flatMap((g) => { if (!two.test(g.full)) return [g]; const s = {}; for (let i = 0; i < g.I.length; i += 3) (s[near((g.P[g.I[i] * 3 + 2] + g.P[g.I[i + 1] * 3 + 2] + g.P[g.I[i + 2] * 3 + 2]) / 3)] ??= []).push(g.I[i], g.I[i + 1], g.I[i + 2]); return Object.values(s).map((x) => part(g, x)); });
-    parts = parts.flatMap((g) => { if (!two.test(g.full) || g.lo[0] > 0 || g.hi[0] < 0) return [g]; const s = [[], []]; for (let i = 0; i < g.I.length; i += 3) s[g.P[g.I[i] * 3] + g.P[g.I[i + 1] * 3] + g.P[g.I[i + 2] * 3] > 0 ? 0 : 1].push(g.I[i], g.I[i + 1], g.I[i + 2]); return s.filter((x) => x.length).map((x) => part(g, x)); });
+    parts = parts.flatMap((g) => { if (!two.test(g.full) || g.lo[0] > 0 || g.hi[0] < 0 || (car.trike && g.lo[2] > 0)) return [g]; const s = [[], []]; for (let i = 0; i < g.I.length; i += 3) s[g.P[g.I[i] * 3] + g.P[g.I[i + 1] * 3] + g.P[g.I[i + 2] * 3] > 0 ? 0 : 1].push(g.I[i], g.I[i + 1], g.I[i + 2]); return s.filter((x) => x.length).map((x) => part(g, x)); });
     const T = {}; for (const g of parts) if (rx(car.tyre).test(g.full)) { const k = corner(g), t = T[k] ??= { lo: [9, 9, 9], hi: [-9, -9, -9] }; for (let i = 0; i < 3; i++) { t.lo[i] = Math.min(t.lo[i], g.lo[i]); t.hi[i] = Math.max(t.hi[i], g.hi[i]); } }
+    if (car.trike && T.FL) T.FR = { lo: [...T.FL.lo], hi: [...T.FL.hi] };
     if (Object.keys(T).length !== NW) throw new Error(car.id + ': Reifen ' + Object.keys(T)); T0 = T; const dx = (T.FL.lo[0] + T.FL.hi[0] + T.FR.lo[0] + T.FR.hi[0]) / 4;
     for (const g of new Set(parts.map((q) => q.P))) for (let i = 0; i < g.length; i += 3) g[i] -= dx; for (const o of [...parts, ...Object.values(T)]) { o.lo = [o.lo[0] - dx, o.lo[1], o.lo[2]]; o.hi = [o.hi[0] - dx, o.hi[1], o.hi[2]]; }
     parts = parts.flatMap((g) => {
@@ -389,6 +413,7 @@ for (const car of cars) {
       const cy = (t.lo[1] + t.hi[1]) / 2, cz = (t.lo[2] + t.hi[2]) / 2, a = [], b = []; for (const q of islands(g)) { const off = Math.hypot((q.lo[1] + q.hi[1]) / 2 - cy, (q.lo[2] + q.hi[2]) / 2 - cz); (off > (car.calr || 0.06) ? b : a).push(...q.I); } return [[a, k], [b, 'hub' + k]].filter(([x]) => x.length).map(([x, at]) => Object.assign(part(g, x), { at }));
     });
   }
+  if (car.fork) for (const g of parts) if (!g.at && rx(car.fork).test(g.full)) g.at = 'hubFL';
   if (car.drum) parts = parts.flatMap((g) => {
     if (g.at || !rx(car.drum).test(g.full)) return [g]; const s = {}, sl = car.slack || 0.05;
     for (const q of islands(g)) {
@@ -398,6 +423,9 @@ for (const car of cars) {
     return Object.entries(s).map(([k, I]) => Object.assign(part(g, I), k ? { at: 'hub' + k } : {}));
   });
   if (car.squash) for (const g of parts) if (g.at) { const t = T0[g.at.replace('hub', '')], cz = (t.lo[2] + t.hi[2]) / 2, q = (z) => cz + (z - cz) / car.squash; g.P = Float32Array.from(g.P, (v, i) => (i % 3 === 2 ? q(v) : v)); g.lo = [g.lo[0], g.lo[1], q(g.lo[2])]; g.hi = [g.hi[0], g.hi[1], q(g.hi[2])]; }   // Räder wieder rund
+  if (car.vcol) for (const g of parts) if (g.mat && !(g.role === 'part' && (g.mat.getBaseColorTexture() || g.mat.getNormalTexture()))) {   // gleiche Farbe, gleicher Glanz: ein Netz
+    const c = g.mat.getBaseColorFactor(), k = g.role !== 'part' ? '' : (Math.max(c[0], c[1], c[2]) < 0.03 ? 'dunkel' : c.slice(0, 3).map((v) => v.toFixed(2))) + '|' + g.mat.getMetallicFactor().toFixed(1) + '|' + (Math.max(0, g.mat.getRoughnessFactor() - 0.2) * 2.5).toFixed(0); if (!/^(livery|lamp|mirror)$/.test(g.role)) g.key = ['vcol', g.role, g.inn ? 'i' : '', JSON.stringify(g.fin || 0), JSON.stringify(g.look || 0), k].join('|');
+  }
   if (car.fuse) for (const g of parts) if (g.role !== 'part' && !/^(livery|lamp)$/.test(g.role) && !car.lights || g.role === 'part' && (g.fin?.[3] && !g.fin[4] || g.look?.[2] && g.look[2] !== 'keep')) g.key = ['fuse', g.role, g.inn ? 'i' : '', JSON.stringify(g.fin || 0), JSON.stringify(g.look || 0)].join('|');
   for (const [p, d] of car.lift || []) for (const g of parts) if (rx(p).test(g.full + '|' + g.role)) g.P = g.P.map((v, i) => v + g.Q[i] * d);
   if (car.track) for (const g of parts) if (g.at) { const k = g.at.replace('hub', ''), d = car.track[k[0] === 'F' ? 0 : 1] * (k[1] === 'L' ? 1 : -1); g.P = g.P.map((v, i) => (i % 3 ? v : v + d)); g.lo = [g.lo[0] + d, g.lo[1], g.lo[2]]; g.hi = [g.hi[0] + d, g.hi[1], g.hi[2]]; }
@@ -413,23 +441,24 @@ for (const car of cars) {
   for (const k in W) straight(k, W[k], groups[k], groups['hub' + k], car.tyre ? groups[k].filter((g) => rx(car.tyre).test(g.full)) : groups[k], car.pump, car.camber?.[k[0] === 'F' ? 0 : 1]);
   if (car.arc) for (const k in W) for (const g of groups[k]) for (let n = 0; n < car.arc[k[0] === 'F' ? 0 : 1]; n++) arc(g, W[k].c);
   if (car.calipers) { const m = src.createMaterial('caliper'); for (const k in W) { const g = caliper(k, W[k], car.calipers, m); parts.push(g); (groups['hub' + k] ??= []).push(g); } }
+  if (car.trike) W.FR = W.FL;
   const mid = (W.FL.c[2] + (W.RL2 ? (W.RL.c[2] + W.RL2.c[2]) / 2 : W.RL.c[2])) / 2, ground = Math.min(...Object.values(W).map((w) => w.lo[1]));
-  if (car.parts) for (const g of (await import(car.kit ? './' + car.kit : './race_bus_parts.mjs')).build(car.parts, { body: groups.body, ground, mid, wheels: Object.fromEntries(Object.entries(W).map(([k, w]) => [k, { x: w.c[0], y: w.c[1] - ground, z: w.c[2] - mid, r: w.r, w: w.w }])), material: (n) => src.createMaterial(n) })) { parts.push(g); groups.body.push(g); }
+  if (car.parts) for (const g of await (await import(car.kit ? './' + car.kit : './race_bus_parts.mjs')).build(car.parts, { body: groups.body, groups, W, sharp, swap: (old, neu) => { parts = parts.filter((q) => !old.includes(q)); parts.push(...neu); }, ground, mid, wheels: Object.fromEntries(Object.entries(W).map(([k, w]) => [k, { x: w.c[0], y: w.c[1] - ground, z: w.c[2] - mid, r: w.r, w: w.w }])), material: (n) => src.createMaterial(n) })) { parts.push(g); (groups[g.at || 'body'] ??= []).push(g); }
   // Lenkrad und Spiegelgläser aus der Karosserie lösen (Punkte aus cars.json auf Modellmaß zurückrechnen)
   const raw = (p) => [p[0], p[1] + ground, p[2] + mid], fine = {}, info = {};
   if (car.steer) {
     const p = raw(car.steer), all = groups.body.filter((g) => !/paint|engine|window|LightA/i.test(g.name + g.role)).map((g) => ({ g, parts: islands(g) }));
     let rim = null; if (car.ring) for (const { g, parts } of all) if (rx(car.ring[0]).test(g.full)) { const l = parts.filter((q) => [0, 1, 2].every((k) => q.lo[k] >= raw(car.ring[1])[k] && q.hi[k] <= raw(car.ring[1].slice(3))[k])); if (l.length) rim = part(g, l.flatMap((q) => q.I)); }
     if (!rim) for (const { parts } of all) for (const q of parts) { const w = q.hi[0] - q.lo[0]; if (w > 0.28 && w < (car.rim || 0.45) && q.hi[1] - q.lo[1] > 0.2 && [0, 1, 2].every((k) => p[k] > q.lo[k] - 0.05 && p[k] < q.hi[k] + 0.05) && (!rim || q.I.length > rim.I.length)) rim = q; }
-    const ax = axis(rim.g || rim, rim.I), c = car.hub ? raw(car.hub) : car.tyre ? [0, 1, 2].map((k) => (rim.lo[k] + rim.hi[k]) / 2) : p, R = (rim.hi[0] - rim.lo[0]) / 2 + 0.02; fine.steer = [];
-    if (car.ring && !car.hub) { const up = ax[2] < 0 ? [0, -ax[2], ax[1]] : [0, ax[2], -ax[1]]; let top = -9; for (const v of rim.I) top = Math.max(top, (rim.g || rim).P[v * 3 + 1] * up[1] + (rim.g || rim).P[v * 3 + 2] * up[2]); const by = top - (rim.hi[0] - rim.lo[0]) / 2 - c[1] * up[1] - c[2] * up[2]; c[1] += up[1] * by; c[2] += up[2] * by; }   // unten abgeflachter Kranz: Mitte vom oberen Rand aus
+    const ax = car.bar ? car.bar.axis.map((v) => v / Math.hypot(...car.bar.axis)) : axis(rim.g || rim, rim.I), c = car.bar ? p : Array.isArray(car.hub) ? raw(car.hub) : car.tyre ? [0, 1, 2].map((k) => (rim.lo[k] + rim.hi[k]) / 2) : p, R = (rim.hi[0] - rim.lo[0]) / 2 + 0.02; fine.steer = [];
+    if (car.ring && !Array.isArray(car.hub) && !car.bar) { const up = ax[2] < 0 ? [0, -ax[2], ax[1]] : [0, ax[2], -ax[1]]; let top = -9; for (const v of rim.I) top = Math.max(top, (rim.g || rim).P[v * 3 + 1] * up[1] + (rim.g || rim).P[v * 3 + 2] * up[2]); const by = top - (rim.hi[0] - rim.lo[0]) / 2 - c[1] * up[1] - c[2] * up[2]; c[1] += up[1] * by; c[2] += up[2] * by; }   // unten abgeflachter Kranz: Mitte vom oberen Rand aus
     for (const { g, parts } of all) { const take = [], stay = []; for (const q of parts) { let ok = true, far = -9, low = 9; if (car.held) ok = rx(car.held).test(g.full); else if (q !== rim) for (const v of q.I) { const d = [0, 1, 2].map((k) => g.P[v * 3 + k] - c[k]), h = d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2], r = Math.sqrt(Math.max(0, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - h * h)); far = Math.max(far, h); low = Math.min(low, h); if (r > R || h > 0.12) { ok = false; break; } }
       // hinter dem Kranz: Wippen und Hebel sitzen fest an der Lenksäule; was bis in die Speichen reicht, gehört zum Lenkrad
       // kleine Aufdrucke dahinter sind die Beschriftung der Hebel und bleiben mit ihnen stehen
       if (!car.held && ok && q !== rim && far < -0.04 && q.I.length <= 24) ok = false;
       if (!car.held && ok && q !== rim && low < (far > -0.03 ? -0.2 : -0.075)) ok = false;
        const to = ok ? take : stay; for (const v of q.I) to.push(v); } if (!take.length) continue; fine.steer.push(part(g, take)); const i = groups.body.indexOf(g); groups.body[i] = Object.assign(part(g, stay), { cut: part(g, take) }); }
-    info.steer = { c: [c[0], c[1] - ground, c[2] - mid], axis: ax, r: R };
+    info.steer = { c: [c[0], c[1] - ground, c[2] - mid], axis: ax, r: R, ...(car.bar ? { grips: car.bar.grips } : {}) };
   }
   for (const [a, b, r, src] of car.rods || []) {   // Stab von a nach b (Meter), Halbmesser r, Material nach Muster
     const d = b.map((v, k) => v - a[k]), l = Math.hypot(...d), e = d.map((v) => v / l), s = Math.abs(e[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], X = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], u0 = X(e, s), ul = Math.hypot(...u0), u = u0.map((v) => v / ul), w = X(e, u), P = [], Q = [], I = [], N = 12;
@@ -461,7 +490,16 @@ for (const car of cars) {
   const use = new Map(); for (const g of parts) if (!use.has(g.key)) { const m = mats.get(g.mat).clone(), liv = g.role === 'livery'; m.setExtras({ role: liv ? 'paint' : g.role, ...(g.inn ? { inner: true } : {}), ...(g.away ? { away: true } : {}), ...(liv ? { livery: true, ...(car.relief ? { relief: true } : {}) } : {}), ...(g.look ? { cabin: { s: g.look[1], ...(g.look[2] ? { c: g.look[2] } : {}) } } : {}) }); if (g.fin) { m.setMetallicFactor(g.fin[1]).setRoughnessFactor(g.fin[2]).setMetallicRoughnessTexture(null); if (g.fin[3]) (g.fin[4] ? m : m.setBaseColorTexture(null).setNormalTexture(null)).setBaseColorFactor([...[1, 3, 5].map((k) => (parseInt(g.fin[3].slice(k, k + 2), 16) / 255) ** 2.2), 1]); }
     if (car.tyre && !/^(part|livery|lamp)$/.test(g.role) && !(car.lights && g.role === 'tail')) m.setBaseColorTexture(null).setMetallicRoughnessTexture(null).setNormalTexture(null).setEmissiveTexture(null); if (car.bake) { const own = JSON.stringify(uvOf(m.getBaseColorTextureInfo(), m.getBaseColorTexture())); for (const k of ['BaseColor', 'Normal', 'MetallicRoughness', 'Emissive', 'Occlusion']) { const i = m['get' + k + 'TextureInfo'](); if (!i) continue; if (k !== 'BaseColor' && JSON.stringify(uvOf(i, m['get' + k + 'Texture']())) !== own) m['set' + k + 'Texture'](null); else i.setExtension('KHR_texture_transform', null).setTexCoord(0); } } use.set(g.key, m);
     if (car.outer && new RegExp(car.outer, 'i').test(g.name)) m.setDoubleSided(false);
+    if (car.solid && new RegExp(car.solid, 'i').test(g.full)) m.setAlphaMode('OPAQUE');
     for (const [pat, bg, list] of car.art || []) { const t = m.getBaseColorTexture(); if (!t || !new RegExp(pat, 'i').test('|' + g.name)) continue; const half = list.map(([d, fill, w]) => `<path d="${d}" fill="${fill}"${w ? ` stroke="${bg}" stroke-width="${w}"` : ''}/>`).join(''); t.setImage(await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="${bg}"/>${half}<g transform="matrix(-1 0 0 1 1024 0)">${half}</g></svg>`)).removeAlpha().png().toBuffer()).setMimeType('image/png'); }
+    for (const [pat, col, ...box] of car.bleach || []) { const t = m.getBaseColorTexture(); if (!t || !new RegExp(pat, 'i').test(g.full)) continue; const C = [1, 3, 5].map((k) => parseInt(col.slice(k, k + 2), 16)), { data: d, info: { width: w, height: h } } = await sharp(Buffer.from(t.getImage())).removeAlpha().raw().toBuffer({ resolveWithObject: true }), N = w * h, img = (a) => sharp(a, { raw: { width: w, height: h, channels: 1 } }), ot = m.getOcclusionTexture(), oc = ot && await sharp(Buffer.from(ot.getImage())).extractChannel(0).resize(w, h).raw().toBuffer();
+      // dunkel = Gummi (nur zusammenhängende Flächen, Kratzer nicht); Stufen im Farbton = Rostkanten, dort wird auch das Relief geglättet
+      const hi = new Uint8Array(N), sat = new Uint8Array(N), dark = Buffer.alloc(N), tone = Buffer.alloc(N); for (let i = 0; i < N; i++) { const c = [d[i * 3], d[i * 3 + 1], d[i * 3 + 2]]; hi[i] = Math.max(...c); sat[i] = hi[i] - Math.min(...c); dark[i] = 255 * (1 - Math.min(1, Math.max(0, (hi[i] - 60) / 25, (sat[i] - 22) / 14))); tone[i] = hi[i] < 40 ? 128 : 128 + 127 * (c[0] - c[2]) / hi[i]; }
+      const wide = await img(dark).blur(5).extractChannel(0).raw().toBuffer(), low = await img(tone).blur(3).extractChannel(0).raw().toBuffer(), step = Buffer.alloc(N); for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; step[i] = Math.min(255, Math.max(0, (Math.hypot(low[i + 2] - low[i - 2], low[i + 2 * w] - low[i - 2 * w]) - 5) * 40)); } const soft = await img(step).blur(4).extractChannel(0).raw().toBuffer();
+      const nt = m.getNormalTexture(), nd = nt && car.relief && await sharp(Buffer.from(nt.getImage())).removeAlpha().resize(w, h).raw().toBuffer();
+      for (const b of box.length ? box : [[0, 0, 1, 1]]) for (let y = Math.round(b[1] * h); y < b[3] * h; y++) for (let x = Math.round(b[0] * w); x < b[2] * w; x++) { const q = y * w + x, i = q * 3, k = 1 - dark[q] / 255 * Math.min(1, Math.max(0, wide[q] / 255 - 0.45) * 5), a = oc ? (oc[q] / 255) ** 0.7 : 1; for (let j = 0; j < 3; j++) d[i + j] += (C[j] * (0.5 + 0.5 * a) * (1 - (1 - a) * [0, 0.04, 0.09][j]) - d[i + j]) * k; if (nd) { const e = 1 - Math.min(1, soft[q] / 45); for (let j = 0; j < 3; j++) nd[i + j] += ([128, 128, 255][j] - nd[i + j]) * (1 - e); } }
+      const put = async (t2, a) => t2.clone().setImage(await sharp(a, { raw: { width: w, height: h, channels: 3 } }).png().toBuffer()).setMimeType('image/png'); m.setBaseColorTexture(await put(t, d)); if (nd) m.setNormalTexture(await put(nt, nd)); }   // eigene Kopien: dieselben Bilder können an anderen Teilen unverändert gebraucht werden
+    for (const [pat, ...box] of car.even || []) { const t = m.getNormalTexture(); if (!t || !new RegExp(pat, 'i').test(g.full) || t.getExtras().even) continue; const { data: d, info: { width: w, height: h } } = await sharp(Buffer.from(t.getImage())).removeAlpha().raw().toBuffer({ resolveWithObject: true }); for (const b of box) for (let y = Math.round(b[1] * h); y < b[3] * h; y++) for (let x = Math.round(b[0] * w); x < b[2] * w; x++) d.set([128, 128, 255], (y * w + x) * 3); t.setImage(await sharp(d, { raw: { width: w, height: h, channels: 3 } }).png().toBuffer()).setMimeType('image/png').setExtras({ ...t.getExtras(), even: true }); }
     for (const [pat, tol, from, to, gam, ...box] of car.dye || []) { const t = m.getBaseColorTexture(), id = pat + from + to + box; if (!t || !new RegExp(pat, 'i').test(g.name) || t.getExtras().dye?.includes(id)) continue; const L = (r, g, b) => r * 0.3 + g * 0.6 + b * 0.1, { data: d, info: n } = await sharp(Buffer.from(t.getImage())).removeAlpha().raw().toBuffer({ resolveWithObject: true });
       for (const b of box) for (let y = Math.round(b[1] * n.height); y < b[3] * n.height; y++) for (let x = Math.round(b[0] * n.width); x < b[2] * n.width; x++) { const i = (y * n.width + x) * 3, k = Math.min(1, Math.max(0, 2 - Math.hypot(d[i] - from[0], d[i + 1] - from[1], d[i + 2] - from[2]) / tol)), q = (L(d[i], d[i + 1], d[i + 2]) / L(...from)) ** gam; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, d[i + j] + (to[j] * q - d[i + j]) * k); } t.setImage(await sharp(d, { raw: { width: n.width, height: n.height, channels: 3 } }).png().toBuffer()).setMimeType('image/png').setExtras({ ...t.getExtras(), dye: [...(t.getExtras().dye || []), id] }); }
     for (const [pat, from, to, again] of car.recolor || []) { const t = m.getBaseColorTexture(); if (!t || (t.getExtras().tint && !again) || !new RegExp(pat, 'i').test(g.name)) continue; const ch = (c) => { const x = Math.max(...c, 1), y = (c[0] + c[1] + c[2]) / 3; return c.map((v) => (v - y) / x); }, L = (c) => c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1, a = ch(from), l = a.reduce((x, v) => x + v * v, 0), { data: d, info: n } = await sharp(Buffer.from(t.getImage())).removeAlpha().raw().toBuffer({ resolveWithObject: true }); for (let i = 0; i < d.length; i += 3) { const c = [d[i], d[i + 1], d[i + 2]], b = ch(c), k = Math.min(1, Math.max(0, ((b[0] * a[0] + b[1] * a[1] + b[2] * a[2]) / l - 0.25) / 0.35)), s = L(c) / L(from); for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, c[j] + (to[j] * s - c[j]) * k); } t.setImage(await sharp(d, { raw: { width: n.width, height: n.height, channels: 3 } }).png().toBuffer()).setMimeType('image/png').setExtras({ tint: true }); }
@@ -503,7 +541,7 @@ for (const car of cars) {
     for (const n of root.listChildren()) if (!n.getMesh().listPrimitives().length) n.dispose();
     report.push(tris + '/' + prims);
   });
-  const wh = {}; for (const k in W) wh[k] = { x: W[k].c[0], y: W[k].c[1] - ground, z: W[k].c[2] - mid, r: W[k].r, w: W[k].w, ...(W[k].cam ? { cam: W[k].cam } : {}) };
+  const wh = {}; for (const k in W) wh[k] = { x: car.trike && k[0] === 'F' ? (k === 'FL' ? 1 : -1) * car.trike : W[k].c[0], ...(car.trike && k[0] === 'F' ? { vx: 0 } : {}), y: W[k].c[1] - ground, z: W[k].c[2] - mid, r: W[k].r, w: W[k].w, ...(W[k].cam ? { cam: W[k].cam } : {}) };
   // Doppelachse: gerechnet wird ein Rad in ihrer Mitte, gezeigt werden beide
   let twin; if (wh.RL2) { twin = {}; for (const s of ['RL', 'RR']) { const a = wh[s], b = wh[s + '2']; twin[s] = [[s, a.z], [s + '2', b.z]]; a.z = (a.z + b.z) / 2; delete wh[s + '2']; } }
   const B = groups.body.reduce((b, g) => { for (let i = 0; i < 3; i++) { b.lo[i] = Math.min(b.lo[i], g.lo[i]); b.hi[i] = Math.max(b.hi[i], g.hi[i]); } return b; }, { lo: [9, 9, 9], hi: [-9, -9, -9] });
