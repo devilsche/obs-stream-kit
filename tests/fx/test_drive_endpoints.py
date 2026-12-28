@@ -139,6 +139,17 @@ def test_engine_sounds_without_token(conn, root, calls):
     assert c.get("/drive/a/assets/sounds/engines/i4/none.mp3").status_code == 404
 
 
+def test_drive_sounds_without_token(conn, root, calls):
+    d = root / "assets" / "sounds" / "drive"
+    os.makedirs(d)
+    (d / "bank.json").write_text('{"shots": {}}')
+    (d / "heavy1.mp3").write_bytes(b"ID3x")
+    c = _app(conn, root)
+    assert c.get("/drive/a/assets/sounds/drive/bank.json").get_json() == {"shots": {}}
+    assert c.get("/drive/a/assets/sounds/drive/heavy1.mp3").status_code == 200
+    assert c.get("/drive/a/assets/sounds/drive/../../../tools/car-drive.html").status_code == 404
+
+
 TEST_ROOM = dict(ROOM, code="TESTME", test=True)
 
 

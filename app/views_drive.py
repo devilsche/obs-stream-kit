@@ -22,6 +22,7 @@ Kulissen-Modelle der Strecken-Themen (fx/track_props.py): GET /drive/a/api/fx/tr
 GET /drive/a/api/fx/track-props/<uid>.glb (wie die Auto-Modelle ohne Widget-Token).
 
 Motorklänge: GET /drive/a/assets/sounds/engines/<datei> (bank.json + MP3s, js/car-engine-audio.js).
+Fahrgeräusche: GET /drive/a/assets/sounds/drive/<datei> (bank.json + MP3s, js/car-drive-sounds.js).
 
 Rundenrekorde (nur lesen, wie …/api/fx/car-race?cmd=records): GET /drive/race/<kanal>/records?track=&car= und
 GET /drive/<code>/records?track=&car= (Tenant des Raums).
@@ -356,6 +357,12 @@ def js_file(filepath):
 def engine_sound(filepath):
     """Motorklänge (scripts/build_engine_sounds.py → assets/sounds/engines/, js/car-engine-audio.js)."""
     return serve_asset(_root(), os.path.join("assets", "sounds", "engines"), filepath)
+
+
+@bp_drive.route("/drive/a/assets/sounds/drive/<path:filepath>")
+def drive_sound(filepath):
+    """Fahrgeräusche (scripts/build_drive_sounds.py → assets/sounds/drive/, js/car-drive-sounds.js)."""
+    return serve_asset(_root(), os.path.join("assets", "sounds", "drive"), filepath)
 
 
 @bp_drive.route("/drive/a/assets/textures/<path:filepath>")
