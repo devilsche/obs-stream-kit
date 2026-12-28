@@ -83,7 +83,7 @@ const glassDepth = () => { if (!glassShade) { glassShade = new THREE.MeshDepthMa
 let blobTex;
 function blob() { if (blobTex) return blobTex; const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), im = x.createImageData(64, 128); for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) { const u = Math.max(0, Math.abs(i / 31.5 - 1) - 0.42) / 0.58, v = Math.max(0, Math.abs(j / 63.5 - 1) - 0.55) / 0.45, d = Math.max(0, 1 - Math.hypot(u, v)); im.data[(j * 64 + i) * 4 + 3] = 215 * d * d * (3 - 2 * d); } x.putImageData(im, 0, 0); return (blobTex = new THREE.CanvasTexture(c)); }
 
-const HULL = (n) => /^(body|steer|mir|hub)/.test(n), core = new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.85, metalness: 0.3 }), alu = new THREE.MeshStandardMaterial({ color: 0x8b9095, roughness: 0.45, metalness: 0.9 });
+const HULL = (n) => /^(body|steer|mir|hub)/.test(n), core = new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.85, metalness: 0.3 }), alu = new THREE.MeshStandardMaterial({ color: 0x8b9095, roughness: 0.45, metalness: 0.9 });
 // Kasten um die lackierten Flächen: [z hinten, z vorn, y unten, y oben, halbe Breite]; mask = wo die Seite Blech hat (Bug links, oben zuerst)
 const MW = 160, MH = 64;
 function paintBox(tpl) {
@@ -113,8 +113,16 @@ export function make(tpl, color, spec) {
   }
   const extra = fit(tpl.id, () => rimOf(tpl)); if (extra) { lods[0].g.add(extra.body); lods[0].parts.steer.add(extra.steer); }
   // was hinter einer abgerissenen Stoßstange sichtbar wird: Kühler und Träger
-  const guts = [1, -1].map((sd) => { const g = new THREE.Group(), z = sd > 0 ? box.z1 - 0.62 : box.z0 + 0.46, a = new THREE.Mesh(new THREE.BoxGeometry(box.x * 1.2, 0.3, 0.08), core), b = new THREE.Mesh(new THREE.BoxGeometry(box.x * 1.25, 0.09, 0.07), alu); a.position.set(0, box.y0 + 0.24, z); b.position.set(0, box.y0 + 0.3, z + sd * 0.12); g.add(a, b); own.push(a.geometry, b.geometry); g.visible = false; root.add(g); return g; });
-  D.cut.value.set(box.z1 - 0.4, box.y0 + (box.y1 - box.y0) * 0.36, box.z0 + 0.32, box.y0 + (box.y1 - box.y0) * 0.42);
+  // Abreißhöhe: Anteil der Wagenhöhe, bei Bussen, Lkw und Kastenwagen gedeckelt (sonst fehlt die ganze Nase); der Kühler dahinter füllt die Öffnung
+  const tall = box.y1 - box.y0, rip = [Math.min(tall * 0.36, 0.58), Math.min(tall * 0.42, 0.62)];
+  const guts = [1, -1].map((sd, i) => {
+    const g = new THREE.Group(), big = tall > 1.45, h = big ? rip[i] + 0.06 : 0.3, w = box.x * (big ? 1.44 : 1.2), z = sd > 0 ? box.z1 - (big ? 0.52 : 0.62) : box.z0 + (big ? 0.44 : 0.46), y = box.y0 + (big ? h / 2 + 0.04 : 0.24);
+    const add = (mat, x, yy, zz, a, b, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(a, b, c), mat); m.position.set(x, yy, zz); g.add(m); own.push(m.geometry); };
+    add(core, 0, y, z, w, h, 0.08); add(alu, 0, big ? box.y0 + 0.16 : box.y0 + 0.3, z + sd * 0.12, big ? w : box.x * 1.25, 0.09, 0.07);
+    if (big) { add(alu, 0, box.y0 + h, z + sd * 0.06, w, 0.05, 0.06); for (const x of [-0.36, 0.36]) add(alu, x * w, y, z + sd * 0.06, 0.06, h, 0.05); }
+    g.visible = false; root.add(g); return g;
+  });
+  D.cut.value.set(box.z1 - 0.4, box.y0 + rip[0], box.z0 + 0.32, box.y0 + rip[1]);
   const sh = ground(box, tpl); root.add(sh.o); own.push(sh.o.material, sh.o.geometry);
   const o = { root, lods, tpl, lod: 0, prev: new THREE.Matrix4(), now: new THREE.Matrix4(), D }, AX = tpl.steer ? new THREE.Vector3(...tpl.steer.axis).normalize() : null, hand = { x: 0, v: 0 };
   o.pose = (v, car, cam, me, dt = 0) => {
