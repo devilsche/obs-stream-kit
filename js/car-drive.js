@@ -418,11 +418,12 @@
   // Motoren: echte Aufnahmen je Motorart (js/car-engine-audio.js, Motorart aus CarRaceStats engine); das eigene Auto
   // voll, die drei nächsten Fremdautos leiser nach Abstand mit Doppler. Ohne Klangbank (Laden fehlgeschlagen):
   // Rückfall auf den erzeugten Motor von car-race-sound.js
-  var snd = null, sndOn = load('sound', true) !== false, sndVol = clamp(+load('volume', 0.6) || 0, 0, 1);
+  var snd = null, fxs = null, sndOn = load('sound', true) !== false, sndVol = clamp(+load('volume', 0.6) || 0, 0, 1);
   var eng = null, engOk = false, OTHER_N = 3, OTHER_REF = 6, OTHER_MAX = 70;
   var sm = { me: null, field: null, mev: null, others: [], nitro: 0, hitT: 0, lastSlip: 0, padThr: 0 };
   function soundStart() {
     if (!snd && root.CarRaceSound) snd = root.CarRaceSound.create({ volume: sndOn ? sndVol : 0 });
+    if (snd && !fxs && root.CarDriveSounds) fxs = root.CarDriveSounds.create(snd);   // Crash, Reifen, Kies, Wind aus Aufnahmen
     if (snd && !eng && root.CarEngineAudio) {
       eng = root.CarEngineAudio.create(snd);
       if (eng) eng.ready.then(function (ok) { engOk = ok; });
@@ -453,8 +454,8 @@
     if (snd) snd.setVolume(sndOn ? sndVol : 0);
   });
   soundUi();
-  function sfx(name, arg) { if (snd && sndOn) snd[name](arg); }
-  function hitSound(v) { var t = performance.now(); if (v > 1.5 && t - sm.hitT > 160) { sm.hitT = t; sfx('thud', v > 6); } }
+  function sfx(name, arg, v) { if (snd && sndOn) snd[name](arg, v); }
+  function hitSound(v) { var t = performance.now(); if (v > 1.5 && t - sm.hitT > 160) { sm.hitT = t; sfx('thud', v > 6, v); } }
   function soundStop() {
     if (!snd) return;
     snd.silence();
@@ -512,8 +513,11 @@
     }
     var hard = pc.surface === 'asphalt' || pc.surface === 'curb';
     snd.skid(hard && sp > 3 && !race.spect ? clamp((pc.slip - 0.42) / 0.45, 0, 1) : 0);
-    snd.rumble(!hard && sp > 1 ? clamp(sp / 12, 0.2, 1) : 0);
-    snd.scrape(race.scrape || 0);
+    snd.rumble(!hard && sp > 1 ? clamp(sp / 12, 0.2, 1) : 0, pc.surface);
+    // an der Planke entlang: Schrammen, solange sie berührt wird (kurz nachklingend, die Berührung setzt je Bild aus)
+    if (pc.rail > 0) sm.railT = performance.now();
+    snd.scrape(Math.max(race.scrape || 0, sp > 3 && performance.now() - (sm.railT || -1e9) < 150 ? clamp(sp / 24, 0.15, 0.8) : 0));
+    if (fxs) fxs.room(!!(trackRes && trackRes.theme && trackRes.theme.indoor));
     // Fahrtwind + Abrollen (Tempogefühl), nach Tempoverhältnis; im Countdown still
     var rr = cd ? 0 : clamp(sp / Math.max(1, pc.P.vtop), 0, 1.3);
     snd.wind(rr); snd.tyres(hard ? rr : 0);

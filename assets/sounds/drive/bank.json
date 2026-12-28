@@ -1,0 +1,64 @@
+{
+ "shots": {
+  "light": [
+   "light1.mp3",
+   "light2.mp3",
+   "light3.mp3",
+   "light4.mp3"
+  ],
+  "mid": [
+   "mid1.mp3",
+   "mid2.mp3",
+   "mid3.mp3",
+   "mid4.mp3",
+   "mid5.mp3"
+  ],
+  "heavy": [
+   "heavy1.mp3",
+   "heavy2.mp3",
+   "heavy3.mp3",
+   "heavy4.mp3"
+  ],
+  "glass": [
+   "glass1.mp3",
+   "glass2.mp3"
+  ]
+ },
+ "loops": {
+  "skid1": {
+   "f": "skid1.mp3",
+   "ls": 0.12,
+   "le": 7.37
+  },
+  "skid2": {
+   "f": "skid2.mp3",
+   "ls": 0.12,
+   "le": 1.77
+  },
+  "scrape1": {
+   "f": "scrape1.mp3",
+   "ls": 0.12,
+   "le": 3.77
+  },
+  "scrape2": {
+   "f": "scrape2.mp3",
+   "ls": 0.12,
+   "le": 3.27
+  },
+  "gravel": {
+   "f": "gravel.mp3",
+   "ls": 0.12,
+   "le": 8.87
+  },
+  "wind": {
+   "f": "wind.mp3",
+   "ls": 0.12,
+   "le": 8.87
+  },
+  "road": {
+   "f": "road.mp3",
+   "ls": 0.12,
+   "le": 8.87
+  }
+ }
+}

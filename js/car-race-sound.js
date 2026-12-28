@@ -96,6 +96,7 @@
 
     var api = {
       ctx: ctx,
+      out: comp,        // Begrenzer (Hall aus js/car-drive-sounds.js)
       master: master,   // Motorklänge aus Aufnahmen (js/car-engine-audio.js) hängen sich hier an
       resume: function () { if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(function () {}); },
       join: function () { var t = now(); tone('sine', 1320, t, 0.005, 0.12, 0.3); tone('sine', 1980, t + 0.04, 0.005, 0.05, 0.25); },
