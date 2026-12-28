@@ -32,6 +32,13 @@ export function createPost(R, opts) {
     rt = new THREE.WebGLRenderTarget(w, h, { type: HF, samples: opts.msaa, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); mb = new THREE.WebGLRenderTarget(w, h, { type: HF, depthBuffer: false });
     if (bloom) bloom.setSize(w, h); out.uniforms.px.value.set(1 / w, 1 / h); blur.uniforms.asp.value = w / h; first = true;
   }
+  // Vorwärmen hinter dem Ladebild: Shader hängen vom Ziel ab (linearer Puffer, nicht Bildschirm), darum hier und nicht mit R.compileAsync allein.
+  // Danach ein echtes Bild ohne Sichtprüfung: Schatten-Shader, Texturen und Netze liegen dann schon auf der Grafikkarte
+  async function warm(scene, cam) {
+    if (!rt) return void await R.compileAsync(scene, cam);
+    R.setRenderTarget(rt); let p; try { p = R.compileAsync(scene, cam); } finally { R.setRenderTarget(null); } await p; const off = [];
+    scene.traverse((o) => { if (o.frustumCulled && (o.isMesh || o.isPoints || o.isLine)) { off.push(o); o.frustumCulled = false; } }); try { R.setRenderTarget(rt); R.render(scene, cam); } finally { R.setRenderTarget(null); off.forEach((o) => { o.frustumCulled = true; }); }
+  }
   function render(scene, cam, cars, dt, hit) {
     R.setRenderTarget(rt); R.clear(); R.render(scene, cam); VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const u = blur.uniforms; if (first) pVP.copy(VP);
     u.t.value = rt.texture; u.d.value = rt.depthTexture; u.iVP.value.copy(VP).invert(); u.pVP.value.copy(pVP); u.n.value = Math.min(MAX, cars.length); u.fr.value = (fr = (fr + 7.3) % 91);
@@ -42,5 +49,5 @@ export function createPost(R, opts) {
     out.uniforms.t.value = mb.texture; out.uniforms.hit.value = hit; R.setRenderTarget(null); qo.render(R);
   }
   const bytes = () => w * h * (8 * (opts.msaa || 1) + 4 * (opts.msaa || 1) + 8 + 4 + 8 + (bloom ? 8 * 0.7 * 2 : 0));
-  return { size, render, bytes, eye: (k) => { out.uniforms.ex.value = 0.98 * k; }, cut: () => { first = true; }, opts };
+  return { size, render, warm, bytes, eye: (k) => { out.uniforms.ex.value = 0.98 * k; }, cut: () => { first = true; }, opts };
 }

@@ -97,11 +97,11 @@ export function createDash(kind, spec) {
     for (const a of [K.aux, K.aux2]) if (a) { const d = auxDials(a, spec, K.needle), f = paint; group.add(d.group); more.push(d); paint = (car) => { f(car); d.draw(car, 1 / 40); }; }
   } else {
     // digitales Kombiinstrument und Beifahrerdisplay: dash-gt.js
-    c.width = 1024; c.height = 512; const main = gtPanel(kind, spec, x), side = sidePanel(kind); if (side) { group.add(side.group); more.push(side); } paint = (car) => { main(car); if (side) side.draw(car); };
+    c.width = 1024; c.height = 512; const main = gtPanel(kind, spec, x), side = sidePanel(kind); if (side) { group.add(side.group); more.push(side); } let n = 0; paint = (car) => { main(car); if (side && !(n++ % 4)) side.draw(car); };   // Beifahrerdisplay ruhiger: zwei große Leinwände je Takt kosten Bildrate
     const lit = plane(...(PANEL[kind] || PANEL.sf90), tex); lit.material.color.setScalar(1.9); group.add(lit);
     if (kind === 'one1') { const back = plane(0.107, 0.08, 0.3235, 0.7245, 0.6598, 0.47, -0.88, null); back.material.color.set(0x030406); group.add(back); }   // deckt die gedruckte Anzeige des Modells ab   // Bildschirm leuchtet selbst
   }
-  return { group, draw(car, dt) { if ((t -= dt) > 0) return; t = 1 / 40; const k = Math.round(car.rpm / 25) + '|' + Math.round(car.fwd * 7) + '|' + car.gear + car.held + car.dmg.total + Math.round(car.gas * 9) + Math.round(car.brake * 9) + (car.tc < 0.8) + (car.abs < 0.8) + '|' + Math.floor((car.lapT || 0) * 10); if (k === last) return; last = k; paint(car); tex.needsUpdate = true; }, free() { tex.dispose(); more.forEach((d) => d.free()); group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } };
+  return { group, draw(car, dt) { if ((t -= dt) > 0) return; t = 1 / 30; const k = Math.round(car.rpm / 25) + '|' + Math.round(car.fwd * 7) + '|' + car.gear + car.held + car.dmg.total + Math.round(car.gas * 9) + Math.round(car.brake * 9) + (car.tc < 0.8) + (car.abs < 0.8) + '|' + Math.floor((car.lapT || 0) * 10); if (k === last) return; last = k; paint(car); tex.needsUpdate = true; }, free() { tex.dispose(); more.forEach((d) => d.free()); group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } };
 }
 
 // Ausschnitt je Spiegel: [u links, u rechts, v unten, v oben] im gespiegelten Bild nach hinten
