@@ -67,6 +67,7 @@
  *   pump    Reifen mit eingedrückter Standfläche wieder rund machen (Mitte aus der Felge), sonst holpern sie beim Drehen
  *   hinge   [[Muster, x oder y, [p, q], Grad], …] offene Klappen schließen: Knoten um ihr Scharnier drehen (y: Punkt [x, z] der Hochachse, x: Punkt [y, z]
  *           der Querachse), Punkt in Einheiten und Achsen des Originals, zählt vor allen anderen Regeln
+ *   rods    [[[x, y, z], [x, y, z], Halbmesser, Materialmuster], …] Stäbe dazubauen, z. B. Spiegelhalter
  *   fat     [[Muster, [x0, x1], [y0, y1], [vorn, z0, z1], [hinten, z0, z1]], …] Breitbau: Blech so viele Meter nach außen; wirkt ab x0 (voll ab x1),
  *           bis zur Höhe y0 (null ab y1) und läuft in z von z0 bis z1 an (Türseite → Rad); Räder im Muster ausnehmen, die setzt track
  *   track   [vorn, hinten] Räder je Seite so viele Meter nach außen setzen (Reifen stehen im Original bündiger im Radlauf)
@@ -428,6 +429,11 @@ for (const car of cars) {
       if (!car.held && ok && q !== rim && low < (far > -0.03 ? -0.2 : -0.075)) ok = false;
        const to = ok ? take : stay; for (const v of q.I) to.push(v); } if (!take.length) continue; fine.steer.push(part(g, take)); const i = groups.body.indexOf(g); groups.body[i] = Object.assign(part(g, stay), { cut: part(g, take) }); }
     info.steer = { c: [c[0], c[1] - ground, c[2] - mid], axis: ax, r: R };
+  }
+  for (const [a, b, r, src] of car.rods || []) {   // Stab von a nach b (Meter), Halbmesser r, Material nach Muster
+    const d = b.map((v, k) => v - a[k]), l = Math.hypot(...d), e = d.map((v) => v / l), s = Math.abs(e[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], X = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], u0 = X(e, s), ul = Math.hypot(...u0), u = u0.map((v) => v / ul), w = X(e, u), P = [], Q = [], I = [], N = 12;
+    for (let i = 0; i <= N; i++) { const t = i / N * Math.PI * 2, n = u.map((v, k) => v * Math.cos(t) + w[k] * Math.sin(t)); for (const c of [raw(a), raw(b)]) for (let k = 0; k < 3; k++) { P.push(c[k] + n[k] * r); Q.push(n[k]); } if (i < N) I.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); }
+    const g = parts.find((q) => new RegExp(src, 'i').test(q.full)); groups.body.push(part({ ...g, P: Float32Array.from(P), Q: Float32Array.from(Q), U: new Float32Array(P.length / 3 * 2), uv: false }, I));
   }
   if (car.glass) {   // Innenspiegel: flacher Kasten mit Glas davor und Halter nach oben
     const { at, n, w, h } = car.glass, l = Math.hypot(...n), f = n.map((v) => v / l), rl = Math.hypot(f[2], f[0]), r = [-f[2] / rl, 0, f[0] / rl], u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]].map((v, k, a) => (a[1] < 0 ? -v : v)), o = raw(at);
