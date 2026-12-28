@@ -921,7 +921,7 @@
     });
     var me = makeCar(s.car, TC.paintAt(s.car, s.paint), { loaded: ok[s.car], duck: s.duck, outfit: null });
     var simSeed = (Math.random() * 1e9) | 0;
-    var sim = ai.length ? Sim.create({ seed: simSeed, track: T, laps: s.laps, finishWindow: 1e6, maxTime: s.laps * 100 + 120,
+    var sim = ai.length ? Sim.create({ seed: simSeed, contactSpin: 0, track: T, laps: s.laps, finishWindow: 1e6, maxTime: s.laps * 100 + 120,
       cars: ai.map(function (c, i) { return { id: 'ai' + i, stats: c.st }; }) }) : null;
     // Startplatz des Spielers wie die Sim es täte: Zweierreihen, ungerade Zahl → neben dem letzten Gegner
     var k = ai.length, sP, dP;
@@ -1034,7 +1034,7 @@
       var q = race.sim.cars[i], p = race.prev[i] || q;
       if (!c || q.ghost) return;   // Chatrennen: Piloten zeichnet rcDraw
       ghostCar(c, q.state === 'dnf');
-      placeCar(c, lerp(p.x, q.x, a), lerp(p.z, q.z, a), p.yaw + (q.yaw - p.yaw) * a, lerp(p.roll, q.roll, a), lerp(p.pitch, q.pitch, a),
+      placeCar(c, lerp(p.x, q.x, a), lerp(p.z, q.z, a), p.yaw + (q.yaw - p.yaw) * a + (c.kick ? c.kick.y : 0), lerp(p.roll, q.roll, a), lerp(p.pitch, q.pitch, a),
         lerp(p.steer, q.steer, a), p.spin + wrapAngle(q.spin - p.spin) * a);
     });
   }
@@ -1047,11 +1047,18 @@
   function poseOf(c, x, z, yaw, v, mass, q) {
     var o = { c: c, x: x, z: z, yaw: yaw, len: c.len, w: c.w, shape: c.shape,
       vx: q && q.vx != null ? q.vx : Math.cos(yaw) * v, vz: q && q.vz != null ? q.vz : -Math.sin(yaw) * v, mass: mass };
+    if (c.kick) { yaw += c.kick.y; o.yaw = yaw; }   // von einem Treffer verdreht
     var p = c.cPose;   // Lage im vorigen Bild: wird über die Teilschritte mitgezogen (kein Durchtunneln)
     if (p && Math.hypot(p.x - x, p.z - z) < 8) { o.x0 = p.x; o.z0 = p.z; o.yaw0 = p.yaw; }
     c.cPose = { x: x, z: z, yaw: yaw };
     return o;
   }
+  // KI der Sim: echte Bewegung = Bahntempo + seitlicher Schub vom letzten Rempler (sonst stieße man das Auto doppelt)
+  function simVel(q, i) {
+    var a = race.T.at(q.s), pv = race.sim.pushOf ? race.sim.pushOf(i) : 0;
+    return { vx: Math.cos(q.yaw) * q.v + a.nx * pv, vz: -Math.sin(q.yaw) * q.v + a.nz * pv };
+  }
+  function kickAI(o, h) { o.c.kick = Phys.kickHit(o.c.kick || { y: 0, v: 0 }, o, h); }
   function contactList() {
     var out = [];
     if (race.chat) {
@@ -1065,7 +1072,7 @@
         }
         var q = race.sim.cars[i];
         if (q.state === 'dnf') return;   // ausgeschieden: durchscheinend, man fährt hindurch
-        var o = poseOf(c, q.x, q.z, q.yaw, q.v, c.st.mass);
+        var o = poseOf(c, q.x, q.z, q.yaw, q.v, c.st.mass, simVel(q, i));
         if (!q.ghost) { o.rq = q; o.i = i; }   // KI der Sim: Treffer gehen als Ereignis an alle (rcHitSend)
         out.push(o);
       });
@@ -1075,7 +1082,7 @@
       if (!c) return;
       var q = race.sim.cars[i];
       if (q.state === 'dnf') return;     // ausgeschieden: durchscheinend, man fährt hindurch
-      var o = poseOf(c, q.x, q.z, q.yaw, q.v, c.st.mass);
+      var o = poseOf(c, q.x, q.z, q.yaw, q.v, c.st.mass, simVel(q, i));
       o.q = q; o.i = i; out.push(o);
     });
     if (race.mp) race.remotes.forEach(function (c) {
@@ -1140,16 +1147,13 @@
     return o;
   }
   // Solo: Gegenstoß auf die KI über die Sim (sim.hit) – Tempo längs, Seitenschub quer (Streckenkoordinaten),
-  // ein harter Treffer kann sie drehen (je schwerer ich im Verhältnis, desto eher)
+  // der Drehstoß versetzt das Heck und wird wieder eingefangen (kickAI) – kein fertiger 360°-Dreher
   function nudgeAI(o, h) {
     if (!isFinite(o.mass) || !o.q || o.i == null || !race.sim.hit) return;
     var q = o.q, a = race.T.at(q.s), gx = Math.cos(q.yaw), gz = -Math.sin(q.yaw);
-    var dvx = -h.jx / o.mass, dvz = -h.jz / o.mass, spin = 0;
-    if (h.impact >= Phys.CRASH_V && !(o.c.spinCd > race.t)) {
-      o.c.spinCd = race.t + 0.6;
-      spin = clamp((h.impact - 4) / 12, 0, 0.7) * clamp(race.pc.P.mass / o.mass, 0.2, 1.5);
-    }
-    race.sim.hit(o.i, dvx * gx + dvz * gz, (dvx * a.nx + dvz * a.nz) * 1.3, spin);
+    var dvx = -h.jx / o.mass, dvz = -h.jz / o.mass;
+    kickAI(o, h);
+    race.sim.hit(o.i, dvx * gx + dvz * gz, dvx * a.nx + dvz * a.nz, 0);
   }
   // Chatrennen: Treffer auf KI-Autos sammeln (je Bild) und als Ereignis an den Server – er verteilt es an Overlay und
   // alle Fahrer, jede Instanz wendet es zur selben Rennsekunde an (fx/drive_race.Room.hit, CarRaceSim „hit“)
@@ -1158,7 +1162,8 @@
     var q = o.rq, a = race.T.at(q.s), gx = Math.cos(q.yaw), gz = -Math.sin(q.yaw);
     var dvx = -h.jx / o.mass, dvz = -h.jz / o.mass, acc = race.hitAcc || (race.hitAcc = {});
     var e = acc[o.i] || (acc[o.i] = { dv: 0, dl: 0, imp: 0 });
-    e.dv += dvx * gx + dvz * gz; e.dl += (dvx * a.nx + dvz * a.nz) * 1.3; e.imp = Math.max(e.imp, h.impact);
+    kickAI(o, h);
+    e.dv += dvx * gx + dvz * gz; e.dl += dvx * a.nx + dvz * a.nz; e.imp = Math.max(e.imp, h.impact);
   }
   function rcHitSend() {
     var acc = race.hitAcc;
@@ -1169,7 +1174,8 @@
       var e = acc[i], q = race.sim.cars[i];
       if (!q || Math.abs(e.dv) + Math.abs(e.dl) < 0.3 || cd[i] > race.t) return;
       cd[i] = race.t + 0.5;
-      var spin = e.imp >= Phys.CRASH_V && Math.random() < clamp((e.imp - 4) / 12, 0, 0.7) * clamp(race.pc.P.mass / race.ai[i].st.mass, 0.2, 1.5);
+      // Dreher nur noch bei einem wirklich schweren Einschlag
+      var spin = e.imp >= 14 && Math.random() < 0.35 * clamp(race.pc.P.mass / race.ai[i].st.mass, 0.2, 1.5);
       mp.net.send({ t: 'hit', id: q.id, rt: Math.round(race.t * 100) / 100, dv: Math.round(e.dv * 100) / 100, dl: Math.round(e.dl * 100) / 100, spin: spin ? 1 : 0 });
     });
   }
@@ -1239,6 +1245,7 @@
       if (h.impact >= Phys.CRASH_V) { if (!crash || h.impact > crash.impact) crash = h; }
       else if (h.slide > 1.5 && (!scrape || h.slide > scrape.slide)) scrape = h;
     });
+    race.ai.forEach(function (c) { if (c && c.kick) Phys.kickStep(c.kick, dt); });
     if (race.chat) rcHitSend();
     if (race.mp) {
       peerBumpSend();

@@ -8,13 +8,17 @@
  * 4) Mehrspieler mit 150 ms Laufzeit: zwei Clients, einer drückt seitlich hinein – mit Voraussage + weichem Kontakt
  *    wenige Crashs, kein Wegschleudern (zum Vergleich der alte Weg: Puffer-Lage, harter Kontakt)
  * 6) wie im Spiel mit Lage aus dem vorigen Bild, Verspätung und ungleichen Gewichten: keine Crash-Kette, kein Sprung
+ * 7) Treffer ohne Lenken wie auf der Strecke (Heck, Flanke, versetzt auffahren): das Auto wird versetzt, dreht sich aber
+ *    nicht komplett und fährt weiter; Leitplanke flach/steil: gleitet entlang, kein Winkelsprung, hängt nicht fest
+ * PHYS_DIR=<Ordner> prüft eine andere Fassung der Module (Vergleich mit einem alten Stand)
  */
 'use strict';
 var path = require('path');
-var Sim = require(path.join(__dirname, '../js/car-race-sim.js'));
-var Stats = require(path.join(__dirname, '../js/car-race-stats.js'));
-var Phys = require(path.join(__dirname, '../js/car-drive-phys.js'));
-var Net = require(path.join(__dirname, '../js/car-drive-net.js'));
+var DIR = process.env.PHYS_DIR ? path.resolve(process.env.PHYS_DIR) : path.join(__dirname, '../js');
+var Sim = require(path.join(DIR, 'car-race-sim.js'));
+var Stats = require(path.join(DIR, 'car-race-stats.js'));
+var Phys = require(path.join(DIR, 'car-drive-phys.js'));
+var Net = require(path.join(DIR, 'car-drive-net.js'));
 
 var fails = 0, DT = 1 / 60;
 function ok(c, m) { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; }
@@ -191,6 +195,53 @@ function leanRun(v, massB, lat) {
   Phys.impulse(a, jx, jz, a.x - fx * 2 - lx * 0.9, a.z - fz * 2 - lz * 0.9, 4);
   Phys.impulse(b, fx * J, fz * J, b.x - fx * 2.2, b.z - fz * 2.2, 4);
   ok(Math.abs(a.r) > 0.5 && Math.abs(b.r) < 0.05, 'bump 30° ans Hinterrad dreht: Gierrate ' + a.r.toFixed(2) + ' rad/s (gerade mittig ' + b.r.toFixed(2) + ')');
+})();
+
+// 7) Treffer durch ein Auto auf fester Bahn (KI), Spieler gibt nur Gas. dv = Mehrtempo, da = Winkel des anderen, off = Lage
+function wrap(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
+function struck(v, o) {
+  var a = carFor('bmw-m3-competition', T, { s: S0, d: 0 }), y0 = a.yaw; setSpeed(a, v);
+  var fx = Math.cos(a.yaw), fz = -Math.sin(a.yaw), lx = -Math.sin(a.yaw), lz = -Math.cos(a.yaw), oy = a.yaw + o.da;
+  var ov = { x: a.x + fx * o.fwd + lx * o.left, z: a.z + fz * o.fwd + lz * o.left, vx: Math.cos(oy) * (v + o.dv), vz: -Math.sin(oy) * (v + o.dv) };
+  var r = { turn: 0, imp: 0, end: 0, v: 0 }, hitN = 0;
+  for (var t = 0; t < 3; t += DT) {
+    var x0 = ov.x, z0 = ov.z; ov.x += ov.vx * DT; ov.z += ov.vz * DT;
+    var list = hitN < 3 ? [{ x: ov.x, z: ov.z, x0: x0, z0: z0, yaw0: oy, yaw: oy, len: 4.5, w: 1.9, vx: ov.vx, vz: ov.vz, mass: a.P.mass }] : [];
+    var hit = false;
+    Phys.stepContacts(a, { throttle: 0.6 }, DT, dims(a), list, function (q, h) {
+      hit = true; r.imp = Math.max(r.imp, h.impact); ov.vx -= h.jx / a.P.mass; ov.vz -= h.jz / a.P.mass;
+    });
+    if (hit) hitN++;
+    r.turn = Math.max(r.turn, Math.abs(wrap(a.yaw - y0)));
+  }
+  r.end = Math.abs(wrap(Math.atan2(-a.vz, a.vx) - a.yaw)); r.v = Math.hypot(a.vx, a.vz);
+  return r;
+}
+(function () {
+  var D = 180 / Math.PI;
+  [['Stups ans Hinterrad', { fwd: -2.6, left: 2.2, da: -0.25, dv: 2 }, 35], ['kräftig ans Hinterrad', { fwd: -3.4, left: 2.6, da: -0.45, dv: 5 }, 75],
+    ['Flanke vorn', { fwd: 0.6, left: 2.6, da: -0.3, dv: 1 }, 35], ['versetzt auffahren', { fwd: -5, left: 0.9, da: 0, dv: 7 }, 45]].forEach(function (c) {
+    [14, 24].forEach(function (v) {
+      var r = struck(v, c[1]);
+      ok(r.imp > 0 && r.turn * D < c[2] && r.end * D < 15 && r.v > v * 0.5, c[0] + ' bei ' + v + ' m/s (Aufprall ' + r.imp.toFixed(1) + '): dreht höchstens ' + (r.turn * D).toFixed(0) + '°, nach 3 s ' + (r.end * D).toFixed(0) + '° quer, ' + r.v.toFixed(1) + ' m/s');
+    });
+  });
+  [[0.15, 22], [0.35, 18], [0.8, 14]].forEach(function (c) {
+    // 3 m vor der linken Planke starten, damit der Aufprall mit vollem Tempo kommt
+    var A = T.at(S0), a = carFor('bmw-m3-competition', T, { s: S0, d: T.width / 2 + (A.runL > 0 ? A.runL : 0) - 3 }), y0 = a.yaw; a.yaw += c[0]; setSpeed(a, c[1]);
+    var jump = 0, turn = 0, hit = 0, vh = 0, prog;
+    for (var t = 0; t < 5; t += DT) {
+      var y = a.yaw, r0 = a.r; Phys.step(a, { throttle: 0.7 }, DT); hit = Math.max(hit, a.rail);
+      if (a.rail > 1) { jump = Math.max(jump, Math.abs(wrap(a.yaw - y)) - Math.max(Math.abs(r0), Math.abs(a.r)) * DT); if (!vh) { vh = Math.hypot(a.vx, a.vz); prog = a.prog; } }
+      if (hit) turn = Math.max(turn, Math.abs(wrap(a.yaw - y0)));
+    }
+    ok(hit > 0 && jump * D < 1.5 && turn * D < c[0] * D + 45 && a.prog - prog > (c[0] > 0.6 ? 4 : 15) && Math.abs(wrap(a.yaw - y0)) * D < 12, 'Leitplanke ' + (c[0] * D).toFixed(0) + '° mit ' + c[1] + ' m/s (Aufprall ' + hit.toFixed(1) + '): Winkelsprung ' + (jump * D).toFixed(1) + '°, danach ' + vh.toFixed(1) + ' m/s, größter Winkel ' + (turn * D).toFixed(0) + '°, kommt ' + (a.prog - prog).toFixed(0) + ' m weiter');
+  });
+  if (Phys.kickHit) {
+    var k = Phys.kickHit({ y: 0, v: 0 }, { x: 0, z: 0, len: 4.5, w: 1.9, mass: 4.5 }, { px: -2, pz: -0.9, jx: 0, jz: -25, impact: 6 }), m = 0;
+    for (var t = 0; t < 2.5; t += DT) { Phys.kickStep(k, DT); m = Math.max(m, Math.abs(k.y)); }
+    ok(m * D > 5 && m * D < 40 && Math.abs(k.y) * D < 1, 'KI am Heck getroffen: Heck versetzt bis ' + (m * D).toFixed(0) + '°, nach 2,5 s wieder gerade');
+  }
 })();
 
 console.log(fails ? fails + ' Fehler' : 'alles ok');

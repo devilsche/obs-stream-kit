@@ -532,7 +532,7 @@
     var maxTime = opts.maxTime > 0 ? +opts.maxTime : MAX_TIME;   // Car Drive: längere Rennen (bis 5 Runden)
     // Weltposition (x, z) eines Punkts mit Streckenkoordinaten s / d
     function worldAt(s, d) { var a = T.at(s); return [a.x + a.nx * d, a.z + a.nz * d]; }
-    var rnd = rng(opts.seed | 0);
+    var rnd = rng(opts.seed | 0), contactSpin = opts.contactSpin == null ? 1 : +opts.contactSpin;   // Car Drive solo: 0 = Treffer lösen keinen 360°-Dreher aus
     var cars = [], P = [];
     var steps = 0, finCount = 0, deadline = Infinity;
     var events = [], hazards = [], pendingOil = null, lastContact = {};
@@ -857,7 +857,7 @@
         p.pushV = clamp(p.pushV + e[2] * shove, -9, 9);
         c.v -= loss;
         // Dreher-Chance: klein, für das leichtere Auto größer (Bus räumt ab, umgekehrt kaum)
-        if (c.state === 'run' && !c.off && c.place === null && f > 0.55 && rnd() < clamp(closing * 0.15 * (f - 0.5), 0, 0.3)) startEvent(k, c, p, 'spin');
+        if (c.state === 'run' && !c.off && c.place === null && f > 0.55 && rnd() < contactSpin * clamp(closing * 0.15 * (f - 0.5), 0, 0.3)) startEvent(k, c, p, 'spin');
         return { shove: Math.round(shove * 100) / 100, loss: Math.round(loss * 100) / 100 };
       });
       var light = fj >= fi ? 1 : 0, lk = light ? j : i, hk = light ? i : j;
@@ -900,6 +900,8 @@
       setObstacles: function (list) { obst = (list || []).filter(function (o) { return o && isFinite(o.s) && isFinite(o.d); }); },
       // Car Drive solo: Stoß vom Spieler – Tempo längs (dv), Seitenschub (dLat, m/s), harter Treffer kann drehen
       hit: function (i, dv, dLat, spinChance) { hitCar(i, dv, dLat, spinChance); },
+      // Seitentempo (m/s, Richtung Streckennormale) aus Schubsern, für Kontakte in Car Drive
+      pushOf: function (i) { return P[i] ? P[i].pushV : 0; },
       step: function () {
         steps++;
         var time = steps * DT, i, j, c, p, h, hz;

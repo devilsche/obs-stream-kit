@@ -80,11 +80,16 @@
     gravel: { grip: 0.5, k: 0.45, c: 2, bump: 1 },
     grass: { grip: 0.62, k: 0.32, c: 1.4, bump: 0.6 }
   };
-  // Kontakte: Rückprall, Reibung längs der Berührung, Trägheitsfaktor (< 1 = dreht leichter, Arcade),
+  // Kontakte: Rückprall, Reibung längs der Berührung, Trägheitsfaktor (1,15 = echtes Auto: Motor/Achsen sitzen außen),
   // ab CRASH_V m/s Aufprall ist es ein Crash (sonst Schrammen), Knautsch-Tempoverlust je m/s, größte Drehung durch Stoß
   var PEER_SOFT = 0.3, PEER_CORR = 4, PEER_REFILL = 0.1;   // Mitspieler: Anteil der Überlappung je Teilschritt, größtes Korrekturtempo (m/s)
   // PEER_REFILL: Zeitkonstante (s), mit der das Stoß-Budget je Berührung nachwächst (dauerhaftes Hineinlenken)
-  var RESTITUTION = 0.12, CONTACT_MU = 0.4, INERTIA_K = 0.7, CRASH_V = 2.5, CRUMPLE = 0.014, MAX_DR = 3.2, HIT_T = 0.7;
+  var RESTITUTION = 0.12, CONTACT_MU = 0.4, INERTIA_K = 1.15, CRASH_V = 2.5, CRUMPLE = 0.014, MAX_DR = 1.8, HIT_T = 0.7;
+  // Nach einem Treffer fängt der Fahrer das Auto ab: CATCH_T s lang geht die Gierrate auf die des Lenkwinkels zurück
+  // (CATCH_K 1/s); steht es schon weiter quer als CATCH_B (rad), greift das nicht mehr – ein harter Treffer dreht weiterhin
+  var CATCH_T = 1.3, CATCH_K = 4.5, CATCH_B = 0.9;
+  // Leitplanke: Rückprall, Reibung, Verformungsverlust je m/s Aufprall
+  var RAIL_E = 0.1, RAIL_MU = 0.3, RAIL_CRUMPLE = 0.022;
   var DRIVE = { rwd: [0, 1.4], fwd: [1.4, 0], awd: [0.75, 0.75] };   // Antriebsanteil vorn/hinten (Reibungskreis)
 
   function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
@@ -165,7 +170,7 @@
       x: a.x + a.nx * d, z: a.z + a.nz * d, yaw: a.yaw, vx: 0, vz: 0, r: 0, u: 0, w: 0, steer: 0,
       roll: 0, pitch: 0, rollV: 0, pitchV: 0, spin: 0, ax: 0, ay: 0,
       s: mod(s, T.len), d: d, hint: -1, prog: s, laps: 0, surface: 'asphalt', bumpPh: 0,
-      nitroT: 0, nitroLap: -1, rail: 0, slip: 0, rails: 0, hitT: 0
+      nitroT: 0, nitroLap: -1, rail: 0, slip: 0, rails: 0, hitT: 0, catchT: 0
     };
     var pr = project(T, car.x, car.z, -1); car.hint = pr.i; car.s = pr.s; car.d = pr.d;
     return car;
@@ -217,7 +222,7 @@
     // nach einem Crash kurz benommen: Lenkung träger, weniger Haftung, Drehung wird nicht kinematisch weggebügelt
     var stun = car.hitT > 0 ? clamp(car.hitT / 0.4, 0, 1) : 0;
     if (car.hitT > 0) car.hitT = Math.max(0, car.hitT - dt);
-    car.steer += clamp(want - car.steer, -3.2 * dt * (1 - 0.7 * stun), 3.2 * dt * (1 - 0.7 * stun));
+    car.steer += clamp(want - car.steer, -3.2 * dt * (1 - 0.35 * stun), 3.2 * dt * (1 - 0.35 * stun));
     car.steerVis = car.steer;   // Anzeige = wirksamer Winkel
     var delta = car.steer;
     var thr = clamp(inp.throttle || 0, 0, 1), brk = clamp(inp.brake || 0, 0, 1), hb = !!inp.handbrake;
@@ -248,7 +253,7 @@
     Gr = Math.sqrt(Math.max(Gr * Gr * 0.25, Gr * Gr - Math.pow(drv * dr[1], 2)));
     Gr *= 1 + 0.08 * (0.5 - dr0);                       // Driftfreude: Heck lockerer (hoch) bzw. fester (niedrig)
     if (hb) Gr *= 0.42 - 0.2 * dr0;                     // Handbremse dreht driftfreudige Autos williger
-    if (stun > 0) { Gf *= 1 - 0.5 * stun; Gr *= 1 - 0.55 * stun; }
+    if (stun > 0) { Gf *= 1 - 0.15 * stun; Gr *= 1 - 0.15 * stun; }
     // Seitenkräfte (je Achse als Beschleunigung ihrer halben Masse)
     var ue = Math.max(Math.abs(u), 4), dirSign = u < -0.5 ? -1 : 1;
     var af = Math.atan2(w + car.r * a, ue) - delta * dirSign, ar = Math.atan2(w - car.r * b, ue);
@@ -262,7 +267,14 @@
     // leichte Gierdämpfung (Stabilität); bei langem Radstand schwächer – dort ist das Giermoment der Reifen kleiner,
     // eine feste Dämpfung fräße Bussen/Lkw die halbe Lenkwirkung
     car.r -= car.r * 0.6 * Math.min(1, 2.8 / P.wb) * dt;
-    // (kein automatisches Einfangen eines ausbrechenden Hecks mehr – Gegenlenken macht der Spieler; wenig Driftfreude
+    if (car.catchT > 0) {
+      car.catchT = Math.max(0, car.catchT - dt);
+      if (!hb && u > 3) {
+        var quer = Math.abs(Math.atan2(w, u)), rGrip = G / Math.max(u, 4), rWant = clamp(u * Math.tan(delta) / P.wb, -rGrip, rGrip);
+        car.r += (rWant - car.r) * Math.min(1, CATCH_K * clamp(1 - (quer - CATCH_B) / 0.5, 0, 1) * dt);
+      }
+    }
+    // (sonst kein automatisches Einfangen eines ausbrechenden Hecks mehr – Gegenlenken macht der Spieler; wenig Driftfreude
     // wirkt über mehr Haftung hinten und einen sanfteren Abfall der Seitenkraft)
     // langsam: kinematisch (kein Schräglauf-Modell nahe 0) – Gierrate aus Lenkwinkel, Querrutschen abbauen
     var k = Math.max(clamp((Math.abs(u) - 1.5) / 4, 0, 1), stun);
@@ -300,6 +312,13 @@
     railCheck(car, pr);
   }
 
+  // Aufbau reagiert auf den Stoß: Karosserie wankt/nickt sichtbar nach (jx/jz = Tempoänderung in m/s)
+  function shake(car, dvx, dvz) {
+    var fx = Math.cos(car.yaw), fz = -Math.sin(car.yaw);
+    car.rollV += clamp((dvx * -Math.sin(car.yaw) + dvz * -Math.cos(car.yaw)) * 0.12, -0.7, 0.7);
+    car.pitchV += clamp((dvx * fx + dvz * fz) * 0.07, -0.5, 0.5);
+  }
+
   function railCheck(car, pr) {
     var T = car.T, P = car.P, at = pr.a, sd = pr.d > 0 ? 1 : -1;
     var run = sd > 0 ? at.runL : at.runR, rail = T.width / 2 + (run > 0 ? run : 0) + 0.3;
@@ -309,18 +328,24 @@
     if (pen <= 0) return;
     var nx = at.nx * sd, nz = at.nz * sd;          // nach außen (zur Leitplanke)
     car.x -= nx * pen; car.z -= nz * pen; car.d -= sd * pen;
-    var vn = car.vx * nx + car.vz * nz;
+    // Stoß an der Ecke, die die Planke berührt (parallel: Mitte der Flanke): bremst quer, reibt längs und dreht das Auto
+    // von selbst an der Planke entlang – kein Umsetzen des Winkels
+    var fx = Math.cos(car.yaw), fz = -Math.sin(car.yaw), lx = -Math.sin(car.yaw), lz = -Math.cos(car.yaw);
+    var ka = P.len / 2 * clamp((nx * fx + nz * fz) / 0.06, -1, 1), kb = P.width / 2 * clamp((nx * lx + nz * lz) / 0.06, -1, 1);
+    var rx = fx * ka + lx * kb, rz = fz * ka + lz * kb, tx = -nz, tz = nx, I = (P.len * P.len + P.width * P.width) / 12 * INERTIA_K;
+    var px = car.vx + car.r * rz, pz = car.vz - car.r * rx, vn = px * nx + pz * nz, vt = px * tx + pz * tz;
     if (vn > 0) {
-      // weicher Stoß: zurückfedern (20 %), längs Tempo verlieren je nach Aufprall
-      car.vx -= nx * vn * 1.2; car.vz -= nz * vn * 1.2;
-      var keep = 1 - Math.min(0.55, 0.05 * vn + 0.04);
-      car.vx *= keep; car.vz *= keep;
-      car.r *= 0.5;
-      // Nase etwas zur Strecke drehen (vom Planke weg)
-      car.yaw -= clamp(psi, -1, 1) * Math.min(0.25, vn * 0.03) * (Math.abs(psi) < Math.PI / 2 ? 1 : 0);
+      var cn = rz * nx - rx * nz, ct = rz * tx - rx * tz;
+      var Jn = -(1 + RAIL_E) * vn / (1 + cn * cn / I), Jm = RAIL_MU * -Jn, Jt = clamp(-vt / (1 + ct * ct / I), -Jm, Jm);
+      var jx = nx * Jn + tx * Jt, jz = nz * Jn + tz * Jt, keep = 1 - Math.min(0.4, RAIL_CRUMPLE * Math.max(0, vn - 0.5));
+      car.vx = (car.vx + jx) * keep; car.vz = (car.vz + jz) * keep;
+      car.r = clamp(car.r + (rz * jx - rx * jz) / I, -2.5, 2.5);
+      if (vn > 1) { car.catchT = CATCH_T; shake(car, jx, jz); }
       car.rail = Math.max(car.rail, vn);
       car.rails++;
     }
+    // langsam mit der Nase an der Planke: weiterfahren dreht den Wagen heraus, sonst hinge er dort fest
+    if (Math.abs(psi) < 1.4 && car.vx * car.vx + car.vz * car.vz < 25) car.yaw -= sign(psi) * Math.min(Math.abs(psi), 1.6 * SUB);
   }
 
   function step(car, inp, dt) {
@@ -336,7 +361,7 @@
     var a = car.T.at(car.s);
     car.x = a.x; car.z = a.z; car.yaw = car.yaw + wrapAngle(a.yaw - car.yaw);
     car.vx = car.vz = car.r = car.u = car.w = car.steer = car.steerVis = 0;
-    car.roll = car.pitch = car.rollV = car.pitchV = 0; car.ax = car.ay = 0; car.hitT = 0;
+    car.roll = car.pitch = car.rollV = car.pitchV = 0; car.ax = car.ay = 0; car.hitT = car.catchT = 0;
     var pr = project(car.T, car.x, car.z, car.hint); car.d = pr.d; car.hint = pr.i; car.surface = 'asphalt';
     return car;
   }
@@ -505,7 +530,7 @@
     // ein Anstupser am Heck, um mich aus der Kurve zu drehen; eigene Treffer und harte Aufpralle drehen voll
     // (auch beim Crash, wenn ein leichteres Auto mich anfährt: ein Golf dreht keinen Bus)
     // Mitspieler: der andere bekommt seinen Teil ebenfalls – zusammen nicht doppelt drehen; Anlehnen kaum
-    var turnK = peer ? (impact < CRASH_V ? 0.12 : 0.6) : (share < 1 && (impact < CRASH_V || mA < mP * 0.9) ? 0.35 : 1);
+    var turnK = peer ? (impact < CRASH_V ? 0.15 : 0.8) : impact < CRASH_V || (share < 1 && mA < mP * 0.9) ? 0.35 : 1;
     car.r += clamp((rz * jx - rx * jz) / I, -MAX_DR, MAX_DR) * turnK;
     var scrape = impact < CRASH_V;
     if (!scrape) {
@@ -516,7 +541,8 @@
       // Golf-Treffer kaum – sonst bricht sein Heck schon bei einem Stups aus und bleibt im Drift
       var daze = clamp(2 * heavy, 0.1, 1);
       car.hitT = Math.max(car.hitT || 0, Math.min(HIT_T, (0.12 + impact * 0.035) * daze));
-      car.steer *= 1 - 0.5 * daze;
+      car.steer *= 1 - 0.2 * daze;
+      car.catchT = CATCH_T; shake(car, jx / mP, jz / mP);
     }
     var fx = Math.cos(car.yaw), fz = -Math.sin(car.yaw), lx = -Math.sin(car.yaw), lz = -Math.cos(car.yaw);
     car.u = car.vx * fx + car.vz * fz; car.w = car.vx * lx + car.vz * lz;
@@ -532,11 +558,23 @@
     if (isFinite(px) && isFinite(pz)) {
       var rx = px - car.x, rz = pz - car.z;
       // Anlehnen/Schrammen dreht kaum (zwei Autos Seite an Seite drehen sich nicht weg), echte Crashs deutlich
-      if (rx * rx + rz * rz < P.len * P.len) car.r += clamp((rz * jx - rx * jz) / I, -MAX_DR, MAX_DR) * ((imp || 0) >= CRASH_V ? 0.6 : 0.12);
+      if (rx * rx + rz * rz < P.len * P.len) car.r += clamp((rz * jx - rx * jz) / I, -MAX_DR, MAX_DR) * ((imp || 0) >= CRASH_V ? 0.8 : 0.15);
     }
-    if ((imp || 0) >= CRASH_V) { car.hitT = Math.max(car.hitT || 0, Math.min(HIT_T, 0.12 + imp * 0.035)); car.steer *= 0.5; }
+    if ((imp || 0) >= CRASH_V) { car.hitT = Math.max(car.hitT || 0, Math.min(HIT_T, 0.12 + imp * 0.035)); car.steer *= 0.8; car.catchT = CATCH_T; shake(car, jx / mP, jz / mP); }
     var fx = Math.cos(car.yaw), fz = -Math.sin(car.yaw), lx = -Math.sin(car.yaw), lz = -Math.cos(car.yaw);
     car.u = car.vx * fx + car.vz * fz; car.w = car.vx * lx + car.vz * lz;
+  }
+
+  // KI-/Fremdauto auf fester Bahn: Drehstoß eines Treffers (−J im Kontaktpunkt) als gedämpfte Auslenkung zur Bahn –
+  // das Heck wird versetzt und wieder eingefangen. k = { y (rad), v (rad/s) }; o = { x, z, len, w, mass }
+  function kickHit(k, o, h) {
+    var I = o.mass * (o.len * o.len + o.w * o.w) / 12 * INERTIA_K, rx = h.px - o.x, rz = h.pz - o.z;
+    k.v = clamp(k.v + clamp(-(rz * h.jx - rx * h.jz) / I, -MAX_DR, MAX_DR) * (h.impact < CRASH_V ? 0.35 : 1), -2.6, 2.6);
+    return k;
+  }
+  function kickStep(k, dt) {
+    for (var t = Math.min(dt, 0.1); t > 1e-6; t -= SUB) { var h = Math.min(SUB, t); k.v += (-9 * k.y - 4 * k.v) * h; k.y += k.v * h; }
+    return k;
   }
 
   var CHUNK = 0.3;
@@ -575,6 +613,6 @@
 
   return {
     params: params, trackInfo: trackInfo, project: project, create: create, step: step, reset: reset,
-    speedKmh: speedKmh, nitroReady: nitroReady, impulse: impulse, overlap: overlap, outline: outline, roundedRect: roundedRect, collide: collide, stepContacts: stepContacts, CRASH_V: CRASH_V, MAX_STEER: MAX_STEER, NITRO_T: NITRO_T, REV_V: REV_V
+    speedKmh: speedKmh, nitroReady: nitroReady, impulse: impulse, kickHit: kickHit, kickStep: kickStep, overlap: overlap, outline: outline, roundedRect: roundedRect, collide: collide, stepContacts: stepContacts, CRASH_V: CRASH_V, MAX_STEER: MAX_STEER, NITRO_T: NITRO_T, REV_V: REV_V
   };
 });
