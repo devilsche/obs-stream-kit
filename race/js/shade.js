@@ -1,16 +1,23 @@
 /* Race – Schatten bis zum Horizont. Die nahe Schattenkarte (scharf, folgt dem Auto) reicht rund 60 m; dahinter übernimmt
  * eine zweite, einmal beim Laden gerechnete Karte der ganzen Strecke. Überblendet wird am Rand der nahen Karte, deshalb
  * taucht kein Baumschatten plötzlich auf.
- *   patch()                     einmal vor dem ersten Bild: erweitert die Licht-Bausteine von three.js
+ *   patch(SUN)                  einmal vor dem ersten Bild: erweitert die Licht-Bausteine von three.js, dazu Dunst mit Sonnenseite und gezähmte Glanzpunkte
+ *   haze(SUN)                   GLSL: vec3 haze(Dunstfarbe, Blickrichtung im Kameraraum) für eigene Shader
  *   shade(mat)                  Material nutzt die Fernkarte mit
  *   FAR = { farMap, farM, farN } Uniforms (auch für eigene Shader; FARLIT = GLSL-Funktion farLit(Weltpunkt) → 0..1)
  *   bake(renderer, scene, sun, box, size) */
 import * as THREE from 'three';
 export const FAR = { farMap: { value: null }, farM: { value: new THREE.Matrix4() }, farN: { value: new THREE.Matrix4() } };
 export const FARLIT = 'uniform highp sampler2DShadow farMap; uniform mat4 farM; float farLit(vec3 p){ vec3 c = (farM * vec4(p, 1.)).xyz; if (min(c.x, c.y) < 0. || max(c.x, c.y) > 1.) return 1.; return texture(farMap, vec3(c.xy, c.z - .0015)); }\n';
+export const haze = (S) => `vec3 haze(vec3 f, vec3 v){ vec3 s = normalize((viewMatrix * vec4(${S.x.toFixed(4)}, 0., ${S.z.toFixed(4)}, 0.)).xyz); float k = max(dot(normalize(v), s), 0.); return mix(f, vec3(.86, .74, .58), .62 * k * k * k); }\n`;
 let done = false;
-export function patch() {
-  if (done) return; done = true; const C = THREE.ShaderChunk, a = 'getShadow( directionalShadowMap[ i ],', i = C.lights_fragment_begin.indexOf(a); if (i < 0) throw new Error('Schatten-Baustein nicht gefunden');
+export function patch(S) {
+  if (done) return; done = true; const C = THREE.ShaderChunk;
+  C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogV;\n#endif'; C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogV = mvPosition.xyz;\n#endif';
+  C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogV;') + '\n#ifdef USE_FOG\n' + haze(S) + '#endif'; C.fog_fragment = C.fog_fragment.replace(/mix\( gl_FragColor\.rgb, fogColor, fogFactor \)/, 'mix( gl_FragColor.rgb, haze( fogColor, vFogV ), fogFactor )');
+  // Sonnenglanz auf Lack und Chrom: Helligkeit läuft weich gegen eine Obergrenze, sonst bläht der Leuchteffekt jeden Punkt zum Stern auf
+  C.opaque_fragment += '\n{ float gl = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); if (gl > 1.6) gl_FragColor.rgb *= (1.6 + 1.5 * (1. - exp(-(gl - 1.6) / 1.5))) / gl; }';
+  const a = 'getShadow( directionalShadowMap[ i ],', i = C.lights_fragment_begin.indexOf(a); if (i < 0) throw new Error('Schatten-Baustein nicht gefunden');
   const e = C.lights_fragment_begin.indexOf(') : 1.0;', i); C.lights_fragment_begin = C.lights_fragment_begin.slice(0, i) + 'farMix( vDirectionalShadowCoord[ i ], ' + C.lights_fragment_begin.slice(i, e) + ')' + C.lights_fragment_begin.slice(e);
   C.shadowmap_pars_fragment += `
 #ifdef USE_SHADOWMAP
@@ -35,8 +42,9 @@ export function bake(R, scene, sun, box, size) {
   const inv = c.matrixWorld.clone().invert(), p = new THREE.Vector3(), b = new THREE.Box3(); for (let i = 0; i < 8; i++) b.expandByPoint(p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(inv));
   Object.assign(c, { left: b.min.x, right: b.max.x, bottom: b.min.y, top: b.max.y, near: Math.max(1, -b.max.z - 60), far: -b.min.z + 60 }); c.updateProjectionMatrix(); sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.depthTexture?.dispose(); sun.shadow.map.dispose(); sun.shadow.map = null; }
   const t = new THREE.WebGLRenderTarget(4, 4), e = new THREE.PerspectiveCamera(1, 1, 0.1, 0.2), prev = R.getRenderTarget(); FAR.farMap.value = blank(); R.setRenderTarget(t); R.render(scene, e); R.setRenderTarget(prev); t.dispose();
-  FAR.farMap.value = sun.shadow.map.depthTexture; FAR.farM.value.copy(sun.shadow.matrix); sun.shadow.map = null;
-  Object.assign(c, { left: old.l, right: old.r, top: old.t, bottom: old.b, near: old.n, far: old.f }); c.updateProjectionMatrix(); sun.shadow.mapSize.set(old.s, old.s); return size * size * 8;
+  // nur die Tiefe behalten: der Farbpuffer der Schattenkarte belegt sonst bei 4096² weitere 64 MB
+  const sm = sun.shadow.map; FAR.farMap.value = sm.depthTexture; sm.depthTexture = null; sm.dispose(); FAR.farM.value.copy(sun.shadow.matrix); sun.shadow.map = null;
+  Object.assign(c, { left: old.l, right: old.r, top: old.t, bottom: old.b, near: old.n, far: old.f }); c.updateProjectionMatrix(); sun.shadow.mapSize.set(old.s, old.s); return size * size * 4;
 }
 let bl; function blank() { if (bl) return bl; bl = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType); bl.compareFunction = THREE.LessEqualCompare; bl.minFilter = bl.magFilter = THREE.LinearFilter; bl.needsUpdate = true; return bl; }
 const M = new THREE.Matrix4();

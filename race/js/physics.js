@@ -6,6 +6,9 @@
  *   W.step(dt)                              feste Schritte zu 1/120 s; c.view(out) liefert die Lage dazwischen fürs Bild
  *   W.hits                                  Berührungen seit dem letzten Leeren: { a, b, x, y, z, nx, ny, nz, v, slide }
  *   W.dents                                 Treffer mit Schaden: { car, x, y, z, nx, ny, nz (Autoachsen, n zeigt ins Auto), dv, s, lost }
+ *   Lastwagen (specs.js): hull = Kästen [z0, z1, y0, y1, Breite] statt der Pkw-Form, vmax = Begrenzer in m/s, 
+ *   sag = Einfederung im Stand [vorn, hinten], dual = Zwillingsreifen: Aufstand so weit außen neben der Mitte, upright = Kippschutz,
+ *   wheel/clutch/hand/yaw = Trägheit der Räder, Kraft von Kupplung und Handbremse, Drehträgheit. Doppelachsen rechnen mit einem Rad in ihrer Mitte.
  *   W.damage = 0..1                         Schadensfaktor (0 = aus); c.dmg = Zustand, c.repair() macht alles heil
  *
  * Aus Jolt: Federung, Stabilisatoren, Motor, Kupplung, Getriebe, Sperrdifferenzial, Reifenschlupf, Kollisionen nach Masse.
@@ -111,7 +114,9 @@ export function createWorld(J, T) {
     for (const y of [y0, y1]) for (const s of [-1, 1]) low.push([s * hw, y, box.z0 + 0.45], [s * hw, y, box.z1 - 0.55], [s * hw * 0.72, y, box.z0], [s * hw * 0.68, y, box.z1]);
     for (const s of [-1, 1]) top.push([s * hw * 0.86, y1, box.z0 * 0.6], [s * hw * 0.86, y1, box.z1 * 0.45], [s * hw * 0.62, box.y1, -0.9], [s * hw * 0.62, box.y1, 0.25]);
     const comp = new J.StaticCompoundShapeSettings(), o = V(0, 0, 0), id = new J.Quat(0, 0, 0, 1);
-    comp.AddShape(o, id, hull(low), 0); comp.AddShape(o, id, hull(top), 0);
+    // eigene Kästen aus den Fahrdaten (Fahrerhaus, Rahmen, Aufbau), Ecken abgeschrägt; sonst Pkw-Form
+    if (spec.hull) for (const [z0, z1, a, b, w = 1] of spec.hull) { const p = [], c = Math.min(0.35, (z1 - z0) * 0.2), x = hw * w; for (const y of [a, b]) for (const s of [-1, 1]) p.push([s * x, y, z0 + c], [s * x, y, z1 - c], [s * (x - 0.28), y, z0], [s * (x - 0.28), y, z1]); comp.AddShape(o, id, hull(p), 0); }
+    else { comp.AddShape(o, id, hull(low), 0); comp.AddShape(o, id, hull(top), 0); }
     const base = comp.Create().Get(), com = base.GetCenterOfMass(), cz = wh.RL.z + wb * spec.front;
     const off = V(-com.GetX(), spec.com - com.GetY(), cz - com.GetZ()), sh = new J.OffsetCenterOfMassShapeSettings(off, comp).Create().Get();
     sh.AddRef(); shapes.set(spec, sh); [off, o, id].forEach(J.destroy);
@@ -129,12 +134,12 @@ export function createWorld(J, T) {
     ids.forEach((k, n) => {
       const w = new J.WheelSettingsWV(), front = n < 2, sp = spec.travel, stat = 9.81 / Math.pow(2 * Math.PI * spec.spring[front ? 0 : 1], 2);
       // Ruhelage: Radmitte dort, wo sie im Modell sitzt
-      const free = sp[1] + 0.02, rest = Math.max(sp[0], free - stat), v = V(wh[k].x, wh[k].y + rest, wh[k].z); w.mPosition = v; J.destroy(v);
+      const free = sp[1] + 0.02, rest = Math.max(sp[0], free - (spec.sag?.[front ? 0 : 1] ?? stat)), v = V(wh[k].x + (front ? 0 : Math.sign(wh[k].x) * (spec.dual || 0)), wh[k].y + rest, wh[k].z); w.mPosition = v; J.destroy(v);
       w.mSuspensionMinLength = sp[0]; w.mSuspensionMaxLength = free; w.mSuspensionPreloadLength = 0;
       w.mSuspensionSpring.mFrequency = spec.spring[front ? 0 : 1]; w.mSuspensionSpring.mDamping = spec.damp;
-      w.mRadius = wh[k].r; w.mWidth = wh[k].w * 0.9; w.mInertia = 26 * wh[k].r * wh[k].r;   // Rad samt Antriebsstrang; Jolt überträgt Kraft über Schlupf ~ Moment · dt / Trägheit
+      w.mRadius = wh[k].r; w.mWidth = wh[k].w * 0.9; w.mInertia = (spec.wheel || 26) * wh[k].r * wh[k].r;   // Rad samt Antriebsstrang; Jolt überträgt Kraft über Schlupf ~ Moment · dt / Trägheit
       w.mAngularDamping = 0.05;
-      w.mMaxSteerAngle = front ? maxS : 0; w.mMaxHandBrakeTorque = front ? 0 : 4500; w.mMaxBrakeTorque = spec.brake * (front ? spec.bias : 1 - spec.bias) * 2;
+      w.mMaxSteerAngle = front ? maxS : 0; w.mMaxHandBrakeTorque = front ? 0 : spec.hand || 4500; w.mMaxBrakeTorque = spec.brake * (front ? spec.bias : 1 - spec.bias) * 2;
       const g = Math.pow(spec.grip * (front ? 0.985 : 1.03 + 0.03 * spec.stab), 2);   // Jolt nimmt die Wurzel aus Reifen- mal Fahrbahnreibung (hier 1)
       curve(w.mLongitudinalFriction, [[0, 0], [0.07, g * 1.06], [0.2, g * 0.98], [1, g * 0.8]]);
       curve(w.mLateralFriction, [[0, 0], front ? [2, g * 0.62] : [1.4, g * 0.64], [front ? 4.5 : 3.3, g], [9, g * 0.985], [20, g * 0.88], [90, g * 0.74]]);
@@ -143,7 +148,7 @@ export function createWorld(J, T) {
     const ct = new J.WheeledVehicleControllerSettings(), E = ct.mEngine, G = ct.mTransmission;
     E.mMaxTorque = spec.torque; E.mMinRPM = spec.rpm[0]; E.mMaxRPM = spec.rpm[1]; E.mInertia = spec.inertia; E.mAngularDamping = 0.25; curve(E.mNormalizedTorque, spec.curve);
     G.mMode = J.ETransmissionMode_Auto; G.mGearRatios.clear(); spec.gears.forEach((g) => G.mGearRatios.push_back(g)); G.mReverseGearRatios.clear(); G.mReverseGearRatios.push_back(-spec.gears[0]);
-    G.mSwitchTime = spec.shift; G.mClutchReleaseTime = spec.shift * 0.8; G.mSwitchLatency = 0.35; G.mShiftUpRPM = spec.up; G.mShiftDownRPM = spec.down; G.mClutchStrength = 14;
+    G.mSwitchTime = spec.shift; G.mClutchReleaseTime = spec.shift * 0.8; G.mSwitchLatency = 0.35; G.mShiftUpRPM = spec.up; G.mShiftDownRPM = spec.down; G.mClutchStrength = spec.clutch || 14;
     ct.mDifferentials.clear(); ct.mDifferentialLimitedSlipRatio = 1.4;
     spec.split.forEach((t, a) => { if (!t) return; const d = new J.VehicleDifferentialSettings(); d.mLeftWheel = a * 2; d.mRightWheel = a * 2 + 1; d.mDifferentialRatio = spec.final; d.mLimitedSlipRatio = spec.lsd; d.mEngineTorqueRatio = t; ct.mDifferentials.push_back(d); });
     vs.mController = ct;
@@ -166,7 +171,7 @@ export function createWorld(J, T) {
     const car = {
       spec, dims, body, con, ctl, wheels, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, grip: [1, 1, 1, 1], surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
       prev: S0(), cur: S0(), loc: { i, s: 0, q: 0, y: 0 }, steer: 0, speed: 0, fwd: 0, beta: 0, rpm: spec.rpm[0], gear: 1, gas: 0, brake: 0, air: false, id: body.GetID().GetIndexAndSequenceNumber(),
-      attach: ids.map((k, n) => { const st = 9.81 / Math.pow(2 * Math.PI * spec.spring[n < 2 ? 0 : 1], 2), free = spec.travel[1] + 0.02; return wh[k].y + Math.max(spec.travel[0], free - st); }), held: true
+      attach: ids.map((k, n) => { const st = 9.81 / Math.pow(2 * Math.PI * spec.spring[n < 2 ? 0 : 1], 2), free = spec.travel[1] + 0.02; return wh[k].y + Math.max(spec.travel[0], free - (spec.sag?.[n < 2 ? 0 : 1] ?? st)); }), held: true
     };
     car.place = (i2, q2) => {
       const p = T.point(i2, q2), k = ((i2 % T.N) + T.N) % T.N, a = Math.atan2(T.TX[k], T.TZ[k]) / 2, r = new J.RVec3(p[0], T.surf(k, q2) + 0.12, p[2]), q = new J.Quat(0, Math.sin(a), 0, Math.cos(a));
@@ -249,6 +254,7 @@ export function createWorld(J, T) {
     let fwd = 0, br = 0; const rev = c.gear < 0 || c.fwd < -0.6;
     if (I.brake > 0.05 && c.fwd < 1.2 && I.throttle < 0.05 && !I.noReverse) fwd = -I.brake * 0.6; else if (I.throttle > 0.02 && c.fwd < -1.2) br = I.throttle; else { fwd = I.throttle; br = I.brake; }
     if (dm.wreck) { fwd = 0; br = 0.35; } fwd *= dm.power; for (let n = 0; n < 4; n++) if (dm.lost[n]) off += 1.4;
+    if (sp.vmax && c.fwd > sp.vmax - 1) fwd = fwd > 0 ? fwd * clamp(sp.vmax - c.fwd, 0, 1) : fwd;   // Begrenzer (Lastwagen: 160 km/h)
     if (c.held) { fwd = 0; br = 1; }
     // Schlupfregelung an den angetriebenen Rädern, ABS an allen
     const dr = sp.split[0] ? Math.max(c.lon[0], c.lon[1], c.lon[2], c.lon[3]) : Math.max(c.lon[2], c.lon[3]);
@@ -261,7 +267,7 @@ export function createWorld(J, T) {
     const V2 = c.speed, D = sp.drag * V2 + (off / 4) * sp.mass * (V2 > 1 ? 3.2 / Math.max(3, V2) * Math.min(1, V2 / 6) : 0.4) + 0.012 * sp.mass * 9.81 / Math.max(8, V2);
     F.Set(-s.vx * D, -s.vy * D * 0.3 - (touch ? sp.aero * v * v : 0), -s.vz * D); c.body.AddForce(F);
     // Drehdämpfung: hält das Auto beim Rutschen fangbar, ohne es festzunageln; in der Luft ausgerichtet bleiben
-    const yaw = s.wy, calm = I.hand > 0.5 ? 1 : 1 - clamp((Math.abs(c.beta) - 0.12) * 3, 0, 0.8) * sp.stab, ref = touch ? -calm * clamp(c.fwd * Math.tan(c.steer) / c.wb, -aLat / Math.max(6, v), aLat / Math.max(6, v)) : 0, I0 = sp.mass * 1.6;
+    const yaw = s.wy, calm = I.hand > 0.5 ? 1 : 1 - clamp((Math.abs(c.beta) - 0.12) * 3, 0, 0.8) * sp.stab, ref = touch ? -calm * clamp(c.fwd * Math.tan(c.steer) / c.wb, -aLat / Math.max(6, v), aLat / Math.max(6, v)) : 0, I0 = sp.mass * (sp.yaw || 1.6);
     const k = touch ? (I.hand > 0.5 ? 0.3 : 1.7 + clamp((Math.abs(c.beta) - 0.09) * 16, 0, 3.4) * sp.stab) + (I.hand < 0.5 && yaw * ref >= 0 && Math.abs(yaw) > Math.abs(ref) ? 26 * sp.stab * clamp((Math.abs(yaw) - Math.abs(ref)) * 12, 0, 1) + 6 : 0) : 0.6; let M = clamp((ref - yaw) * k * I0, -I0 * 5, I0 * 5);
     // Was am Drehen fehlt, zieht die Vorderachse herein; was zu viel ist, hält die Hinterachse. So schwenkt die Nase um das
     // Heck statt des ganzen Autos um seine Mitte. Nur der Rest, den eine Achse nicht aufbringen könnte, bleibt Drehmoment.
@@ -270,6 +276,8 @@ export function createWorld(J, T) {
       F.Set(-c.rx * sense * N, 0, -c.rz * sense * N); FP.Set(s.x + c.fx * z, s.y + sp.com, s.z + c.fz * z); c.body.AddForce(F, FP); M -= (fr ? 1 : -1) * sense * N * arm;
     }
     F.Set(touch ? 0 : -s.wx * I0 * 1.5, M, touch ? 0 : -s.wz * I0 * 1.5); c.body.AddTorque(F);
+    // Hohe Fahrzeuge: bis etwa 6° Wankwinkel frei, darüber hält ein Moment gegen das Umkippen in der Kurve; nach einem Überschlag wirkt es nicht mehr
+    if (sp.upright && touch && c.uy > 0.6) { const w = s.wx * c.fx + s.wy * c.fy + s.wz * c.fz, a = Math.sign(c.ry) * Math.max(0, Math.abs(c.ry) - 0.1), t = sp.mass * (a * 55 * sp.upright - (Math.abs(c.ry) > 0.05 ? w * 5 * sp.upright : 0)); F.Set(c.fx * t, c.fy * t, c.fz * t); c.body.AddTorque(F); }
   }
 
   let acc = 0;
@@ -285,6 +293,6 @@ export function createWorld(J, T) {
     for (let n = 0; n < 4; n++) { o.susp[n] = a.susp[n] + (b.susp[n] - a.susp[n]) * f; let r = b.rot[n] - a.rot[n]; if (r > Math.PI) r -= 2 * Math.PI; else if (r < -Math.PI) r += 2 * Math.PI; o.rot[n] = a.rot[n] + r * f; }
     return o;
   }
-  const W = { props, eachProp, resetProps, add, step, tick, view, cars, hits, dents, damage: 1, alpha: 0, jolt, sys, free: () => jolt.sGetFreeMemory(), RPS };
+  const W = { J, hurt, rim, props, eachProp, resetProps, add, step, tick, view, cars, hits, dents, damage: 1, alpha: 0, jolt, sys, free: () => jolt.sGetFreeMemory(), RPS };
   return W;
 }

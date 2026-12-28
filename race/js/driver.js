@@ -1,0 +1,141 @@
+/* Race – wer am Steuer sitzt: Rennfahrer (Modell aus scripts/build_race_driver.mjs) oder Gummiente (js/rubber-duck.js, alle Outfits).
+ *   loadHippie(), seatHippie(H, tpl, spec, T, tone)  Hippie der Bulli-Klasse (scripts/build_race_hippie.mjs), tone = Nummer: 0 eigener Fahrer, 1… Gegner
+ *   loadDriver()                        Modell laden (einmal); loadDuck() Enten-Bausteine laden (einmal)
+ *   seat(tpl, spec, { who, outfit, tone, duck }) → { root, lod(n), cockpit(an), pose(turn, car, dt), free }
+ *   sticker(outfit)                     Bild der Ente mit weißem Rand für die Motorhaube
+ * Ursprung des Fahrermodells = zwischen den Augen, Ruhehaltung = Fahrhaltung. */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bend, frame, grip } from './pose.js';
+import { cabin } from './cabin.js';
+import { shade } from './shade.js';
+const V = (a) => new THREE.Vector3(...(a || [0, 0, 0])), Q = () => new THREE.Quaternion(), HEAD = /^(hood|helm|lining|visor|trim)/;
+// Farben je Fahrer: Flächen am Overall, Streifen am Helm, Helmschale
+export const TONES = [['#47205c', '#f2b705', '#131318'], ['#7c1014', '#e9e9ec', '#e4e4e8'], ['#123c78', '#e6b412', '#0f2747'], ['#14603c', '#f0f0f0', '#e8e8ea'], ['#b4540c', '#17171a', '#17171a'], ['#5b6068', '#c4161c', '#c9ccd1']];
+
+const CHIN = 0.24;   // Kopf gegenüber der Ruhehaltung des Modells nach vorn geneigt: Blick auf die Strecke, nicht in den Himmel
+// Hände gehen bis gut 50° fest mit, danach gleitet der Kranz durch die Finger
+const hold = (t) => { const a = Math.abs(t); return Math.sign(t) * (a < 0.9 ? a : 0.9 + 0.4 * (1 - Math.exp(-(a - 0.9) / 0.4))); };
+
+/* ---------- Rennfahrer ---------- */
+let man, hip;
+const rig = (url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then((g) => {
+  const { piv, can, wrist } = g.scene.userData, bones = [], mesh = [], M = new THREE.Matrix4(), v = V();
+  g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isBone) bones.push(o); if (o.isSkinnedMesh) mesh.push(o); }); const names = mesh[0].skeleton.bones.map((b) => b.name), rest = mesh[0].skeleton.bones.map((b) => ({ p: b.position.clone(), q: b.quaternion.clone() })), inv = rest.map((r) => new THREE.Matrix4().compose(r.p, r.q, V([1, 1, 1])).invert());
+  for (const o of mesh) { // verdichtete Koordinaten in Meter zurückrechnen, dann genügt ein Skelett für alle Netze
+    M.compose(rest[0].p, rest[0].q, V([1, 1, 1])).multiply(o.skeleton.boneInverses[0]); const p = o.geometry.attributes.position, A = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(M).toArray(A, i * 3); o.geometry.setAttribute('position', new THREE.BufferAttribute(A, 3)); o.geometry.computeBoundingSphere(); }
+  const parts = mesh.map((o) => { const [, n, l] = /^(\w+?)_(\d)/.exec(o.name); return { n, l: +l, geo: o.geometry, mat: o.material }; });
+  return { names, rest, inv, parts, piv: Object.fromEntries(Object.entries(piv).map(([k, a]) => [k, V(a)])), can, wrist: V(wrist) };
+});
+export const loadDriver = () => (man ||= rig('models/driver.glb'));
+function look(n, m, tone) {
+  let o; const [suit, stripe, shell] = tone.map((c) => new THREE.Color(c));
+  if (n === 'helm') {
+    o = new THREE.MeshPhysicalMaterial({ color: shell, roughness: 0.32, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04 });
+    o.onBeforeCompile = (s) => { s.uniforms.hA = { value: stripe }; s.uniforms.hB = { value: suit }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 hP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nhP = position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 hP; uniform vec3 hA, hB;').replace('#include <color_fragment>', `#include <color_fragment>
+        { float x = abs(hP.x), w = fwidth(hP.x) + .0004, top = smoothstep(.015, .03, hP.y + max(0., -hP.z - .08) * .8); float c = (1. - smoothstep(.026 - w, .026 + w, x)) * top, e = (1. - smoothstep(.0035 - w, .0035 + w, abs(x - .033))) * top; diffuseColor.rgb = mix(mix(diffuseColor.rgb, hB, c), hA, e);
+          float b = hP.y + .118 + hP.z * .12; diffuseColor.rgb = mix(diffuseColor.rgb, hA, 1. - smoothstep(.004 - w, .004 + w, abs(b))); }`); }; o.customProgramCacheKey = () => 'helm';
+  } else if (n === 'visor') o = new THREE.MeshPhysicalMaterial({ color: 0x08090c, roughness: 0.05, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.4 });
+  else { o = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalness: 0, roughness: m.roughness, color: m.color, side: n === 'suit' ? THREE.DoubleSide : m.side }); if (/^glove/.test(n)) { o.normalScale.set(1.25, 1.25); o.color.set(0xd4d4d8); }
+    if (n === 'suit') { // die violetten Flächen der Textur bekommen die Farbe des Fahrers
+      o.onBeforeCompile = (s) => { s.uniforms.sA = { value: suit }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sA;').replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 c = diffuseColor.rgb; float k = smoothstep(.25, .6, (min(c.r, c.b) - c.g) / max(.004, max(c.r, c.b))); diffuseColor.rgb = mix(c, sA * (c.b / .107), k); }'); }; o.customProgramCacheKey = () => 'suit'; o.userData.cabin = { s: 'suit' }; cabin(o, true); } }
+  o.name = n; return shade(o);
+}
+// Kranz des Lenkrads aus dem Netz: Radius der Mittellinie und Lage entlang der Achse
+export function rimOf(tpl) {
+  if (tpl.rim) return tpl.rim; const ax = V(tpl.steer.axis).normalize(), v = V(), pts = []; let R = 0; tpl.scene.traverse((o) => { if (!o.isMesh) return; const lod = /^lod/.test(o.parent.name) ? o.parent : o.parent.parent, n = /^lod/.test(o.parent.name) ? o.name : o.parent.name; if (lod.name !== 'lod0' || !/^steer/.test(n)) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const h = v.dot(ax), r = v.addScaledVector(ax, -h).length(); if (r < Math.max(0.23, tpl.steer.r)) { pts.push([r, h]); R = Math.max(R, r); } } });
+  const o = pts.filter((q) => q[0] > R - 0.012), h = o.reduce((a, q) => a + q[1], 0) / (o.length || 1); return (tpl.rim = { r: R - 0.0145, c: V(tpl.steer.c).addScaledVector(ax, h), ax, h });
+}
+export function seatMan(D, tpl, spec, tone = TONES[0]) {
+  const root = new THREE.Group(), own = [], bones = D.names.map((n, i) => { const b = new THREE.Bone(); b.name = n; b.position.copy(D.rest[i].p); b.quaternion.copy(D.rest[i].q); root.add(b); return b; }), B = Object.fromEntries(bones.map((b) => [b.name, b])), sk = new THREE.Skeleton(bones, D.inv), mats = {}, list = [];
+  for (const p of D.parts) { const key = p.n.replace(/[LR]$/, ''), m = (mats[key] ||= (D.look || look)(key, p.mat, tone)), o = new THREE.SkinnedMesh(p.geo, m); o.bind(sk, new THREE.Matrix4()); o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false; root.add(o); list.push({ o, l: p.l, head: (D.head || HEAD).test(p.n), only: p.n === 'hood' || p.n === 'lining' }); }
+  own.push(...Object.values(mats)); const [mz, my, ms] = spec.man || [0, 0, 1]; root.position.fromArray(spec.eye).add(V([0, my, mz + (D.fwd || 0)])); root.scale.setScalar(ms); // Rücken an der Lehne, Größe passend zum Innenraum
+  const R = rimOf(tpl), P = D.piv, C = D.can, E = root.position, wheel = R.c.clone().sub(E).divideScalar(ms), rr = R.r / ms, qa = Q(), qb = Q(), pos = V(), qh = Q(), w = V(), el = V(), h = V(), a = V(), b = V(), pole = V(), set = (n, p, q) => { B[n].position.copy(p); B[n].quaternion.copy(q); }, twist = Q(), up = V(), fl = V(), side = (v, s) => v.clone().multiply(V([1, 1, s])), base = {};
+  // Vergleich mit der Ruhehaltung: Drehung jedes Knochens gegenüber dem fertigen Modell
+  for (const s of 'LR') { const ff = (A, X, Y) => { const u = X.clone().sub(A), f = Y.clone().sub(X), n = V().crossVectors(u, f); return [frame(u, n).invert(), frame(f, n).invert()]; }; base['a' + s] = ff(P['S' + s], P['E' + s], P['H' + s]); base['l' + s] = ff(P['T' + s], P['K' + s], P['F' + s]); base['ar' + s] = B['ha' + s].quaternion.clone(); }
+  const floor = tpl.box.y0 + 0.2;
+  for (const [s, sd] of [['L', 1], ['R', -1]]) { // Beine stehen fest: Gas und Bremse
+    const T = P['T' + s], F = P['F' + s].clone(); if (spec.pedal) { F.y = (spec.pedal[0] - E.y) / ms; F.z = (spec.pedal[1] - E.z) / ms; } else F.y = Math.max(F.y, (floor - E.y) / ms); const l1 = P['T' + s].distanceTo(P['K' + s]), l2 = P['K' + s].distanceTo(P['F' + s]); bend(T, F, l1, l2, pole.set(sd * 0.32, 1, 0.1), el); h.crossVectors(a.subVectors(el, T), b.subVectors(F, el)); set('th' + s, T, frame(a, h).multiply(base['l' + s][0])); set('sh' + s, el, frame(b, h).multiply(base['l' + s][1])); set('fo' + s, F, Q()); }
+  let on = false, lv = 0, yaw = 0, roll = 0, nod = 0; const show = () => list.forEach((x) => { x.o.visible = (lv === 0 ? x.l === 0 : x.l === 1 || (x.only && x.l === 0)) && !(on && x.head); });
+  const S = { root, list, lod(n) { root.visible = n < 2; const k = Math.min(1, n); if (k !== lv) { lv = k; show(); } }, cockpit(v) { on = v; show(); },
+    pose(turn, car, dt) {
+      const t = hold(turn), k = Math.min(1, dt * 5); qa.setFromAxisAngle(R.ax, t);
+      for (const [s, sd] of [['L', 1], ['R', -1]]) {
+        grip(wheel, R.ax, rr, spec.hands ?? C.hand, sd, C.roll, C.tilt, pos, qh); pos.sub(wheel).applyQuaternion(qa).add(wheel); qh.premultiply(qa); w.copy(D.wrist); w.z *= sd; w.applyQuaternion(qh).add(pos);
+        const A = P['S' + s]; bend(A, w, P['S' + s].distanceTo(P['E' + s]), P['E' + s].distanceTo(P['H' + s]), pole.set(sd * 0.55, -1, -0.15), el); h.crossVectors(a.subVectors(el, A), b.subVectors(w, el)); set('ua' + s, A, frame(a, h).multiply(base['a' + s][0])); const qf = frame(b, h).multiply(base['a' + s][1]); set('fa' + s, el, qf);
+        // Unterarm dreht sich zur Hälfte mit der Hand mit
+        b.normalize(); up.set(0, 1, 0).applyQuaternion(qh); fl.set(0, 1, 0).applyQuaternion(base['ar' + s]).applyQuaternion(qf); up.addScaledVector(b, -up.dot(b)).normalize(); fl.addScaledVector(b, -fl.dot(b)).normalize(); const an = Math.atan2(h.crossVectors(fl, up).dot(b), fl.dot(up)); set('ft' + s, el, twist.setFromAxisAngle(b, an * 0.5).multiply(qf)); set('ha' + s, pos, qh);
+      }
+      // Kopf: Blick in die Kurve, Fliehkraft
+      const g = car ? THREE.MathUtils.clamp(-(car.v?.steer || 0) * (car.speed || 0) * 0.02, -0.3, 0.3) : 0; yaw += (THREE.MathUtils.clamp(turn * 0.22, -0.38, 0.38) - yaw) * k; roll += (g * 0.5 - roll) * k; nod += (((car?.brake || 0) > 0.3 && car.speed > 4 ? 0.09 : 0) - nod) * k; B.head.quaternion.setFromEuler(new THREE.Euler(CHIN + nod, yaw, roll, 'YXZ'));
+    }, free() { root.removeFromParent(); own.forEach((m) => m.dispose()); sk.dispose(); } };
+  show(); S.pose(0, null, 1); return S;
+}
+
+/* ---------- Hippie ---------- */
+// Haar, Drehung der Batikfarben (Bogenmaß), Weste, Stirnband (Drehung), Gläser; der erste ist der eigene Fahrer
+const HIPPIES = [['#7a4a24', 0, '#ffffff', 0, '#b4641c'], ['#d9a860', 2.1, '#8f8a86', 2.4, '#4c6fa8'], ['#2a1d16', -1.5, '#e0b890', 4.1, '#a8385c'], ['#a8421a', 3.4, '#6d5a50', 1.2, '#3f7a4a'], ['#8d8a86', 4.4, '#c98a70', 3.2, '#6a4a9a'], ['#4a2f1c', 1.0, '#b8c0a0', 5.2, '#c0861c']];
+const hue = (o, name, a) => { if (!a) return; o.onBeforeCompile = (s) => { s.uniforms.hT = { value: a }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float hT;').replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 k = vec3(.57735), c = diffuseColor.rgb; diffuseColor.rgb = max(vec3(0.), c * cos(hT) + cross(k, c) * sin(hT) + k * dot(k, c) * (1. - cos(hT))); }'); }; o.customProgramCacheKey = () => name; };
+function lookHippie(n, m, [hair, dye, vest, band, lens]) {
+  let o; if (n === 'lens') { o = new THREE.MeshPhysicalMaterial({ color: lens, roughness: 0.04, transparent: true, opacity: 0.5, clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false }); o.name = n; return o; }
+  o = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, color: m.color, roughness: m.roughness, metalness: n === 'frame' ? 1 : 0, alphaTest: m.alphaTest, side: THREE.DoubleSide });
+  if (n === 'hair' || n === 'beard' || n === 'brows') { o.color.set(hair); if (n !== 'hair') o.color.multiplyScalar(1.15); } else if (n === 'vest') o.color.set(vest); else if (n === 'shirt') hue(o, 'batik', dye); else if (n === 'band') hue(o, 'batik', band); else if (n === 'eyes') o.envMapIntensity = 0.6;
+  o.name = n; return shade(o);
+}
+export const loadHippie = () => (hip ||= rig('models/hippie.glb').then((H) => Object.assign(H, { look: lookHippie, fwd: 0.03, head: /^(face|eyes|beard|brows|hair|band|lens|frame)/ })).catch((e) => { hip = null; throw e; }));
+export const seatHippie = (H, tpl, spec, T, tone = 0) => seatMan(H, tpl, spec, HIPPIES[tone % HIPPIES.length]);
+
+/* ---------- Gummiente ---------- */
+let duckJob, RD; const tag = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(src)); document.head.append(s); });
+// Die Enten-Bausteine sind für three.js r128 geschrieben: Farbräume wie dort behandeln
+const raw = (f) => { const C = THREE.ColorManagement, e = C.enabled; C.enabled = false; try { return f(); } finally { C.enabled = e; } };
+export const loadDuck = () => (duckJob ||= (async () => {
+  class CanvasTexture extends THREE.CanvasTexture { set encoding(v) { this.colorSpace = v ? THREE.SRGBColorSpace : THREE.NoColorSpace; } }
+  window.THREE = { ...THREE, CanvasTexture, sRGBEncoding: 1 }; await tag('js/rubber-duck.js'); await tag('js/rubber-duck-outfits.js'); RD = window.RubberDuck; return RD;
+})());
+export const outfits = () => RD.OUTFITS;
+function buildDuck(outfit, seated) { const g = raw(() => RD.build({ outfit, seated, noProps: seated, noWings: seated })), seen = new Set(); g.traverse((o) => { if (!o.isMesh) return; o.receiveShadow = true; for (const m of [].concat(o.material)) if (!seen.has(m)) { seen.add(m); m.envMapIntensity = Math.max(0.5, m.envMapIntensity ?? 1); if (m.isMeshStandardMaterial) shade(m); } }); return [g, () => { g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); seen.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); }]; }
+// Hand: x = vom Kranz nach außen, y = am Kranz entlang, z = zum Fahrer; Finger laufen von außen über die Vorderseite nach innen
+function tube(pts, wid, thk, n = 12) {
+  const c = new THREE.CatmullRomCurve3(pts), N = 18, P = [], U = [], I = [], a = V(), tg = V(), nr = V(), Y = V([0, 1, 0]); for (let i = 0; i <= N; i++) { const u = i / N, e = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (u - 0.72) / 0.28), 2))) * Math.sqrt(Math.min(1, 0.35 + u * 4)); c.getPoint(u, a); c.getTangent(u, tg); nr.crossVectors(tg, Y).normalize(); for (let j = 0; j <= n; j++) { const f = j / n * Math.PI * 2; P.push(a.x + nr.x * Math.sin(f) * thk * e, a.y + nr.y * Math.sin(f) * thk * e + Math.cos(f) * wid * e, a.z + nr.z * Math.sin(f) * thk * e); U.push(u, j / n); if (i && j) { const q = i * (n + 1) + j; I.push(q, q - 1, q - n - 1, q - 1, q - n - 2, q - n - 1); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
+}
+function wing(mat, R) {
+  const at = (deg, d, y) => { const a = deg * Math.PI / 180; return V([Math.cos(a) * d, y, Math.sin(a) * d]); }, fs = [-1, 0, 1].map((i) => tube([at(-8, 0.044, i * 0.017), at(35, 0.037, i * 0.021), at(80, 0.031, i * 0.025), at(130, 0.029, i * 0.026), at(178, 0.029, i * 0.025 )], 0.0155, 0.0105)); fs.push(new THREE.SphereGeometry(1, 24, 16).scale(0.024, 0.043, 0.024).translate(0.04, 0, 0.008));
+  const hand = new THREE.Mesh(mergeGeometries(fs.map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; })), mat), N = 26, n = 16, g = new THREE.BufferGeometry(), pos = new Float32Array((N + 1) * (n + 1) * 3), I = []; for (let i = 1; i <= N; i++) for (let j = 1; j <= n; j++) { const q = i * (n + 1) + j; I.push(q, q - 1, q - n - 1, q - 1, q - n - 2, q - n - 1); }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((N + 1) * (n + 1) * 2), 2)); g.setIndex(I); const arm = new THREE.Mesh(g, mat); arm.frustumCulled = false; arm.receiveShadow = hand.receiveShadow = true;
+  const c = V(), d = V(), w = V(), k = V(), dn = V([0, -1, 0]);
+  return { hand, arm, bend(a, b, e, along, out) { for (let i = 0; i <= N; i++) { const u = i / N, v = 1 - u; c.set(0, 0, 0).addScaledVector(a, v * v).addScaledVector(b, 2 * u * v).addScaledVector(e, u * u); d.set(0, 0, 0).addScaledVector(a, -2 * v).addScaledVector(b, 2 * v - 2 * u).addScaledVector(e, 2 * u).normalize();
+      // breite Seite hängt am Oberarm nach unten und dreht sich zum Kranz hin; hinten drei Federbögen
+      w.copy(dn).lerp(k.copy(along).negate(), u * u).addScaledVector(d, 0); w.addScaledVector(d, -w.dot(d)).normalize(); k.crossVectors(d, w); const cap = Math.sqrt(Math.min(1, 0.05 + u * 7)), wd = (0.058 - 0.022 * u * u) * cap, th = (0.03 - 0.012 * u) * cap, fe = 0.026 * Math.sqrt(Math.abs(Math.sin(Math.min(1, u / 0.82) * Math.PI * 3))) * (1 - u * 0.75) * cap;
+      for (let j = 0; j <= n; j++) { const f = j / n * Math.PI * 2, x = Math.cos(f), y = Math.sin(f), l = x * wd + (x > 0 ? x * x * fe : 0), q = (i * (n + 1) + j) * 3; pos[q] = c.x + w.x * l + k.x * y * th; pos[q + 1] = c.y + w.y * l + k.y * y * th; pos[q + 2] = c.z + w.z * l + k.z * y * th; } }
+    g.attributes.position.needsUpdate = true; g.computeVertexNormals(); } };
+}
+export function seatDuck(tpl, spec, outfit) {
+  const root = new THREE.Group(), [duck, drop] = buildDuck(outfit, true), R = { ...rimOf(tpl) }, E = V(spec.eye), top = new THREE.Box3().setFromObject(duck).max.y, k = Math.min(0.3, (tpl.box.y1 - 0.075 - E.y + 0.02) / Math.max(0.3, top - 1.12)); // Schnabel zeigt im Bausatz nach +x, im Auto nach +z
+  R.x = V([1, 0, 0]); R.x.addScaledVector(R.ax, -R.x.dot(R.ax)).normalize(); R.y = V().crossVectors(R.ax, R.x); if (R.y.y < 0) R.y.negate();
+  const body = new THREE.Group(); duck.rotation.y = -Math.PI / 2; duck.scale.setScalar(k); duck.position.set(0, -1.12 * k, -0.4 * k); body.add(duck); body.position.copy(E).add(V([0, -0.02, -0.1])); root.add(body);
+  // Flügel am Lenkrad: ein durchgehendes Netz von der Schulter bis zum Kranz, vorn drei Federfinger, die ihn umgreifen
+  const wm = duck.userData.wingMat, wings = [1, -1].map((sd) => { const w = wing(wm, R), g = new THREE.Group(); g.add(w.hand); root.add(w.arm, g); return { ...w, g, sd }; });
+  let yaw = 0, on = false; const qa = Q(), p = V(), s0 = V(), el = V(), t = V(), o = V(), m = new THREE.Matrix4();
+  const S = { root, lod(n) { root.visible = n < 2; }, cockpit(v) { on = v; body.visible = !on; },
+    pose(turn, car, dt) { for (const h of wings) { const a = (h.sd > 0 ? 0.16 : Math.PI - 0.16); o.copy(R.x).multiplyScalar(Math.cos(a)).addScaledVector(R.y, Math.sin(a)).applyQuaternion(qa.setFromAxisAngle(R.ax, hold(turn))); t.crossVectors(R.ax, o); p.copy(R.c).addScaledVector(o, R.r); h.g.position.copy(p); h.g.quaternion.setFromRotationMatrix(m.makeBasis(o, t, R.ax));
+        s0.copy(E).add(el.set(h.sd * 0.2, -0.3, -0.1)); p.addScaledVector(o, 0.026).addScaledVector(R.ax, 0.012); el.copy(s0).lerp(p, 0.55); el.x += h.sd * 0.1; el.y -= 0.07; h.bend(s0, el, p, t, o); }
+      yaw += (THREE.MathUtils.clamp(turn * 0.3, -0.45, 0.45) - yaw) * Math.min(1, dt * 5); body.rotation.y = yaw; }, free() { root.removeFromParent(); drop(); wings.forEach((h) => { h.arm.geometry.dispose(); h.hand.geometry.dispose(); }); } };
+  S.pose(0, null, 1); return S;
+}
+
+/* ---------- Aufkleber ---------- */
+const STICK = new Map();
+export function sticker(R, outfit, env) {
+  if (STICK.has(outfit)) return STICK.get(outfit); const N = 512, sc = new THREE.Scene(), [duck, drop] = buildDuck(outfit, false), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 50), rt = new THREE.WebGLRenderTarget(N, N, { samples: 4 }), px = new Uint8Array(N * N * 4), box = new THREE.Box3().setFromObject(duck), c = box.getCenter(V()), s = box.getSize(V()), r = Math.max(s.y, s.x * 0.95, s.z) * 0.62;
+  sc.environment = env; sc.environmentIntensity = 0.7; sc.add(new THREE.HemisphereLight(0xffffff, 0x9a8f80, 1.6), duck); const l = new THREE.DirectionalLight(0xffffff, 2.2); l.position.set(4, 5, 5); sc.add(l); cam.position.set(0.62, 0.22, 0.76).normalize().multiplyScalar(r / Math.tan(Math.PI * 12 / 180)).add(c); cam.lookAt(c);
+  const pt = R.getRenderTarget(), pc = R.getClearColor(new THREE.Color()), pa = R.getClearAlpha(), sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; R.setRenderTarget(rt); R.setClearColor(0, 0); R.clear(); R.render(sc, cam); R.readRenderTargetPixels(rt, 0, 0, N, N, px); R.setRenderTarget(pt); R.setClearColor(pc, pa); R.shadowMap.autoUpdate = sh; rt.dispose(); drop();
+  // aus dem Rendern kommen lineare Werte: in Bildschirmfarben wandeln, Umriss weiß ausziehen
+  const cv = document.createElement('canvas'), cut = document.createElement('canvas'); cv.width = cv.height = cut.width = cut.height = N; const x = cut.getContext('2d'), im = x.createImageData(N, N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = ((N - 1 - j) * N + i) * 4, b = (j * N + i) * 4, al = px[a + 3] / 255 || 1; for (let q = 0; q < 3; q++) im.data[b + q] = 255 * Math.pow(Math.min(1, px[a + q] / 255 / al), 1 / 2.2); im.data[b + 3] = px[a + 3]; } x.putImageData(im, 0, 0);
+  const y = cv.getContext('2d'), W = 13; for (let i = 0; i < 40; i++) y.drawImage(cut, Math.cos(i / 40 * 6.283) * W, Math.sin(i / 40 * 6.283) * W); y.globalCompositeOperation = 'source-in'; y.fillStyle = '#f7f7f4'; y.fillRect(0, 0, N, N); y.globalCompositeOperation = 'source-over'; y.drawImage(cut, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; STICK.set(outfit, t); return t;
+}

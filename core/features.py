@@ -9,6 +9,7 @@ FEATURES = {
     "g1r": "Gothic 1 Remake (live data widgets and tools)",
     "weather": "Weather (weather scene, seasonal decoration, weather commands, weather dock)",
     "race": "Race (Car Race, Car Drive, item rain, burnout)",
+    "race-beta": "Race beta (the new racing game with multiplayer rooms, needs race)",
     "ducks": "Rubber ducks (all duck effects, !outfit)",
     "sushi-eater": "Eater duck in the sushi rain (needs ducks)",
     "bmw-driver": "Driver duck in the BMW rain (needs ducks)",

@@ -8,12 +8,54 @@ Motorklang (AudioWorklet) nur auf sicheren Seiten frei. Das Zertifikat ist selbs
 der Browser warnt deshalb einmal. localhost geht auch ohne https.
 Gibt ausschließlich frei: race/ (Seite), data/race/*.glb (Modelle), assets/textures|sounds und die Klang-Skripte.
 Schreiben kann die Seite nur /perf (Bildraten-Protokoll, data/race/perf.jsonl, höchstens 1 MB).
+
+Mehrspieler zum Ausprobieren: Testraum TESTME ohne Anmeldung, auch von anderen Rechnern im Netz (zweites Fenster = zweiter
+Fahrer; wer zuerst kommt, ist Host). Der Dienst (race_srv/) läuft dafür in diesem Prozess auf 127.0.0.1 mit einem Schlüssel, den
+es nur hier gibt; /race-ws/ wird dorthin durchgereicht. Im echten Dienst (race_ws.py) gibt es weder Testraum noch /net/ticket.
 """
-import http.server, json, os, socket, ssl, subprocess, sys, time
+import asyncio, http.server, json, os, re, secrets, select, socket, ssl, subprocess, sys, threading, time, urllib.parse
 ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, ROOT)
 MAP = [("/models/", "data/race/", (".glb",)), ("/assets/textures/", "assets/textures/", (".jpg", ".png", ".webp", ".hdr")),
-       ("/assets/sounds/", "assets/sounds/", (".mp3", ".ogg", ".json", ".m4a", ".wav", ".webm", ".opus")), ("/js/car-", "js/car-", (".js",)), ("/", "race/", None)]
+       ("/assets/sounds/", "assets/sounds/", (".mp3", ".ogg", ".json", ".m4a", ".wav", ".webm", ".opus")), ("/js/car-", "js/car-", (".js",)), ("/js/rubber-duck", "js/rubber-duck", (".js",)), ("/", "race/", None)]
 TYPES = {".js": "text/javascript", ".wasm": "application/wasm", ".glb": "model/gltf-binary", ".hdr": "application/octet-stream", ".webp": "image/webp"}
+
+
+class Net:
+    """Testraum in einem eigenen Thread; fehlt websockets, bleibt nur der Mehrspieler aus."""
+    CODE = "TESTME"
+
+    def __init__(self):
+        self.srv = self.loop = self.port = None
+        try:
+            subprocess.run(["node", os.path.join(ROOT, "scripts/build_race_net.mjs")], check=False, capture_output=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        try:
+            from race_srv import server
+        except ImportError as e:
+            print("Mehrspieler aus:", e, flush=True)
+            return
+        self.secret = secrets.token_hex(32)
+        self.srv = server.RaceServer(secret=self.secret)
+        with socket.socket() as p:
+            p.bind(("127.0.0.1", 0)); port = p.getsockname()[1]
+        self.loop = asyncio.new_event_loop()
+        threading.Thread(target=lambda: self.loop.run_until_complete(server.run(self.srv, "127.0.0.1", port, lambda: setattr(self, "port", port))), daemon=True).start()
+
+    async def _room(self, uid):
+        r = self.srv.hub.get(self.CODE) or self.srv.hub.open(0, self.srv.clock(), self.CODE)[0]
+        host = next((m for m in r.members.values() if m.host and m.online), None)
+        return r.info(), host is None or host.id == uid
+
+    def ticket(self, q):
+        from race_srv import auth
+        uid = q.get("id", "")
+        uid = "dev-" + (uid if re.fullmatch(r"[a-z0-9]{6,20}", uid) else secrets.token_hex(6))
+        name = "".join(c for c in q.get("name", "") if c.isprintable()).strip()[:24] or "Driver " + uid[-3:]
+        info, host = asyncio.run_coroutine_threadsafe(self._room(uid), self.loop).result(5)
+        return {"ok": True, "test": True, "code": self.CODE, "ws": "/race-ws/" + self.CODE, "room": info, "user": {"id": uid, "name": name},
+                "ticket": auth.make_ticket(0, self.CODE, {"id": uid, "display": name}, "host" if host else "viewer", None, self.secret)}
 
 
 class H(http.server.SimpleHTTPRequestHandler):
@@ -44,8 +86,41 @@ class H(http.server.SimpleHTTPRequestHandler):
         return True
 
     def do_GET(self):
-        if not self.moved():
+        u = urllib.parse.urlsplit(self.path)
+        if u.path.startswith("/race-ws/") and "websocket" in (self.headers.get("Upgrade") or "").lower():
+            self.tunnel()
+        elif self.moved():
+            pass
+        elif u.path == "/net/ticket":
+            ok = self.server.net.port is not None
+            b = json.dumps(self.server.net.ticket(dict(urllib.parse.parse_qsl(u.query))) if ok else {"ok": False, "error": "multiplayer is off"}).encode()
+            self.send_response(200 if ok else 404); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        else:
             super().do_GET()
+
+    # WebSocket an den Dienst im selben Prozess durchreichen
+    def tunnel(self):
+        self.close_connection = True
+        if self.server.net.port is None:
+            self.send_error(404); return
+        a, b = self.connection, socket.create_connection(("127.0.0.1", self.server.net.port), 5)
+        try:
+            for s in (a, b):
+                s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1); s.settimeout(30)
+            b.sendall((self.requestline + "\r\n" + "".join("%s: %s\r\n" % h for h in self.headers.items()) + "\r\n").encode("latin-1"))
+            while True:
+                ready = [a] if isinstance(a, ssl.SSLSocket) and a.pending() else select.select([a, b], [], [], 90)[0]
+                if not ready:
+                    break
+                for s in ready:
+                    d = s.recv(65536)
+                    if not d:
+                        return
+                    (b if s is a else a).sendall(d)
+        except (OSError, ValueError):
+            pass
+        finally:
+            b.close()
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -115,4 +190,4 @@ class S(http.server.ThreadingHTTPServer):
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
-    srv = S(("0.0.0.0", port), H); srv.tls = cert(); srv.serve_forever()
+    srv = S(("0.0.0.0", port), H); srv.tls = cert(); srv.net = Net(); srv.serve_forever()

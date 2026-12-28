@@ -1,0 +1,105 @@
+/* Race – Mehrspieler im Browser: Raum betreten, Lobby, Rennen anstoßen, Übernahme und Rückkehr, Ergebnis.
+ *   mount(game, platz)      von main.js aufgerufen; game = Schnittstelle dort, platz = <div id="mp"> im Menü
+ * Den Raum nennt die Seite über window.__RACE_NET__ = { ticket, login } (app/views_race_net.py). Ohne diese Angabe fragt lobby.js nach
+ * net/ticket: das gibt es nur auf dem Testserver (scripts/race_dev.py). Kommt nichts Brauchbares, bleibt der Mehrspieler unsichtbar. */
+import { el, store } from './core.js';
+import { connect } from './net.js';
+import { createSync } from './netphys.js';
+
+const LEVEL = [['0.2', 'Easy'], ['0.6', 'Medium'], ['1', 'Hard']], DAMAGE = [['1', 'Full'], ['0.45', 'Light'], ['0', 'Off']], STATUS = { dnf: 'Did not finish', invalid: 'Not counted' };
+
+export async function mount(game, place) {
+  const cfg = window.__RACE_NET__ || {}, id = store.get('netId', '') || Math.random().toString(36).slice(2, 12).padEnd(10, '0'); let tab = ''; try { tab = sessionStorage.getItem('race.tab') || id + Math.random().toString(36).slice(2, 6); sessionStorage.setItem('race.tab', tab); } catch { tab = id; }
+  const ask = async (name) => { const r = await fetch((cfg.ticket || 'net/ticket') + '?' + new URLSearchParams({ id: tab.replace(/[^a-z0-9]/g, '').slice(0, 20), name })); return r.headers.get('Content-Type')?.includes('json') ? r.json() : null; };
+  let info; try { info = await ask(store.get('netName', '')); } catch { return; } if (!info || (!info.ok && !info.signin && !cfg.ticket)) return;
+  document.head.append(el('link', { rel: 'stylesheet', href: 'lobby.css' }));
+
+  let net = null, S = null, me = null, room = null, race = null, own = [], startAt = null, pings = {}, mySlot = -1, loading = false, quit = false, linked = 'off', done = false, sentPick = '', seat = false;
+  const T = game.T, playing = () => room?.list.find((p) => p.id === me?.id && p.playing), idle = () => !room || room.phase === 'lobby' || room.phase === 'done', inRace = () => ['race', 'pause', 'wait'].includes(game.state) && !!S;
+
+  /* ---------- Aufbau ---------- */
+  const pick = (label, opts, key) => { const s = el('select', {}, ...opts.map(([v, t]) => new Option(t, v))); s.onchange = () => net.send({ t: 'set', [key]: isNaN(+s.value) ? s.value : +s.value }); return [el('label', { class: 'field' }, label + ' ', s), s]; }, range = (a, b, f = String) => Array.from({ length: b - a + 1 }, (_, k) => [String(a + k), f(a + k)]);
+  const [fCls, sCls] = pick('Class', [], 'cls'), [fLaps, sLaps] = pick('Laps', [1, 2, 3, 5, 8, 10, 15, 20].map((n) => [String(n), String(n)]), 'laps'), [fFill, sFill] = pick('AI fills the grid up to', range(0, 10, (n) => (n < 2 ? 'No AI drivers' : n + ' vehicles')).filter(([v]) => v !== '1'), 'fill'), [fLevel, sLevel] = pick('AI level', LEVEL, 'level'), [fDam, sDam] = pick('Damage', DAMAGE, 'damage');
+  const open = el('button', { type: 'button', class: 'btn', text: 'Multiplayer' }), dlg = el('dialog', { class: 'box-d lobby', 'aria-labelledby': 'lTitle' }), title = el('h2', { id: 'lTitle', text: 'Multiplayer' }), say = el('p', { class: 'note', role: 'status' }), link = el('p', { class: 'note' }), rules = el('p', { class: 'rules' });
+  const nameIn = el('input', { type: 'text', maxLength: 24, autocomplete: 'nickname', value: store.get('netName', '') }), enter = el('form', { class: 'enter' }, el('label', { class: 'field' }, 'Driver name ', nameIn), el('button', { type: 'submit', class: 'btn gold', text: 'Enter room' }), el('button', { type: 'button', class: 'btn', text: 'Close', onclick: () => dlg.close() })), bSign = el('button', { type: 'button', class: 'btn', text: 'Close', onclick: () => dlg.close() }), sign = el('a', { class: 'btn gold', href: cfg.login || '#', text: 'Sign in with Twitch' });
+  const host = el('fieldset', { class: 'host' }, el('legend', { text: 'Race settings' }), el('div', { class: 'row' }, fCls, fLaps, fFill, fLevel, fDam)), rows = el('tbody'), table = el('div', { class: 'table', role: 'region', 'aria-label': 'Drivers in this room' }, el('table', {}, el('caption', { class: 'sr', text: 'Drivers in this room' }), el('thead', {}, el('tr', {}, ...['Driver', 'Vehicle', 'Status', 'Ping'].map((t) => el('th', { scope: 'col', text: t, class: t === 'Ping' ? 'n' : '' })))), rows));
+  const btn = (text, f, gold) => { const b = el('button', { type: 'button', class: gold ? 'btn gold' : 'btn', text }); b.onclick = f; return b; };
+  const bReady = btn('Ready', () => net.send({ t: 'ready', on: !playing()?.ready }), true), bStart = btn('Start race', () => net.send({ t: 'start', force: bStart.dataset.force === '1' }), true), bCar = btn('Choose vehicle', () => dlg.close()), bWatch = btn('Watch only', () => { seat = false; if (playing()) net.send({ t: 'leave' }); else { sentPick = ''; join(); } }), bBack = btn('Rejoin race', () => { quit = false; run(); }, true), bLobby = btn('End race', () => net.send({ t: 'lobby' })), bShut = btn('Close', () => dlg.close()), bOut = btn('Leave room', () => { drop(); dlg.close(); });
+  const acts = el('div', { class: 'acts' }, bBack, bStart, bReady, bCar, bWatch, bLobby, bOut, bShut), inside = el('div', { class: 'room' }, rules, host, table, acts);
+  dlg.append(title, link, say, enter, el('div', { class: 'acts' }, sign, bSign), inside); document.body.append(dlg); place.append(open); open.onclick = () => { draw(); dlg.showModal(); };
+  enter.onsubmit = (e) => { e.preventDefault(); store.set('netName', nameIn.value.trim()); go(); };
+  // Solange man in einem Raum ist, startet der große Knopf im Menü kein Einzelrennen, sondern führt zurück in die Lobby
+  document.getElementById('menu').addEventListener('submit', (e) => { if (!net) return; e.preventDefault(); e.stopImmediatePropagation(); draw(); dlg.showModal(); }, true);
+  const goText = () => setTimeout(() => { const b = document.getElementById('go'); if (!b.disabled) b.textContent = net ? 'Back to lobby' : 'Start race'; });
+
+  /* ---------- Anzeige ---------- */
+  function draw() {
+    const p = playing(), h = !!me?.host, st = room?.settings, busy = !idle(), signin = !net && info.signin; enter.hidden = !!net || signin; enter.querySelector('label').hidden = !info.test; sign.hidden = !signin; bSign.hidden = !signin; inside.hidden = !room; title.textContent = room ? 'Room ' + me.code : 'Multiplayer';
+    link.textContent = net ? (linked === 'open' ? (net.rtt === null ? 'Connected' : `Connected, ping ${Math.round(net.rtt * 1000)} ms`) : 'Connection lost, reconnecting') : info.test ? 'Test room, open to everyone on this network.' : signin ? 'Sign in to join this room.' : info.ok ? '' : info.error || 'This room is not open.'; enter.querySelector('button').disabled = !info.ok;
+    open.textContent = room ? ((n) => `Room ${me.code}, ${n} ${n === 1 ? 'driver' : 'drivers'}`)(room.list.filter((x) => x.playing).length) : 'Multiplayer'; if (!room) return;
+    const opt = (s, v) => { v = String(v); if (![...s.options].some((o) => o.value === v)) s.add(new Option(v, v)); if (s.value !== v) s.value = v; }; if (sCls.dataset.k !== String(st.classes)) { sCls.dataset.k = String(st.classes); sCls.replaceChildren(...st.classes.map((c) => new Option(game.CLASSES[c] || c, c))); } opt(sCls, st.cls); opt(sLaps, st.laps); opt(sFill, st.fill === 1 ? 0 : st.fill); opt(sLevel, st.level); opt(sDam, st.damage); host.hidden = !h; host.disabled = busy; rules.hidden = h;
+    rules.textContent = `${game.CLASSES[st.cls] || st.cls}, ${st.laps} ${st.laps === 1 ? 'lap' : 'laps'}, damage ${DAMAGE.find(([v]) => +v === st.damage)?.[1].toLowerCase()}, ${st.fill > 1 ? `AI fills the grid up to ${st.fill}` : 'no AI drivers'}`;
+    rows.replaceChildren(...[...room.list].sort((a, b) => b.playing - a.playing).map((x) => { const s = !x.online ? 'Offline' : !x.playing ? 'Watching' : busy ? 'Racing' : x.ready || x.host ? 'Ready' : 'Choosing', c = game.SPECS[x.car]; return el('tr', { class: x.id === me.id ? 'me' : '' }, el('th', { scope: 'row', text: x.name + (x.host ? ' (host)' : '') }), el('td', { text: x.playing ? (c ? c.name : x.car) + (x.loan ? ' (loan car)' : '') : '–' }), el('td', { class: s === 'Ready' ? 'ok' : '', text: s }), el('td', { class: 'n', text: pings[x.id] === undefined ? '–' : pings[x.id] + ' ms' })); }));
+    const open2 = room.list.filter((x) => x.playing && x.online && !x.host && !x.ready).length, any = room.list.some((x) => x.playing && x.online); bStart.hidden = !h || busy; bStart.disabled = !any; bStart.dataset.force = open2 ? '1' : '0'; bStart.textContent = open2 ? `Start without waiting (${open2} not ready)` : 'Start race';
+    bReady.hidden = !p || busy || h; bReady.textContent = p?.ready ? 'Not ready' : 'Ready'; bCar.hidden = !p || busy; bWatch.hidden = busy; bWatch.textContent = p ? 'Watch only' : 'Take a seat'; bBack.hidden = !race || !busy || inRace() || loading; bBack.textContent = mySlot >= 0 ? 'Rejoin race' : 'Watch race'; bLobby.hidden = !h || !busy;
+    if (table.scrollHeight > table.clientHeight + 1) table.tabIndex = 0; else table.removeAttribute('tabindex');   // lange Liste: mit den Pfeiltasten zu rollen
+  }
+
+  /* ---------- Raum ---------- */
+  async function go() {
+    say.textContent = 'Connecting'; try { info = await ask(nameIn.value.trim()) || { ok: false }; } catch { info = { ok: false, error: 'The server does not answer.' }; } if (!info.ok) { say.textContent = ''; draw(); return; }
+    net = connect({ url: (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + info.ws, ticket: info.ticket, onText: text, onStates: (ts, l) => S && S.push(ts, l), onLink: (s) => { linked = s; if (s === 'retry' && playing()) seat = true; if (s === 'retry' && inRace()) game.message('Connection lost\nReconnecting', 4); if (s === 'lost') { if (inRace()) game.stop(); drop(); say.textContent = say.dataset.last || 'The connection to the room was lost.'; if (!dlg.open) dlg.showModal(); } draw(); } }); goText();
+  }
+  function drop() { if (inRace()) { net.send({ t: 'quit' }); game.stop(); } stopSync(); if (net) net.close(); net = room = race = null; me = null; mySlot = -1; seat = false; game.lockClass(null); goText(); draw(); }
+  function join() { const c = game.choice(), key = JSON.stringify(c); if (!net || !idle() || key === sentPick) return; sentPick = key; net.send({ t: 'join', car: c.id, color: Math.max(0, game.SPECS[c.id].colors.indexOf(c.color)), who: c.who, outfit: c.outfit, stick: !!c.stick }); }
+  game.on('choice', () => { if (net && room && playing()) join(); }); game.on('state', (s) => { if (s === 'menu') { stopSync(); goText(); } });
+  game.on('leave', () => { if (!net) return; if (race && room && !idle()) { quit = true; net.send({ t: 'quit' }); } stopSync(); draw(); dlg.showModal(); });
+
+  function text(m) {
+    if (m.t === 'welcome') { me = m; say.textContent = ''; say.dataset.last = ''; }
+    else if (m.t === 'lobby') { const first = !room, cls = room?.settings.cls; room = m; if (cls !== m.settings.cls) { game.lockClass(m.settings.cls); sentPick = ''; if (!first && playing()) join(); } if (first && idle()) join();
+      // Nach einem Verbindungsabbruch hat der Dienst den Platz freigegeben: wer einen hatte, setzt sich wieder
+      if (seat && idle()) { seat = false; if (!playing()) { sentPick = ''; join(); } }
+      // Zurück in der Lobby ohne Ergebnis: der Host hat das Rennen beendet, hier läuft es sonst ohne Gegner weiter
+      if (m.phase === 'lobby') { const cut = inRace() && !done; race = null; if (cut) { game.stop(); stopSync(); say.textContent = 'The host ended the race.'; if (!dlg.open) dlg.showModal(); } } draw(); }
+    else if (m.t === 'joined' || m.t === 'denied') { say.textContent = m.msg === 'joined' || m.msg === 'car changed' ? '' : m.msg[0].toUpperCase() + m.msg.slice(1) + '.'; }
+    else if (m.t === 'race') { const fresh = !race || race.race_id !== m.race_id; race = m; own = m.own; startAt = m.start_at; mySlot = m.cars.find((c) => c.uid === me.id)?.slot ?? -1; if (fresh) { quit = done = false; run(); } else if (S) { owners(); net.send({ t: 'loaded', race_id: m.race_id }); } draw(); }
+    else if (m.t === 'go') startAt = m.start_at; else if (m.t === 'own') { own = m.list; owners(); }
+    else if (m.t === 'bump') { if (S) S.bump(m); } else if (m.t === 'dent') { if (S) S.dent(m); }
+    else if (m.t === 'lap') lap(m); else if (m.t === 'results') { if (race && race.race_id === m.race_id) { done = true; result(m.list.map((r) => ({ uid: r.uid, name: r.name + (r.helped && r.human ? ' (with AI help)' : ''), car: r.car, place: r.place ?? '–', time: r.place ? r.time : 0, best: r.best || 0, status: STATUS[r.status] || '' }))); } }
+    else if (m.t === 'pings') { pings = m.list; if (dlg.open) draw(); } else if (m.t === 'closed' || m.t === 'error') { say.dataset.last = m.msg[0].toUpperCase() + m.msg.slice(1) + '.'; say.textContent = say.dataset.last; }
+  }
+
+  /* ---------- Rennen ---------- */
+  // während des Ladens beendet oder verlassen: kein Fehler; läuft schon das nächste Rennen, dieses laden
+  const over = () => { if (race) run(); else if (net && !quit) { say.textContent = 'The host ended the race.'; draw(); if (!dlg.open) dlg.showModal(); } };
+  async function run() {
+    if (loading || !race) return; loading = true; stopSync(); if (dlg.open) dlg.close(); const r = race;
+    try {
+      const list = await game.begin({ cls: r.cls, laps: r.laps, damage: r.damage, net: true, clock: () => (startAt === null || !net ? -9 : (S ? S.time : net.now()) - startAt),
+        cars: r.cars.map((c) => ({ id: c.car, slot: c.slot, color: game.SPECS[c.car]?.colors[c.color] || '#888888', mine: c.uid === me.id, name: c.name, remote: own.find((o) => o[0] === c.slot)?.[1] !== me.id, skill: c.skill, uid: c.uid, who: c.who, outfit: c.outfit, stick: c.stick })) });
+      loading = false; if (!net || race !== r && race?.race_id !== r.race_id) { game.stop(); over(); return; }
+      game.setNet({}); S = createSync({ W: game.W, T, now: net.now, states: net.states, send: net.send }); S.attach(list); owners(); for (const [slot, prog, n, fin, best] of race.at || []) { const c = S.car(slot); if (c && prog > 0) { c.net.prog = prog; c.lap = n + 1; if (fin) c.done = fin; if (best) c.best = best; } } net.send({ t: 'loaded', race_id: r.race_id });
+      if (dlg.open) dlg.close();
+    } catch (e) { loading = false; if (!net || race !== r) { over(); return; }
+      console.error(e); say.textContent = 'The race could not be loaded on this computer.'; if (net) net.send({ t: 'quit' }); if (!dlg.open) dlg.showModal(); draw(); }
+  }
+  function stopSync() { if (S) { S.detach(); S = null; } }
+  function owners() { if (S && me) { S.owners(own, me.id); } }
+  // Fährt gerade die KI mein Auto (Aussetzer, Fenster im Hintergrund, Rückkehr)? Dann zurückholen, sobald dieser Rechner wieder mitläuft
+  setInterval(() => {
+    if (!S || !net?.open || document.hidden || quit || done) return; const o = own.find((x) => x[0] === mySlot), c = S.car(mySlot); if (o && o[2] && c && !c.done && (o[1] === me.id || o[1] === null || c.net.track.size() > 2)) net.send({ t: 'claim' });
+    for (const x of S.cars) if (x.net.prog && x.net.track.size() > 2 && !x.ghost) { x.prog = x.net.prog + Math.max(0, wrap(x.loc.s - x.net.prog % T.length)); x.lastS = x.loc.s; x.net.prog = 0; }
+  }, 400);
+  const wrap = (d) => d - T.length * Math.round(d / T.length);
+  // Der Server zählt: seine Zeiten ersetzen die eigenen
+  function lap(m) {
+    const c = S?.car(m.slot); if (!c) return; if (m.ok) c.best = c.nb = Math.min(c.nb || 1e9, m.time); if (m.finish) c.done = m.finish; if (!m.ok && c.mine) game.message('Lap not counted', 3);
+    const mine = S.car(mySlot); if (m.finish && !done) setTimeout(() => { if (S && !done && (!mine || mine.done)) interim(); }, c.mine ? 3000 : 0);
+  }
+  function interim() { let n = 0; result([...S.cars].sort((a, b) => (a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.prog - a.prog)).map((c) => ({ uid: c.uid, name: c.name, car: c.kind, place: ++n, time: c.done || 0, best: c.nb || 0, status: 'On track' }))); }
+  function result(list) { if (inRace()) game.finish(list); }
+
+  draw(); window.__raceNet = { get S() { return S; }, get net() { return net; }, get room() { return room; }, get race() { return race; }, get own() { return own; }, go, send: (o) => net.send(o), dlg };   // Zugriff für Prüfläufe
+  if (cfg.ticket && (info.ok || info.signin)) { draw(); dlg.showModal(); }
+}

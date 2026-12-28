@@ -1,0 +1,24 @@
+# Race – Ergänzung für den vorhandenen server-Block von stream-overlay.com (docs/stream-overlay-nginx.conf.example), VOR "location /".
+# Danach: nginx -t && systemctl reload nginx.   /internal/ des Dienstes wird bewusst NICHT weitergereicht.
+
+    # WebSocket-Dienst (obs-race, 127.0.0.1:9012)
+    location /race-ws/ {
+        proxy_pass http://127.0.0.1:9012;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host       $host;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+        tcp_nodelay on;
+    }
+
+    # Seite, Dateien, Räume, Bestenliste (API-Dienst). Die proxy_set_header des server-Blocks gelten hier weiter.
+    # Eine Seite lädt rund 120 Dateien auf einmal: eine Anfragebremse (limit_req) darf hier nicht greifen.
+    location /race/ {
+        proxy_pass http://127.0.0.1:9002;
+        gzip on;
+        gzip_proxied any;
+        gzip_types text/javascript text/css application/json application/wasm;      # .glb, .webp und Klänge sind schon gepackt
+    }

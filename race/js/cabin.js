@@ -5,8 +5,9 @@
 import * as THREE from 'three';
 // Kachelgröße in Metern, Stärke des Reliefs, Anteil der Zeichnung, Rauheit
 export const KIND = { leather: [0.3, 1.0, 0.7, 0.55], plastic: [0.13, 0.8, 0.5, 0.62], check: [0.2, 0.7, 1, 0.95], wool: [0.24, 0.7, 0.9, 1], carpet: [0.42, 1.3, 1, 1], wood: [0.5, 0.15, 1, 0.24] };
+KIND.suit = [0.085, 1.1, 0.6, 0.92];   // Overall des Fahrers: feine Webart, gleiche Kachel wie Wolle
 const T = {}; let job;
-export const ready = () => (job ||= Promise.all(Object.keys(KIND).map(async (k) => { const t = await new THREE.TextureLoader().loadAsync(`assets/cabin_${k}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; T[k] = t; })));
+export const ready = () => (job ||= Promise.all(Object.keys(KIND).filter((k) => k !== 'suit').map(async (k) => { const t = await new THREE.TextureLoader().loadAsync(`assets/cabin_${k}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; T[k] = t; if (k === 'wool') T.suit = t; })));
 export function cabin(m, still) {
   const s = m.userData.cabin?.s; if (!KIND[s]) return m; const [size, bump, tone] = KIND[s], f = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile'), k = own ? m.customProgramCacheKey.bind(m) : () => '';
   m.onBeforeCompile = (p, r) => {

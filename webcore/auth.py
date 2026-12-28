@@ -20,6 +20,9 @@ bp_auth = Blueprint("auth", __name__)
 
 @bp_auth.route("/app/login")
 def login():
+    # Reste einer abgebrochenen Zuschauer-Anmeldung oder eines Imports: der Rücksprung hielte diese Anmeldung sonst dafür
+    session.pop("oauth_drive", None)
+    session.pop("oauth_import", None)
     state = secrets.token_urlsafe(32)
     session["oauth_state"] = state
     params = {
@@ -38,6 +41,7 @@ def _start_import(what, scope):
     benutzt und nicht gespeichert."""
     state = secrets.token_urlsafe(32)
     session["oauth_state"] = state
+    session.pop("oauth_drive", None)
     session["oauth_import"] = {"tenant": g.tenant_id, "twitch_user_id": g.user.get("twitch_user_id"), "what": what}
     params = {
         "client_id": current_app.config["TWITCH_CLIENT_ID"],
@@ -139,16 +143,20 @@ def _finish_follower_import(imp, access_token, info, cfg):
 
 def _finish_drive_signin(drv, info):
     """Car Drive: Zuschauer-Anmeldung – nur Twitch-ID + Name in ein signiertes Cookie (kein Konto, keine
-    Session in der DB), dann zurück auf /drive/<code> bzw. /drive/race/<kanal> (Chatrennen)."""
+    Session in der DB), dann zurück auf /drive/<code> bzw. /drive/race/<kanal> (Chatrennen).
+    Race (app/views_race_net.py, Marker net): zurück auf /race/<code>/, das Cookie gilt dort nur unter /race."""
     import re
     from fx import drive_auth
     code = str(drv.get("code") or "").upper()
     rkey = str(drv.get("race") or "").lower()
     target = "/drive/" + code if re.match(r"^[A-Z2-9]{6}$", code) else \
         "/drive/race/" + rkey if drive_auth.KEY_RE.match(rkey) else "/"
+    path, net = "/drive", str(drv.get("net") or "").upper()
+    if re.match(r"^[A-Z2-9]{6}$", net):
+        target, path = "/race/%s/" % net, "/race"
     resp = make_response(redirect(target, code=302))
     resp.set_cookie(drive_auth.VIEWER_COOKIE, drive_auth.make_viewer(info), max_age=drive_auth.VIEWER_AGE,
-                    secure=not current_app.config.get("TESTING"), httponly=True, samesite="Lax", path="/drive")
+                    secure=not current_app.config.get("TESTING"), httponly=True, samesite="Lax", path=path)
     return resp
 
 

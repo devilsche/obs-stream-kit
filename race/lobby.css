@@ -1,0 +1,36 @@
+/* Race – Mehrspieler-Lobby (race/js/lobby.js). Farben und Bausteine kommen aus race.css. */
+.lobby { width: min(860px, calc(100vw - 32px)); }
+/* Bei vollem Raum rollt nur die Fahrerliste; Einstellungen und Knöpfe bleiben im Bild */
+.lobby[open] { display: flex; flex-direction: column; }
+.lobby > * { flex: none; }
+.lobby > .room { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 200px; }
+.room > * { flex: none; }
+.room > .table { flex: 0 1 auto; min-height: 96px; }
+.room thead th { position: sticky; top: 0; background: #171820; box-shadow: inset 0 -1px var(--line); }
+.room > .table:focus-visible { outline-offset: -3px; }
+.lobby h2 { margin-bottom: 4px; }
+.lobby .note { margin-bottom: 6px; min-height: 22px; }
+.lobby [role=status] { color: #ffd04a; }
+.enter { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: end; margin: 8px 0 18px; }
+.enter .field { margin: 0; }
+.enter input { min-height: 44px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 4px; background: var(--field); color: var(--text); font: inherit; }
+.enter .btn[type=submit] { grid-column: 2; }
+.lobby a.btn { display: inline-grid; place-items: center; text-decoration: none; }
+.lobby .host { margin: 10px 0 16px; }
+.lobby .host .row { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.lobby .host .field { margin: 0; align-content: end; }
+.lobby .rules { margin: 10px 0 16px; font-size: 18px; }
+.lobby tbody { font-size: 17px; }
+.lobby tbody th { font-weight: 600; }
+.lobby .me { background: var(--purple); }
+.lobby .ok { color: #ffd04a; font-weight: 700; }
+.lobby .acts { flex-wrap: wrap; margin-bottom: 12px; }
+@media (max-height: 820px) {
+  .lobby { padding: 18px 24px; }
+  .lobby h2 { font-size: 26px; }
+  .lobby .host { margin: 4px 0 10px; }
+  .lobby th, .lobby td { padding: 6px 12px; }
+  .lobby .acts { margin: 14px 0 0; gap: 10px; }
+}
+@media (max-width: 700px) { .lobby > .room { flex: none; min-height: 0; } .lobby .host .row { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) { .lobby th, .lobby td { padding: 9px 8px; } }

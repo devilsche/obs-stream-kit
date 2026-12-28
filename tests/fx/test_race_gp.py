@@ -1,0 +1,129 @@
+"""Race: Chatbefehl !gp, Zuordnung der Garage, Ergebnisse und Bestenliste (sqlite; Postgres in tests/app/test_race_gp.py)."""
+import sqlite3
+
+import pytest
+
+from fx import race_shop
+from race_srv import auth, chat, garage, results, track
+
+NEW = track.load()
+
+
+@pytest.mark.parametrize("text,cmd,opts", [
+    ("open bus 3", "open", {"cls": "bus", "laps": 3}), ("OPEN Bulli", "open", {"cls": "bus"}), ("open 5 trucks", "open", {"cls": "truck", "laps": 5}),
+    ("open", "open", {}), ("start", "start", {}), ("close now", "close", {}), ("link", "link", {}), ("", "link", {}), (None, "link", {}), ("%rawInput%", "link", {})])
+def test_parse(text, cmd, opts):
+    assert chat.parse(text) == (cmd, opts, None)
+
+
+@pytest.mark.parametrize("text", ["buy m3", "open plane", "open bus 0", "open bus 21", "open bus -1"])
+def test_parse_errors(text):
+    cmd, _, err = chat.parse(text)
+    assert cmd is None and err
+
+
+def test_roles():
+    assert chat.may("link", "1") and chat.may("open", "3") and chat.may("open", "4") and chat.may("open", None)
+    assert not any(chat.may("open", r) for r in ("1", "2", "", "%role%"))
+
+
+def fake(monkeypatch, status, **more):
+    seen = []
+
+    def call(cmd, **k):
+        seen.append((cmd, k))
+        return status if cmd == "status" else more.get(cmd, {"ok": True, "room": status.get("room") or room()})
+    monkeypatch.setattr(auth, "call", call)
+    return seen
+
+
+def room(phase="lobby"):
+    return {"code": "ABCDEF", "phase": phase, "settings": {"cls": "bus", "laps": 1}}
+
+
+def url(code):
+    return "https://e/race/%s/" % code
+
+
+def test_open_keeps_the_link_of_an_open_room(monkeypatch):
+    seen = fake(monkeypatch, {"ok": False, "error": "no room open"})
+    r = chat.run("open", 1, url, cls="bus", laps=1)
+    assert r["ok"] and r["say"] == "Bus race, 1 lap. Drive with us: https://e/race/ABCDEF/" and seen[-1] == ("open", {"tenant": 1, "cls": "bus", "laps": 1})
+    seen = fake(monkeypatch, {"ok": True, "room": room()})
+    assert chat.run("open", 1, url, cls="bus")["code"] == "ABCDEF" and seen[-1][0] == "set"
+    seen = fake(monkeypatch, {"ok": True, "room": room("race")})
+    r = chat.run("open", 1, url, cls="bus")
+    assert not r["ok"] and "running" in r["say"] and len(seen) == 1      # laufendes Rennen bleibt unberührt
+
+
+def test_start_close_link_and_offline(monkeypatch):
+    fake(monkeypatch, {"ok": False, "error": "no room open"})
+    assert all(chat.run(c, 1, url)["say"] == "No race room is open." for c in ("start", "close", "link"))
+    fake(monkeypatch, {"ok": True, "room": room()}, start={"ok": False, "msg": "nobody on the grid", "room": room()})
+    assert chat.run("start", 1, url)["say"] == "Nobody is on the grid yet."
+    assert chat.run("close", 1, url)["say"] == "The race room is closed."
+    fake(monkeypatch, {"ok": False, "error": "race service offline"})
+    assert chat.run("link", 1, url)["offline"]
+
+
+def test_garage_map_points_to_real_cars_on_both_sides():
+    assert set(garage.MAP) <= set(race_shop.CLASS_OF_KEY)
+    assert set(garage.MAP.values()) <= set(NEW.cars)
+    assert garage.cars_of(["2010-bmw-m3-e92", "krabby-patty-wagon", "bmw-m3-competition", "ural-4320-soviet-army-truck"]) == ["e92", "ural"]
+
+
+def row(uid, car="t1", best=100.0, place=1, status="finished", human=True, helped=False):
+    return {"slot": 0, "uid": uid, "name": "N" + uid, "car": car, "human": human, "place": place, "time": 300.0, "best": best, "laps": 3, "status": status, "helped": helped, "reasons": []}
+
+
+def race(rid, *rows, cls="bus"):
+    return {"race_id": rid, "cls": cls, "track": "forest", "laps": 3, "list": list(rows)}
+
+
+@pytest.fixture
+def conn():
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    c.executescript(results.SCHEMA)
+    yield c
+    c.close()
+
+
+def check_results(conn, a, b):
+    """Dieselben Prüfungen für sqlite und Postgres; a, b = zwei Tenants."""
+    one = race("r1", row("1", best=100.0), row("2", "t2", 99.0, 2), row("ai-0", best=90.0, human=False), row("3", best=80.0, helped=True), row("4", best=70.0, status="invalid", place=None),
+               row("dev-abc", best=60.0))
+    assert results.save(conn, a, one, "2026-01-01T00:00:00+00:00") == 4
+    assert results.save(conn, a, one) == 0                                        # dasselbe Rennen zählt einmal
+    results.save(conn, a, race("r2", row("1", "t2", 98.5), row("2", "t2", 99.5)), "2026-01-02T00:00:00+00:00")
+    results.save(conn, a, race("r3", row("1", "m3", 88.0), cls="classic"), "2026-01-03T00:00:00+00:00")
+    results.save(conn, b, race("r1", row("9", best=50.0)), "2026-01-04T00:00:00+00:00")      # gleiche race_id, anderer Tenant
+    d = results.board(conn, a, "forest", "bus", user="2")
+    assert [(r["user_id"], r["car"], r["best_s"]) for r in d["drivers"]] == [("1", "t2", 98.5), ("2", "t2", 99.0)]      # ohne KI-Hilfe, ohne ungültige
+    assert [(r["car"], r["user_id"], r["best_s"]) for r in d["cars"]] == [("t2", "1", 98.5), ("t1", "1", 100.0)]
+    assert d["mine"]["best_s"] == 99.0
+    assert [r["user_id"] for r in results.board(conn, a, "forest", "bus", "t1")["drivers"]] == ["1"]
+    assert [r["user_id"] for r in results.board(conn, b, "forest")["drivers"]] == ["9"] and results.board(conn, b, "forest", user="1")["mine"] is None
+    got = {r["user_id"]: dict(r) for r in conn.execute("SELECT * FROM race_gp_result WHERE tenant_id = ? AND race_id = ?", (a, "r1")).fetchall()}
+    assert got["3"]["helped"] == 1 and got["3"]["best_s"] is None and got["3"]["time_s"] == 300.0 and got["4"]["time_s"] is None and got["1"]["field"] == 6
+
+
+def test_results_and_board(conn):
+    check_results(conn, 1, 2)
+
+
+def test_record_tries_again_when_the_database_is_away(monkeypatch):
+    monkeypatch.setattr(results, "WAIT", 0)
+    tries = []
+
+    def down():
+        tries.append(1)
+        raise OSError("weg")
+    with pytest.raises(OSError):
+        results.record(1, race("r"), down)
+    assert len(tries) == results.TRIES
+
+
+def test_chat_numbers_that_python_cannot_read_are_answered():
+    assert chat.parse("open bus \u00b2")[2] and chat.parse("open bus " + "9" * 5000)[2]
+    assert not chat.may("open", "\u00b2") and not chat.may("open", "9" * 5000) and chat.may("open", " 3 ")

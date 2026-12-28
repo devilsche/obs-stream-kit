@@ -1,0 +1,42 @@
+{
+ "shots": {
+  "cheer": [
+   "cheer1.mp3",
+   "cheer2.mp3"
+  ],
+  "air": [
+   "air1.mp3",
+   "air2.mp3",
+   "air3.mp3"
+  ],
+  "rail": [
+   "rail1.mp3",
+   "rail2.mp3",
+   "rail3.mp3",
+   "rail4.mp3",
+   "rail5.mp3"
+  ]
+ },
+ "loops": {
+  "crowd": {
+   "f": "crowd.mp3",
+   "ls": 0.12,
+   "le": 25.87
+  },
+  "stand": {
+   "f": "stand.mp3",
+   "ls": 0.12,
+   "le": 11.37
+  },
+  "clap": {
+   "f": "clap.mp3",
+   "ls": 0.12,
+   "le": 10.87
+  },
+  "forest": {
+   "f": "forest.mp3",
+   "ls": 0.12,
+   "le": 29.87
+  }
+ }
+}

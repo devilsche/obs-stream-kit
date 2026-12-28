@@ -8,6 +8,7 @@ nginx-Pfad-Routing erreichbar). Haelt die Daten-/Auth-Schicht:
 - bp_fx       — Effect-Befehle (/s/<token>/api/fx/<effekt>), z.B. Blitz per Streamer.bot
 - bp_drive    — Car-Drive-Fahrerseiten (/drive/…): müssen hier laufen, weil der Chatrennen-Zustand
                 (fx/race.py) nur im Speicher dieses Prozesses liegt
+- bp_race_net — Race (Neubau, /race/… und /s/<token>/api/race/gp), Betrieb: docs/race-net.md
 
 Das Frontend (app/) rendert das Dashboard und liefert Widgets/Tools/Overlays
 aus; Browser-Daten-Calls landen via nginx hier. Auth/Session-DB ist geteilt
@@ -25,6 +26,7 @@ from webcore.views_twitch import bp_twitch
 from app.views_api import bp_api
 from fx.endpoints import bp_fx
 from app.views_drive import bp_drive
+from app.views_race_net import bp_race_net
 
 
 def create_app(testing: bool = False) -> Flask:
@@ -43,6 +45,7 @@ def create_app(testing: bool = False) -> Flask:
     app.register_blueprint(bp_twitch)
     app.register_blueprint(bp_fx)
     app.register_blueprint(bp_drive)
+    app.register_blueprint(bp_race_net)
 
     @app.route("/healthz")
     def healthz():

@@ -130,6 +130,14 @@ TOOLS = [
      "path": "tools/engine-sound-lab.html",
      "admin_only": True,
      "domain": "race"},
+    {"key": "race",
+     "label": "Race (beta)",
+     "desc": "The new racing game: six vehicle classes, AI opponents, cockpit view and damage. Open a room to race your viewers.",
+     "path": "race/index.html",
+     "url": "/race/",
+     "admin_only": False,
+     "feature": "race-beta",
+     "domain": "race"},
     {"key": "car-drive",
      "label": "Car Drive",
      "desc": "Drive the Car Race yourself: pick a car from the catalogue, a track, 0–7 AI opponents and 1–5 laps. Keyboard or gamepad, fullscreen.",
@@ -976,6 +984,12 @@ def _domain_tools(tools, domain):
 
 def _unlocked_extras() -> set:
     """Freigeschaltete Extras (Weather/Race/Ducks) des aktuellen Tenants, 10 s gemerkt."""
+    from core.features import EXTRAS
+    return _features() & set(EXTRAS)
+
+
+def _features() -> set:
+    """Alle Freischaltungen des aktuellen Tenants, 10 s gemerkt."""
     from core import features
 
     def load():
@@ -986,7 +1000,7 @@ def _unlocked_extras() -> set:
             if "_PG_CONN_FACTORY" not in current_app.config:
                 conn.close()
     try:
-        return set(features.effective_cached(load, g.tenant_id)) & set(features.EXTRAS)
+        return set(features.effective_cached(load, g.tenant_id))
     except Exception:
         current_app.logger.exception("extras lookup failed")
         return set()
@@ -995,6 +1009,8 @@ def _unlocked_extras() -> set:
 def _tool_allowed(t, extras) -> bool:
     from core.features import EXTRAS
     if t["admin_only"] and not g.user.get("is_admin"):
+        return False
+    if t.get("feature") and t["feature"] not in _features():
         return False
     return t.get("domain") not in EXTRAS or t.get("domain") in extras
 
@@ -1051,6 +1067,8 @@ def tools_open(key):
         abort(404)
     if not _tool_allowed(tool, _unlocked_extras()):
         abort(403)
+    if tool.get("url"):      # eigene Seite statt einer Datei aus tools/
+        return redirect(tool["url"])
     root = current_app.config.get("_PROJECT_ROOT") or os.path.dirname(
         os.path.dirname(os.path.abspath(__file__)))
     full_path = os.path.normpath(os.path.join(root, tool["path"]))

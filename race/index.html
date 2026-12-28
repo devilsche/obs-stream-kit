@@ -3,46 +3,98 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Race prototype</title>
+  <title>Race</title>
   <link rel="stylesheet" href="race.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
 </head>
 <body>
   <a class="skip" href="#menu">Skip to race setup</a>
   <main>
-    <h1 class="sr">Race prototype</h1>
+    <h1 class="sr">Race</h1>
     <canvas id="view" tabindex="-1" aria-label="Race view"></canvas>
 
     <div id="hud" hidden>
-      <div class="box pos"><span class="lab">Position</span><strong id="hPos">1</strong><span id="hOf">/ 4</span></div>
+      <div class="box pos"><span class="lab">Position</span><strong id="hPos">1</strong><span id="hOf">/ 4</span><ol id="hField"></ol></div>
       <div class="box lap"><span class="lab">Lap</span><strong id="hLap">1 / 3</strong><span id="hTime">0:00.000</span><span class="lab">Best <b id="hBest">–</b></span></div>
-      <canvas id="map" width="220" height="220" aria-hidden="true"></canvas>
+      <canvas id="map" width="260" height="260" aria-hidden="true"></canvas>
       <div class="dash"><progress class="rev" id="hRev" max="1" value="0" aria-hidden="true"></progress><strong id="hSpeed">0</strong><span class="unit">km/h</span><span id="hGear" aria-label="Gear">N</span><span id="hTc" class="tc">TC</span><span id="hAbs" class="tc">ABS</span></div>
       <div class="hurt" id="hCar"><svg viewBox="0 0 60 104" aria-hidden="true"><path id="z0" data-l="0" d="M14 20Q15 4 30 4T46 20L42 26H18Z"/><path id="z1" data-l="0" d="M14 86 18 78H42L46 86Q45 100 30 100T14 86Z"/><path id="z2" data-l="0" d="M13 24 18 30V74L13 82Z"/><path id="z3" data-l="0" d="M47 24 42 30V74L47 82Z"/><path class="roof" d="M21 36H39V68H21Z"/></svg><span class="lab">Damage<b id="hDmg">0 %</b></span></div>
       <p id="hBig" role="status" aria-live="assertive"></p>
     </div>
     <pre id="debug" hidden></pre>
 
-    <form id="menu" class="panel">
-      <p class="kick">Prototype</p>
-      <h2>Forest circuit <small>2.56 km</small></h2>
-      <fieldset><legend>Car</legend><div class="cars" id="cars"></div></fieldset>
-      <fieldset><legend>Paint</legend><div class="paints" id="paints"></div></fieldset>
-      <div class="row">
-        <label>Opponents <select id="opp"><option value="0">None</option><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></label>
-        <label>Laps <select id="laps"><option>1</option><option selected>3</option><option>5</option><option>10</option></select></label>
-        <label>Level <select id="level"><option value="0.2">Easy</option><option value="0.6" selected>Medium</option><option value="1">Hard</option></select></label>
-        <label>Damage <select id="hurt"><option value="1" selected>Full</option><option value="0.45">Light</option><option value="0">Off</option></select></label>
-        <label>Graphics <select id="gfx"><option value="low">Low</option><option value="mid">Medium</option><option value="high" selected>High</option></select></label>
-      </div>
-      <div class="row">
-        <label>Motion blur <input id="blur" type="range" min="0" max="100" value="60"></label>
-        <label>Volume <input id="vol" type="range" min="0" max="100" value="60"></label>
-      </div>
-      <button id="go" type="submit" disabled>Loading</button>
-      <p id="state" role="status">Loading track and physics</p>
-      <dl class="keys"><div><dt>Drive</dt><dd>W A S D or arrows, gamepad</dd></div><div><dt>Handbrake</dt><dd>Space</dd></div><div><dt>Camera</dt><dd>C</dd></div><div><dt>Recover and repair</dt><dd>R</dd></div><div><dt>Menu</dt><dd>Esc</dd></div><div><dt>Info</dt><dd>I</dd></div></dl>
+    <form id="menu" class="menu">
+      <header class="head">
+        <div class="track"><h2>Forest circuit</h2><p id="trackInfo"></p></div>
+        <fieldset class="classes"><legend class="sr">Vehicle class</legend><div id="classes"></div></fieldset>
+        <div class="tools"><div id="mp"></div><button type="button" class="btn bControls">Controls</button><button type="button" class="btn bSettings">Settings</button></div>
+      </header>
+
+      <section class="side left" aria-label="Vehicle">
+        <fieldset class="fill"><legend>Vehicle</legend><div class="cars" id="cars"></div></fieldset>
+      </section>
+
+      <section class="side right" aria-label="Driver and race">
+        <fieldset><legend>Paint</legend><div class="paints" id="paints"></div></fieldset>
+        <fieldset><legend>Driver</legend>
+          <div class="crew" id="who"></div>
+          <label class="tick"><input type="checkbox" id="stick"> Duck sticker on the bonnet</label>
+          <label class="field" id="outfitRow" hidden>Duck outfit <select id="outfit"></select></label>
+        </fieldset>
+        <fieldset><legend>Race</legend>
+          <div class="row">
+            <label class="field">Opponents <select id="opp"><option value="0">None</option><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></label>
+            <label class="field">Laps <select id="laps"><option>1</option><option selected>3</option><option>5</option><option>10</option></select></label>
+            <label class="field">Level <select id="level"><option value="0.2">Easy</option><option value="0.6" selected>Medium</option><option value="1">Hard</option></select></label>
+            <label class="field">Damage <select id="hurt"><option value="1" selected>Full</option><option value="0.45">Light</option><option value="0">Off</option></select></label>
+          </div>
+        </fieldset>
+      </section>
+
+      <footer class="foot">
+        <div class="plate"><h3 id="plateName"></h3>
+          <dl><div><dt>Power</dt><dd><meter id="sPow" min="0"></meter><b id="sPowT"></b></dd></div><div><dt>Torque</dt><dd><meter id="sTor" min="0"></meter><b id="sTorT"></b></dd></div><div><dt>Power to weight</dt><dd><meter id="sPw" min="0"></meter><b id="sPwT"></b></dd></div><div><dt>Weight</dt><dd><b id="sMass"></b></dd></div><div><dt>Drivetrain</dt><dd><b id="sGears"></b></dd></div></dl></div>
+        <div class="launch"><button id="go" class="btn gold" type="submit" disabled>Loading</button><p id="state" role="status">Loading track and physics</p></div>
+      </footer>
     </form>
+
+    <div id="loading" class="loading" role="status" hidden><p>Loading vehicles</p><progress aria-label="Loading"></progress></div>
+
+    <section id="results" class="results" aria-labelledby="rTitle" hidden>
+      <h2 id="rTitle">Results</h2><p id="rSub"></p>
+      <div class="table"><table><thead><tr><th scope="col">Pos.</th><th scope="col">Driver</th><th scope="col">Vehicle</th><th scope="col" class="n">Time</th><th scope="col" class="n">Gap</th><th scope="col" class="n">Best lap</th></tr></thead><tbody id="rRows"></tbody></table></div>
+      <div class="acts"><button type="button" class="btn gold" id="rAgain">Race again</button><button type="button" class="btn" id="rMenu">Back to menu</button></div>
+    </section>
+
+    <dialog id="pause" class="box-d" aria-labelledby="pTitle">
+      <h2 id="pTitle">Paused</h2><p id="pNote" hidden>The race keeps running.</p>
+      <div class="stack"><button type="button" class="btn gold" id="pGo">Resume</button><button type="button" class="btn" id="pRe">Restart race</button><button type="button" class="btn bSettings">Settings</button><button type="button" class="btn bControls">Controls</button><button type="button" class="btn" id="pMenu">Back to menu</button></div>
+    </dialog>
+
+    <dialog id="settings" class="box-d" aria-labelledby="sTitle">
+      <h2 id="sTitle">Settings</h2>
+      <label class="field">Volume <input id="vol" type="range" min="0" max="100" value="60"></label>
+      <label class="field">Motion blur <input id="blur" type="range" min="0" max="100" value="60"></label>
+      <label class="field">Graphics <select id="gfx" aria-describedby="gfxNote"><option value="low">Low</option><option value="mid">Medium</option><option value="high" selected>High</option></select></label>
+      <p class="note" id="gfxNote">Changing graphics reloads the page and ends a running race.</p>
+      <div class="acts"><button type="button" class="btn gold shut">Done</button></div>
+    </dialog>
+
+    <dialog id="controls" class="box-d wide" aria-labelledby="cTitle">
+      <h2 id="cTitle">Controls</h2>
+      <div class="table"><table><thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Gamepad</th></tr></thead><tbody>
+        <tr><th scope="row">Accelerate, brake</th><td>W, S or arrow keys</td><td>Right and left trigger</td></tr>
+        <tr><th scope="row">Steer</th><td>A, D or arrow keys</td><td>Left stick</td></tr>
+        <tr><th scope="row">Handbrake</th><td>Space</td><td>A or right bumper</td></tr>
+        <tr><th scope="row">Look left, right</th><td>Q, E or hold right mouse button</td><td>Right stick</td></tr>
+        <tr><th scope="row">Look back</th><td>B</td><td>Press right stick</td></tr>
+        <tr><th scope="row">Change camera</th><td>C</td><td>Y</td></tr>
+        <tr><th scope="row">Recover and repair</th><td>R</td><td>B</td></tr>
+        <tr><th scope="row">Pause</th><td>Esc or P</td><td>Start</td></tr>
+        <tr><th scope="row">Performance info</th><td>I</td><td>–</td></tr>
+      </tbody></table></div>
+      <div class="acts"><button type="button" class="btn gold shut">Done</button></div>
+    </dialog>
   </main>
   <script src="js/car-race-sound.js"></script>
   <script src="js/car-engine-audio.js"></script>

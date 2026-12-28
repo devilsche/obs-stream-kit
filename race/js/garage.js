@@ -1,0 +1,32 @@
+/* Race – Fuhrpark: Fahrzeugklassen, was ladbar ist, Leihautos, Modelle im Speicher, wer am Steuer sitzt.
+ *   scan()                      welche Modelle gibt es? (ein Auto ohne Datei taucht nirgends auf)
+ *   cars(cls)                   ladbare Autos der Klasse;  loaner(cls, id, seed) → id oder ein Leihauto der Klasse, null = Klasse leer
+ *   take(id)                    Modell laden;  trim(ids) wirft lange nicht benutzte Modelle aus dem Grafikspeicher
+ *   board(model, tpl, spec, crew, tone)   Fahrer hineinsetzen, crew = { who: man | hippie | duck, outfit, stick } */
+import { SPECS } from './specs.js';
+import { load, unload } from './cars.js';
+import * as DR from './driver.js';
+export const CLASSES = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', bus: 'Bus race', truck: 'Trucks' };
+export const DRIVERS = { man: 'Racing driver', hippie: 'Hippie', duck: 'Duck' };
+export const homeCrew = (cls) => (cls === 'bus' ? 'hippie' : 'man');   // wer in der Klasse von sich aus fährt
+
+const have = new Set(), used = new Map(); let tick = 0;
+export async function scan() { await Promise.all(Object.keys(SPECS).map(async (id) => { if (!(SPECS[id].cls in CLASSES)) return; try { const r = await fetch('models/' + id + '.glb', { method: 'HEAD' }); if (r.ok) have.add(id); } catch { /* fehlt */ } })); return have.size; }
+export const cars = (cls) => Object.keys(SPECS).filter((id) => have.has(id) && (!cls || SPECS[id].cls === cls));
+export const loaner = (cls, id, seed = 0) => { const l = cars(cls); return l.includes(id) ? id : l.length ? l[Math.abs(Math.floor(seed)) % l.length] : null; };
+
+export async function take(id) { used.set(id, ++tick); try { return await load(id); } catch (e) { have.delete(id); used.delete(id); unload(id); throw e; } }
+export function trim(keep, max = 5) { const old = [...used].filter(([id]) => !keep.includes(id)).sort((a, b) => a[1] - b[1]); while (used.size > Math.max(max, keep.length) && old.length) { const [id] = old.shift(); used.delete(id); unload(id); } }
+export const held = () => used.size;
+
+/* ---------- Fahrer ---------- */
+let RD = null;
+export async function outfits() { RD = await DR.loadDuck(); return RD.OUTFITS.map((k) => [k === 'none' ? 'Plain duck' : RD.def(k)?.label || k, k]).sort((a, b) => a[0].localeCompare(b[0])); }
+const hippie = () => (DR.loadHippie ? DR.loadHippie().catch((e) => { console.warn('Hippie fehlt:', e.message); return null; }) : null);
+export async function crewReady(crew) { if (crew.who === 'duck' || crew.stick) RD ||= await DR.loadDuck(); if (crew.who === 'hippie') await hippie(); await DR.loadDriver(); }
+export async function board(model, tpl, spec, crew, tone, renderer, env) {
+  await crewReady(crew); const outfit = RD && RD.OUTFITS.includes(crew.outfit) ? crew.outfit : 'none', T = DR.TONES[tone % DR.TONES.length]; let man = null;
+  if (crew.who === 'duck') man = DR.seatDuck(tpl, spec, outfit);
+  else { const H = crew.who === 'hippie' && await hippie(); man = H ? (DR.seatHippie || DR.seatMan)(H, tpl, spec, T, tone) : DR.seatMan(await DR.loadDriver(), tpl, spec, T); }
+  model.drive(man); model.sticker(crew.stick ? DR.sticker(renderer, outfit, env) : null);
+}

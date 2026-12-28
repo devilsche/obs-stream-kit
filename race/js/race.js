@@ -1,0 +1,75 @@
+/* Race – ein Rennen: Startaufstellung, Uhr, Runden, Platzierung, Bergung, Ergebnis. Kennt weder Menü noch Kamera.
+ *   createRace({ T, W, world, fx, debris, R })
+ *     .begin({ cars: [{ id, slot, color, mine, name, remote, ai, skill, uid, who, outfit, stick }], cls, laps, damage, clock, net }) → Autos in derselben Reihenfolge
+ *     .before(dt)  .step(dt)  .after()     um die Physikschritte eines Bildes herum;  .standings()  .revive(c)  .drop(c)  .end()
+ * Autos mit c.remote gehören einem anderen Rechner: sie bekommen hier keine KI, kein Zurücksetzen und keine Bergung (race/js/net.js führt sie).
+ * Ereignisse über core.js bus: 'go', 'count' (n), 'lap' (c, n, zeit, beste), 'finish' (c, zeit, beste), 'wreck' (c), 'reset' (c). */
+import * as THREE from 'three';
+import { SPECS } from './specs.js';
+import { make } from './cars.js';
+import { createDriver, level } from './ai.js';
+import { bus, clamp } from './core.js';
+import * as GA from './garage.js';
+const MARK = 40;   // alle 40 m eine Zeitmarke für die Abstände
+
+const onReset = (c) => bus.emit('reset', c);   // außerhalb von begin(): dort hielte sie sämtliche Vorlagen des Rennens fest
+
+export function createRace({ T, W, world, fx, debris, R, cam }) {
+  let cars = [], opt = {}, clock = 0, count = 4, net = null;
+
+  async function begin(o) {
+    end(); const list = o.cars.map((e) => ({ ...e, id: SPECS[e.id] && GA.cars().includes(e.id) ? e.id : GA.loaner(o.cls || SPECS[e.id]?.cls, e.id, e.slot) })); if (list.some((e) => !e.id)) throw new Error('No vehicle available in this class');
+    const ids = [...new Set(list.map((e) => e.id))], tpl = {}; for (const id of ids) tpl[id] = await GA.take(id);   // nacheinander: sonst stehen kurz alle Rohdaten zugleich im Speicher
+    opt = { laps: 3, damage: 1, ...o }; if (!opt.net) net = null; W.damage = opt.damage; clock = opt.clock ? opt.clock() : -3.6; count = 4;
+    // Startplätze alle 10 m, abwechselnd links und rechts, Nase an der Linie; lange Fahrzeuge stehen weiter auseinander
+    const len = Math.max(...ids.map((id) => tpl[id].box.z1 - tpl[id].box.z0)), gap = len > 8.5 ? 10 * Math.ceil((len + 2) / 10) : 10, ref = opt.net ? null : SPECS[list.find((e) => e.mine)?.id], n = list.length;
+    for (const [k, e] of list.entries()) {
+      const slot = e.slot ?? k, t = tpl[e.id], spec = e.mine || e.remote || !ref ? SPECS[e.id] : level(T, SPECS[e.id], ref), c = W.add(spec, t, { i: Math.floor(T.N - (6.5 + slot * gap + t.box.z1) / T.ds), q: slot % 2 ? 2.6 : -2.6 });
+      Object.assign(c, { kind: e.id, mine: !!e.mine, remote: !!e.remote, uid: e.uid ?? k, name: e.name || 'Driver ' + (k + 1), slot, prog: c.loc.s - T.length, lastS: c.loc.s, lap: 0, done: 0, best: 0, t0: 0, marks: [], wreckT: 0, moved: 0, wait: 0, v: {}, onReset });
+      c.model = make(t, e.color || SPECS[e.id].colors[k % SPECS[e.id].colors.length], spec); c.model.spec = spec; c.ai = createDriver(T, c, e.skill ?? 0.6, slot + 1); cars.push(c); world.scene.add(c.model.root); W.view(c, c.v);
+      await GA.board(c.model, t, spec, { who: e.who || GA.homeCrew(SPECS[e.id].cls), outfit: e.outfit, stick: e.stick }, e.mine ? 0 : k + 1, R, world.scene.environment);
+    }
+    GA.trim(ids, 0); W.hits.length = W.dents.length = 0; W.resetProps(world.stack); fx.clear(); debris.clear(); return cars.slice(0, n);
+  }
+  // Modell und Vorlage loslassen: wer das Auto noch kennt (Ton, Netz), hielte sonst je Rennen rund 17 MB fest; Maße bleiben lesbar
+  const free = (c) => { const { box, wheels } = c.dims; c.model.free(); c.remove(); c.dims = { box, wheels }; c.model = null; };
+  function end() { cars.forEach(free); cars = []; }
+  function drop(c) { const i = cars.indexOf(c); if (i < 0) return; cars.splice(i, 1); free(c); }
+
+  // heil zurück auf die Bahn, dorthin, wo gerade niemand kommt
+  function revive(c) {
+    const free = (x) => cars.every((o) => { if (o === c) return true; let d = c.loc.s - o.loc.s; if (d > T.length / 2) d -= T.length; if (d < -T.length / 2) d += T.length; return d < -8 || d > 40 || Math.abs(o.loc.q - x) > 2.6; });
+    let q = clamp(c.loc.q, -3, 3); if (!free(q)) q = [-4, 4, 0].find(free) ?? q; c.repair(); c.model.heal(); c.place(c.loc.i, q); c.wreckT = 0; c.puff = 0; bus.emit('reset', c);
+  }
+  function reset(c) { if (!c || c.held || c.remote || clock < 0) return false; revive(c); c.held = true; c.wait = c.moved > 0 ? 1.2 : 0.3; return true; }
+
+  // nach dem Laden beginnt der Countdown von vorn
+  const rewind = () => { clock = opt.clock ? opt.clock() : -3.6; };
+  const before = (dt) => { if (opt.clock) clock = opt.clock() - dt; };
+  const after = () => { if (opt.clock) clock = opt.clock(); };
+  function step(dt) {
+    clock += dt; if (clock < 0) { const n = Math.ceil(-clock); if (n < count && n <= 3) { count = n; bus.emit('count', n); } } else if (count > 0) { count = 0; cars.forEach((c) => { c.held = false; }); bus.emit('go'); }
+    for (const c of cars) {
+      if (!c.remote) {
+        if (c.wait > 0 && (c.wait -= dt) <= 0 && clock > 0) c.held = false; c.moved = c.speed > 3 ? c.moved + dt : c.moved;
+        if (c.dmg.wreck) { if (!c.wreckT) bus.emit('wreck', c); c.wreckT += dt; if (c.wreckT > 5) { revive(c); c.held = true; c.wait = 0.8; } }
+      }
+      let d = c.loc.s - c.lastS; if (d > T.length / 2) d -= T.length; if (d < -T.length / 2) d += T.length; c.prog += d; c.lastS = c.loc.s;
+      const m = Math.floor(c.prog / MARK); if (m >= c.marks.length && m >= 0) { while (c.marks.length < m) c.marks.push(clock); c.marks.push(clock); }
+      const l = Math.floor(c.prog / T.length) + 1; if (l <= c.lap) continue; c.lap = l;
+      const t = clock - clamp((c.prog - (l - 1) * T.length) / Math.max(1, c.fwd), 0, dt);   // Zeitpunkt der Linie zwischen zwei Schritten
+      if (l > 1 && !c.done) { const lt = t - c.t0, rec = !c.best || lt < c.best; if (rec) c.best = lt; c.last = lt; bus.emit('lap', c, l - 1, lt, rec); } c.t0 = t;
+      if (l > opt.laps && !c.done && !c.remote) { c.done = t; bus.emit('finish', c, t, c.best); }
+    }
+  }
+  const run = (dt, auto) => { for (const c of cars) if (!c.remote && (!c.mine || c.done || auto)) c.ai(dt, cars); };
+
+  function order() {
+    const l = [...cars].sort((a, b) => (a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.prog - a.prog)), o = net?.order?.(); if (!o) return l;
+    return l.sort((a, b) => { const x = o.indexOf(a.uid), y = o.indexOf(b.uid); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y); });
+  }
+  function standings() {
+    const l = order(), a = l[0]; return l.map((c, k) => { let gap = 0; if (k) { if (a.done && c.done) gap = c.done - a.done; else { const m = Math.min(c.marks.length, a.marks.length) - 1; if (m >= 0) gap = Math.max(0, c.marks[m] - a.marks[m]); } } const behind = Math.floor((a.prog - c.prog) / T.length); return { c, uid: c.uid, name: c.name, car: c.kind, place: k + 1, lap: c.lap, time: c.done, best: c.best, gap, laps: a.done ? 0 : Math.max(0, behind), mine: c.mine }; });
+  }
+  return { begin, end, drop, rewind, revive, reset, before, step, after, run, order, standings, setNet: (n) => { net = n; }, get net() { return net; }, get cars() { return cars; }, get clock() { return clock; }, get opt() { return opt; } };
+}

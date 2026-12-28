@@ -1,0 +1,380 @@
+"""Race Mehrspieler (race_srv/): Lobby, Ablauf, Prüfung der Zustände, Runden, Treffer, Übernahme, Wertung, Tickets, Binärformat."""
+import math
+import struct
+
+import pytest
+
+from race_srv import auth, room as rm, track as trk, wire
+
+T0 = 1_000_000.0
+DATA = trk.load()
+TR = DATA.tracks["forest"]
+
+
+def ident(uid, role="viewer", garage=None):
+    return {"id": uid, "login": uid, "display": uid.upper(), "role": role, "garage": garage, "tid": 7, "code": "X"}
+
+
+def make(n=2, fill=0, cls=None, laps=1):
+    r = rm.Room("ABCDEF", 7, DATA, T0)
+    for k in range(n):
+        r.enter(ident("u%d" % k, "host" if k == 0 else "viewer"), T0)
+    r.configure({"cls": cls or "classic", "fill": fill, "laps": laps}, T0)
+    for k in range(n):
+        assert r.join("u%d" % k, {}, T0 + k * 0.01)[0]
+        r.ready("u%d" % k, True)
+    return r
+
+
+def running(n=2, **kw):
+    r = make(n, **kw)
+    assert r.start(T0)[0]
+    for k in range(n):
+        assert r.loaded("u%d" % k, r.race_id)
+    r.tick(T0 + 1)
+    assert r.phase == "countdown"
+    return r
+
+
+def rec(slot, s, q=0.0, v=40.0, resets=0, flags=0, dy=0.0):
+    """Datensatz an Streckenmeter s (darf negativ sein)."""
+    f = (s % TR.length) / TR.ds
+    i, k = int(f) % TR.n, f - int(f)
+    j = (i + 1) % TR.n
+    x = TR.x[i] + (TR.x[j] - TR.x[i]) * k - TR.tz[i] * q
+    z = TR.z[i] + (TR.z[j] - TR.z[i]) * k + TR.tx[i] * q
+    c = lambda a: int(round(a * 100))
+    return wire.State(wire.REC.pack(slot, (resets & 3) | flags, x, TR.y[i] + dy, z, 0, 0, 0, 32767, c(TR.tx[i] * v), 0, c(TR.tz[i] * v), 0, 0, 0, 0, 0, 0, 0, 255, 0, 128, 3, 0, 0))
+
+
+def lap(r, slot, uid, dist, v, t=0.0, s=-8.0, other=()):
+    """Fährt gleichmäßig dist Meter mit 10 Meldungen/s. → (Ereignisse, Rennzeit)"""
+    out, n = [], int(dist / v * 10)
+    for k in range(n + 1):
+        now = r.start_at + t + k * 0.1
+        if r.phase == "countdown":
+            r.tick(now)
+        for o_slot, o_uid in other:
+            r.state(o_uid, now, rec(o_slot, s - 30, 2.0, 0.1), now)
+        ok, ev = r.state(uid, now, rec(slot, s + v * k * 0.1, 0.0, v), now)
+        assert ok
+        out += ev
+    return out, t + n * 0.1
+
+
+# ---- Strecke und Binärformat ----
+
+def test_track_locates_points_and_counts_across_the_line():
+    for i in (0, 5, TR.n // 2, TR.n - 1):
+        s = rec(0, i * TR.ds, 3.0)
+        j, sp, q, _ = TR.locate(s.x, s.z)
+        assert abs(TR.step(i * TR.ds, sp)) < 0.5 and abs(q - 3) < 0.1
+    assert TR.step(TR.length - 3, 4) == pytest.approx(7)
+    assert TR.step(4, TR.length - 3) == pytest.approx(-7)
+
+
+def test_wire_rejects_everything_malformed():
+    raw = rec(1, 10).raw
+    good = wire.HEAD.pack(1, 1, 5.0) + raw
+    ts, l = wire.unpack(good)
+    assert ts == 5.0 and l[0].slot == 1 and len(wire.pack(ts, [raw])) == len(good)
+    nan = wire.HEAD.pack(1, 1, 5.0) + raw[:2] + struct.pack("<f", math.nan) + raw[6:]
+    far = wire.HEAD.pack(1, 1, 5.0) + raw[:2] + struct.pack("<f", 1e9) + raw[6:]
+    for bad in (b"", good[:-1], good + b"\0", wire.HEAD.pack(2, 1, 5.0) + raw, wire.HEAD.pack(1, 2, 5.0) + raw + raw, wire.HEAD.pack(1, 1, math.inf) + raw,
+                wire.HEAD.pack(1, 0, 1.0), nan, far, wire.HEAD.pack(1, 1, 5.0) + bytes([200]) + raw[1:], wire.HEAD.pack(1, 11, 5.0) + raw * 11):
+        assert wire.unpack(bad) is None
+
+
+# ---- Lobby ----
+
+def test_loan_car_garage_and_class_change():
+    r = rm.Room("ABCDEF", 7, DATA, T0)
+    r.enter(ident("h", "host"), T0)
+    r.enter(ident("a", garage=["m3", "sf90"]), T0)
+    r.enter(ident("b", garage=[]), T0)
+    assert r.join("a", {"car": "m3", "color": 99, "who": "duck", "outfit": "<x>"}, T0) == (True, "joined")
+    a, b = r.members["a"], r.members["b"]
+    assert a.car == "m3" and a.color == len(DATA.cars["m3"]["colors"]) - 1 and a.who == "duck" and a.outfit == "none" and not a.loan
+    ok, msg = r.join("b", {"car": "m3"}, T0)
+    assert ok and b.loan and b.car == DATA.of_class("classic")[0]
+    r.ready("a", True)
+    assert r.configure({"cls": "super", "laps": 999, "fill": "x", "damage": 0.4, "level": math.nan}, T0)
+    assert a.car == "sf90" and not a.ready and b.loan and b.car in DATA.of_class("super") and r.laps == rm.LAPS_MAX and r.damage == 0.45
+    assert r.configure({"cls": "spaceship"}, T0) and r.cls == "super"
+    assert r.join("a", {"car": "e190"}, T0)[1].startswith("that car is not") and a.car == "sf90"
+
+
+def test_grid_full_start_needs_ready_and_ai_fills_up():
+    r = make(10, fill=10)
+    r.enter(ident("late"), T0)
+    assert r.join("late", {}, T0) == (False, "grid full")
+    r = make(3, fill=8)
+    r.ready("u1", False)
+    assert r.start(T0) == (False, "waiting for U1")
+    assert r.start(T0, force=True)[0] and len(r.cars) == 8
+    assert [c.human for c in r.cars.values()] == [True] * 3 + [False] * 5
+    assert all(c.owner == ("u%d" % c.slot if c.human else "u0") for c in r.cars.values())
+    assert not r.join("late", {}, T0)[0] and not r.configure({"laps": 5}, T0)
+    assert len({c.slot for c in r.cars.values()}) == 8
+
+
+def test_waits_for_slow_loaders_then_starts_without_them():
+    r = make(2)
+    r.start(T0)
+    r.loaded("u0", "race-old")
+    assert r.members["u0"].loaded is None
+    r.loaded("u0", r.race_id)
+    assert r.tick(T0 + 5) == [] and r.phase == "load"
+    assert r.tick(T0 + rm.LOAD_MAX + 1)[0]["start_at"] == T0 + rm.LOAD_MAX + 1 + rm.COUNTDOWN
+    now = r.start_at + 0.01
+    assert r.tick(now)[0]["t"] == "go"
+    for k in range(40):
+        r.state("u0", now + k * 0.1, rec(0, -8 + k), now + k * 0.1)
+        evs = r.tick(now + k * 0.1)
+        if evs:
+            break
+    assert evs[0]["t"] == "own" and [1, "u0", True] in evs[0]["list"] and r.cars[1].helped
+
+
+# ---- Runden und Prüfung ----
+
+def test_clean_lap_is_timed_on_the_line():
+    r = running(2)
+    evs, t = lap(r, 0, "u0", TR.length + 12, 30.0, other=[(1, "u1")])
+    assert [e["t"] for e in evs] == ["lap"]
+    e = evs[0]
+    assert e["ok"] and e["time"] == pytest.approx(TR.length / 30, abs=0.02) and e["finish"] == pytest.approx((TR.length + 8) / 30, abs=0.02)
+    assert r.cars[0].reasons == []
+
+
+def test_impossible_lap_teleport_and_foreign_car_do_not_count():
+    r = running(2)
+    evs, _ = lap(r, 0, "u0", TR.length + 30, 69.0, other=[(1, "u1")])     # schneller, als der Wagen je fahren kann
+    assert not evs[0]["ok"] and "lap time" in r.cars[0].reasons
+    r = running(2)
+    now = r.start_at + 1
+    r.tick(now)
+    r.state("u0", now, rec(0, 5), now)
+    assert r.state("u1", now, rec(0, 6), now) == (False, [])               # fremdes Auto
+    assert r.state("u0", now, rec(0, 6), now) == (False, [])               # Zeit läuft nicht weiter
+    r.state("u0", now + 0.1, rec(0, 400), now + 0.1)
+    assert "jump" in r.cars[0].reasons
+    assert not r.state("u0", now + 0.2, rec(0, 402, q=60), now + 0.2)[0]   # hinter der Leitplanke
+    assert not r.state("u0", now + 0.3, rec(0, 403, dy=200), now + 0.3)[0]
+
+
+def test_reset_may_jump_a_little_and_reverse_over_the_line_gives_no_lap():
+    r = running(1)
+    r.tick(r.start_at)
+    t = r.start_at + 0.1
+    for k, s in enumerate((-8, -4, 2, -3, 3, -3, 3)):
+        r.state("u0", t + k, rec(0, s), t + k)
+    assert r.cars[0].lap == 0 and r.cars[0].laps == [] and not r.cars[0].reasons
+    r.state("u0", t + 7, rec(0, 30, q=5, resets=1), t + 7)
+    assert not r.cars[0].reasons
+
+
+def test_jump_start_is_flagged():
+    r = running(1)
+    for k in range(5):
+        r.state("u0", r.start_at - 2 + k * 0.1, rec(0, -8 + k), r.start_at - 2 + k * 0.1)
+    assert "jump start" in r.cars[0].reasons
+
+
+def test_stamp_accepts_only_times_near_the_server_clock():
+    r = make(1)
+    assert r.stamp(T0 - 1, T0) == T0 - 1
+    assert r.stamp(T0 + 5, T0) == T0 and r.stamp(T0 - 60, T0) == T0
+
+
+# ---- Treffer ----
+
+def bump(**kw):
+    return dict({"t": "bump", "from": 0, "to": 1, "v": 8.0, "nx": 1.0, "ny": 0.0, "nz": 0.0, "x": 0.0, "y": 1.0, "z": 0.0, "ts": 0.0}, **kw)
+
+
+def test_bump_needs_contact_and_is_capped_by_the_speed_difference():
+    r = running(2)
+    now = r.start_at + 5
+    r.tick(now)
+    a, b = rec(0, 100, -1, 40), rec(1, 101, 1, 38)
+    r.state("u0", now, a, now)
+    r.state("u1", now, b, now)
+    at = {"x": b.x, "z": b.z, "ts": now}
+    to, m = r.bump("u0", bump(**at), now)
+    assert to == "u1" and 6 < m["v"] <= 2 + rm.BUMP_SLACK + 0.5
+    assert r.bump("u1", bump(**at), now) is None                            # nur der Rechner des Autos darf melden
+    assert r.bump("u0", bump(**dict(at, x=b.x + 80)), now) is None          # Kontaktpunkt weit weg
+    for bad in ({"v": "8"}, {"v": -1}, {"v": math.inf}, {"nx": 0.0}, {"to": 0}, {"to": True}, {"to": 9}, {"to": [1]}):
+        assert r.bump("u0", bump(**dict(at, **bad)), now) is None
+    n = sum(r.bump("u0", bump(**at), now) is not None for _ in range(50))
+    assert n <= rm.BUMP_BURST
+    r.state("u1", now + 1, rec(1, 160, 1, 38), now + 1)
+    r.state("u0", now + 1, rec(0, 130, 1, 38), now + 1)
+    assert r.bump("u0", bump(**dict(at, ts=now + 1)), now + 1) is None      # Autos sind nicht beieinander
+
+
+def test_dents_only_from_the_owner_and_only_clean_numbers():
+    r = running(2)
+    r.tick(r.start_at)
+    row, dmg = [0.1, 0.5, 2, 0, 0, -1, 5, 0.1, -1], [0.2] * 15
+    assert r.dent("u0", {"slot": 0, "d": [row], "dmg": dmg})["d"][0][8] == -1
+    assert r.dent("u1", {"slot": 0, "d": [row], "dmg": dmg}) is None
+    assert r.dent("u0", {"slot": 0, "d": [row * 2], "dmg": dmg}) is None
+    assert r.dent("u0", {"slot": 0, "d": [row] * 11, "dmg": dmg}) is None
+    assert r.dent("u0", {"slot": 0, "d": [[math.nan] * 9], "dmg": dmg}) is None
+    assert r.dent("u0", {"slot": "0", "d": [row], "dmg": dmg}) is None
+    assert r.scars()[0]["slot"] == 0
+
+
+# ---- Abbruch, Rückkehr, Wertung ----
+
+def test_dropout_ai_takes_over_and_driver_comes_back():
+    r = running(2, fill=3)
+    now = r.start_at
+    r.tick(now)
+    r.exit("u1", now + 1)
+    evs = []
+    for k in range(1, 40):
+        n = now + k * 0.1
+        for s in (0, 2):
+            r.state("u0", n, rec(s, k), n)
+        evs += r.tick(n)
+    own = [e for e in evs if e["t"] == "own"]
+    assert len(own) == 1 and [1, "u0", True] in own[0]["list"]
+    assert r.state("u0", n + 0.1, rec(1, 40), n + 0.1)[0]                    # jetzt meldet der Träger das Auto
+    assert not r.claim("u1", n)
+    r.enter(ident("u1"), n)
+    assert not r.claim("u1", n)                                             # erst fertig laden
+    r.loaded("u1", r.race_id)
+    assert r.claim("u1", n + 0.2) and r.cars[1].owner == "u1" and not r.cars[1].ai
+    assert not r.state("u0", n + 0.3, rec(1, 41), n + 0.3)[0]
+    assert r.state("u1", n + 0.3, rec(1, 41), n + 0.3)[0]
+
+
+def test_host_dropout_moves_ai_cars_to_someone_else():
+    r = running(3, fill=5)
+    now = r.start_at
+    r.tick(now)
+    r.exit("u0", now)
+    for k in range(1, 40):
+        n = now + k * 0.1
+        for s, u in ((1, "u1"), (2, "u2")):
+            r.state(u, n, rec(s, k), n)
+        r.tick(n)
+    c = {x.slot: x.owner for x in r.cars.values()}
+    assert c[1] == "u1" and c[2] == "u2" and c[0] == c[3] == c[4] and c[0] in ("u1", "u2")
+
+
+def test_results_rank_finishers_and_put_cheaters_last():
+    r = running(3)
+    lap(r, 0, "u0", TR.length + 12, 29.0, other=[(1, "u1"), (2, "u2")])
+    r.cars[1].laps, r.cars[1].finish = [(50.0, False, False)], 51.0
+    now = r.start_at + 200
+    evs = r.tick(now)
+    res = r.results or next(e for e in evs if e["t"] == "results")
+    while not r.results:
+        now += 10
+        r.tick(now)
+    res = r.results
+    assert [(x["uid"], x["place"], x["status"]) for x in res["list"]] == [("u0", 1, "finished"), ("u2", None, "dnf"), ("u1", None, "invalid")]
+    assert r.phase == "done"
+    r.back_to_lobby(now)
+    assert r.phase == "lobby" and not r.cars and all(not m.ready for m in r.members.values())
+
+
+def test_empty_race_ends_and_room_expires():
+    hub = rm.Hub(loader=lambda: DATA)
+    r, old = hub.open(7, T0)
+    assert old is None and hub.get(r.code.lower()) is r and hub.of_tenant(7) is r
+    r2, old = hub.open(7, T0)
+    assert old is r and hub.get(r.code) is None
+    assert hub.sweep(T0 + 5) == [] and hub.sweep(T0 + rm.ROOM_TTL + 1) == [r2] and hub.of_tenant(7) is None
+    r = running(1)
+    r.tick(r.start_at)
+    r.exit("u0", r.start_at)
+    r.tick(r.start_at + 1)
+    r.enter(ident("v"), r.start_at)
+    r.tick(r.start_at + 2 + rm.EMPTY_END)
+    assert r.phase == "done" and r.results["list"][0]["uid"] == "u0"
+    assert list(r.members) == ["u0", "v"] and not r.members["u0"].playing     # Host bleibt Mitglied, sein Platz ist frei
+
+
+def test_nobody_left_to_drive_does_not_block_the_room():
+    r = make(1)                                                             # einziger Fahrer: Laden schlägt fehl (lobby.js sendet quit)
+    r.start(T0)
+    assert r.quit("u0", T0 + 1)
+    r.tick(T0 + 2)
+    assert r.phase == "load"
+    r.tick(T0 + rm.EMPTY_END + 1)
+    assert r.phase == "lobby"
+    r = make(1)                                                             # verbunden, wird aber nie fertig
+    r.start(T0)
+    r.tick(T0 + rm.LOAD_MAX + 1)
+    assert r.phase == "load"
+    r.tick(T0 + rm.LOAD_END + 1)
+    assert r.phase == "lobby"
+    r = make(2)                                                             # einer steigt beim Laden aus: der andere wartet nicht auf ihn
+    r.start(T0)
+    r.quit("u1", T0)
+    r.loaded("u0", r.race_id)
+    r.tick(T0 + 1)
+    assert r.phase == "countdown"
+    r = running(1, fill=3, laps=20)                                         # im Rennen ausgestiegen
+    t = r.start_at
+    r.tick(t)
+    r.quit("u0", t + 1)
+    r.tick(t + 2)
+    r.loaded("u0", r.race_id)                                               # rechtzeitig zurück: es geht weiter
+    r.tick(t + 3 + rm.EMPTY_END)
+    assert r.phase == "race"
+    r.quit("u0", t + 30)
+    r.tick(t + 31)
+    r.tick(t + 32 + rm.EMPTY_END)
+    assert r.phase == "done"
+
+
+def test_first_report_far_down_the_track_is_no_shortcut():
+    r = running(1)
+    r.tick(r.start_at)
+    half = TR.length / 2 - 30
+    v = (TR.length - half + 5) / (DATA.min_lap(r.cars[0].car, "forest") + 2)
+    evs, _ = lap(r, 0, "u0", TR.length - half + 20, v, t=0.1, s=half)
+    assert not evs[0]["ok"] and "jump" in r.cars[0].reasons
+    r = running(2)                                                          # die KI hat ein Auto geholt, von dem noch nie etwas kam: kein Verstoß
+    t = r.start_at + 4
+    r.tick(r.start_at)
+    r.state("u0", t, rec(0, 30), t)
+    assert r.cars[0].reasons == [] and r.cars[0].lap_t0 == 0.0
+
+
+def test_huge_numbers_are_refused_without_an_exception():
+    assert rm.num(10 ** 400) is None and rm.num(-10 ** 400, 0, 5) is None
+    r = running(2)
+    now = r.start_at + 5
+    r.tick(now)
+    r.state("u0", now, rec(0, 100, -1), now)
+    r.state("u1", now, rec(1, 101, 1), now)
+    for k in ("nx", "x", "v", "y", "ts"):
+        assert r.bump("u0", bump(**{k: 1e300}), now) is None
+
+
+def test_open_keeps_the_old_room_when_the_track_data_is_missing():
+    data = [DATA]
+    hub = rm.Hub(loader=lambda: data.pop())
+    r, _ = hub.open(7, T0)
+    with pytest.raises(IndexError):
+        hub.open(7, T0)
+    assert hub.of_tenant(7) is r
+
+
+# ---- Tickets ----
+
+def test_ticket_is_signed_and_bound_to_the_service():
+    t = auth.make_ticket(7, "ABCDEF", {"id": 5, "login": "x"}, role="boss", garage=["m3"], secret="s1")
+    d = auth.read_ticket(t, "s1")
+    assert d["role"] == "viewer" and d["id"] == "5" and d["garage"] == ["m3"]
+    assert auth.read_ticket(t, "s2") is None and auth.read_ticket(t + "x", "s1") is None and auth.read_ticket(None, "s1") is None
+    assert auth.read_ticket(t, "s1", max_age=-1) is None
+    from fx import drive_auth
+    assert auth.read_ticket(drive_auth.make_ticket({"tid": 7, "code": "ABCDEF", "id": "5"}, secret="s1"), "s1") is None

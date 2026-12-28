@@ -125,3 +125,19 @@ def test_callback_keeps_manually_set_twitch_channel(pg_conn_test_setup):
         cur.execute("SELECT twitch_channel FROM tenant_credentials WHERE tenant_id = %s",
                     (tid,))
         assert cur.fetchone()["twitch_channel"] == "anderer"
+
+
+def test_cancelled_viewer_sign_in_does_not_hijack_the_dashboard_login(pg_conn_test_setup):
+    """„Sign in with Twitch“ im Rennen abgebrochen: die nächste Anmeldung am Dashboard bleibt eine Dashboard-Anmeldung."""
+    conn, *_ = pg_conn_test_setup
+    client = _make_app(conn).test_client()
+    state_of = lambda r: r.headers["Location"].split("state=")[1].split("&")[0]
+    for start in ("/race/login?code=ABCDEF", "/drive/login?code=ABCDEF"):
+        state = state_of(client.get(start))
+        assert client.get("/app/oauth/callback?error=access_denied&state=" + state).status_code == 400
+        state = state_of(client.get("/app/login"))
+        with patch("webcore.auth.exchange_code", return_value="acc"), \
+             patch("webcore.auth.get_user_info", return_value={"id": "555", "login": "neu", "display_name": "Neu", "avatar_url": "", "email": ""}):
+            r = client.get("/app/oauth/callback?code=c1&state=" + state)
+        assert r.headers["Location"].endswith("/app/pending"), start
+        assert any("obskit_sid=" in c for c in r.headers.getlist("Set-Cookie"))

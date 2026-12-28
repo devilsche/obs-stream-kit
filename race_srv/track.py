@@ -1,0 +1,104 @@
+"""Race Mehrspieler: Strecke und Grenzwerte je Auto aus race/net.json.
+
+Der Server rechnet keine Physik. Er kennt aber Mittellinie und Leitplanken und zählt daraus Fortschritt und Runden
+selbst; was ein Client über seine Runde behauptet, spielt keine Rolle.
+"""
+import json
+import math
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PATH = os.path.join(ROOT, "race", "net.json")
+CLASSES = ("classic", "muscle", "sport", "super", "bus", "truck")
+CELL = 24.0
+
+
+class Track:
+    """locate(x, z, hint) → (i, s, q, y): nächster Stützpunkt, Weg ab Start (m), seitlicher Abstand (+ rechts), Höhe."""
+
+    def __init__(self, d):
+        self.n, self.ds, self.length = int(d["n"]), float(d["ds"]), float(d["length"])
+        self.x, self.y, self.z, self.left, self.right = d["x"], d["y"], d["z"], d["left"], d["right"]
+        n = self.n
+        self.tx, self.tz = [], []
+        for i in range(n):
+            a, b = (i + 1) % n, (i - 1) % n
+            dx, dz = self.x[a] - self.x[b], self.z[a] - self.z[b]
+            m = math.hypot(dx, dz) or 1.0
+            self.tx.append(dx / m)
+            self.tz.append(dz / m)
+        self.cells = {}
+        for i in range(n):
+            self.cells.setdefault((math.floor(self.x[i] / CELL), math.floor(self.z[i] / CELL)), []).append(i)
+
+    def _near(self, x, z, hint):
+        best, bd = -1, 1e18
+        if hint is not None:
+            for k in range(hint - 14, hint + 15):
+                i = k % self.n
+                d = (self.x[i] - x) ** 2 + (self.z[i] - z) ** 2
+                if d < bd:
+                    best, bd = i, d
+            if bd < 625:
+                return best
+        cx, cz = math.floor(x / CELL), math.floor(z / CELL)
+        best, bd = -1, 1e18
+        for a in range(-2, 3):
+            for b in range(-2, 3):
+                for i in self.cells.get((cx + a, cz + b), ()):
+                    d = (self.x[i] - x) ** 2 + (self.z[i] - z) ** 2
+                    if d < bd:
+                        best, bd = i, d
+        return best if best >= 0 else (hint or 0)
+
+    def locate(self, x, z, hint=None):
+        i = self._near(x, z, hint)
+        dx, dz = x - self.x[i], z - self.z[i]
+        along = dx * self.tx[i] + dz * self.tz[i]
+        return i, (i * self.ds + along) % self.length, -dx * self.tz[i] + dz * self.tx[i], self.y[i]
+
+    def rail(self, i, q):
+        return self.left[i] if q < 0 else self.right[i]
+
+    def step(self, a, b):
+        """Weg von s = a nach b auf dem kürzeren Weg um den Kurs (m, + = vorwärts)."""
+        d = b - a
+        if d > self.length / 2:
+            d -= self.length
+        elif d < -self.length / 2:
+            d += self.length
+        return d
+
+
+class Data:
+    """Inhalt von race/net.json: tracks {id: Track}, cars {id: {cls, name, mass, vtop, lap, colors}}."""
+
+    def __init__(self, raw):
+        self.tracks = {k: Track(v) for k, v in raw["tracks"].items()}
+        self.cars = raw["cars"]
+
+    def of_class(self, cls):
+        """Autos einer Klasse, schwächstes zuerst (das erste ist das Leihauto)."""
+        return sorted((k for k, c in self.cars.items() if c["cls"] == cls), key=lambda k: (self.cars[k]["vtop"], k))
+
+    def classes(self):
+        return [c for c in CLASSES if any(v["cls"] == c for v in self.cars.values())]
+
+    def vtop(self, car):
+        return self.cars[car]["vtop"]
+
+    def min_lap(self, car, track):
+        return self.cars[car]["lap"].get(track, 0.0)
+
+
+_cache = {}
+
+
+def load(path=PATH):
+    """Liest race/net.json neu, wenn sich die Datei geändert hat."""
+    m = os.path.getmtime(path)
+    if _cache.get("key") != (path, m):
+        with open(path, encoding="utf-8") as f:
+            _cache["data"] = Data(json.load(f))
+        _cache["key"] = (path, m)
+    return _cache["data"]

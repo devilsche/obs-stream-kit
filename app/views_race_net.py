@@ -1,0 +1,326 @@
+"""Race: Spielseite, Räume, Tickets, Bestenliste (Flask). Läuft im API- und im Frontend-Dienst; Betrieb: docs/race-net.md.
+
+Seiten
+  GET  /race/                    das Spiel für den angemeldeten Streamer (Dashboard, Reiter „Race“), Freischaltung „race-beta“
+  GET  /race/<code>/             offener Raum: Zuschauer („Sign in with Twitch“) und Streamer
+  GET  /race/a/<datei>           Dateien des Spiels: race/, assets/textures|sounds, js/car-*, js/rubber-duck*, models/ = data/race/*.glb
+  POST /race/a/perf              Bildraten-Meldung angemeldeter Fahrer → data/drive-logs/race-perf.jsonl
+Beide Seiten sind race/index.html mit <base href="/race/a/">: alle Räume teilen sich dadurch den Zwischenspeicher des Browsers.
+window.__RACE_NET__ sagt der Seite, was sie darf (race/js/lobby.js, records.js, host.js).
+
+Anmeldung und Räume
+  GET  /race/login?code=…        zu Twitch, zurück auf /race/<code>/ (Rücksprung in webcore/auth.py; Cookie obskit_drive mit path=/race)
+  GET  /race/logout?code=…       Zuschauer-Cookie löschen
+  GET  /race/<code>/net/ticket   Ticket für den WebSocket-Dienst. Der Streamer (Dashboard-Login oder Twitch-ID) ist Host und fährt alles,
+                                 Zuschauer fahren, was ihre Garage hergibt (race_srv/garage.py), sonst das Leihauto der Klasse
+  GET  /race/net/room            Stand des eigenen Raums;  POST {cmd: open|start|close, cls, laps} – nur Streamer mit Freischaltung
+  GET  /s/<token>/api/race/gp?role=%role%&q=%rawInput%      Chatbefehl !gp über Streamer.bot, Antwort {ok, say, url}
+
+Bestenliste
+  GET  /race/records · /race/<code>/records?cls=&car=&track=      nur der eigene Tenant bzw. der des Raums
+"""
+import json
+import os
+import re
+import secrets
+import urllib.parse
+
+from flask import Blueprint, abort, current_app, g, jsonify, make_response, redirect, request, send_file, session
+
+from fx import drive_auth
+from race_srv import auth, chat, garage, results, track as trk
+from webcore.middleware import require_session
+
+bp_race_net = Blueprint("race_net", __name__)
+FEATURE = "race-beta"
+_CODE = re.compile(r"^[A-Za-z2-9]{6}$")
+_IMG, _SND = (".jpg", ".png", ".webp", ".hdr"), (".mp3", ".ogg", ".json", ".m4a", ".wav", ".webm", ".opus")
+_MAP = (("models/", "data/race", (".glb",)), ("assets/textures/", "assets/textures", _IMG), ("assets/sounds/", "assets/sounds", _SND),
+        ("js/car-", "js", (".js",)), ("js/rubber-duck", "js", (".js",)))
+_OWN = (".js", ".css", ".wasm", ".glb", ".woff2", ".txt", ".md") + _IMG      # aus race/ selbst; index.html nur über die Seiten
+_TYPES = {".js": "text/javascript", ".wasm": "application/wasm", ".glb": "model/gltf-binary", ".css": "text/css", ".json": "application/json",
+          ".woff2": "font/woff2", ".hdr": "application/octet-stream", ".webp": "image/webp", ".md": "text/plain", ".opus": "audio/ogg"}
+_LAZY = _IMG + (".woff2",)      # hängen an nichts anderem: einen Tag ohne Nachfrage. Alles Übrige fragt nach (304), sonst passt es nach einem Deploy nicht zusammen
+
+
+def _root():
+    return current_app.config.get("_PROJECT_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _base():
+    return request.script_root + "/race/"
+
+
+def _db(fn):
+    from fx.endpoints import _with_conn
+    return _with_conn(fn)
+
+
+def garage_of(tid, user_id):
+    """Autos eines Zuschauers als IDs aus race/js/specs.js; leer = Leihauto."""
+    from fx import race_db
+    try:
+        return garage.cars_of(_db(lambda conn: race_db.garage(conn, tid, str(user_id))))
+    except Exception:
+        current_app.logger.exception("race: garage lookup failed")
+        return []
+
+
+def _owner(tid):
+    from app.views_drive import _owner_id
+    return _owner_id(tid)
+
+
+def _allowed(tid):
+    """Hat der Tenant „race“ und „race-beta“? (Admin-Tenant immer, core/features.py)"""
+    from core import features
+    try:
+        return {"race", FEATURE} <= set(_db(lambda conn: features.effective(conn, tid)))
+    except Exception:
+        current_app.logger.exception("race: feature lookup failed")
+        return False
+
+
+def _streamer():
+    """Angemeldeter, freigegebener Streamer oder None. Bewusst sein eigener Tenant, nicht die Fremdsicht (?asTenant=)."""
+    u = getattr(g, "user", None)
+    return u if u and u.get("is_approved") and u.get("tenant_id") is not None else None
+
+
+def _viewer():
+    v = drive_auth.read_viewer(request.cookies.get(drive_auth.VIEWER_COOKIE))
+    return None if not v or str(v["id"]).startswith("guest-") else v
+
+
+def _code(code):
+    if not _CODE.match(code):
+        abort(404)
+    return code.upper()
+
+
+def _url(code):
+    return request.host_url.rstrip("/") + _base() + code + "/"
+
+
+def _no_store(resp, status=200):
+    resp.headers["Cache-Control"] = "no-store"
+    return resp, status
+
+
+def _json(obj, status=200):
+    return _no_store(jsonify(obj), status)
+
+
+# ---- Seiten ----
+
+def _page(cfg):
+    base = _base()
+    with open(os.path.join(_root(), "race", "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    # <base> gilt auch für reine Sprungmarken, die müssen auf dieser Seite bleiben
+    html = html.replace('href="#', 'href="%s#' % (request.script_root + request.path))
+    html = html.replace("<head>", '<head>\n  <base href="%sa/">' % base, 1)
+    js = json.dumps(dict(cfg, credits="CREDITS.md")).replace("<", "\\u003c")
+    html = html.replace("</head>", "  <script>window.__RACE_NET__ = %s;</script>\n</head>" % js, 1)
+    r = make_response(html)
+    r.headers["Content-Type"] = "text/html; charset=utf-8"
+    r.headers["Referrer-Policy"] = "same-origin"
+    return _no_store(r)
+
+
+_SHUT = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>%(title)s</title>
+<style>
+  @font-face { font-family: "DM Sans"; src: url("%(base)sa/assets/dm-sans.woff2") format("woff2"); font-weight: 100 1000; font-display: swap; }
+  html { color-scheme: dark; } body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #101216; color: #f3f3f5; font: 18px/1.5 "DM Sans", system-ui, sans-serif; }
+  main { max-width: 520px; margin: 24px; padding: 28px 32px; background: #171820; border-top: 4px solid #f2b705; } h1 { margin: 0 0 10px; font-size: 30px; line-height: 1.15; }
+  p { margin: 0 0 20px; } a { display: inline-block; padding: 12px 20px; border-radius: 4px; background: #f2b705; color: #17131b; font-weight: 700; text-decoration: none; } a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+</style></head><body><main><h1>%(title)s</h1><p>%(text)s</p><a href="">Try again</a></main></body></html>"""
+
+
+def _shut(title, text, status):
+    return _no_store(make_response(_SHUT % {"title": title, "text": text, "base": _base()}), status)
+
+
+@bp_race_net.route("/race/")
+@require_session
+def solo():
+    u = _streamer()
+    if not u or not _allowed(u["tenant_id"]):
+        abort(403)
+    b = _base()
+    return _page({"mode": "solo", "host": b + "net/room", "records": b + "records"})
+
+
+@bp_race_net.route("/race/<code>/")
+def room(code):
+    code = _code(code)
+    info = auth.call("room", code=code)
+    if not info.get("ok"):
+        if info.get("error") != "room not found":
+            return _shut("The race server is offline", "Please try again in a minute.", 503)
+        return _shut("This room is closed", "Ask in the chat for a new link.", 404)
+    u, v, b = _streamer(), _viewer(), _base() + code + "/"
+    mine = bool(u) and u["tenant_id"] == info["tenant"]
+    cfg = {"mode": "room", "code": code, "url": _url(code), "ticket": b + "net/ticket", "records": b + "records", "login": _base() + "login?code=" + code}
+    if mine:
+        cfg["host"] = _base() + "net/room"
+    elif v:
+        cfg.update(user=v.get("display") or v.get("login"), logout=_base() + "logout?code=" + code)
+    return _page(cfg)
+
+
+@bp_race_net.route("/race/a/<path:name>")
+def files(name):
+    """Eine Datei des Spiels. Freigegeben ist nur, was in _MAP/_OWN steht; in data/race liegen auch Schlüssel und Protokolle."""
+    if "\0" in name:
+        abort(404)
+    if name == "net/ticket":      # Anfrage der Lobby auf der Einzelspieler-Seite: hier gibt es keinen Raum
+        return _json({"ok": False})
+    folder, rel, ext = "race", name, _OWN
+    for pre, d, e in _MAP:
+        if name.startswith(pre):
+            folder, rel, ext = d, (name[len(pre):] if pre.endswith("/") else name[3:]), e
+            break
+    top = os.path.realpath(os.path.join(_root(), folder))
+    full = os.path.realpath(os.path.join(top, rel))
+    kind = os.path.splitext(full)[1].lower()
+    if not full.startswith(top + os.sep) or kind not in ext or "/." in "/" + rel or not os.path.isfile(full):
+        abort(404)
+    r = send_file(full, mimetype=_TYPES.get(kind), conditional=True)
+    r.headers["Cache-Control"] = "public, max-age=86400" if kind in _LAZY else "no-cache"
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    return r
+
+
+@bp_race_net.route("/race/a/perf", methods=["POST"])
+def perf():
+    from fx import drive_log
+    if (request.content_length or 0) > 8192 or not (_streamer() or _viewer()):
+        return _no_store(make_response(""), 204)
+    ev = drive_log.clean_events([request.get_json(silent=True, force=True)])
+    if ev:
+        drive_log.write(_root(), "race-perf", {"d": ev})
+    return _no_store(make_response(""), 204)
+
+
+# ---- Anmeldung ----
+
+@bp_race_net.route("/race/login")
+def login():
+    code, cfg = _code(request.args.get("code") or ""), current_app.config
+    if not cfg.get("TWITCH_CLIENT_ID"):
+        abort(503, description="Twitch sign-in is not configured")
+    state = secrets.token_urlsafe(32)
+    session["oauth_state"] = state
+    session["oauth_drive"] = {"net": code}
+    q = {"client_id": cfg["TWITCH_CLIENT_ID"], "redirect_uri": cfg["TWITCH_REDIRECT_URI"], "response_type": "code", "scope": "", "state": state}
+    return redirect(cfg["TWITCH_AUTH_URL"] + "?" + urllib.parse.urlencode(q), code=302)
+
+
+@bp_race_net.route("/race/logout")
+def logout():
+    r = make_response(redirect(_base() + _code(request.args.get("code") or "") + "/", code=302))
+    r.delete_cookie(drive_auth.VIEWER_COOKIE, path="/race")
+    return r
+
+
+@bp_race_net.route("/race/<code>/net/ticket")
+def ticket(code):
+    code = _code(code)
+    info = auth.call("room", code=code)
+    if not info.get("ok"):
+        return _json({"ok": False, "error": "This room is not open."}, 404)
+    tid, u, v = info["tenant"], _streamer(), _viewer()
+    if u and u["tenant_id"] == tid:
+        who, host = {"id": u.get("twitch_user_id") or "host-%d" % tid, "display": u.get("display_name") or "Host"}, True
+    elif v:
+        who, host = v, _owner(tid) == str(v["id"])
+    else:
+        return _json({"ok": False, "signin": True, "error": "Sign in with Twitch first."}, 401)
+    t = auth.make_ticket(tid, code, who, "host" if host else "viewer", None if host else garage_of(tid, who["id"]))
+    return _json({"ok": True, "ticket": t, "code": code, "ws": request.script_root + "/race-ws/" + code, "room": info["room"],
+                  "user": {"id": str(who["id"]), "name": who.get("display") or who.get("login")}})
+
+
+# ---- Räume steuern ----
+
+@bp_race_net.route("/race/net/room", methods=["GET", "POST"])
+def control():
+    u = _streamer()
+    if not u:
+        return _json({"ok": False, "say": "Sign in to the dashboard first."}, 401)
+    tid = u["tenant_id"]
+    if not _allowed(tid):
+        return _json({"ok": False, "say": "This feature is not enabled for your account."}, 403)
+    if request.method == "GET":
+        return _json(chat.run("link", tid, _url))
+    b = request.get_json(silent=True) if request.is_json else None      # nur JSON: ein fremdes Formular kann keinen Raum öffnen
+    if not isinstance(b, dict) or b.get("cmd") not in ("open", "start", "close"):
+        return _json({"ok": False, "say": "Unknown command."}, 400)
+    o = {}
+    if b["cmd"] == "open":
+        if b.get("cls") is not None:
+            if b["cls"] not in chat.NAMES:
+                return _json({"ok": False, "say": "Unknown class."}, 400)
+            o["cls"] = b["cls"]
+        if b.get("laps") is not None:
+            if type(b["laps"]) is not int or not 1 <= b["laps"] <= 20:
+                return _json({"ok": False, "say": "Laps: 1 to 20."}, 400)
+            o["laps"] = b["laps"]
+    out = chat.run(b["cmd"], tid, _url, **o)
+    return _json(out, 503 if out.get("offline") else 200)
+
+
+@bp_race_net.route("/s/<token>/api/race/gp")
+def gp(token):
+    """Chatbefehl !gp. Antwortet immer mit 200 und say, damit Streamer.bot die Antwort auch bei Fehlern in den Chat schreibt."""
+    if g.tenant_id is None:
+        abort(404)
+    if not _allowed(g.tenant_id):
+        abort(403)
+    cmd, o, err = chat.parse(request.args.get("q"))
+    if err:
+        return _json({"ok": False, "say": err})
+    if not chat.may(cmd, request.args.get("role")):
+        return _json({"ok": False, "say": "Only the streamer and mods can do that. !gp link shows the room."})
+    return _json(chat.run(cmd, g.tenant_id, _url, **o))
+
+
+# ---- Bestenliste ----
+
+def _records(tid, user_id):
+    data = trk.load()
+    cls, car, track = (request.args.get(k) or None for k in ("cls", "car", "track"))
+    track = track or next(iter(data.tracks))
+    if track not in data.tracks or (cls and cls not in data.classes()) or (car and car not in data.cars):
+        return _json({"ok": False, "error": "Unknown class, vehicle or track."}, 400)
+    try:
+        b = _db(lambda conn: results.board(conn, tid, track, cls, car, user_id))
+    except Exception:
+        current_app.logger.exception("race: records failed")
+        return _json({"ok": False, "error": "The lap records are not available right now."}, 503)
+
+    def row(r):
+        return r and {"name": r["display"], "car": r["car"], "car_name": (data.cars.get(r["car"]) or {}).get("name") or r["car"], "time": r["best_s"],
+                      "at": r["at"], "mine": bool(user_id) and r["user_id"] == str(user_id)}
+    return _json({"ok": True, "track": track, "cls": cls, "car": car, "drivers": [row(r) for r in b["drivers"]], "cars": [row(r) for r in b["cars"]], "mine": row(b["mine"])})
+
+
+@bp_race_net.route("/race/records")
+def own_records():
+    u = _streamer()
+    if not u:
+        return _json({"ok": False, "error": "Sign in to the dashboard first."}, 401)
+    if not _allowed(u["tenant_id"]):
+        return _json({"ok": False, "error": "This feature is not enabled for your account."}, 403)
+    return _records(u["tenant_id"], u.get("twitch_user_id"))
+
+
+@bp_race_net.route("/race/<code>/records")
+def room_records(code):
+    info = auth.call("room", code=_code(code))
+    if not info.get("ok"):
+        return _json({"ok": False, "error": "This room is not open."}, 404)
+    u, v = _streamer(), _viewer()
+    return _records(info["tenant"], u.get("twitch_user_id") if u and u["tenant_id"] == info["tenant"] else v["id"] if v else None)

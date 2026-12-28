@@ -1,0 +1,12 @@
+/* Race – Bestenliste und Raum des Streamers (records.js, host.js) */
+#mp { display: flex; gap: 12px; flex-wrap: wrap; }
+.pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+#records .note, #host .say { min-height: 22px; }
+#records .mine { margin-bottom: 10px; font-weight: 700; color: #ffd04a; }
+#records .me { background: var(--purple); }
+#records .table { max-height: 46vh; }
+#host { width: min(560px, calc(100vw - 32px)); }
+#host .say { color: #ffd04a; }
+#host .acts { flex-wrap: wrap; }
+#host input { min-height: 44px; width: 100%; padding: 0 12px; border: 1px solid var(--edge); border-radius: 4px; background: var(--field); color: var(--text); font: inherit; }
+.credits { display: inline-block; min-height: 24px; color: #ffd04a; }

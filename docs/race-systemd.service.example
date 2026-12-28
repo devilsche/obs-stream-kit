@@ -1,0 +1,31 @@
+# obs-stream-kit Race Mehrspieler – WebSocket-Dienst (race_ws.py). Einbau: docs/race-net.md
+#
+#   cp docs/race-systemd.service.example /etc/systemd/system/obs-race.service
+#   systemctl daemon-reload && systemctl enable --now obs-race.service
+#
+# Bindet NUR 127.0.0.1:9012 – von außen ausschließlich über nginx (/race-ws/). Braucht aus /etc/obs-stream-kit.env dasselbe
+# OBS_KIT_FLASK_SECRET wie Frontend/API (Tickets) und den PG-DSN (Ergebnisse in obs.race_gp_result). Räume liegen nur im
+# Speicher: ein Neustart beendet laufende Rennen.   Logs: journalctl -u obs-race.service -f
+
+[Unit]
+Description=obs-stream-kit Race multiplayer (WebSocket, intern)
+After=network-online.target
+
+[Service]
+Type=simple
+User=obskit
+WorkingDirectory=/opt/obs-stream-kit
+EnvironmentFile=/etc/obs-stream-kit.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/obs-stream-kit/race_ws.py 9012
+Restart=always
+RestartSec=3
+MemoryMax=500M
+# Vorgabe sind 1024 offene Verbindungen für alle Räume zusammen, auch noch nicht angemeldete zählen
+LimitNOFILE=8192
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
