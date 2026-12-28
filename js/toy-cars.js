@@ -544,14 +544,64 @@
     return list.length;
   }
 
-  function prepare(scene, e) {
+  // Räder einer fertigen Vorlage neu suchen (Car editor „Detect wheels“, „Wheel check“): Front zeigt dort nach +x
+  function detectWheels(tpl, e) { return GlbFix.findWheels(tpl, { len: (e && e.len) || 4.5, front: 1 }); }
+  // Räder eines Autos prüfen, ohne seine Vorlage anzufassen (Car editor „Wheel check“; leichte Renn-Version, gleiche Form):
+  // { level: 'good' | 'check' | 'none', mode: 'hand' | 'shape' | 'name' | 'rims', wheels: Anzahl, notes: [englisch] }
+  function checkWheels(e) {
+    return fetch(BASE + 'api/fx/cars/model/' + e.uid + '.race.glb' + (e.raceBytes ? '?v=' + e.raceBytes : ''), { credentials: 'same-origin' }).then(function (r) {
+      if (!r.ok) throw new Error('model ' + r.status); return r.arrayBuffer();
+    }).then(function (buf) { return new Promise(function (res, rej) {
+      new THREE.GLTFLoader().parse(noImages(buf), '', function (gl) {
+        var keep = META[e.key];
+        try {
+          var t = prepare(gl.scene, e), m = META[e.key], roll = {}, out = { mode: m.wheelMode, wheels: m.wheels, notes: [], level: 'good' };
+          t.traverse(function (o) { if (o.isMesh && o.parent && inSpin(o)) roll[o.userData.pkey] = 1; });
+          var det = m.det && m.det.ok ? m.det : detectWheels(t, e);
+          if (m.wheelMode === 'hand') {
+            // eigene Auswahl: nur melden, was sichtbar fehlt (Reifen, Felgen – nicht die Bremsscheibe)
+            var miss = det.ok ? det.tyres.concat(det.rims).filter(function (k) { return !roll[k] && det.unsure.indexOf(k) < 0; }) : [];
+            if (det.ok && m.wheels !== det.wheels.length) out.notes.push(m.wheels + ' wheels built, ' + det.wheels.length + ' found by shape');
+            var tri = function (l) { return l.reduce(function (a, k) { return a + (det.tris[k] || 0); }, 0); };   // nach Größe, nicht nach Stückzahl (Schrauben)
+            if (tri(miss) > 0.1 * tri(det.tyres.concat(det.rims))) out.notes.push(miss.length + ' tyre or rim parts are not picked as rolling');
+          } else if (m.wheelMode === 'shape') {
+            out.notes = det.notes.slice(); if (det.rating !== 'good') out.level = 'check';
+          } else out.notes = ['found by part names only'].concat(det.notes);
+          if (m.wheelMode !== 'shape' && out.notes.length) out.level = 'check';
+          if (out.wheels < 4) { out.level = 'none'; out.notes.unshift(out.wheels ? 'only ' + out.wheels + ' wheels' : 'no wheels found'); }
+          t.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });
+          res(out);
+        } catch (err) { rej(err); } finally { if (keep) META[e.key] = keep; else delete META[e.key]; }
+      }, rej);
+    }); });
+  }
+  // GLB ohne Bilddaten (jedes Bild = 1 Pixel): für reine Formprüfungen, spart das Dekodieren aller Texturen
+  function noImages(buf) {
+    var d = new DataView(buf), n = d.getUint32(12, true), j = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, n)));
+    if (!j.images) return buf;
+    j.images = j.images.map(function () { return { uri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==' }; });
+    var t = new TextEncoder().encode(JSON.stringify(j)), pad = Math.ceil(t.length / 4) * 4, rest = new Uint8Array(buf, 20 + n);
+    var out = new Uint8Array(20 + pad + rest.length), o = new DataView(out.buffer); out.fill(32, 20, 20 + pad);
+    out.set(new Uint8Array(buf, 0, 20)); o.setUint32(8, out.length, true); o.setUint32(12, pad, true); out.set(t, 20); out.set(rest, 20 + pad);
+    return out.buffer;
+  }
+  function inSpin(o) { for (var p = o; p; p = p.parent) if (p.name === 'Spin') return true; return false; }
+  // Räder: von Hand gewählt (wheelParts/steerParts) → sonst nach der Form (GlbFix.findWheels) → sonst nach Namen
+  // (byName, zweiter Durchlauf mit dem unzerlegten Modell; auch für stark eingeschlagen modellierte Räder)
+  function prepare(scene, e) { return prepareWith(scene, e, false); }
+  function prepareWith(scene, e, byName) {
     var v = vehicle(e.key);
     // kurzzeitig gespeichert: frontWheelParts = lenkt und dreht
     if (Array.isArray(v.frontWheelParts) && !Array.isArray(v.steerParts))
       v = Object.assign({}, v, { steerParts: v.frontWheelParts.slice(), wheelParts: (v.wheelParts || []).concat(v.frontWheelParts) });
-    // eigene Räder: ausdrücklich gewählte Radteile, sonst die gewählten Felgen (plus Reifen) – dann dreht nur das
-    var own = Array.isArray(v.wheelParts) || Array.isArray(v.steerParts) || (Array.isArray(v.rimParts) && v.rimParts.length > 0);
-    if (root.GlbFix) GlbFix.prepare(scene, { wheels: !own, straight: v.straight !== false, align: true });
+    // Felgen-Auswahl (rimParts) färbt nur; Räder baut sie erst, wenn die Form-Erkennung nichts findet
+    var hand = Array.isArray(v.wheelParts) || Array.isArray(v.steerParts), rimPick = Array.isArray(v.rimParts) && v.rimParts.length > 0;
+    var raw = null, det = null;
+    if (byName) { GlbFix.nameWheels(scene, v.straight !== false); GlbFix.colours(scene); }
+    else if (root.GlbFix) {
+      GlbFix.prepare(scene, { wheels: false, straight: v.straight !== false, align: true });
+      if (!hand && !rimPick) raw = scene.children.map(function (c) { return c.clone(); });   // Geometrie bleibt geteilt
+    }
     splitIslands(scene);
     // feste Schlüssel je Material (Name, sonst Reihenfolge) – für die Auswahl im Car editor
     var all = [], seen = {}, names = {};
@@ -573,7 +623,7 @@
       n++; pk[base] = (pk[base] || 0) + 1;
       o.userData.pkey = pk[base] > 1 ? base + '~' + pk[base] : base;
     });
-    if (!own) adoptWheelPieces(scene);
+    if (byName) adoptWheelPieces(scene);
     // „Split a part“ im Car editor: einzelne Teile fein zerlegen (an harten Kanten/UV-Nähten, ohne Verschweißen);
     // Stücke heißen <Teil>.<n>; Auswahlen auf das ganze Teil gelten für alle Stücke, Stücke ohne Zerlegung fürs ganze Teil
     var kids = {}, exists = {}, splitFail = {}, cutKids = {};
@@ -662,8 +712,28 @@
     }
     v = Object.assign({}, v, { paintParts: norm(v.paintParts), rimParts: norm(v.rimParts), wheelParts: norm(v.wheelParts), steerParts: norm(v.steerParts), axleParts: norm(v.axleParts),
       zones: Array.isArray(v.zones) ? v.zones.map(function (z) { return Object.assign({}, z, { parts: norm(z.parts) }); }) : v.zones });
-    var wheelKeys = Array.isArray(v.wheelParts) || Array.isArray(v.steerParts) ? (v.wheelParts || []) : null;
-    if (!wheelKeys && own) {
+    var wheelKeys = hand ? (v.wheelParts || []) : null, steerKeys = v.steerParts || [];
+    if (hand && wheelKeys.length && root.GlbFix) {
+      // eigene Auswahl: vergessene Bremsscheiben drehen trotzdem mit – nur an Rädern, von denen schon etwas rollt;
+      // wer eine Scheibe stehen lassen will, nimmt sie zu den Achsteilen („Pick axle parts“)
+      try {
+        var has = {}, axle = v.axleParts || []; wheelKeys.forEach(function (k) { has[k] = 1; });
+        var add = []; GlbFix.findWheels(scene, { len: e.len, front: e.front, flip: v.flip }).wheels.forEach(function (w) {
+          if (w.roll.some(function (k) { return has[k]; })) w.discs.forEach(function (k) { if (!has[k] && axle.indexOf(k) < 0) add.push(k); });
+        });
+        wheelKeys = wheelKeys.concat(add);
+      } catch (err) { if (root.console) console.warn('ToyCars: brake disc check failed', err); }
+    }
+    if (!hand && !byName && root.GlbFix) {
+      try { det = GlbFix.findWheels(scene, { len: e.len, front: e.front, flip: v.flip }); } catch (err) { det = null; if (root.console) console.warn('ToyCars: wheel detection failed', err); }
+      if (det && det.ok) { wheelKeys = det.roll; steerKeys = det.steer; }
+      else if (raw) {   // zurück auf das unzerlegte Modell, Räder nach Namen
+        while (scene.children.length) scene.remove(scene.children[0]);
+        raw.forEach(function (c) { scene.add(c); });
+        return prepareWith(scene, e, true);
+      }
+    }
+    if (!wheelKeys && rimPick) {
       // Felgen + Reifen (Material heißt tire/tyre/reifen/rubber, nicht Dichtungen/Leisten)
       wheelKeys = v.rimParts.slice();
       scene.traverse(function (o) {
@@ -672,7 +742,11 @@
         if (/tire|tyre|reifen|rubber|whitewall/i.test(nm) && !/trim|seal|strip|window|door/i.test(nm)) wheelKeys.push(o.userData.pkey);
       });
     }
-    var ownWheels = own && wheelKeys && (wheelKeys.length || (v.steerParts || []).length) ? buildWheels(scene, wheelKeys, v.steerParts || []) : 0;
+    var ownWheels = wheelKeys && (wheelKeys.length || steerKeys.length) ? buildWheels(scene, wheelKeys, steerKeys) : 0;
+    if (det && det.ok) {   // Felgen im Lack-Material bekommen wie bisher ein eigenes (getrennt färbbar)
+      scene.userData.wheels = []; scene.traverse(function (o) { if (/^Wheel /.test(o.name || '')) scene.userData.wheels.push({ pivot: o }); });
+      GlbFix.colours(scene);
+    }
     trueAxles(scene, v.straight);   // eigene und automatische Räder: Drehachse = echte Radachse (kein Eiern)
     var ud = scene.userData;
     ud.modelRoot = true;   // Car editor „Cut a part“: Schnittebene in den Koordinaten dieses Knotens
@@ -710,13 +784,14 @@
       if (ms.some(function (m) { return m && autoPaint[m.uuid]; })) autoPaintParts.push(o.userData.pkey);
       if (ms.some(function (m) { return m && autoRim[m.uuid]; })) autoRimParts.push(o.userData.pkey);
     });
-    META[e.key] = { all: all, paint: paint, rim: rim, zones: zones, norm: norm, kids: kids, twin: twin, splitFail: splitFail, cutKids: cutKids, autoPaintParts: autoPaintParts, autoRimParts: autoRimParts, wheels: ownWheels || (ud.wheels || []).length };
+    if (det && det.ok) autoRimParts = det.rims.slice();
+    META[e.key] = { det: det, wheelMode: hand ? 'hand' : det && det.ok ? 'shape' : byName ? 'name' : 'rims', all: all, paint: paint, rim: rim, zones: zones, norm: norm, kids: kids, twin: twin, splitFail: splitFail, cutKids: cutKids, autoPaintParts: autoPaintParts, autoRimParts: autoRimParts, wheels: ownWheels || (ud.wheels || []).length };
     markUnsprung(scene, v.axleParts);
     if (!EDIT) mergeStatic(scene);   // im Editor einzeln lassen: Teile müssen anklickbar bleiben
     scene.updateMatrixWorld(true);
     // Längsachse und Front-Schätzung wie bisher über Box3 (sonst kippt bei knappen Überhängen die Fahrtrichtung)
     var box = new THREE.Box3().setFromObject(scene), size = new THREE.Vector3(); box.getSize(size);
-    var lx = size.x >= size.z, front = e.front || 0;
+    var lx = size.x >= size.z, front = e.front || (det && det.ok ? det.dir : 0);
     if (!front) {
       // kürzerer Überhang vorn: Radmitten gegen die Fahrzeugenden
       var ws = []; scene.traverse(function (o) { if (/^Wheel /.test(o.name || '')) ws.push(o); });
@@ -742,7 +817,7 @@
     var car = new THREE.Group(); car.add(body); car.name = e.key; car.updateMatrixWorld(true);
     car.userData.dims = { L: size.x, B: bodyL * k, W: size.z, H: size.y, belt: size.y * 0.62 };
     car.userData.key = e.key;
-    delete ud.wheels; delete ud.paintMats; delete ud.rimMats; delete ud.rimFromPaint;
+    delete ud.wheels; delete ud.paintMats; delete ud.rimMats;
     var rd = rideOf(e.key); applyRide(car, rd.f, rd.r);
     return car;
   }
@@ -1339,7 +1414,7 @@
   function random() { var m = MODELS[Math.floor(Math.random() * MODELS.length)], p = pickPaint(m); return { model: m, color: p.c }; }
 
   root.ToyCars = {
-    ready: ready, build: build, dims: dims, pickPaint: pickPaint, paintAt: paintAt, random: random, applyCustom: applyCustom, prepare: prepare,
+    ready: ready, build: build, dims: dims, pickPaint: pickPaint, paintAt: paintAt, random: random, applyCustom: applyCustom, prepare: prepare, detectWheels: detectWheels, checkWheels: checkWheels,
     meta: function (k) { return META[k]; }, editMode: function (on) { EDIT = !!on; },
     forget: function (k) { delete TPL[k]; delete loading[k]; delete SEATS[k]; var i = MODELS.indexOf(k); if (i >= 0) MODELS.splice(i, 1); },
     paintTemplate: paintTemplate, has: function (k) { return !!BYKEY[k] || !!TPL[k]; }, catalog: function () { return CATALOG; },

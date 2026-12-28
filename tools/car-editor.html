@@ -72,6 +72,29 @@
     #status { min-height: 20px; margin: 8px 0 0; }
     #status.ok { color: var(--ok); }
     #status.err { color: var(--danger); }
+    /* Räder: Farblegende und „Wheel check“ */
+    .key-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+    .key-list li { display: flex; gap: 8px; align-items: center; }
+    .key-dot { width: 16px; height: 16px; border-radius: 4px; border: 1px solid #fff; flex: none; }
+    .key-dot.k-roll { background: #ff8a1f; }
+    .key-dot.k-both { background: #3ddc84; }
+    .key-dot.k-steer { background: #2f9bff; }
+    .key-dot.k-fixed { background: #d94dff; }
+    .key-dot.k-ask { background: #ffd21f; }
+    .state { border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 6px; padding: 6px 10px; margin: 6px 0; font-size: 13px; }
+    .state[data-level="good"] { border-left-color: var(--ok); }
+    .state[data-level="check"] { border-left-color: var(--accent); }
+    .state[data-level="none"] { border-left-color: var(--danger); }
+    details.by-hand { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; margin: 8px 0; }
+    details.by-hand > summary { cursor: pointer; min-height: 28px; line-height: 28px; }
+    summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .check-list { list-style: none; margin: 8px 0 0; padding: 0; }
+    .check-list li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding: 5px 0; font-size: 13px; }
+    .light { display: inline-block; border-radius: 10px; padding: 1px 8px; font-weight: 700; font-size: 12px; text-align: center; color: #10151f; background: var(--muted); }
+    .light[data-level="good"] { background: var(--ok); }
+    .light[data-level="check"] { background: var(--accent); }
+    .light[data-level="none"] { background: var(--danger); }
+    .check-list .why { display: block; color: var(--muted); font-size: 12px; }
     .sticky { position: sticky; bottom: 0; background: var(--panel); padding: 10px 0 4px; border-top: 1px solid var(--line); }
     [hidden] { display: none !important; }
     @media (max-width: 900px) {
@@ -171,6 +194,14 @@
         <p class="muted small-text">Saved with “Save”. Marked cars show up in the Car overview under “Needs rework”.</p>
       </section>
 
+      <section aria-labelledby="h-wcheck">
+        <h2 id="h-wcheck">Wheel check</h2>
+        <p class="muted small-text">Checks the wheels of every car, so you only open the ones that need a look. Loads all models once (about 8 MB each).</p>
+        <div class="row"><button type="button" id="checkAll">Check all cars</button></div>
+        <p class="small-text" id="checkInfo" role="status"></p>
+        <ul class="check-list" id="checkList"></ul>
+      </section>
+
       <section aria-labelledby="h-paints">
         <h2 id="h-paints">Colour sets</h2>
         <p class="muted small-text">Each set is a paint plus matching zone colours (rims, interior …). The effects pick one set per car; a higher weight makes it more frequent. “Original” keeps the model's own colour. No sets = always original. Zones without their own colour in a set use the zone colour below.</p>
@@ -187,6 +218,8 @@
         <div id="zones"></div>
         <div class="row">
           <button type="button" id="addZone">Add zone</button>
+          <button type="button" id="findRims">Find rims</button>
+          <button type="button" id="rimsUndo" class="small" hidden>Undo “Find rims”</button>
         </div>
         <div class="row">
           <input type="checkbox" id="clickGlass" checked>
@@ -226,14 +259,28 @@
           <label for="straight">Set turned front wheels straight</label>
         </div>
         <h3 class="sub3">Wheels</h3>
-        <p class="muted small-text">If the wheels turn together with other parts (e.g. the bonnet) or a truck has more axles: pick the wheel parts yourself – tyre, rim, brake. They are grouped into wheels by position; only they turn. Two separate picks, a part may be in both: “Pick rolling parts” = what turns while driving (tyres, rims – not the brake calipers); “Pick steering parts” = what turns with the steering (front tyres and rims plus their brake calipers). A wheel steers as soon as one of its parts steers. Without steering parts the foremost axle steers. Colours: green = rolls and steers, orange = rolls only, blue = steers only.</p>
+        <p class="state" id="wheelState"></p>
+        <p class="muted small-text">The wheels are found by their shape: tyres and rims turn, brake calipers stay still, the front axle steers. “Detect wheels” shows the result in colour – click a part that is wrong to switch it between turning and fixed. Press the button again when it looks right, then save.</p>
+        <div class="row">
+          <button type="button" id="wheelMark" aria-pressed="false">Detect wheels</button>
+          <button type="button" id="wheelUndo" class="small" disabled>Undo last change</button>
+          <button type="button" id="wheelAuto" class="small">Automatic wheels</button>
+        </div>
+        <ul class="key-list" id="wheelKey" hidden>
+          <li><span class="key-dot k-roll"></span>Turns</li>
+          <li><span class="key-dot k-both"></span>Turns and steers (front axle)</li>
+          <li><span class="key-dot k-steer"></span>Steers only (front brake caliper)</li>
+          <li><span class="key-dot k-fixed"></span>Inside a wheel, stays still</li>
+          <li><span class="key-dot k-ask"></span>Turns, but not sure – please check</li>
+        </ul>
+        <details class="by-hand">
+          <summary>Pick wheels by hand</summary>
+        <p class="muted small-text">If the wheels turn together with other parts (e.g. the bonnet) or a truck has more axles: pick the wheel parts yourself – tyre, rim, brake. They are grouped into wheels by position; only they turn. Two separate picks, a part may be in both: “Pick rolling parts” = what turns while driving (tyres, rims – not the brake calipers; brake discs turn by themselves, add one to the axle parts to keep it still); “Pick steering parts” = what turns with the steering (front tyres and rims plus their brake calipers). A wheel steers as soon as one of its parts steers. Without steering parts the foremost axle steers. Colours: green = rolls and steers, orange = rolls only, blue = steers only.</p>
         <div class="row" role="group" aria-label="Wheel parts">
           <button type="button" id="pickWheel" aria-pressed="false">Pick rolling parts</button>
           <button type="button" id="pickFront" aria-pressed="false">Pick steering parts</button>
-          <button type="button" id="wheelAuto" class="small">Automatic wheels</button>
         </div>
-        <div class="row" role="group" aria-label="Undo or clear wheel picks">
-          <button type="button" id="wheelUndo" class="small" disabled>Undo last pick</button>
+        <div class="row" role="group" aria-label="Clear wheel picks">
           <button type="button" id="clearRoll" class="small">Clear rolling parts</button>
           <button type="button" id="clearSteer" class="small">Clear steering parts</button>
         </div>
@@ -246,6 +293,7 @@
         </div>
         <p class="muted small-text">“Add missing pieces”: some models split a tyre or rim into several pieces. If only some of them are picked, the rest stands still while the wheel turns and it looks wobbly – this adds the pieces of the same part that sit inside a picked wheel.</p>
         <p class="small-text" id="wheelList"></p>
+        </details>
         <div class="row">
           <input type="checkbox" id="smoothWheels">
           <label for="smoothWheels">Smooth wheel shading (rounder look for wheels that show every facet)</label>
@@ -617,7 +665,9 @@
       }
 
       // ── Fahrzeug ──
-      var picking = null;   // 'wheel' | 'steer' | 'split' | 'cut' | 'zone:<id>' | null
+      // „Detect wheels“: letztes Ergebnis, Teile in einem Rad, noch unsichere Teile
+      var wheelDet = null, wheelIn = {}, wheelAsk = [], afterLoad = null;
+      var picking = null;   // 'mark' | 'wheel' | 'steer' | 'split' | 'cut' | 'zone:<id>' | null
       var splitCheck = null;   // zuletzt geteiltes Teil: nach dem Neuladen prüfen, ob es zerfallen ist
       function partKeys(which) {
         var m = TC.meta(cur.key) || {};
@@ -637,7 +687,7 @@
           car.traverse(function (o) { if (o.isMesh && zp.parts.indexOf(o.userData.pkey) >= 0) o.material = yellow; });
         }
         car.position.y = tpl.userData.dims.H / 2;   // Mitte im Auto → Räder auf den Boden
-        if (picking === 'wheel' || picking === 'steer') {
+        if (picking === 'wheel' || picking === 'steer' || picking === 'mark') {
           var orange = show.orange || (show.orange = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xff8a1f).convertSRGBToLinear(), roughness: 0.5 }));
           var green = show.green || (show.green = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x3ddc84).convertSRGBToLinear(), roughness: 0.5 }));
           var blue = show.blue || (show.blue = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x2f9bff).convertSRGBToLinear(), roughness: 0.5 }));
@@ -645,8 +695,12 @@
             if (!o.isMesh) return;
             var st = (def.steerParts || []).indexOf(o.userData.pkey) >= 0, ro = (def.wheelParts || []).indexOf(o.userData.pkey) >= 0;
             if (st && ro) o.material = green; else if (ro) o.material = orange; else if (st) o.material = blue;
+            if (picking === 'mark' && wheelDet) {
+              if (ro && wheelAsk.indexOf(o.userData.pkey) >= 0) o.material = show.yellow || (show.yellow = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xffd21f).convertSRGBToLinear(), roughness: 0.5 }));
+              else if (!ro && !st && wheelIn[o.userData.pkey]) o.material = show.pink || (show.pink = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xd94dff).convertSRGBToLinear(), roughness: 0.5 }));
+            }
             // gewählte Teile ausblenden: dahinter liegende Stücke werden anklickbar
-            if ($('hidePicked').checked && (picking === 'wheel' ? ro : st)) o.visible = false;
+            if ($('hidePicked').checked && picking !== 'mark' && (picking === 'wheel' ? ro : st)) o.visible = false;
           });
           // Fahrhöhe auch beim Wählen: noch keine Radgruppen – Achsen aus den gewählten Teilen, diese bleiben am Boden
           var rv = rideVal(), picked = (def.wheelParts || []).concat(def.steerParts || []);
@@ -804,7 +858,7 @@
       function load(key, keepView) {
         cur = list.filter(function (e) { return e.key === key; })[0];
         if (!cur) return;
-        if (!keepView) { wheelHist = []; $('wheelUndo').disabled = true; axleHist = []; $('axleUndo').disabled = true; }   // anderes Auto: kein Rückgängig in fremde Räder
+        if (!keepView) { if (picking === 'mark' || picking === 'wheel' || picking === 'steer') setMarkOff(); afterLoad = null; wheelDet = null; rimsPrev = null; $('rimsUndo').hidden = true; wheelHist = []; $('wheelUndo').disabled = true; axleHist = []; $('axleUndo').disabled = true; }   // anderes Auto: kein Rückgängig in fremde Räder
         def = clone(TC.vehicle(cur.key)); def.paints = Array.isArray(def.paints) ? def.paints : []; def.zones = Array.isArray(def.zones) ? def.zones : [];
         if (Array.isArray(def.frontWheelParts) && !def.steerParts) {   // alt: Vorderrad = lenkt und dreht
           def.steerParts = def.frontWheelParts.slice(); def.wheelParts = (def.wheelParts || []).concat(def.frontWheelParts);
@@ -834,8 +888,9 @@
           listParts();
           var nw = 0; t.traverse(function (o) { if (/^Wheel /.test(o.name)) nw++; });
           $('steerInfo').textContent = nw >= 4 ? 'Wheels are separate parts (' + nw + '), set straight on loading.' : 'Wheels are not separate on this model – steering has no effect.';
+          var al = afterLoad; afterLoad = null; if (al) al();
           show();
-        }).catch(function () { $('msg').textContent = 'Could not load this model.'; });
+        }).catch(function () { afterLoad = null; $('msg').textContent = 'Could not load this model.'; });
       }
       function fill() {
         $('pick').value = cur.key;
@@ -1029,7 +1084,12 @@
       // ── Teile per Klick wählen ──
       function listParts() {
         if (!cur || !TC.meta(cur.key)) return;
-        var nf = (def.steerParts || []).length;
+        var nf = (def.steerParts || []).length, mw = TC.meta(cur.key), own = !!def.wheelParts || nf > 0, lv, tx;
+        if (picking === 'mark') { lv = wheelDet && wheelDet.ok ? wheelDet.rating : 'none'; tx = markText(); }
+        else if (own) { lv = mw.wheels >= 4 ? 'good' : 'check'; tx = 'Own picks: ' + (mw.wheels || 0) + ' wheels.'; }
+        else if (mw.wheelMode === 'shape') { lv = mw.det.rating; tx = 'Automatic: ' + mw.wheels + ' wheels found. ' + (lv === 'good' ? 'Looks good.' : 'Check: ' + mw.det.notes.join('; ') + '.'); }
+        else { lv = mw.wheels >= 4 ? 'check' : 'none'; tx = mw.wheels ? 'Automatic: ' + mw.wheels + ' wheels found by part names only – check that they turn.' : 'No wheels found – pick them by hand.'; }
+        $('wheelState').dataset.level = lv; $('wheelState').textContent = tx;
         $('wheelList').textContent = def.wheelParts || nf ? 'Own wheels: ' + (def.wheelParts || []).length + ' rolling parts, ' + (nf ? nf + ' steering parts, ' : 'foremost axle steers, ') + (TC.meta(cur.key).wheels || 0) + ' wheels built.' : 'Automatic wheels (' + (TC.meta(cur.key).wheels || 0) + ' found).';
       }
       // Modell mit geänderten Einstellungen neu aufbereiten (Räder, Richtung …), Eingaben behalten
@@ -1043,23 +1103,144 @@
       function setPick(w) {
         var was = picking;
         picking = picking === w ? null : w;
+        $('wheelMark').setAttribute('aria-pressed', String(picking === 'mark')); $('wheelMark').textContent = picking === 'mark' ? 'Done – use these wheels' : 'Detect wheels'; $('wheelKey').hidden = picking !== 'mark';
         $('pickWheel').setAttribute('aria-pressed', String(picking === 'wheel')); $('pickFront').setAttribute('aria-pressed', String(picking === 'steer')); $('pickSplit').setAttribute('aria-pressed', String(picking === 'split'));
         $('pickCut').setAttribute('aria-pressed', String(picking === 'cut')); if (picking !== 'cut') cutCancel();
         $('pickDriver').setAttribute('aria-pressed', String(picking === 'driver')); $('pickAxle').setAttribute('aria-pressed', String(picking === 'axle'));
         canvas.classList.toggle('picking', !!picking); zones();
         if (was === 'axle' && picking !== 'axle') { reprepare({}); return; }   // Achsteile anwenden (Fahrhöhe neu)
-        var wheelMode = function (x) { return x === 'wheel' || x === 'steer'; };
+        var wheelMode = function (x) { return x === 'wheel' || x === 'steer' || x === 'mark'; };
         if (wheelMode(picking) && !wheelMode(was)) {
           // eigene Räder: ohne Räder neu laden, damit die Teile ganz und anklickbar sind (Räder entstehen beim Verlassen)
+          if (picking === 'mark') { markEnter(); afterLoad = markDetect; }
+          else handStart();
           def.wheelParts = def.wheelParts || [];
           reprepare({ wheelParts: [], steerParts: undefined, frontWheelParts: undefined }); return;
         }
         if (wheelMode(was) && !wheelMode(picking)) {   // Räder aufbauen
+          if (wheelKeep()) { wheelDet = null; reprepare({ wheelParts: def.wheelParts, steerParts: def.steerParts, frontWheelParts: undefined }); return; }
+          wheelDet = null;
           reprepare({ wheelParts: (def.wheelParts || []).slice(), steerParts: def.steerParts && def.steerParts.length ? def.steerParts.slice() : undefined, frontWheelParts: undefined }); return;
         }
-        // gewählte Felgen sind die Räder (drehen/lenken allein): nach dem Wählen neu aufbauen
+        if (picking === 'mark') { markEnter(); markDetect(); }
         show();
       }
+      // ── „Detect wheels“: Räder nach der Form suchen, farbig zeigen, einzelne Teile per Klick umschalten ──
+      var markBefore = null;
+      // Ergebnis der Erkennung unverändert → bei der Automatik bleiben (keine Teile-Listen speichern); nichts gefunden →
+      // zurück zum Stand davor. true = def ist fertig
+      function wheelKeep() {
+        if (!wheelDet) return false;
+        if (!wheelDet.ok) { if (!markBefore) return false; def.wheelParts = markBefore.w; def.steerParts = markBefore.s; }
+        else if (sameKeys(def.wheelParts, wheelDet.roll) && sameKeys(def.steerParts, wheelDet.steer)) { delete def.wheelParts; delete def.steerParts; }
+        else return false;
+        return true;
+      }
+      function sameKeys(a, b) { a = a || []; b = b || []; if (a.length !== b.length) return false; var h = {}; a.forEach(function (k) { h[k] = 1; }); return b.every(function (k) { return h[k]; }); }
+      function markEnter() { markBefore = { w: def.wheelParts, s: def.steerParts }; wheelUndoPush(true); }
+      function markDetect() {
+        wheelDet = TC.detectWheels(tpl, cur); wheelIn = {}; wheelAsk = wheelDet.unsure.slice();
+        wheelDet.roll.concat(wheelDet.fixed, wheelDet.steer).forEach(function (k) { wheelIn[k] = 1; });
+        if (wheelDet.ok) { def.wheelParts = wheelDet.roll.slice(); def.steerParts = wheelDet.steer.slice(); }
+        listParts();
+        say(wheelDet.ok ? 'Wheels detected – click wrong parts, then press “Done – use these wheels”.' : 'Could not find the wheels by shape. Use “Pick wheels by hand”.', wheelDet.ok ? 'ok' : 'err');
+      }
+      // von Hand wählen beginnt mit dem, was die Automatik gefunden hat – nur noch korrigieren statt alles anklicken
+      function handStart() {
+        if (def.wheelParts || (def.steerParts && def.steerParts.length)) return;
+        afterLoad = function () {
+          var d = TC.detectWheels(tpl, cur); if (!d.ok) return;
+          wheelDet = d; wheelIn = {}; wheelAsk = []; def.wheelParts = d.roll.slice(); def.steerParts = d.steer.slice(); listParts();
+        };
+      }
+      function setMarkOff() {
+        picking = null; wheelDet = null; afterLoad = null; $('pickWheel').setAttribute('aria-pressed', 'false'); $('pickFront').setAttribute('aria-pressed', 'false'); $('wheelMark').setAttribute('aria-pressed', 'false'); $('wheelMark').textContent = 'Detect wheels'; $('wheelKey').hidden = true; canvas.classList.remove('picking');
+      }
+      function markText() {
+        if (!wheelDet) return 'Looking for wheels …';
+        if (!wheelDet.ok) return 'Not found by shape: ' + (wheelDet.notes.join('; ') || 'no round parts on the ground') + '.';
+        return wheelDet.wheels.length + ' wheels, ' + (def.wheelParts || []).length + ' parts turn, ' + (def.steerParts || []).length + ' steer.' + (wheelDet.notes.length ? ' Check: ' + wheelDet.notes.join('; ') + '.' : ' Looks good.');
+      }
+      // dasselbe Teil an allen Rädern: gleiche Eckenzahl, gleiche Stelle relativ zur Radmitte (Gegenseite gespiegelt)
+      function wheelMates(key) {
+        var P = [], me = null, d = wheelDet; tpl.updateMatrixWorld(true);
+        tpl.traverse(function (o) {
+          if (!o.isMesh || !o.userData.pkey) return;
+          var c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()), q = { k: o.userData.pkey, n: o.geometry.attributes.position.count, x: c.x * d.scale, y: c.y * d.scale, z: (c.z - d.mid) * d.scale };
+          P.push(q); if (q.k === key) me = q;
+        });
+        var out = [key]; if (!me) return out;
+        function home(q) { var b = null, bd = 1e9; d.wheels.forEach(function (w) { var e = Math.hypot(q.x - w.x, q.z - w.z); if (e < bd) { bd = e; b = w; } }); return b; }
+        var w0 = home(me), s0 = w0.z > 0 ? 1 : -1;
+        d.wheels.forEach(function (w) {
+          if (w === w0) return;
+          var s1 = w.z > 0 ? 1 : -1, best = null, bd = 0.04;
+          P.forEach(function (q) {
+            if (q.n !== me.n || home(q) !== w) return;
+            var e = Math.hypot((q.x - w.x) - (me.x - w0.x), (q.y - me.y), (q.z - w.z) * s1 - (me.z - w0.z) * s0); if (e < bd) { bd = e; best = q.k; }
+          });
+          if (best && out.indexOf(best) < 0) out.push(best);
+        });
+        return out;
+      }
+      function markClick(hit, key) {
+        if (!wheelDet || !wheelDet.ok) return;
+        if (!wheelIn[key]) { say('Not a wheel part: ' + key + '. Use “Pick wheels by hand” to add parts outside the wheels.'); return; }
+        wheelUndoPush();
+        var R = def.wheelParts.slice(), on = R.indexOf(key) < 0, L = brushKeys(hit, key) || ($('allWheels').checked ? wheelMates(key) : [key]);
+        L = L.filter(function (k) { return wheelIn[k]; });
+        L.forEach(function (k) { var j = R.indexOf(k); if (on && j < 0) R.push(k); if (!on && j >= 0) R.splice(j, 1); });
+        wheelAsk = wheelAsk.filter(function (k) { return L.indexOf(k) < 0; });
+        def.wheelParts = R; listParts(); show();
+        say((on ? 'Turns now: ' : 'Stays still now: ') + key + (L.length > 1 ? ' (+' + (L.length - 1) + ' more)' : ''));
+      }
+      $('wheelMark').addEventListener('click', function () { setPick('mark'); });
+      // ── „Find rims“: Farbbereich „Rims“ mit den erkannten Felgenteilen füllen ──
+      var rimsPrev = null;
+      $('findRims').addEventListener('click', function () {
+        if (!tpl) return;
+        var m = TC.meta(cur.key) || {}, d = m.det && m.det.ok ? m.det : TC.detectWheels(tpl, cur);
+        if (!d.ok || !d.rims.length) { say('No rims found on this car – pick them by hand in the zone “Rims”.', 'err'); return; }
+        var z = def.zones.filter(function (q) { return q.id === 'rim'; })[0], h = {};
+        if (!z) { z = { id: 'rim', name: 'Rims', c: null, f: 'satin', parts: [] }; def.zones.unshift(z); }
+        rimsPrev = { parts: (z.parts || []).slice(), others: def.zones.filter(function (q) { return q !== z; }).map(function (q) { return { id: q.id, parts: q.parts.slice() }; }) };
+        d.rims.forEach(function (k) { h[k] = 1; });
+        // ein Teil gehört zu einem Bereich: selbst angelegte Bereiche (Schrauben, Kappen …) behalten ihre Teile
+        def.zones.forEach(function (q) { if (q !== z) (q.parts || []).forEach(function (k) { delete h[k]; }); });
+        z.parts = Object.keys(h); $('rimsUndo').hidden = false; zones(); show();
+        say('Rims: ' + z.parts.length + ' parts. Pick a colour for the zone “Rims”, then save.', 'ok');
+      });
+      $('rimsUndo').addEventListener('click', function () {
+        var z = def.zones.filter(function (q) { return q.id === 'rim'; })[0]; if (!rimsPrev || !z) return;
+        z.parts = rimsPrev.parts; rimsPrev = null; $('rimsUndo').hidden = true; zones(); show(); say('Rims back to the parts from before.'); $('findRims').focus();
+      });
+      // ── „Wheel check“: alle Autos nacheinander prüfen, Auffällige zuerst ──
+      var LEVEL = { good: 'Good', check: 'Check', none: 'No wheels', fail: 'Failed' }, MODE = { hand: 'own picks', shape: 'automatic', name: 'by part names', rims: 'from the rim picks' };
+      $('checkAll').addEventListener('click', function () {
+        var btn = $('checkAll'), res = [], i = 0; if (btn.disabled) return;
+        btn.disabled = true; $('checkList').textContent = '';
+        function row(q) {
+          var li = el('li'), t = el('span', null, q.e.brand + ' – ' + (TC.vehicle(q.e.key).label || q.e.name)), b = el('button', 'small', 'Open'), l = el('span', 'light', LEVEL[q.level]);
+          l.dataset.level = q.level === 'fail' ? 'none' : q.level;
+          t.appendChild(el('span', 'why', (q.wheels ? q.wheels + ' wheels, ' + MODE[q.mode] : '') + (q.notes.length ? (q.wheels ? ': ' : '') + q.notes.join('; ') : '')));
+          b.type = 'button'; b.setAttribute('aria-label', 'Open ' + q.e.brand + ' ' + q.e.name);
+          b.addEventListener('click', function () { load(q.e.key); $('wheelMark').scrollIntoView({ block: 'center' }); $('wheelMark').focus({ preventScroll: true }); });
+          li.append(l, t, b); return li;
+        }
+        function next() {
+          if (i >= list.length) {
+            var rank = { none: 0, fail: 0, check: 1, good: 2 }; res.sort(function (a, b) { return rank[a.level] - rank[b.level]; });
+            $('checkList').append.apply($('checkList'), res.map(row));
+            var bad = res.filter(function (q) { return q.level !== 'good'; }).length;
+            $('checkInfo').textContent = bad ? bad + ' of ' + res.length + ' cars need a look.' : 'All ' + res.length + ' cars look good.';
+            btn.disabled = false; btn.textContent = 'Check again'; return;
+          }
+          var e = list[i++]; $('checkInfo').textContent = 'Checking ' + i + ' of ' + list.length + ' …';
+          TC.checkWheels(e).catch(function () { return { level: 'fail', mode: '', wheels: 0, notes: ['model could not be loaded'] }; })
+            .then(function (q) { q.e = e; res.push(q); setTimeout(next, 0); });
+        }
+        next();
+      });
       $('pickWheel').addEventListener('click', function () { setPick('wheel'); });
       $('hidePicked').addEventListener('change', show);
       // automatisch erkannte Achsteile (beim Aufbau markiert) als Startliste für die eigene Auswahl
@@ -1087,18 +1268,19 @@
         axleFill(); say('Axle parts: undone.');
       });
       var wheelHist = [];
-      function wheelUndoPush() {
-        wheelHist.push({ w: (def.wheelParts || []).slice(), s: def.steerParts ? def.steerParts.slice() : undefined });
+      function wheelUndoPush(pre) {
+        wheelHist.push({ pre: pre === true, w: def.wheelParts ? def.wheelParts.slice() : undefined, s: def.steerParts ? def.steerParts.slice() : undefined });
         if (wheelHist.length > 50) wheelHist.shift();
         $('wheelUndo').disabled = false;
       }
       function wheelRebuild() {
         listParts();
-        if (picking === 'wheel' || picking === 'steer') show();
-        else reprepare({ wheelParts: (def.wheelParts || []).slice(), steerParts: def.steerParts && def.steerParts.length ? def.steerParts.slice() : undefined, frontWheelParts: undefined });
+        if (picking === 'wheel' || picking === 'steer' || picking === 'mark') show();
+        else reprepare({ wheelParts: def.wheelParts ? def.wheelParts.slice() : undefined, steerParts: def.steerParts && def.steerParts.length ? def.steerParts.slice() : undefined, frontWheelParts: undefined });
       }
       $('wheelUndo').addEventListener('click', function () {
         var h = wheelHist.pop(); if (!h) return;
+        if (h.pre && picking === 'mark') setMarkOff();   // Stand vor „Detect wheels“
         def.wheelParts = h.w; if (h.s) def.steerParts = h.s; else delete def.steerParts;
         $('wheelUndo').disabled = !wheelHist.length; wheelRebuild(); say('Undone.');
       });
@@ -1167,7 +1349,7 @@
         reprepare({ cutParts: def.cutParts.slice() }); say('Cut: ' + done + ' – now pick the pieces (' + done + '|a, ' + done + '|b).');
       }
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && picking === 'cut' && cutState) { e.preventDefault(); cutCancel(); say('Cut cancelled.'); } });
-      $('wheelAuto').addEventListener('click', function () { delete def.wheelParts; delete def.steerParts; delete def.frontWheelParts; picking = null; $('pickWheel').setAttribute('aria-pressed', 'false'); $('pickFront').setAttribute('aria-pressed', 'false'); canvas.classList.remove('picking'); reprepare({ wheelParts: undefined, steerParts: undefined, frontWheelParts: undefined }); });
+      $('wheelAuto').addEventListener('click', function () { wheelUndoPush(); setMarkOff(); delete def.wheelParts; delete def.steerParts; delete def.frontWheelParts; picking = null; $('pickWheel').setAttribute('aria-pressed', 'false'); $('pickFront').setAttribute('aria-pressed', 'false'); canvas.classList.remove('picking'); reprepare({ wheelParts: undefined, steerParts: undefined, frontWheelParts: undefined }); });
       $('texOff').addEventListener('change', function () { def.texOff = $('texOff').checked; show(); });
       // ── Fahrhöhe je Achse (def.ride = {f, r} in cm): Vorlage direkt anpassen, Vorschau neu ──
       function rideVal() { var r = def.ride || {}; return { f: +r.f || 0, r: +r.r || 0 }; }
@@ -1326,6 +1508,7 @@
           (bA || [key].concat(mateA ? [mateA] : [])).forEach(function (k2) { var j = A.indexOf(k2); if (ja >= 0) { if (j >= 0) A.splice(j, 1); } else if (j < 0) A.push(k2); });
           axleUndoPush(); def.axleParts = A; axleFill(); show(); say((ja >= 0 ? 'Not an axle part: ' : 'Axle part: ') + key + (bA && bA.length > 1 ? ' (+' + (bA.length - 1) + ' pieces around it)' : mateA ? ' (+ other side)' : '')); return;
         }
+        if (picking === 'mark') { markClick(hit, key); return; }
         if (picking === 'steer' || picking === 'wheel') {
           // zwei unabhängige Listen: rollt (dreht beim Fahren) und lenkt; ein Teil darf in beiden sein
           var mine = picking === 'steer' ? 'steerParts' : 'wheelParts';
@@ -1507,6 +1690,7 @@
         if (def.rework || (def.issues && def.issues.length) || def.note) {
           d.rework = !!def.rework; d.issues = (def.issues || []).slice(0, 12); if (def.note) d.note = def.note.slice(0, 300);
         }
+        if (wheelDet && wheelDet.ok && sameKeys(d.wheelParts, wheelDet.roll) && sameKeys(d.steerParts, wheelDet.steer)) { delete d.wheelParts; delete d.steerParts; }   // unverändert erkannt = Automatik
         say('Saving …');
         api('POST', '/app/api/cars/vehicles', { key: cur.key, def: d }).then(function () {
           var c = current(); c[cur.key] = d; TC.applyCustom({ vehicles: c }); say('Saved. Live in the car rain now.', 'ok');

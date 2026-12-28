@@ -258,9 +258,14 @@
       if ([].concat(o.material).some(function (m) { return m && m.transparent; })) o.renderOrder = 2;
     });
     obj.userData.interior = inside;
-    try { obj.userData.wheels = opts.wheels === false ? [] : wheels(obj, opts.straight !== false); } catch (e) { obj.userData.wheels = []; }
+    if (opts.wheels === false) obj.userData.wheels = []; else nameWheels(obj, opts.straight);
     try { colours(obj); } catch (e) { obj.userData.paintMats = []; obj.userData.rimMats = []; }
     return obj;
+  }
+  // Räder nach Namen herauslösen (Rückfall, wenn findWheels nichts findet)
+  function nameWheels(obj, straight) {
+    try { obj.userData.wheels = wheels(obj, straight !== false); } catch (e) { obj.userData.wheels = []; }
+    return obj.userData.wheels.length;
   }
   // ── Räder ──
   // Innenraum-Gummi (z. B. „INT_Rubber“ beim Lancer Evo IX: Fußmatten, Dichtungen im Motorraum) ist kein Reifen –
@@ -483,6 +488,216 @@
     return res;
   }
 
+  // ── Räder nach der Form finden (ohne Teilenamen) ──
+  // (wheels[].roll / .discs: rollende Teile und Bremsscheiben je Rad)
+  // GlbFix.findWheels(scene, { len, front, flip }) – nach dem Zerlegen in Stücke und Vergeben der Teile-Schlüssel
+  // (userData.pkey). Verändert nichts, liefert nur Listen von Schlüsseln:
+  //   { ok, wheels: [{ x, y, z, r, front, side, parts }] (m, Front +x), roll, steer, rims, tyres,
+  //     fixed: [Schlüssel] (im Rad, rollen nicht: Bremssattel, Fahrwerk),
+  //     tris: { Schlüssel: Dreiecke } der rollenden Teile,
+  //     unsure: [Schlüssel] (rollen vielleicht nicht: außermittig, nur über das Material zugeordnet),
+  //     shared: [Schlüssel] (ein Teil über mehrere Räder), rating: 'good' | 'check' | 'none', notes: [Text, englisch] }
+  // 1. Reifen = rundes Teil, das den Boden berührt; besteht er aus Stücken: größter Kreis durch den Aufstandspunkt.
+  // 2. Ein Rad braucht ein Gegenrad auf der anderen Seite (Ersatzrad am Heck zählt nicht).
+  // 3. Zum Rad gehört, was fast ganz im Radzylinder liegt. Es rollt, wenn es mittig auf der Achse sitzt oder zu einem
+  //    Kranz gleicher Stücke gehört (Speichen, Muttern) oder dasselbe Material hat; Bremssattel und Fahrwerk nie.
+  // 4. Gelenkt wird die vorderste Achse (dort auch der Bremssattel).
+  // len = Länge in m; front/flip wie im Katalog bzw. Car editor (sonst kürzerer Überhang = vorn).
+  var NOT_ROLL = /cal+ip|brembo|sattel|brake_?pad|half_?shaft|coil_?over|susp|shock|strut|knuckle|control_?arm|lower_?(arm|link)|upper_?(arm|link)|tie_?rod|exhaust|fender|mud_?(flap|guard)/i;
+  var NOT_RIM_PART = /tire|tyre|reifen|rubber|disc|disk|rotor|brake|bremse|shaft|valve/i;
+  function findWheels(scene, o) {
+    o = o || {};
+    var res = { ok: false, wheels: [], roll: [], steer: [], rims: [], tyres: [], fixed: [], tris: {}, unsure: [], shared: [], rating: 'none', notes: [] };
+    scene.updateMatrixWorld(true);
+    var P = [], v = new THREE.Vector3(), all = new THREE.Box3().setFromObject(scene), sz = all.getSize(new THREE.Vector3());
+    var lx = sz.x >= sz.z, s = (o.len || 4.5) / Math.max(1e-9, lx ? sz.x : sz.z), mid = lx ? (all.min.z + all.max.z) / 2 : (all.min.x + all.max.x) / 2;
+    res.scale = s; res.mid = mid;   // Lage in m = Welt × scale, quer minus mid × scale
+    scene.traverse(function (m) {
+      if (!m.isMesh || !m.userData.pkey || !m.geometry || !m.geometry.attributes.position) return;
+      var pos = m.geometry.attributes.position, n = pos.count, A = new Float32Array(n * 3), b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
+      for (var i = 0; i < n; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        var x = (lx ? v.x : v.z) * s, y = v.y * s, z = ((lx ? v.z : v.x) - mid) * s;
+        A[i * 3] = x; A[i * 3 + 1] = y; A[i * 3 + 2] = z;
+        if (x < b[0]) b[0] = x; if (x > b[1]) b[1] = x; if (y < b[2]) b[2] = y; if (y > b[3]) b[3] = y; if (z < b[4]) b[4] = z; if (z > b[5]) b[5] = z;
+      }
+      if (!n || (b[3] - b[2] < 0.03 && b[1] - b[0] > 2)) return;   // flacher Boden/Schatten unter dem Auto
+      P.push({ k: m.userData.pkey, A: A, n: n, tri: (m.geometry.index ? m.geometry.index.count : n) / 3, b: b, cx: (b[0] + b[1]) / 2, cy: (b[2] + b[3]) / 2, cz: (b[4] + b[5]) / 2,
+        w: b[1] - b[0], h: b[3] - b[2], d: b[5] - b[4], mat: [].concat(m.material).map(function (q) { return q && q.uuid; }).join('|'),
+        name: (m.name || '') + ' ' + [].concat(m.material).map(function (q) { return (q && q.name) || ''; }).join(' '), black: isTire([].concat(m.material)[0] || {}) });
+    });
+    if (!P.length) return res;
+    var y0 = Infinity, X0 = Infinity, X1 = -Infinity;
+    P.forEach(function (p) { y0 = Math.min(y0, p.b[2]); X0 = Math.min(X0, p.b[0]); X1 = Math.max(X1, p.b[1]); });
+
+    var W = [];
+    function add(x, y, r, z0, z1, pieces) {
+      var u = null; W.forEach(function (q) { if (!u && Math.hypot(q.x - x, q.y - y) < 0.4 * Math.max(q.r, r) && (z0 + z1) * (q.z0 + q.z1) > 0) u = q; });
+      if (!u) { W.push({ x: x, y: y, r: r, z0: z0, z1: z1, pieces: pieces }); return; }
+      if (r > u.r * 1.004) { u.x = x; u.y = y; u.r = r; }
+      u.z0 = Math.min(u.z0, z0); u.z1 = Math.max(u.z1, z1);
+    }
+    // Umriss rund? größter Abstand von der Mitte in 16 Richtungen
+    function round(p) {
+      var B = new Float32Array(16), r = p.h / 2;
+      for (var i = 0; i < p.A.length; i += 3) {
+        var dx = p.A[i] - p.cx, dy = p.A[i + 1] - p.cy, k = Math.floor((Math.atan2(dy, dx) / Math.PI + 1) * 8) % 16;
+        B[k] = Math.max(B[k], Math.hypot(dx, dy));
+      }
+      for (var j = 0; j < 16; j++) if (B[j] < r * 0.88 || B[j] > r * 1.06) return false;
+      return true;
+    }
+    P.forEach(function (p) {
+      if (p.n >= 16 && p.h > 0.4 && p.h < 1.6 && Math.abs(p.w - p.h) < 0.05 * p.h && p.d < 0.75 && p.b[2] < y0 + 0.07 && Math.abs(p.cz) > 0.3 && round(p))
+        add(p.cx, p.cy, (p.h + p.w) / 4, p.b[4], p.b[5], false);
+    });
+    // Aufstandsflächen (Raster 8 cm) ohne rundes Teil: Kreis durch den Aufstandspunkt. Jeder Punkt liegt auf genau einem
+    // Kreis, der den Boden dort berührt (r = (dx² + dy²) / 2dy) – je Radius zählen, wie viele Richtungen belegt sind
+    var cell = 0.08, cells = {}, seen = {};
+    P.forEach(function (p) {
+      if (p.b[2] > y0 + 0.05) return;
+      for (var i = 0; i < p.A.length; i += 3) if (p.A[i + 1] < y0 + 0.05) cells[Math.round(p.A[i] / cell) + ',' + Math.round(p.A[i + 2] / cell)] = 1;
+    });
+    Object.keys(cells).forEach(function (k0) {
+      if (seen[k0]) return; seen[k0] = 1;
+      var st = [k0], c = [1e9, -1e9, 1e9, -1e9];
+      while (st.length) {
+        var q = st.pop().split(','), a = +q[0], b = +q[1];
+        c = [Math.min(c[0], a), Math.max(c[1], a), Math.min(c[2], b), Math.max(c[3], b)];
+        for (var i = -2; i < 3; i++) for (var j = -1; j < 2; j++) { var kk = (a + i) + ',' + (b + j); if (cells[kk] && !seen[kk]) { seen[kk] = 1; st.push(kk); } }
+      }
+      c = c.map(function (x) { return x * cell; });
+      var xc = (c[0] + c[1]) / 2, zc = (c[2] + c[3]) / 2, z0 = c[2] - cell / 2, z1 = c[3] + cell / 2;
+      if (c[3] - c[2] > 0.9 || c[1] - c[0] > 0.9 || Math.abs(zc) < 0.3) return;
+      if (W.some(function (w) { return Math.abs(w.x - xc) < w.r && zc > w.z0 - 0.15 && zc < w.z1 + 0.15; })) return;
+      var L = P.filter(function (p) { return p.w < 1.4 && p.h < 1.4 && p.d < 0.75 && Math.abs(p.cx - xc) < 0.75 && p.cy < y0 + 1.4 && p.b[5] > z0 && p.b[4] < z1; }), best = null, NR = 60, NS = 36;
+      for (var dd = -0.1; dd <= 0.101; dd += 0.02) {
+        var x = xc + dd, H = new Uint8Array(NR * NS);
+        L.forEach(function (p) {
+          for (var t = 0; t < p.A.length; t += 3) {
+            var dx = p.A[t] - x, dy = p.A[t + 1] - y0; if (dy < 0.02) continue;
+            var r = (dx * dx + dy * dy) / (2 * dy), ri = Math.round(r * 100) - 20; if (ri < 1 || ri > NR - 2) continue;
+            var sec = Math.floor((Math.atan2(dy - r, dx) / Math.PI + 1) / 2 * NS) % NS;
+            H[ri * NS + sec] = H[(ri - 1) * NS + sec] = H[(ri + 1) * NS + sec] = 1;
+          }
+        });
+        for (var ri = 4; ri < NR; ri++) {
+          var cnt = 0, rr = (ri + 20) / 100, low = Math.ceil(Math.acos(Math.max(-1, 1 - 0.02 / rr)) / (2 * Math.PI) * NS);
+          for (var se = 0; se < NS; se++) if (H[ri * NS + se] || Math.abs(se - NS / 4) <= low) cnt++;   // Aufstand unten (−90°) gilt als belegt
+          var sc = cnt / NS;
+          if (sc >= 0.92 && (!best || rr > best.r + 0.005 || (rr >= best.r - 0.001 && sc > best.s))) best = { r: rr, x: x, s: sc };
+        }
+      }
+      if (best) add(best.x, y0 + best.r, best.r, z0, z1, true);
+    });
+    // Lauffläche aus Einzelstreifen (Audi RS6): das größte runde Teil ist nur die Flanke – Radius bis zum tiefsten Punkt
+    W.forEach(function (w) {
+      var low = Infinity;
+      P.forEach(function (p) {
+        if (p.b[2] > w.y - w.r || p.w > w.r * 2.4 || p.d > 0.75 || p.b[5] < w.z0 || p.b[4] > w.z1) return;
+        for (var i = 0; i < p.A.length; i += 3) if (p.A[i + 1] < low && Math.abs(p.A[i] - w.x) < w.r * 0.15 && p.A[i + 2] > w.z0 - 0.03 && p.A[i + 2] < w.z1 + 0.03) low = p.A[i + 1];
+      });
+      var r = w.y - low; if (r > w.r && r < w.r * 1.15) w.r = r;
+    });
+    // Breite: konzentrische runde Teile dazunehmen (Felge, Zwillingsreifen)
+    for (var pass = 0; pass < 2; pass++) W.forEach(function (w) {
+      P.forEach(function (p) {
+        if (p.d < 0.75 && Math.abs(p.w - p.h) < 0.06 * p.h && p.h > w.r * 0.8 && p.h < w.r * 2.06 && Math.hypot(p.cx - w.x, p.cy - w.y) < 0.06 * w.r &&
+          p.cz * (w.z0 + w.z1) > 0 && p.b[4] < w.z1 + 0.12 && p.b[5] > w.z0 - 0.12) { w.z0 = Math.min(w.z0, p.b[4]); w.z1 = Math.max(w.z1, p.b[5]); }
+      });
+    });
+    function mate(w) { var m = null; W.forEach(function (q) { if (q !== w && Math.abs(q.x - w.x) < 0.15 && (q.z0 + q.z1) * (w.z0 + w.z1) < 0) m = q; }); return m; }
+    var single = W.filter(function (w) { return !mate(w); }).length;
+    W = W.filter(mate);
+    if (W.length < 4) { res.notes.push(W.length ? 'only ' + W.length + ' wheels found' : 'no wheels found by shape'); return res; }
+
+    var hi = Math.max.apply(null, W.map(function (w) { return w.x; })), lo = Math.min.apply(null, W.map(function (w) { return w.x; }));
+    var fr = o.front || (X1 - hi < lo - X0 ? 1 : -1); res.dir = fr; if (o.flip) fr = -fr;
+    W.forEach(function (w) { w.front = Math.abs(w.x - (fr > 0 ? hi : lo)) < 0.4 * w.r; w.parts = []; w.roll = []; w.discs = []; });
+    P.forEach(function (p) {
+      var cnt = W.map(function () { return 0; }), n = 0, st = Math.max(1, Math.floor(p.n / 4000)), lim = p.w < 0.35 && p.h < 0.35 ? 1.07 : 1.03;
+      if (!W.some(function (w) { return p.b[0] < w.x + w.r && p.b[1] > w.x - w.r && p.b[2] < w.y + w.r && p.b[5] > w.z0 - 0.05 && p.b[4] < w.z1 + 0.05; })) return;
+      for (var i = 0; i < p.n; i += st) {
+        n++;
+        for (var j = 0; j < W.length; j++) {
+          var w = W[j], z = p.A[i * 3 + 2];
+          if (z > w.z0 - 0.05 && z < w.z1 + 0.05 && Math.hypot(p.A[i * 3] - w.x, p.A[i * 3 + 1] - w.y) < w.r * lim) { cnt[j]++; break; }
+        }
+      }
+      var m = Math.max.apply(null, cnt), sum = cnt.reduce(function (a, b) { return a + b; }, 0);
+      if (m >= n * 0.92) W[cnt.indexOf(m)].parts.push(p); else if (sum >= n * 0.92) res.shared.push(p.k);
+    });
+    var triRoll = 0, triUnsure = 0, lumps = [];
+    W.forEach(function (w) {
+      // je Teil: Abstand der Mitte (e), kleinster/größter Radius (r0, r1, in Radgrößen) und belegter Winkel (span)
+      var mats = {}, L = w.parts.map(function (p) {
+        var q = { p: p, dx: (p.cx - w.x) / w.r, dy: (p.cy - w.y) / w.r, r0: 9, r1: 0, no: NOT_ROLL.test(p.name), named: WHEEL.test(p.name) && !NOT_WHEEL.test(p.name) && !/brake|bremse|disc|disk/i.test(p.name) }, sec = {};
+        q.e = Math.hypot(q.dx, q.dy);
+        for (var i = 0; i < p.A.length; i += 3) {
+          var dx = (p.A[i] - w.x) / w.r, dy = (p.A[i + 1] - w.y) / w.r, r = Math.hypot(dx, dy);
+          if (r < q.r0) q.r0 = r; if (r > q.r1) q.r1 = r; sec[Math.floor((Math.atan2(dy, dx) / Math.PI + 1) * 18)] = 1;
+        }
+        q.sec = sec; q.span = Object.keys(sec).length * 10;
+        return q;
+      });
+      // Kranz: mindestens drei gleiche Stücke mit gleichem Abstand, rundum verteilt (nicht drei Schrauben am Sattel)
+      function crown(q) {
+        var g = L.filter(function (z) { return z.p.n === q.p.n && Math.abs(z.e - q.e) < 0.06; }), sx = 0, sy = 0;
+        g.forEach(function (z) { sx += z.dx; sy += z.dy; });
+        return g.length >= 3 && Math.hypot(sx, sy) / g.length < q.e * 0.5;
+      }
+      L.forEach(function (q) {
+        q.roll = !q.no && (q.e < 0.08 || crown(q)); if (q.roll) mats[q.p.mat] = 1;
+        // Bremsscheibe samt Sattel in einem Netz (Mustang 1965): mittig, aber nicht rund
+        if (q.roll && q.e < 0.08 && q.e > 0.012 && q.r1 > 0.5 && q.r1 < 0.9 && Math.min(q.p.w, q.p.h) > 0.8 * w.r && Math.abs(q.p.w - q.p.h) > 0.06 * q.p.h) lumps.push(q.p.k);
+      });
+      // in Stücke zerlegter Ring (halbe Bremsscheiben des G63): gleiche Radien, zusammen fast rundum
+      function ringed(q) {
+        var u = {}; L.forEach(function (z) { if (Math.abs(z.r0 - q.r0) < 0.06 && Math.abs(z.r1 - q.r1) < 0.06 && z.p.mat === q.p.mat) Object.keys(z.sec).forEach(function (k) { u[k] = 1; }); });
+        return Object.keys(u).length >= 32;
+      }
+      // Rest: Sattel-Form = Bogenstück zwischen Nabe und Felgenrand; steht, auch mit dem Material der Felge
+      L.forEach(function (q) {
+        if (q.roll || q.no) return;
+        var arc = q.r0 > 0.33 && q.r1 < 0.92 && q.span >= 20 && q.span <= 150 && !ringed(q);
+        if (arc && q.p.d > 0.03 && (!q.named || q.span >= 40)) { q.block = true; return; }
+        if (q.named || mats[q.p.mat]) { q.roll = q.rest = true; q.doubt = arc && q.p.tri > 60; }
+      });
+      // Stücke am Sattel (Schriftzug, Schrauben): stehen mit ihm
+      var still = L.filter(function (q) { return q.block || (q.no && CALIPER.test(q.p.name)); });
+      L.forEach(function (q) {
+        if (!q.rest) return;
+        if (still.some(function (z) { var a = q.p.b, b = z.p.b, m = 0.01; return a[0] > b[0] - m && a[1] < b[1] + m && a[2] > b[2] - m && a[3] < b[3] + m && a[4] > b[4] - m && a[5] < b[5] + m; })) q.roll = false;
+      });
+      L.forEach(function (q) {
+        if (q.roll && q.doubt) { res.unsure.push(q.p.k); triUnsure += q.p.tri; }
+        if (q.roll) { res.roll.push(q.p.k); res.tris[q.p.k] = q.p.tri; w.roll.push(q.p.k); triRoll += q.p.tri; }
+        if (w.front && (q.roll || CALIPER.test(q.p.name) || !q.no)) res.steer.push(q.p.k);
+        if (!q.roll) { res.fixed.push(q.p.k); return; }
+        // Reifen reicht bis zum Radumfang; Bremsscheibe = mittig, flach, kleiner als die Felge und innen im Rad oder hinter
+        // einem Felgenstern (Teil von der Nabe bis weiter außen, das mindestens 3 cm weiter vorsteht)
+        var sd = w.z0 + w.z1 > 0 ? 1 : -1, face = function (z) { return sd > 0 ? z.p.b[5] : -z.p.b[4]; };
+        var disc = q.e < 0.08 && q.p.d < 0.1 && q.r1 > 0.35 && q.r1 < 0.85 && ((q.p.d < 0.06 && (q.p.cz - (w.z0 + w.z1) / 2) * sd < (w.z1 - w.z0) * 0.12) ||
+          L.some(function (z) { return z.roll && z.r0 < 0.3 && z.r1 > q.r1 && face(z) > face(q) + 0.03; }));
+        // Bremsscheiben extra melden: rund, mittig – drehen auch bei eigener Radauswahl mit (ToyCars.prepare)
+        if ((disc || /disc|disk|rotor/i.test(q.p.name)) && q.e < 0.08 && q.r1 > 0.35 && q.r1 < 0.92 && Math.abs(q.p.w - q.p.h) < 0.08 * q.p.h && lumps.indexOf(q.p.k) < 0) w.discs.push(q.p.k);
+        if (q.p.black || q.r1 > 0.93) { res.tyres.push(q.p.k); return; }
+        if (!NOT_RIM_PART.test(q.p.name) && !disc) res.rims.push(q.p.k);
+      });
+    });
+    res.wheels = W.map(function (w) { return { x: w.x, y: w.y - y0, z: (w.z0 + w.z1) / 2, r: w.r, front: w.front, side: w.z0 + w.z1 > 0 ? 'r' : 'l', parts: w.parts.length, pieces: w.pieces, roll: w.roll, discs: w.discs }; });
+    res.ok = W.every(function (w) { return w.parts.length > 0; }) && res.roll.length >= W.length;
+    if (!res.ok) { res.notes.push('wheels are part of the body mesh'); return res; }
+    if (W.length % 2) res.notes.push('odd number of wheels (' + W.length + ')');
+    if (W.some(function (w) { return Math.abs(mate(w).r - w.r) > 0.05 * w.r; })) res.notes.push('left and right wheel differ in size');
+    if (res.shared.length) res.notes.push(res.shared.length + ' part' + (res.shared.length === 1 ? '' : 's') + ' shared by several wheels – split them');
+    if (lumps.length) { res.notes.push('brake disc and caliper seem to be one part – split it'); res.unsure = res.unsure.concat(lumps.filter(function (k) { return res.unsure.indexOf(k) < 0; })); }
+    if (triUnsure > triRoll * 0.03) res.notes.push(res.unsure.length + ' parts may be brakes – check that they should turn');
+    if (single) res.notes.push(single + ' round part' + (single === 1 ? '' : 's') + ' on one side only ignored');
+    res.rating = res.notes.filter(function (t) { return !/ignored$/.test(t); }).length ? 'check' : 'good';
+    return res;
+  }
+
   // ── Farben ──
   function nameRim(o, stop) {
     for (var p = o; p && p !== stop; p = p.parent) if (p.name && RIM.test(p.name) && !NOT_RIM.test(p.name)) return true;
@@ -524,14 +739,15 @@
   function setPaint(obj, hex) { setColor(obj.userData.paintMats || [], hex); }
   function setRims(obj, hex) { setColor(obj.userData.rimMats || [], hex); }
   function colours(obj) {
-    var paint = paintMats(obj), rims = [];
+    var paint = paintMats(obj), rims = [], own = {}, fromPaint = {};
     // Felgen: eigene Felgen-Materialien oder Lack-Stücke in den Rädern (dann eigenes Material, damit getrennt färbbar)
     (obj.userData.wheels || []).forEach(function (w) {
       w.pivot.traverse(function (o) {
         if (!o.isMesh) return;
         if (paint.indexOf(o.material) >= 0) {
-          var rm = obj.userData.rimFromPaint || (obj.userData.rimFromPaint = o.material.clone());
-          rm.name = 'rim (from paint)'; o.material = rm;
+          // je Lack-Material eine eigene Kopie (G63: Bremsscheibe bekam sonst das Rot des Sattels)
+          var src = o.material, rm = own[src.uuid] || (own[src.uuid] = src.clone());
+          rm.name = 'rim (from paint)'; fromPaint[rm.uuid] = 1; o.material = rm;
         }
       });
     });
@@ -542,11 +758,11 @@
       [].concat(o.material).forEach(function (m) {
         if (!m || seen[m.uuid] || isTire(m)) return;
         // Teile, die nach Namen Felgen sind (z. B. Knoten „rim001“), aber Lack-ähnliche Materialien haben
-        if (isRimMat(m) || m === obj.userData.rimFromPaint || (byName && !NOT_RIM.test(matName(m)) && !/black|bolt|nut|emblem|logo|disc|brake|caliper/i.test(matName(m)))) { seen[m.uuid] = 1; rims.push(m); }
+        if (isRimMat(m) || fromPaint[m.uuid] || (byName && !NOT_RIM.test(matName(m)) && !/black|bolt|nut|emblem|logo|disc|brake|caliper/i.test(matName(m)))) { seen[m.uuid] = 1; rims.push(m); }
       });
     });
     obj.userData.paintMats = paint; obj.userData.rimMats = rims;
   }
 
-  root.GlbFix = { prepare: prepare, setPaint: setPaint, setRims: setRims, cutMask: cutMask };
+  root.GlbFix = { prepare: prepare, findWheels: findWheels, nameWheels: nameWheels, colours: colours, setPaint: setPaint, setRims: setRims, cutMask: cutMask };
 })(typeof window !== 'undefined' ? window : this);
