@@ -1,0 +1,67 @@
+/* Race (Prototyp) – misst das Fahrverhalten ohne Browser: node scripts/check_race.mjs [data/race]
+ * Beschleunigung, Bremsweg, Kurvengrip, Runde eines Gegners, Rempler nach Masse, Planke, Speicher. */
+import { readFileSync } from 'node:fs';
+import { build, HALF } from '../race/js/track.js';
+import { createWorld, DT } from '../race/js/physics.js';
+import { createDriver, ideal } from '../race/js/ai.js';
+import { SPECS } from '../race/js/specs.js';
+const root = new URL('../race/vendor/', import.meta.url), init = (await import(new URL('jolt-physics.wasm.js', root))).default;
+const J = await init({ wasmBinary: readFileSync(new URL('jolt-physics.wasm.wasm', root)) });
+const dir = process.argv[2] || new URL('../data/race', import.meta.url).pathname;
+const dims = (id) => { const b = readFileSync(`${dir}/${id}.glb`), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); return j.scenes[0].extras; };
+const T = build(); let bad = 0; const ok = (n, c, t) => { if (!c) bad++; console.log((c ? 'ok    ' : 'FEHLER') + ' ' + n + ': ' + t); };
+const run = (W, s, f) => { for (let t = 0; t < s; t += DT) { if (f && f(t) === false) return t; W.tick(); } return s; };
+const D = { m3: dims('m3'), sf90: dims('sf90') }, only = process.argv[3];
+for (const id of ['m3', 'sf90']) {
+  if (only && only !== id) continue; const sp = SPECS[id];
+  { // stehen, beschleunigen, bremsen auf der Zielgeraden
+    const W = createWorld(J, T), c = W.add(sp, D[id], { i: T.N - 60, q: 0 }); run(W, 1.5); const h = c.cur.y - T.surf(c.loc.i, 0);
+    ok(id + ' Ruhelage', Math.abs(h) < 0.03 && c.speed < 0.05, `Höhe ${(h * 100).toFixed(1)} cm, Tempo ${c.speed.toFixed(3)}`);
+    c.held = false; c.input.throttle = 1; let t100, t200, sm = 0, q = 0; run(W, 12, (t) => { c.input.steer = -c.loc.q * 0.03; if (!t100 && c.fwd > 27.78) t100 = t; if (!t200 && c.fwd > 55.56) t200 = t; if (t < 1.5) sm = Math.max(sm, c.lon ? c.lon[2] : 0); return c.fwd < 60 && c.loc.i > T.N - 70 || c.loc.i < 200; });
+    ok(id + ' 0–100', id === 'm3' ? t100 > 5 && t100 < 7.6 : t100 > 2 && t100 < 3.4, `${t100?.toFixed(2)} s, 0–200 ${t200?.toFixed(2)} s, Schlupf ${sm.toFixed(2)}, Tempo ${(c.fwd * 3.6).toFixed(0)}, Gang ${c.gear}`);
+    c.repair(); c.place(T.N - 40, 0); c.held = false; c.input = { throttle: 1, brake: 0, steer: 0, hand: 0 }; run(W, 15, () => c.fwd < 27.8); const s0 = c.loc.s; c.input.throttle = 0; c.input.brake = 1; c.input.noReverse = true; run(W, 8, () => c.fwd > 0.5); let d = c.loc.s - s0; if (d < 0) d += T.length;
+    ok(id + ' Bremsweg 100–0', d > 22 && d < 46, d.toFixed(1) + ' m, seitlich ' + c.loc.q.toFixed(2) + ' m');
+  }
+  { // Runde allein
+    const W = createWorld(J, T), c = W.add(sp, D[id], { i: T.N - 6, q: 0 }), dr = createDriver(T, c, 1, 0.3); run(W, 0.5); c.held = false; let laps = 0, last = c.loc.s, t0 = 0, best = 0, out = 0, vm = 0, vn = 99, beta = 0, tilt = 1;
+    run(W, 240, (t) => { dr(DT, W.cars); if (last > T.length * 0.9 && c.loc.s < T.length * 0.1) { laps++; if (laps === 2) best = t - t0; t0 = t; } last = c.loc.s; if (laps === 1) { if (Math.abs(c.loc.q) > HALF + 0.6) out += DT; vm = Math.max(vm, c.fwd); vn = Math.min(vn, c.fwd); beta = Math.max(beta, Math.abs(c.beta)); tilt = Math.min(tilt, c.uy); } return laps < 2; });
+    let ref = 0; for (const v of ideal(T, sp).v) ref += T.ds / v; ok(id + ' Runde', best > 0 && out < 2, `${best.toFixed(2)} s (Rechnung ${ref.toFixed(1)}), neben der Bahn ${out.toFixed(1)} s, ${(vn * 3.6).toFixed(0)}–${(vm * 3.6).toFixed(0)} km/h, Driftwinkel ${(beta * 57.3).toFixed(0)}°, Hits ${W.hits.length}`);
+  }
+}
+if (!only || only === 'hit') {
+  { // Rempler: SF90 zieht in den gleich schnellen M3 – beide müssen weichen, der leichtere mehr
+    const W = createWorld(J, T), a = W.add(SPECS.sf90, D.sf90, { i: 10, q: -1.6 }), b = W.add(SPECS.m3, D.m3, { i: 10, q: 1.6 }); run(W, 0.8); const v = (c) => { const V = new J.Vec3(c.fx * 25, 0, c.fz * 25); c.body.SetLinearVelocity(V); c.wheels.forEach((w, n) => w.SetAngularVelocity(25 / 0.33)); };
+    a.held = b.held = false; v(a); v(b); let gap = 9, jump = 0, lq = b.loc.q, n = 0; W.hits.length = 0; const q0 = b.loc.q, a0 = a.loc.q;
+    run(W, 1.6, (t) => { a.input.throttle = b.input.throttle = 0.35; a.input.steer = t < 0.9 ? 0.22 : 0; gap = Math.min(gap, (b.cur.x - a.cur.x) * a.rx + (b.cur.z - a.cur.z) * a.rz); jump = Math.max(jump, Math.abs(b.loc.q - lq)); lq = b.loc.q; if (W.hits.some((h) => h.a && h.b)) n++; W.hits.length = 0; });
+    ok('Abdrängen', gap > 1.6 && b.loc.q > q0 + 0.3 && n > 0 && jump < 0.12, `M3 ${q0.toFixed(1)} → ${b.loc.q.toFixed(1)} m, SF90 ${a0.toFixed(1)} → ${a.loc.q.toFixed(1)}, kleinster Abstand der Mitten quer ${gap.toFixed(2)}, größter Sprung je 1/120 s ${(jump * 100).toFixed(1)} cm, ${n} Schritte Kontakt`);
+  }
+  { // Planke mit 160 km/h unter flachem Winkel
+    const W = createWorld(J, T), c = W.add(SPECS.m3, D.m3, { i: 5, q: 5 }); run(W, 0.6); c.held = false; const a = 0.3, V = new J.Vec3((c.fx * Math.cos(a) + c.rx * Math.sin(a)) * 44, 0, (c.fz * Math.cos(a) + c.rz * Math.sin(a)) * 44); c.body.SetLinearVelocity(V); c.wheels.forEach((w) => w.SetAngularVelocity(44 / 0.3)); let m = 0, hv = 0, tilt = 1; W.hits.length = 0;
+    run(W, 2.5, () => { m = Math.max(m, c.loc.q); tilt = Math.min(tilt, c.uy); for (const h of W.hits) hv = Math.max(hv, h.v); W.hits.length = 0; }); ok('Planke', m < T.rail(30, 1) + 0.6 && tilt > 0.7, `weiteste Stelle ${m.toFixed(2)} (Planke ${T.rail(30, 1).toFixed(1)}), Aufprall ${(hv * 3.6).toFixed(0)} km/h, danach ${(c.speed * 3.6).toFixed(0)} km/h, Neigung ${tilt.toFixed(2)}`);
+  }
+}
+if (!only || only === 'hit') { // zwanzigmal Autos anlegen und entfernen: der Speicher der Physik darf nicht wachsen
+  const W = createWorld(J, T); const go = () => { const l = [0, 1, 2, 3].map((n) => W.add(SPECS[n % 2 ? 'm3' : 'sf90'], D[n % 2 ? 'm3' : 'sf90'], { i: 20 + n * 6, q: 0 })); run(W, 0.3); l.forEach((c) => c.remove()); run(W, 0.1); };
+  go(); go(); const f0 = W.free(); for (let i = 0; i < 20; i++) go(); const kb = (f0 - W.free()) / 1024; ok('Aufräumen', kb < 200, `nach 20 Rennen ${kb.toFixed(0)} KB mehr belegt`);
+}
+if (!only || only === 'steer') { // Lenken bei Tempo: die Räder dürfen nie gegen die gehaltene Taste stehen; Reifenstapel halten auf
+  for (const [id, v] of [['m3', 30], ['sf90', 45], ['sf90', 55]]) {
+    const W = createWorld(J, T), c = W.add(SPECS[id], D[id], { i: T.N - 30, q: -2 }); c.held = false; const X = new J.Vec3(c.fx * v, 0, c.fz * v); c.body.SetLinearVelocity(X); J.destroy(X); c.wheels.forEach((w, n) => w.SetAngularVelocity(v / D[id].wheels[['FL', 'FR', 'RL', 'RR'][n]].r));
+    let s = 0, low = 9, h0 = null, g = 0, n = 0, be = 0; run(W, 1.3, (t) => { s = Math.min(1, s + 3.8 * DT); c.input = { throttle: 0.35, brake: 0, steer: s, hand: 0 }; if (t > 0.1) low = Math.min(low, c.steer, c.cur.steer); be = Math.max(be, Math.abs(c.beta)); const h = Math.atan2(c.cur.vx, c.cur.vz); if (t > 0.5) { g += (h0 - h) / DT * c.speed / 9.81; n++; } h0 = h; });
+    ok(`${id} Lenken ${(v * 3.6).toFixed(0)}`, low > 0.01 && g / n > SPECS[id].grip * 0.85, `kleinster Ausschlag ${(low * 57.3).toFixed(1)}°, Querkraft ${(g / n).toFixed(2)} g, Schwimmwinkel bis ${(be * 57.3).toFixed(0)}°`);
+  }
+  const W = createWorld(J, T), st = T.stacks[Math.floor(T.stacks.length / 2)], L = T.locate(st.x, st.z, -1, {}) || {}, l = {}; T.locate(st.x, st.z, -1, l); const sd = Math.sign(l.q), c = W.add(SPECS.m3, D.m3, { i: l.i, q: sd * (T.rail(l.i, sd) - 4) }); run(W, 0.4); c.held = false; const X = new J.Vec3(c.rx * sd * 9 + c.fx * 9, 0, c.rz * sd * 9 + c.fz * 9); c.body.SetLinearVelocity(X); J.destroy(X); let m = 0; run(W, 2, () => { m = Math.max(m, Math.abs(c.loc.q)); });
+  const mv = W.props.filter((p) => p.moved).length; let far = 0; W.eachProp((o, x, y, z) => { far = Math.max(far, Math.hypot(x - o.s.x, z - o.s.z)); }); W.resetProps(); ok('Reifenstapel', mv > 1 && far > 0.2 && c.dmg.total < 0.4, `${T.stacks.length} Stapel, ${mv} bewegt, bis ${far.toFixed(1)} m weit, Auto bis q ${m.toFixed(1)} (Planke ${T.rail(l.i, sd).toFixed(1)}), Schaden ${c.dmg.total.toFixed(2)}`);
+}
+if (!only || only === 'damage') { // Schäden: harter Einschlag, leichter Rempler, Reparatur, ausgeschaltet
+  const ram = (kmh, ang, dmg = 1, i = 300, q = 3) => { const W = createWorld(J, T), c = W.add(SPECS.m3, D.m3, { i, q }); W.damage = dmg; run(W, 0.6); c.held = false; const v = kmh / 3.6, a = ang / 57.3, V = new J.Vec3((c.fx * Math.cos(a) + c.rx * Math.sin(a)) * v, 0, (c.fz * Math.cos(a) + c.rz * Math.sin(a)) * v); c.body.SetLinearVelocity(V); J.destroy(V); W.dents.length = 0; run(W, 2.5); return [W, c]; };
+  const [W, c] = ram(150, 60), n = W.dents.length, bad = c.dmg.total; const w0 = c.dmg.wreck; c.repair(); c.place(T.N - 40, 0); c.held = false; c.input = { throttle: 1, brake: 0, steer: 0, hand: 0 }; let t100 = 0; run(W, 12, (t) => { c.input.steer = -c.loc.q * 0.03; if (c.fwd > 27.78) { t100 = t; return false; } });
+  ok('Totalschaden', w0 && n > 0 && bad > 0.9, `Schaden ${bad.toFixed(2)}, Dellen ${n}`); ok('Repariert', !c.dmg.wreck && c.dmg.total === 0 && t100 > 5 && t100 < 7.6, `0–100 wieder in ${t100.toFixed(2)} s`);
+  const [L, l] = ram(80, 9, 1, 5, 9); ok('Leichter Rempler', !l.dmg.wreck && l.dmg.total < 0.25, `Schaden ${l.dmg.total.toFixed(2)}, Schläge ${L.dents.map((h) => h.dv.toFixed(1)).join('/')} m/s`); const [, o] = ram(150, 60, 0); ok('Schäden aus', !o.dmg.wreck && o.dmg.total === 0, `Schaden ${o.dmg.total.toFixed(2)}`);
+}
+if (!only || only === 'field') { // Rennen zu viert, zwei Minuten
+  const W = createWorld(J, T), cs = [0, 1, 2, 3, 4, 5].map((n) => W.add(SPECS.sf90, D.sf90, { i: T.N - 6 - n * 5, q: n % 2 ? 2.6 : -2.6 })), dr = cs.map((c, n) => createDriver(T, c, 1 - n * 0.12, n)); run(W, 0.5); cs.forEach((c) => c.held = false); W.hits.length = 0; let big = 0, cc = 0, sep = 0; const f0 = W.free(), t0 = Date.now(); let prog = cs.map(() => 0), last = cs.map((c) => c.loc.s);
+  let wr = 0; run(W, 90, () => { dr.forEach((d) => d(DT, W.cars)); for (const c of cs) if (c.dmg.wreck) { wr++; c.repair(); c.place(c.loc.i, 0); } cs.forEach((c, n) => { let d = c.loc.s - last[n]; if (d < -T.length / 2) d += T.length; if (d > T.length / 2) d -= T.length; prog[n] += d; last[n] = c.loc.s; }); for (const h of W.hits) { if (h.a && h.b) cc++; big = Math.max(big, h.v); } W.hits.length = 0; });
+  const ms = (Date.now() - t0) / (90 / DT); ok('Feld aus 6', prog.every((p) => p > 2000) && ms < 1.5, `Weg ${prog.map((p) => p.toFixed(0)).join('/')} m, Totalschäden ${wr}, Auto-Kontakte ${cc} Schritte, stärkster ${(big * 3.6).toFixed(0)} km/h, ${ms.toFixed(3)} ms je Schritt, Speicher ${((f0 - W.free()) / 1024).toFixed(0)} KB gewachsen`);
+}
+console.log(bad ? bad + ' Fehler' : 'alles in Ordnung'); process.exit(bad ? 1 : 0);

@@ -1,0 +1,136 @@
+/* Race – die Strecke: Mittellinie, Höhen, Breite, Randbeläge und das Gelände darum. Reine Rechnung, läuft auch in Node.
+ * Richtung: s wächst in Fahrtrichtung; q = seitlicher Abstand zur Mitte in Metern, + = rechts.
+ */
+export const HALF = 6.5;          // halbe Fahrbahnbreite
+export const KERB = 1.1;          // Breite der Randsteine
+export const STEP = 2;            // Abstand der Stützpunkte in Metern
+
+// Stützpunkte: x, z, Höhe. Start/Ziel liegt am Anfang, gefahren wird in dieser Reihenfolge.
+const PTS = [
+  [0, 0, 0], [0, 130, 0], [0, 260, 1], [6, 370, 3], [52, 442, 7], [128, 452, 11], [186, 404, 14], [206, 322, 15],
+  [252, 262, 17], [330, 262, 21], [386, 312, 25], [452, 336, 27], [520, 300, 26], [538, 224, 23], [500, 158, 19],
+  [428, 126, 15], [372, 84, 12], [372, 18, 9], [424, -34, 7], [492, -74, 6], [516, -146, 5], [474, -212, 5],
+  [392, -232, 6], [300, -222, 8], [226, -190, 9], [172, -214, 8], [128, -272, 6], [62, -298, 3], [10, -256, 1], [0, -150, 0]
+];
+
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+export function noise(x, y) {
+  const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
+  return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+}
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+export function build() {
+  // zentripetale Catmull-Rom-Kurve, danach gleichmäßig nach Bogenlänge abgetastet
+  const n = PTS.length, raw = [];
+  const at = (k) => PTS[(k + n) % n];
+  for (let k = 0; k < n; k++) {
+    const p = [at(k - 1), at(k), at(k + 1), at(k + 2)], t = [0];
+    for (let i = 1; i < 4; i++) t[i] = t[i - 1] + Math.sqrt(Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
+    for (let m = 0; m < 60; m++) {
+      const u = t[1] + (t[2] - t[1]) * m / 60, o = [];
+      for (let c = 0; c < 3; c++) {
+        const L = (a, b, i, j) => a * (t[j] - u) / (t[j] - t[i]) + b * (u - t[i]) / (t[j] - t[i]);
+        const a1 = L(p[0][c], p[1][c], 0, 1), a2 = L(p[1][c], p[2][c], 1, 2), a3 = L(p[2][c], p[3][c], 2, 3);
+        o[c] = L(L(a1, a2, 0, 2), L(a2, a3, 1, 3), 1, 2);
+      }
+      raw.push(o);
+    }
+  }
+  const len = [0]; for (let i = 0; i < raw.length; i++) { const a = raw[i], b = raw[(i + 1) % raw.length]; len.push(len[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const total = len[raw.length], N = Math.round(total / STEP), ds = total / N;
+  const X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N);
+  for (let i = 0, j = 0; i < N; i++) {
+    const s = i * ds; while (len[j + 1] < s) j++;
+    const f = (s - len[j]) / (len[j + 1] - len[j]), a = raw[j], b = raw[(j + 1) % raw.length];
+    X[i] = a[0] + (b[0] - a[0]) * f; Z[i] = a[1] + (b[1] - a[1]) * f; Y[i] = a[2] + (b[2] - a[2]) * f;
+  }
+  const blur = (A, r, times) => { for (let q = 0; q < times; q++) { const B = A.slice(); for (let i = 0; i < N; i++) { let s = 0; for (let k = -r; k <= r; k++) s += B[(i + k + N) % N]; A[i] = s / (2 * r + 1); } } };
+  blur(X, 4, 3); blur(Z, 4, 3); blur(Y, 12, 3);
+  // Tangente, Krümmung (+ = Rechtskurve), Querneigung
+  const TX = new Float64Array(N), TZ = new Float64Array(N), K = new Float64Array(N), BANK = new Float64Array(N);
+  for (let i = 0; i < N; i++) { const a = (i + 1) % N, b = (i - 1 + N) % N, dx = X[a] - X[b], dz = Z[a] - Z[b], l = Math.hypot(dx, dz); TX[i] = dx / l; TZ[i] = dz / l; }
+  for (let i = 0; i < N; i++) { const a = (i + 1) % N, b = (i - 1 + N) % N; K[i] = Math.asin(TX[b] * TZ[a] - TZ[b] * TX[a]) / (2 * ds); }
+  blur(K, 3, 2);
+  // +x ist bei Blick nach +z links → rechts = (−TZ, TX) …: q + = rechts
+  for (let i = 0; i < N; i++) BANK[i] = Math.max(-0.06, Math.min(0.06, K[i] * 3.2));
+  blur(BANK, 8, 2);
+  const T = { N, ds, length: total, X, Y, Z, TX, TZ, K, BANK };
+
+  // Reifenstapel außen in den engen Kurven, dicht an dicht vor der Leitplanke (Bild und Physik nutzen dieselbe Liste)
+  T.stackList = () => { const l = []; for (let i = 0; i < N; i++) for (const sd of [-1, 1]) if (Math.abs(K[i]) > 0.013 && K[i] * sd < 0) for (const u of [0, 0.68, 1.36]) { const a = sd * (T.rail(i, sd) - 0.42); l.push({ x: X[i] - TZ[i] * a + TX[i] * u, y: T.surf(i, a), z: Z[i] + TX[i] * a + TZ[i] * u, c: Math.floor(i / 4) % 2 ? 0 : Math.floor(i / 8) % 2 ? 1 : 2, r: (i * 2.399 + u) % 6.28 }); } return l; };
+
+  // Gitter für die schnelle Suche nach dem nächsten Punkt
+  const G = 24, cells = new Map();
+  for (let i = 0; i < N; i++) { const k = Math.floor(X[i] / G) + ',' + Math.floor(Z[i] / G); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
+  T.nearest = function (x, z, hint) {
+    let best = -1, bd = 1e18;
+    if (hint >= 0) { for (let k = -14; k <= 14; k++) { const i = (hint + k + N) % N, d = (X[i] - x) ** 2 + (Z[i] - z) ** 2; if (d < bd) { bd = d; best = i; } } if (bd < 625) return best; }
+    const cx = Math.floor(x / G), cz = Math.floor(z / G); bd = 1e18; best = -1;
+    for (let r = 0; r < 40; r++) {
+      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
+        if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
+        const l = cells.get((cx + a) + ',' + (cz + b)); if (l) for (const i of l) { const d = (X[i] - x) ** 2 + (Z[i] - z) ** 2; if (d < bd) { bd = d; best = i; } }
+      }
+      if (best >= 0 && Math.sqrt(bd) <= r * G) break;
+    }
+    return best;
+  };
+  // Lage zur Strecke: { i, s, q, y } – y = Fahrbahnhöhe dort
+  T.locate = function (x, z, hint, out) {
+    const i = T.nearest(x, z, hint), dx = x - X[i], dz = z - Z[i], along = dx * TX[i] + dz * TZ[i];
+    out = out || {}; out.i = i; out.s = (i * ds + along + total) % total; out.q = -dx * TZ[i] + dz * TX[i];
+    const j = (i + (along > 0 ? 1 : N - 1)) % N, f = Math.min(1, Math.abs(along) / ds);
+    out.y = Y[i] + (Y[j] - Y[i]) * f - out.q * BANK[i]; return out;
+  };
+  T.point = function (i, q, out) { i = ((i % N) + N) % N; out = out || [0, 0, 0]; out[0] = X[i] - TZ[i] * q; out[1] = Y[i] - q * BANK[i]; out[2] = Z[i] + TX[i] * q; return out; };
+  // Auslauf je Seite: außen in Kurven breiter (Kies), Leitplanke dahinter
+  T.edge = function (i, side) { const k = -K[i] * side; return HALF + KERB + 5 + 10 * smooth(0.004, 0.016, k); };
+  const E = [new Float64Array(N), new Float64Array(N)];
+  [-1, 1].forEach((sd, a) => { for (let i = 0; i < N; i++) E[a][i] = T.edge(i, sd); blur(E[a], 12, 3); });
+  // auf den inneren Seiten nie weiter als der Kurvenradius
+  T.rail = (i, side) => E[side < 0 ? 0 : 1][i];
+  T.gravel = (i, side) => smooth(HALF + KERB + 7.5, HALF + KERB + 11, T.rail(i, side));
+
+  // Oberfläche im Streckenstreifen: Fahrbahn, Randstein-Wulst, Auslauf fällt leicht ab
+  T.surf = function (i, q) {
+    i = ((i % N) + N) % N; const a = Math.abs(q), b = Math.max(-9, Math.min(9, q)) * BANK[i], t = (a - HALF) / KERB;
+    return Y[i] - b - 0.012 * Math.max(0, a - 9) + (t > 0 && t < 1 ? 0.05 * Math.sin(Math.PI * Math.min(1, t * 1.25)) * (t < 0.8 ? 1 : 0) : 0);
+  };
+
+  // Gelände: nahe der Strecke auf Fahrbahnhöhe, außen Hügel
+  const L = {};
+  T.ground = function (x, z) {
+    T.locate(x, z, -1, L); const a = Math.abs(L.q), side = L.q < 0 ? -1 : 1, d = Math.hypot(x - X[L.i], z - Z[L.i]);
+    const hill = noise(x * 0.004 + 7, z * 0.004 + 3) * 46 + noise(x * 0.013, z * 0.013) * 11 + noise(x * 0.05, z * 0.05) * 1.6 - 16;
+    const w = smooth(T.rail(L.i, side) + 1, 90, Math.max(a, d));
+    const near = Y[L.i] - Math.max(-9, Math.min(9, L.q)) * BANK[L.i] - (d < HALF + KERB - 0.4 ? 0.35 : 0.05) - 0.012 * Math.max(0, a - 9);
+    return near * (1 - w) + (Y[L.i] * 0.6 + hill) * w;
+  };
+  let a = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < N; i++) a = [Math.min(a[0], X[i]), Math.min(a[1], Z[i]), Math.max(a[2], X[i]), Math.max(a[3], Z[i])];
+  T.bounds = a;
+  T.stacks = T.stackList();
+  return T;
+}
+
+// Ideallinie: schneidet Kurven, bleibt auf der Bahn; dazu das machbare Tempo je Punkt
+export function line(T, mu, aero, amax, brake, vmax) {
+  const N = T.N, q = new Float64Array(N), M = HALF - 1.7, P = [0, 0, 0], A = [0, 0, 0], B = [0, 0, 0];
+  for (const r of [32, 16, 8, 4, 2, 1]) for (let it = 0; it < 220; it++) for (let i = 0; i < N; i++) {
+    T.point(i - r, q[(i - r + N) % N], A); T.point(i + r, q[(i + r) % N], B);
+    const mx = (A[0] + B[0]) / 2 - T.X[i], mz = (A[2] + B[2]) / 2 - T.Z[i], w = -mx * T.TZ[i] + mz * T.TX[i];
+    q[i] += (Math.max(-M, Math.min(M, w)) - q[i]) * 0.5;
+  }
+  const v = new Float64Array(N), k = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    const s = 4; T.point(i - s, q[(i - s + N) % N], A); T.point(i, q[i], P); T.point(i + s, q[(i + s) % N], B);
+    const ax = P[0] - A[0], az = P[2] - A[2], bx = B[0] - P[0], bz = B[2] - P[2], la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    k[i] = Math.asin(Math.max(-1, Math.min(1, (ax * bz - az * bx) / (la * lb)))) / ((la + lb) / 2);
+    const c = Math.abs(k[i]) - mu * aero; v[i] = c <= 1e-5 ? vmax : Math.min(vmax, Math.sqrt(mu * 9.81 / c));
+  }
+  for (let r = 0; r < 2; r++) {
+    for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * brake * T.ds)); }
+    for (let i = 0; i < N; i++) { const j = (i - 1 + N) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * amax(v[j]) * T.ds)); }
+  }
+  return { q, v, k };
+}

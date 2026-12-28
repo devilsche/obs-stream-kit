@@ -1,0 +1,98 @@
+/* Race – Automodelle: laden (einmal je Typ), Lack und Schäden je Auto, drei Detailstufen, Räder nach der Physik stellen.
+ *   make(tpl, color) → { root, pose(v, car, cam, me), setColor, dent(treffer), heal(), bumper(vorn), wheel(n), cockpit(an, Spiegelbild), free } */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { shade } from './shade.js';
+import { dents, hurtable, MAXD } from './damage.js';
+import { createDash, MIRUV } from './dash.js';
+const TPL = new Map(), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), IDS = ['FL', 'FR', 'RL', 'RR'];
+const Q = new THREE.Quaternion(), QX = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+
+export async function load(id) {
+  if (TPL.has(id)) return TPL.get(id);
+  const p = loader.loadAsync('models/' + id + '.glb').then((g) => {
+    g.scene.updateMatrixWorld(true); const d = g.scene.userData, seen = new Map();
+    g.scene.traverse((o) => {
+      if (!o.isMesh) return; const m = o.material, role = m.name === 'phong1' ? 'accent' : m.userData.role || 'part'; o.userData.role = role;
+      if (!seen.has(m)) seen.set(m, tune(m, role)); o.material = seen.get(m);
+      if (/^(body|steer|mir)/.test(part(o))) flat(o, /^steer/.test(part(o)) ? d.steer.c : null);
+      const big = role === 'paint' || /Base_|Carbon|3DWheel/.test(m.name); o.castShadow = big; o.receiveShadow = role !== 'glass';
+      if (role === 'glass' || role === 'red' || role === 'orange') o.renderOrder = 2;
+    });
+    return { id, scene: g.scene, wheels: d.wheels, box: d.box, steer: d.steer };
+  }); TPL.set(id, p); return p;
+}
+// Teil, zu dem ein Netz gehört (mehrere Materialien = eigene Netze unter dem Knoten)
+const part = (o) => (/^lod/.test(o.parent.name) ? o.name : o.parent.name);
+// verdichtete Koordinaten in Autoachsen umrechnen (Dellen rechnen in Metern); steer: Ursprung in der Nabe
+function flat(o, c) {
+  const g = o.geometry.clone(), p = o.geometry.attributes.position, A = new Float32Array(p.count * 3), v = new THREE.Vector3(), node = /^lod/.test(o.parent.name) ? o : o.parent; node.updateMatrix(); const M = o === node ? node.matrix : (o.updateMatrix(), new THREE.Matrix4().multiplyMatrices(node.matrix, o.matrix)); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); if (c) v.sub(o.userData.c0 || (o.userData.c0 = new THREE.Vector3(...c))); v.toArray(A, i * 3); }
+  delete o.userData.c0; g.setAttribute('position', new THREE.BufferAttribute(A, 3)); g.boundingSphere = g.boundingBox = null; g.computeBoundingSphere(); o.geometry = g; o.userData.flat = true;
+}
+function tune(m, role) {
+  let n;
+  if (role === 'paint') n = new THREE.MeshPhysicalMaterial({ color: 0xaa1111, metalness: 0.35, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 0.9 });
+  else if (role === 'accent') n = new THREE.MeshPhysicalMaterial({ color: 0x0c0d10, metalness: 0.2, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05 });
+  else if (role === 'glass') n = new THREE.MeshStandardMaterial({ color: 0x0b1012, metalness: 0.1, roughness: 0.04, transparent: true, opacity: 0.42, envMapIntensity: 1.35, depthWrite: false });
+  else if (role === 'red') n = new THREE.MeshStandardMaterial({ color: 0x8a0505, roughness: 0.12, transparent: true, opacity: 0.72, emissive: 0xff1a08, emissiveIntensity: 0.05 });
+  else if (role === 'orange') n = new THREE.MeshStandardMaterial({ color: 0xc25a06, roughness: 0.15, transparent: true, opacity: 0.6 });
+  else if (role === 'mirror') n = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.04 });
+  else {
+    n = new THREE.MeshStandardMaterial({ name: m.name, map: m.map, normalMap: m.normalMap, normalScale: m.normalScale, metalnessMap: m.metalnessMap, roughnessMap: m.roughnessMap, metalness: m.metalness, roughness: Math.max(0.25, m.roughness), color: m.color, alphaTest: m.transparent ? 0.4 : 0, side: m.side });
+    if (/Grille|Interior|SeatBelt|Engine/i.test(m.name)) n.metalness = Math.min(n.metalness, 0.35);
+    if (/Wheel/.test(m.name)) { n.metalness = Math.min(n.metalness, 0.75); n.roughness = Math.max(0.38, m.roughness); }
+  }
+  n.name = m.name; n.userData.role = role; return n;
+}
+let blobTex;
+function blob() { if (blobTex) return blobTex; const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), im = x.createImageData(64, 128); for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) { const u = Math.max(0, Math.abs(i / 31.5 - 1) - 0.42) / 0.58, v = Math.max(0, Math.abs(j / 63.5 - 1) - 0.55) / 0.45, d = Math.max(0, 1 - Math.hypot(u, v)); im.data[(j * 64 + i) * 4 + 3] = 215 * d * d * (3 - 2 * d); } x.putImageData(im, 0, 0); return (blobTex = new THREE.CanvasTexture(c)); }
+
+const HULL = (n) => /^(body|steer|mir)/.test(n), core = new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.85, metalness: 0.3 }), alu = new THREE.MeshStandardMaterial({ color: 0x8b9095, roughness: 0.45, metalness: 0.9 });
+export function make(tpl, color) {
+  const root = new THREE.Group(), lods = [], own = [], D = dents(), { box } = tpl, paint = [], brake = []; let nd = 0, dash = null, mir = null, gone = [0, 0, 0, 0], out = [false, false];
+  const cl = tpl.scene.clone(true), mats = new Map(), tint = (m, k) => { const c = m.clone(); c.userData = { role: k }; return c; };
+  cl.traverse((o) => { if (!o.isMesh) return; const k = o.userData.role, n = part(o), hull = /^body/.test(n), key = o.material.uuid + hull; if (!mats.has(key)) { let m = tint(o.material, k); if (hull) hurtable(m, D, k === 'paint' || k === 'accent' ? 'paint' : k === 'glass' ? 'glass' : 'part'); shade(m); if (k === 'paint') { m.color.set(color); paint.push(m); } if (k === 'red') brake.push(m); own.push(m); mats.set(key, m); } o.material = mats.get(key); });
+  for (let l = 0; l < 3; l++) {
+    const g = cl.getObjectByName('lod' + l); root.add(g); const parts = {}; [...g.children].forEach((c) => { c.name = c.name.replace(/_\d+$/, ''); parts[c.name] = c; if (HULL(c.name)) { c.position.set(0, 0, 0); c.quaternion.identity(); c.scale.set(1, 1, 1); c.traverse((o) => { if (o !== c) { o.position.set(0, 0, 0); o.scale.set(1, 1, 1); o.quaternion.identity(); } }); } });
+    if (parts.steer) parts.steer.position.set(...tpl.steer.c); lods.push({ g, parts }); g.visible = l === 0;
+  }
+  // was hinter einer abgerissenen Stoßstange sichtbar wird: Kühler und Träger
+  const guts = [1, -1].map((sd) => { const g = new THREE.Group(), z = sd > 0 ? box.z1 - 0.62 : box.z0 + 0.46, a = new THREE.Mesh(new THREE.BoxGeometry(box.x * 1.2, 0.3, 0.08), core), b = new THREE.Mesh(new THREE.BoxGeometry(box.x * 1.25, 0.09, 0.07), alu); a.position.set(0, box.y0 + 0.24, z); b.position.set(0, box.y0 + 0.3, z + sd * 0.12); g.add(a, b); own.push(a.geometry, b.geometry); g.visible = false; root.add(g); return g; });
+  D.cut.value.set(box.z1 - 0.4, box.y0 + (box.y1 - box.y0) * 0.36, box.z0 + 0.32, box.y0 + (box.y1 - box.y0) * 0.42);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(2 * box.x * 1.18, (box.z1 - box.z0) * 1.12), new THREE.MeshBasicMaterial({ map: blob(), color: 0x05060a, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  sh.rotation.x = -Math.PI / 2; sh.position.set(0, 0.03, (box.z0 + box.z1) / 2); sh.renderOrder = 1; root.add(sh); own.push(sh.material, sh.geometry);
+  const o = { root, lods, tpl, lod: 0, prev: new THREE.Matrix4(), now: new THREE.Matrix4(), D }, AX = tpl.steer ? new THREE.Vector3(...tpl.steer.axis).normalize() : null; let turn = 0;
+  o.pose = (v, car, cam, me, dt = 0) => {
+    o.prev.copy(o.now); root.position.set(v.x, v.y, v.z); root.quaternion.set(v.qx, v.qy, v.qz, v.qw); root.updateMatrix(); root.matrixWorld.copy(root.matrix); o.now.copy(root.matrix);
+    const d = cam.position.distanceTo(root.position), l = me || d < 16 ? 0 : d < 70 ? 1 : 2; if (l !== o.lod) { lods[o.lod].g.visible = false; lods[l].g.visible = true; o.lod = l; }
+    const P = lods[l].parts, dm = car.dmg; let low = 0;
+    for (let n = 0; n < 4; n++) {
+      const w = tpl.wheels[IDS[n]], y = car.attach[n] - v.susp[n], a = P[IDS[n]], h = P['hub' + IDS[n]], bent = (1 - dm.wheel[n]) * (n % 2 ? -0.7 : 0.7); low += y - w.y; if (gone[n] && !dm.lost[n]) gone[n] = 0;
+      Q.setFromAxisAngle(Y, (n < 2 ? -v.steer : 0) + bent * 0.35); if (bent) Q.multiply(QX.setFromAxisAngle(Z, -bent)); if (a) { a.visible = !dm.lost[n]; a.position.set(w.x, y, w.z); a.quaternion.copy(Q).multiply(QX.setFromAxisAngle(X, v.rot[n])); } if (h) { h.position.set(w.x, y, w.z); h.quaternion.copy(Q); }
+    }
+    if (P.steer) { turn += (THREE.MathUtils.clamp(-v.steer * 12, -7.8, 7.8) - turn) * Math.min(1, dt * 18); P.steer.quaternion.setFromAxisAngle(AX, turn); }
+    if (dash) dash.draw(car, dt);
+    sh.position.y = low / 4 + 0.03; sh.visible = !car.air; const on = dm.wreck ? 0 : car.brake > 0.1 ? 3.2 : 0.05; for (const m of brake) m.emissiveIntensity = on * (dm.zone[1] > 0.55 ? 0.12 : 1);
+  };
+  /* ---- Schäden ---- */
+  const A = D.a.value, B = D.b.value, V = new THREE.Vector3();
+  o.dent = (h) => {
+    const s = Math.min(1, h.dv / 20), dep = 0.02 + 0.013 * h.dv + 0.12 * s * s, rad = 0.3 + 0.55 * s; let k = -1; for (let i = 0; i < nd; i++) if (V.set(A[i].x - h.x, A[i].y - h.y, A[i].z - h.z).length() < 0.4) k = i;
+    if (k < 0) { if (nd < MAXD) k = nd++; else { let m = 9; for (let i = 0; i < MAXD; i++) if (B[i].w < m) { m = B[i].w; k = i; } } A[k].set(h.x, h.y, h.z, rad); B[k].set(0, 0, 0, 0); } D.n.value = nd;
+    A[k].w = Math.max(A[k].w, rad); V.set(h.nx, h.ny * 0.4 - 0.1, h.nz).normalize().multiplyScalar(dep).add(B[k]); if (V.length() > 0.4) V.setLength(0.4); B[k].set(V.x, V.y, V.z, Math.min(1, B[k].w + 0.12 + s * 0.95));
+    if (h.dv > 5) D.glass.value = Math.min(1, D.glass.value + (h.dv - 5) * 0.045);
+  };
+  o.heal = () => { nd = 0; D.n.value = 0; D.glass.value = 0; D.off.value.set(0, 0); out = [false, false]; guts[0].visible = guts[1].visible = false; };
+  const loose = (src, side) => { const g = new THREE.Group(), mm = []; src.traverse((c) => { if (!c.isMesh || !/paint|accent|part/.test(c.userData.role) || /Interior|SeatBelt|Engine/i.test(c.material.name)) return; const m = side ? hurtable(tint(c.material, c.userData.role), { ...D, n: { value: nd }, a: { value: A.map((x) => x.clone()) }, b: { value: B.map((x) => x.clone()) }, cut: { value: D.cut.value.clone() } }, c.userData.role === 'part' ? 'part' : 'paint', side) : c.material; if (side) { m.side = THREE.DoubleSide; shade(m); mm.push(m); } const n = new THREE.Mesh(c.geometry, m); n.castShadow = true; g.add(n); if (!side) { n.scale.copy(c === src ? c.scale : src.scale); } }); return [g, () => mm.forEach((m) => m.dispose())]; };
+  // Stoßstange als eigenes Teil; der Drehpunkt liegt in ihrer Mitte
+  o.bumper = (front) => { const i = front ? 0 : 1; if (out[i]) return null; out[i] = true; const [g, free] = loose(lods[1].parts.body, front ? -1 : -2), C = D.cut.value, z = front ? (box.z1 + C.x) / 2 : (box.z0 + C.z) / 2, y = box.y0 + 0.2, p = new THREE.Group(); g.children.forEach((c) => c.position.set(0, -y, -z)); p.add(g); p.position.set(0, y, z).applyQuaternion(root.quaternion).add(root.position); p.quaternion.copy(root.quaternion); D.off.value.setComponent(i, 1); guts[i].visible = true; return [p, free]; };
+  o.wheel = (n) => { if (gone[n]) return null; gone[n] = 1; const w = tpl.wheels[IDS[n]], [g, free] = loose(lods[0].parts[IDS[n]], 0), p = new THREE.Group(); p.add(g); p.position.set(w.x * 1.15, w.y + 0.1, w.z).applyQuaternion(root.quaternion).add(root.position); p.quaternion.copy(root.quaternion); return [p, free, w.r]; };
+  /* ---- Cockpit ---- */
+  o.cockpit = (on, tex) => {
+    if (on && !dash && lods[0].parts.steer) { dash = createDash(tpl.id, o.spec || { rpm: [1000, 8000] }); lods[0].g.add(dash.group); } if (dash) dash.group.visible = on;
+    for (const k in MIRUV) { const m = lods[0].parts[k]; if (!m) continue; m.traverse((c) => { if (!c.isMesh) return; if (!c.userData.std) c.userData.std = c.material; if (on && tex) { if (!c.userData.glass) { const [a, b, y0, y1] = MIRUV[k], g = c.geometry.clone(), u = g.attributes.uv, U = new Float32Array(u.count * 2); for (let i = 0; i < u.count; i++) { U[i * 2] = 1 - (a + (b - a) * u.getX(i)); U[i * 2 + 1] = y0 + (y1 - y0) * u.getY(i); } g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); c.userData.glass = new THREE.MeshBasicMaterial({ map: tex, color: 0xd9dee2, fog: false }); c.geometry = g; own.push(g, c.userData.glass); } c.material = c.userData.glass; } else c.material = c.userData.std; }); }
+  };
+  o.setColor = (c) => paint.forEach((m) => m.color.set(c)); o.color = color; o.free = () => { root.removeFromParent(); own.forEach((m) => m.dispose()); if (dash) dash.free(); };
+  return o;
+}

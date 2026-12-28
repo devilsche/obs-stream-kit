@@ -1,0 +1,287 @@
+/* Race – Physik auf Jolt (race/vendor/jolt-physics.wasm.*). Läuft auch in Node (scripts/check_race.mjs).
+ *
+ *   const W = createWorld(Jolt, track)
+ *   const c = W.add(spec, dims, { i, q })   dims = { wheels, box } aus dem Modell; Startplatz = Streckenpunkt + Versatz
+ *   c.input = { throttle 0..1, brake 0..1, steer −1..1 (+ = rechts), hand 0..1 }
+ *   W.step(dt)                              feste Schritte zu 1/120 s; c.view(out) liefert die Lage dazwischen fürs Bild
+ *   W.hits                                  Berührungen seit dem letzten Leeren: { a, b, x, y, z, nx, ny, nz, v, slide }
+ *   W.dents                                 Treffer mit Schaden: { car, x, y, z, nx, ny, nz (Autoachsen, n zeigt ins Auto), dv, s, lost }
+ *   W.damage = 0..1                         Schadensfaktor (0 = aus); c.dmg = Zustand, c.repair() macht alles heil
+ *
+ * Aus Jolt: Federung, Stabilisatoren, Motor, Kupplung, Getriebe, Sperrdifferenzial, Reifenschlupf, Kollisionen nach Masse.
+ * Von uns: Luftwiderstand/Abtrieb, Reibkreis je Reifen, Lenkhilfe, Schlupfregelung, ABS, Bremsen im Kies.
+ */
+import { HALF, KERB } from './track.js';
+export const DT = 1 / 120;
+const IDS = ['FL', 'FR', 'RL', 'RR'], clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const RPS = 2 * Math.PI / 60;
+
+export function createWorld(J, T) {
+  const set = new J.JoltSettings(), pair = new J.ObjectLayerPairFilterTable(2); set.mMaxWorkerThreads = 0;
+  pair.EnableCollision(0, 1); pair.EnableCollision(1, 1);
+  const b0 = new J.BroadPhaseLayer(0), b1 = new J.BroadPhaseLayer(1), bp = new J.BroadPhaseLayerInterfaceTable(2, 2);
+  bp.MapObjectToBroadPhaseLayer(0, b0); bp.MapObjectToBroadPhaseLayer(1, b1);
+  set.mObjectLayerPairFilter = pair; set.mBroadPhaseLayerInterface = bp;
+  set.mObjectVsBroadPhaseLayerFilter = new J.ObjectVsBroadPhaseLayerFilterTable(bp, 2, pair, 2);
+  const jolt = new J.JoltInterface(set); J.destroy(set);
+  const sys = jolt.GetPhysicsSystem(), bodies = sys.GetBodyInterface();
+  const V = (x, y, z) => new J.Vec3(x, y, z), F = V(0, 0, 0), F2 = V(0, 0, 0), FP = new J.RVec3(0, 0, 0);
+  const cars = [], byId = new Map(), hits = [], dents = [];
+
+  /* ---------- Strecke ---------- */
+  function strip(qa, friction) {     // qa(i) = Liste seitlicher Abstände an Punkt i
+    const list = new J.TriangleList(), a = new J.Float3(0, 0, 0), b = new J.Float3(0, 0, 0), c = new J.Float3(0, 0, 0), n = T.N, tri = [];
+    const pt = (i, q) => [T.X[i % n] - T.TZ[i % n] * q, T.surf(i, q), T.Z[i % n] + T.TX[i % n] * q];
+    for (let i = 0; i < n; i++) {
+      const A = qa(i), B = qa((i + 1) % n);
+      for (let k = 0; k + 1 < A.length; k++) { const p = pt(i, A[k]), r = pt(i, A[k + 1]), s = pt(i + 1, B[k]), t = pt(i + 1, B[k + 1]); tri.push(p, r, s, r, t, s); }
+    }
+    list.resize(tri.length / 3);
+    for (let i = 0; i < tri.length; i += 3) {
+      const t = list.at(i / 3); [[a, 0], [b, 1], [c, 2]].forEach(([f, k]) => { f.x = tri[i + k][0]; f.y = tri[i + k][1]; f.z = tri[i + k][2]; t.set_mV(k, f); });
+    }
+    const s = new J.MeshShapeSettings(list), res = s.Create();
+    if (res.HasError()) throw new Error('Streckennetz: ' + res.GetError().c_str());
+    fixed(res.Get(), friction); [list, a, b, c].forEach(J.destroy);
+  }
+  function fixed(shape, friction) {
+    const p = new J.RVec3(0, 0, 0), q = new J.Quat(0, 0, 0, 1), s = new J.BodyCreationSettings(shape, p, q, J.EMotionType_Static, 0);
+    s.mFriction = friction; s.mRestitution = 0; const b = bodies.CreateBody(s); bodies.AddBody(b.GetID(), J.EActivation_DontActivate); [p, q, s].forEach(J.destroy); return b;
+  }
+  const K1 = HALF + KERB * 0.4, K2 = HALF + KERB * 0.8, K3 = HALF + KERB, grid = [-HALF, -3, 0, 3, HALF];
+  strip(() => [-K3, -K2, -K1, ...grid, K1, K2, K3], 1);
+  strip((i) => [-T.rail(i, -1) - 2, -9, -K3], 1); strip((i) => [K3, 9, T.rail(i, 1) + 2], 1);
+  // Leitplanken: gerade Kästen, je 3 Streckenpunkte
+  [-1, 1].forEach((sd) => {
+    const comp = new J.StaticCompoundShapeSettings(), n = T.N, S = 3;
+    for (let i = 0; i < n; i += S) {
+      const j = Math.min(n, i + S) % n, qa = sd * (T.rail(i, sd) + 0.25), qb = sd * (T.rail(j, sd) + 0.25);
+      const a = T.point(i, qa), b = T.point(j, qb), dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz), h = Math.atan2(dx, dz) / 2;
+      const y = (T.surf(i, qa) + T.surf(j, qb)) / 2, half = V(0.25, 1.4, l / 2 + 0.12), p = V((a[0] + b[0]) / 2, y + 0.9, (a[2] + b[2]) / 2), q = new J.Quat(0, Math.sin(h), 0, Math.cos(h));
+      comp.AddShape(p, q, new J.BoxShapeSettings(half, 0.02), 0); [half, p, q].forEach(J.destroy);
+    }
+    const r = comp.Create(); if (r.HasError()) throw new Error('Leitplanke: ' + r.GetError().c_str());
+    fixed(r.Get(), 0.12).rail = true;
+  });
+
+  // Reifenstapel: vier verschraubte Reifen als loser Körper. Sie schlafen, bis jemand sie trifft
+  const props = [], byProp = new Map(), PH = 0.44, UP = new J.Quat(0, 0, 0, 1);
+  if (T.stacks.length) {
+    const cs = new J.CylinderShapeSettings(PH, 0.32, 0.03), shape = cs.Create().Get(); shape.AddRef();
+    for (const s of T.stacks) {
+      const p = new J.RVec3(s.x, s.y + PH, s.z), b = new J.BodyCreationSettings(shape, p, UP, J.EMotionType_Dynamic, 1); b.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia; b.mMassPropertiesOverride.mMass = 48; b.mFriction = 0.75; b.mRestitution = 0.25; b.mLinearDamping = 0.15; b.mAngularDamping = 0.35;
+      const body = bodies.CreateBody(b); bodies.AddBody(body.GetID(), J.EActivation_DontActivate); const o = { s, body, moved: false, awake: false }; props.push(o); byProp.set(body.GetID().GetIndexAndSequenceNumber(), o); J.destroy(p); J.destroy(b);
+    }
+  }
+  const awake = new Set(), wake = (o) => { if (o && !o.awake) { o.awake = o.moved = true; awake.add(o); } };
+  // Lage der bewegten Stapel fürs Bild: f(stapel, x, y, z, qx, qy, qz, qw); y = Unterkante
+  function eachProp(f) { for (const o of awake) { const p = o.body.GetPosition(), x = p.GetX(), y = p.GetY(), z = p.GetZ(), q = o.body.GetRotation(); f(o, x, y, z, q.GetX(), q.GetY(), q.GetZ(), q.GetW()); if (!o.body.IsActive()) { o.awake = false; awake.delete(o); } } }
+  function resetProps(f) { for (const o of props) if (o.moved) { const p = new J.RVec3(o.s.x, o.s.y + PH, o.s.z); F.Set(0, 0, 0); F2.Set(0, 0, 0); bodies.SetPositionRotationAndVelocity(o.body.GetID(), p, UP, F, F2); bodies.DeactivateBody(o.body.GetID()); J.destroy(p); o.moved = o.awake = false; if (f) f(o, o.s.x, o.s.y + PH, o.s.z, 0, 0, 0, 1); } awake.clear(); }
+
+  /* ---------- Berührungen ---------- */
+  const listen = new J.ContactListenerJS();
+  function contact(b1p, b2p, mp, sp) {
+    const A = J.wrapPointer(b1p, J.Body), B = J.wrapPointer(b2p, J.Body), M = J.wrapPointer(mp, J.ContactManifold), S = J.wrapPointer(sp, J.ContactSettings);
+    const ca = byId.get(A.GetID().GetIndexAndSequenceNumber()), cb = byId.get(B.GetID().GetIndexAndSequenceNumber());
+    const pa = byProp.get(A.GetID().GetIndexAndSequenceNumber()), pb = byProp.get(B.GetID().GetIndexAndSequenceNumber()), soft = pa || pb; if (soft) { if (ca || cb || (pa && pb)) { wake(pa); wake(pb); } if (!ca && !cb) return; }
+    S.mCombinedFriction = soft ? 0.5 : ca && cb ? 0.22 : 0.12; S.mCombinedRestitution = ca && cb ? 0.12 : 0.08;
+    const n = M.mWorldSpaceNormal, nx = n.GetX(), ny = n.GetY(), nz = n.GetZ(), p = M.GetWorldSpaceContactPointOn1(0), x = p.GetX(), y = p.GetY(), z = p.GetZ();
+    const va = vel(ca, x, y, z, [0, 0, 0]), vb = vel(cb, x, y, z, [0, 0, 0]), dx = va[0] - vb[0], dy = va[1] - vb[1], dz = va[2] - vb[2];
+    const vn = dx * nx + dy * ny + dz * nz, sl = Math.hypot(dx - vn * nx, dy - vn * ny, dz - vn * nz);
+    if (hits.length < 160) hits.push({ a: ca || null, b: cb || null, x, y, z, nx, ny, nz, v: Math.max(0, vn) * (soft ? 0.16 : 1), slide: soft ? 0 : sl, soft: !!soft });
+  }
+  function vel(c, x, y, z, o) {
+    if (!c) return o; const s = c.cur, rx = x - s.x, ry = y - s.y, rz = z - s.z;
+    o[0] = s.vx + s.wy * rz - s.wz * ry; o[1] = s.vy + s.wz * rx - s.wx * rz; o[2] = s.vz + s.wx * ry - s.wy * rx; return o;
+  }
+  listen.OnContactValidate = () => J.ValidateResult_AcceptAllContactsForThisBodyPair;
+  listen.OnContactAdded = contact; listen.OnContactPersisted = contact; listen.OnContactRemoved = () => {};
+  sys.SetContactListener(listen);
+
+  /* ---------- Autos ---------- */
+  function curve(c, pts) { c.Clear(); pts.forEach((p) => c.AddPoint(p[0], p[1])); }
+  const shapes = new Map();   // Karosserieform je Autotyp nur einmal bauen
+  function add(spec, dims, at) {
+    const box = dims.box, wh = dims.wheels, ids = ['FL', 'FR', 'RL', 'RR'], hw = Math.max(wh.FL.x + wh.FL.w / 2, wh.RL.x + wh.RL.w / 2) + 0.015;
+    const wb = wh.FL.z - wh.RL.z;
+    if (!shapes.has(spec)) {
+    // Karosserie: unten achteckig (gleitet an Planken und Flanken ab), oben schmale Kabine
+    const hull = (pts) => { const s = new J.ConvexHullShapeSettings(); pts.forEach((p) => { const v = V(...p); s.mPoints.push_back(v); J.destroy(v); }); return s; };
+    const y0 = Math.max(0.2, box.y0 + 0.08), y1 = box.y0 + (box.y1 - box.y0) * 0.52, low = [], top = [];
+    for (const y of [y0, y1]) for (const s of [-1, 1]) low.push([s * hw, y, box.z0 + 0.45], [s * hw, y, box.z1 - 0.55], [s * hw * 0.72, y, box.z0], [s * hw * 0.68, y, box.z1]);
+    for (const s of [-1, 1]) top.push([s * hw * 0.86, y1, box.z0 * 0.6], [s * hw * 0.86, y1, box.z1 * 0.45], [s * hw * 0.62, box.y1, -0.9], [s * hw * 0.62, box.y1, 0.25]);
+    const comp = new J.StaticCompoundShapeSettings(), o = V(0, 0, 0), id = new J.Quat(0, 0, 0, 1);
+    comp.AddShape(o, id, hull(low), 0); comp.AddShape(o, id, hull(top), 0);
+    const base = comp.Create().Get(), com = base.GetCenterOfMass(), cz = wh.RL.z + wb * spec.front;
+    const off = V(-com.GetX(), spec.com - com.GetY(), cz - com.GetZ()), sh = new J.OffsetCenterOfMassShapeSettings(off, comp).Create().Get();
+    sh.AddRef(); shapes.set(spec, sh); [off, o, id].forEach(J.destroy);
+    }
+    const shape = shapes.get(spec);
+    const i = at.i, P = T.point(i, at.q), yaw = Math.atan2(T.TX[i % T.N], T.TZ[i % T.N]), pos = new J.RVec3(P[0], T.surf(i, at.q) + 0.08, P[2]), rot = new J.Quat(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
+    const bs = new J.BodyCreationSettings(shape, pos, rot, J.EMotionType_Dynamic, 1);
+    bs.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia; bs.mMassPropertiesOverride.mMass = spec.mass;
+    bs.mFriction = 0.2; bs.mLinearDamping = 0; bs.mAngularDamping = 0.05; bs.mMotionQuality = J.EMotionQuality_LinearCast; bs.mAllowSleeping = false; bs.mEnhancedInternalEdgeRemoval = true;
+    const body = bodies.CreateBody(bs);
+
+    const vs = new J.VehicleConstraintSettings(); vs.mMaxPitchRollAngle = 1.1;
+    vs.mWheels.clear();
+    const maxS = 0.62;
+    ids.forEach((k, n) => {
+      const w = new J.WheelSettingsWV(), front = n < 2, sp = spec.travel, stat = 9.81 / Math.pow(2 * Math.PI * spec.spring[front ? 0 : 1], 2);
+      // Ruhelage: Radmitte dort, wo sie im Modell sitzt
+      const free = sp[1] + 0.02, rest = Math.max(sp[0], free - stat), v = V(wh[k].x, wh[k].y + rest, wh[k].z); w.mPosition = v; J.destroy(v);
+      w.mSuspensionMinLength = sp[0]; w.mSuspensionMaxLength = free; w.mSuspensionPreloadLength = 0;
+      w.mSuspensionSpring.mFrequency = spec.spring[front ? 0 : 1]; w.mSuspensionSpring.mDamping = spec.damp;
+      w.mRadius = wh[k].r; w.mWidth = wh[k].w * 0.9; w.mInertia = 26 * wh[k].r * wh[k].r;   // Rad samt Antriebsstrang; Jolt überträgt Kraft über Schlupf ~ Moment · dt / Trägheit
+      w.mAngularDamping = 0.05;
+      w.mMaxSteerAngle = front ? maxS : 0; w.mMaxHandBrakeTorque = front ? 0 : 4500; w.mMaxBrakeTorque = spec.brake * (front ? spec.bias : 1 - spec.bias) * 2;
+      const g = Math.pow(spec.grip * (front ? 0.985 : 1.03 + 0.03 * spec.stab), 2);   // Jolt nimmt die Wurzel aus Reifen- mal Fahrbahnreibung (hier 1)
+      curve(w.mLongitudinalFriction, [[0, 0], [0.07, g * 1.06], [0.2, g * 0.98], [1, g * 0.8]]);
+      curve(w.mLateralFriction, [[0, 0], front ? [2, g * 0.62] : [1.4, g * 0.64], [front ? 4.5 : 3.3, g], [9, g * 0.985], [20, g * 0.88], [90, g * 0.74]]);
+      vs.mWheels.push_back(w);
+    });
+    const ct = new J.WheeledVehicleControllerSettings(), E = ct.mEngine, G = ct.mTransmission;
+    E.mMaxTorque = spec.torque; E.mMinRPM = spec.rpm[0]; E.mMaxRPM = spec.rpm[1]; E.mInertia = spec.inertia; E.mAngularDamping = 0.25; curve(E.mNormalizedTorque, spec.curve);
+    G.mMode = J.ETransmissionMode_Auto; G.mGearRatios.clear(); spec.gears.forEach((g) => G.mGearRatios.push_back(g)); G.mReverseGearRatios.clear(); G.mReverseGearRatios.push_back(-spec.gears[0]);
+    G.mSwitchTime = spec.shift; G.mClutchReleaseTime = spec.shift * 0.8; G.mSwitchLatency = 0.35; G.mShiftUpRPM = spec.up; G.mShiftDownRPM = spec.down; G.mClutchStrength = 14;
+    ct.mDifferentials.clear(); ct.mDifferentialLimitedSlipRatio = 1.4;
+    spec.split.forEach((t, a) => { if (!t) return; const d = new J.VehicleDifferentialSettings(); d.mLeftWheel = a * 2; d.mRightWheel = a * 2 + 1; d.mDifferentialRatio = spec.final; d.mLimitedSlipRatio = spec.lsd; d.mEngineTorqueRatio = t; ct.mDifferentials.push_back(d); });
+    vs.mController = ct;
+    vs.mAntiRollBars.clear(); spec.roll.forEach((k, a) => { const r = new J.VehicleAntiRollBar(); r.mLeftWheel = a * 2; r.mRightWheel = a * 2 + 1; r.mStiffness = k; vs.mAntiRollBars.push_back(r); });
+    const con = new J.VehicleConstraint(body, vs), tester = new J.VehicleCollisionTesterCastCylinder(1, 0.12); tester.AddRef(); con.SetVehicleCollisionTester(tester);
+    sys.AddConstraint(con); const stepper = new J.VehicleConstraintStepListener(con); sys.AddStepListener(stepper);
+    const ctl = J.castObject(con.GetController(), J.WheeledVehicleController);
+    bodies.AddBody(body.GetID(), J.EActivation_Activate);
+
+    const wheels = ids.map((k, n) => J.castObject(con.GetWheel(n), J.WheelWV));
+    // Reibkreis: wer am Rad stark beschleunigt, bremst oder es blockiert, hat dort weniger Seitenführung
+    const tire = new J.WheeledVehicleControllerCallbacksJS();
+    tire.OnTireMaxImpulseCallback = (n, res, susp, lonF, latF, lonS, latS) => {
+      const r = J.wrapPointer(res, J.TireMaxImpulseCallbackResult), g = car.grip[n], use = clamp(Math.abs(lonS) / 0.22, 0, 1);
+      r.mLongitudinalImpulse = lonF * susp * g; r.mLateralImpulse = latF * susp * g * (1 - (n > 1 && car.input.hand > 0.5 ? 0.52 : 0.4) * use * use);
+    };
+    tire.SetWheeledVehicleController(ctl);
+
+    const S0 = () => ({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, susp: [0, 0, 0, 0], rot: [0, 0, 0, 0], steer: 0 });
+    const car = {
+      spec, dims, body, con, ctl, wheels, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, grip: [1, 1, 1, 1], surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
+      prev: S0(), cur: S0(), loc: { i, s: 0, q: 0, y: 0 }, steer: 0, speed: 0, fwd: 0, beta: 0, rpm: spec.rpm[0], gear: 1, gas: 0, brake: 0, air: false, id: body.GetID().GetIndexAndSequenceNumber(),
+      attach: ids.map((k, n) => { const st = 9.81 / Math.pow(2 * Math.PI * spec.spring[n < 2 ? 0 : 1], 2), free = spec.travel[1] + 0.02; return wh[k].y + Math.max(spec.travel[0], free - st); }), held: true
+    };
+    car.place = (i2, q2) => {
+      const p = T.point(i2, q2), k = ((i2 % T.N) + T.N) % T.N, a = Math.atan2(T.TX[k], T.TZ[k]) / 2, r = new J.RVec3(p[0], T.surf(k, q2) + 0.12, p[2]), q = new J.Quat(0, Math.sin(a), 0, Math.cos(a));
+      bodies.SetPositionRotationAndVelocity(body.GetID(), r, q, F.Set(0, 0, 0) || F, F2.Set(0, 0, 0) || F2); J.destroy(r); J.destroy(q);
+      wheels.forEach((w) => w.SetAngularVelocity(0)); ctl.GetEngine().SetCurrentRPM(spec.rpm[0]); ctl.GetTransmission().Set(1, 1); car.steer = 0; read(car); copy(car.prev, car.cur); car.loc.i = -1; T.locate(car.cur.x, car.cur.z, -1, car.loc);
+    };
+    car.repair = () => { car.dmg = fresh(); IDS.forEach((k, n) => rim(car, n, wh[k].r)); car.safe = 1.5; car.peak = 0; };
+    car.remove = () => { if (!byId.has(car.id)) return; byId.delete(car.id); cars.splice(cars.indexOf(car), 1); hits.length = 0; sys.RemoveStepListener(stepper); J.destroy(stepper); sys.RemoveConstraint(con); tester.Release(); J.destroy(tire); bodies.RemoveBody(body.GetID()); bodies.DestroyBody(body.GetID()); };
+    byId.set(car.id, car); cars.push(car); read(car); copy(car.prev, car.cur); T.locate(car.cur.x, car.cur.z, -1, car.loc); [pos, rot, bs].forEach(J.destroy);
+    return car;
+  }
+  /* ---------- Schäden ---------- */
+  function fresh() { return { total: 0, zone: [0, 0, 0, 0], power: 1, pull: 0, wheel: [1, 1, 1, 1], lost: [0, 0, 0, 0], wreck: false }; }   // zone: vorn, hinten, links, rechts
+  function rim(c, n, r) { c.wheels[n].GetSettings().mRadius = r; }
+  // dv = Tempo, das der Aufprall diesem Auto nimmt (m/s); bis 2,5 nur Kratzer, eine Wand mit gut 60 km/h ist das Ende
+  function hurt(c, h, sign, dv) {
+    const s = c.cur, dx = h.x - s.x, dy = h.y - s.y, dz = h.z - s.z, ux = [-c.rx, -c.ry, -c.rz], f = [c.fx, c.fy, c.fz], uy = [f[1] * ux[2] - f[2] * ux[1], f[2] * ux[0] - f[0] * ux[2], f[0] * ux[1] - f[1] * ux[0]];
+    const dot = (a, x, y, z) => a[0] * x + a[1] * y + a[2] * z, lx = dot(ux, dx, dy, dz), ly = dot(uy, dx, dy, dz), lz = dot(f, dx, dy, dz), nx = dot(ux, h.nx, h.ny, h.nz) * sign, ny = dot(uy, h.nx, h.ny, h.nz) * sign, nz = dot(f, h.nx, h.ny, h.nz) * sign;
+    const d = c.dmg, sv = Math.pow(Math.max(0, dv - 2.5) / 14.5, 2) * W.damage, b = c.dims.box, front = Math.abs(nz) > 0.6 ? nz < 0 : lz > 0, z = Math.abs(nz) > 0.6 ? (front ? 0 : 1) : lx > 0 ? 2 : 3; let lost = -1;
+    if (W.damage) {
+      d.total = Math.min(1, d.total + sv); d.zone[z] = Math.min(1, d.zone[z] + sv * 1.5 + 0.03); const eng = d.zone[c.spec.mid ? 1 : 0]; d.power = 1 - 0.6 * Math.max(0, eng - 0.15);
+      // Treffer an einer Ecke verzieht das Fahrwerk, ein sehr harter reißt das Rad ab
+      if (Math.abs(lz) > 0.5 && Math.abs(lx) > b.x * 0.35) { const n = (lz > 0 ? 0 : 2) + (lx > 0 ? 0 : 1); d.wheel[n] = Math.max(0.72, d.wheel[n] - sv * 0.5); if (n < 2) d.pull = clamp(d.pull + (lx > 0 ? 1 : -1) * sv * 0.07, -0.035, 0.035); if (sv > 0.55 && !d.lost[n]) { d.lost[n] = 1; lost = n; rim(c, n, c.dims.wheels[IDS[n]].r * 0.45); } }
+      if (d.total >= 1 && !d.wreck) d.wreck = true;
+    }
+    if (dents.length < 32) dents.push({ car: c, x: lx, y: ly, z: lz, nx, ny, nz, dv, s: sv, lost });
+  }
+  // je Schritt zählt nur der stärkste Kontakt eines Autos, und nur, was über den letzten Schlag hinausgeht
+  function impacts(from) {
+    for (const c of cars) c.peak = Math.max(0, c.peak - 40 * DT);
+    for (const c of cars) {
+      let best = null, dv = 0, sg = 1; for (let i = from; i < hits.length; i++) { const h = hits[i]; if (h.a !== c && h.b !== c) continue; const o = h.a === c ? h.b : h.a, v = h.v * (o ? o.spec.mass / (o.spec.mass + c.spec.mass) : 1); if (v > dv) { dv = v; best = h; sg = h.a === c ? -1 : 1; } }
+      if (best && dv > 1.2 && dv > c.peak + 0.6 && !(c.safe > 0)) { hurt(c, best, sg, dv); c.peak = dv + 3; } if (c.safe > 0) c.safe -= DT;
+    }
+  }
+  function copy(a, b) { for (const k in b) if (typeof b[k] === 'number') a[k] = b[k]; for (let n = 0; n < 4; n++) { a.susp[n] = b.susp[n]; a.rot[n] = b.rot[n]; } }
+  function read(c) {
+    const s = c.cur, p = c.body.GetPosition(); s.x = p.GetX(); s.y = p.GetY(); s.z = p.GetZ();
+    const q = c.body.GetRotation(); s.qx = q.GetX(); s.qy = q.GetY(); s.qz = q.GetZ(); s.qw = q.GetW();
+    const v = c.body.GetLinearVelocity(); s.vx = v.GetX(); s.vy = v.GetY(); s.vz = v.GetZ();
+    const w = c.body.GetAngularVelocity(); s.wx = w.GetX(); s.wy = w.GetY(); s.wz = w.GetZ();
+    for (let n = 0; n < 4; n++) { s.susp[n] = c.wheels[n].GetSuspensionLength(); s.rot[n] = c.wheels[n].GetRotationAngle(); }
+    s.steer = -c.wheels[0].GetSteerAngle();   // Jolt zählt links positiv, wir rechts
+    // Achsen des Autos in der Welt: f = vorn, r = rechts, u = oben
+    const { qx, qy, qz, qw } = s;
+    c.fx = 2 * (qx * qz + qw * qy); c.fy = 2 * (qy * qz - qw * qx); c.fz = 1 - 2 * (qx * qx + qy * qy);
+    c.rx = -(1 - 2 * (qy * qy + qz * qz)); c.ry = -2 * (qx * qy + qw * qz); c.rz = -2 * (qx * qz - qw * qy); c.uy = 1 - 2 * (qx * qx + qz * qz);
+    c.fwd = s.vx * c.fx + s.vy * c.fy + s.vz * c.fz; c.side = s.vx * c.rx + s.vy * c.ry + s.vz * c.rz; c.speed = Math.hypot(s.vx, s.vy, s.vz);
+    c.beta = Math.abs(c.fwd) > 3 ? Math.atan2(c.side, Math.abs(c.fwd)) : 0;
+    c.rpm = c.ctl.GetEngine().GetCurrentRPM(); c.gear = c.ctl.GetTransmission().GetCurrentGear();
+  }
+
+  function drive(c) {
+    const I = c.input, sp = c.spec, s = c.cur, v = Math.abs(c.fwd);
+    T.locate(s.x, s.z, c.loc.i, c.loc);
+    // Untergrund je Rad: Asphalt, Randstein, Gras, Kies
+    let off = 0, touch = 0; const dm = c.dmg;
+    for (let n = 0; n < 4; n++) {
+      const w = c.wheels[n], W = c.dims.wheels[IDS[n]], wx = s.x - c.rx * W.x + c.fx * W.z, wz = s.z - c.rz * W.x + c.fz * W.z;
+      const k = c.loc.i, a = (wx - T.X[k]) * -T.TZ[k] + (wz - T.Z[k]) * T.TX[k], q = Math.abs(a), sd = a < 0 ? -1 : 1;
+      const sf = q < HALF ? 0 : q < HALF + KERB ? 1 : T.gravel(k, sd) > 0.4 && q > HALF + KERB + 3 ? 3 : 2;
+      c.surf[n] = sf; c.grip[n] = [1, 0.96, 0.56, 0.5][sf] * dm.wheel[n] * (dm.lost[n] ? 0.45 : 1); const on = w.HasContact(); if (on) { touch++; if (sf > 1) off += sf === 3 ? 1.6 : 0.7; }
+      const spin = w.GetAngularVelocity() * W.r; c.slip[n] = on ? Math.max(Math.max(0, Math.abs(spin - c.fwd) / Math.max(9, v) - 0.12), Math.abs(w.mLateralSlip) * (v > 3 ? 1.6 : 0)) : 0;
+      // echtes Rutschen, erst über dem normalen Schräglauf am Limit (gut 8°) bzw. beim Durchdrehen/Blockieren – daraus Qualm und Spuren
+      const ex = on && v > 2 ? Math.max((Math.abs(w.mLateralSlip) - 0.15) * 3.2, Math.abs(spin - c.fwd) / Math.max(9, v) - 0.3, 0) : on && Math.abs(spin) > 6 ? 0.5 : 0; c.slide[n] += (Math.min(1, ex) - c.slide[n]) * (ex > c.slide[n] ? 0.045 : 0.12);
+      c.lon = c.lon || [0, 0, 0, 0]; c.lon[n] = (spin - c.fwd) / Math.max(9, v);
+    }
+    c.air = !touch;
+
+    // Lenkung: voller Ausschlag = Reifen knapp über dem Höchstgrip, dazu Gegenlenken, wenn das Heck kommt
+    // (erst ab knapp 6° Schwimmwinkel: weniger gehört zu jeder schnellen Kurve und darf nicht gegen den Fahrer arbeiten)
+    const aLat = sp.grip * (9.81 + sp.down * v * v / sp.mass), want = v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1;
+    const lim = Math.min(0.6, want), slip0 = Math.sign(c.beta) * Math.max(0, Math.abs(c.beta) - 0.1), assist = v > 8 ? clamp(slip0 * 1.1, -0.42, 0.42) : 0, target = clamp(I.steer * lim + (I.pure ? 0 : assist) + dm.pull * Math.min(1, v / 8), -0.6, 0.6);
+    const rate = (Math.abs(target) < Math.abs(c.steer) || target * c.steer < 0 ? 5.5 : 3.4) * (I.fast ? 2.5 : 1); c.steer += clamp(target - c.steer, -rate * DT, rate * DT);
+
+    // Gas/Bremse: unter Schritttempo wird aus Bremsen Rückwärtsfahren
+    let fwd = 0, br = 0; const rev = c.gear < 0 || c.fwd < -0.6;
+    if (I.brake > 0.05 && c.fwd < 1.2 && I.throttle < 0.05 && !I.noReverse) fwd = -I.brake * 0.6; else if (I.throttle > 0.02 && c.fwd < -1.2) br = I.throttle; else { fwd = I.throttle; br = I.brake; }
+    if (dm.wreck) { fwd = 0; br = 0.35; } fwd *= dm.power; for (let n = 0; n < 4; n++) if (dm.lost[n]) off += 1.4;
+    if (c.held) { fwd = 0; br = 1; }
+    // Schlupfregelung an den angetriebenen Rädern, ABS an allen
+    const dr = sp.split[0] ? Math.max(c.lon[0], c.lon[1], c.lon[2], c.lon[3]) : Math.max(c.lon[2], c.lon[3]);
+    const tc = I.tc === false ? 1 : clamp(1 - (dr - 0.2) * 5, 0.15, 1); c.tc = (c.tc || 1) + (tc - (c.tc || 1)) * (tc < (c.tc || 1) ? 0.6 : 0.12);
+    const lock = Math.min((c.lon[0] + c.lon[1]) / 2, (c.lon[2] + c.lon[3]) / 2) + 0.13 + 4.2 / Math.max(9, v), ab = v > 4 ? clamp(1 + lock * 7, 0.3, 1) : 1; c.abs = (c.abs || 1) + (ab - (c.abs || 1)) * (ab < (c.abs || 1) ? 0.7 : 0.2);
+    c.gas = fwd > 0 ? fwd : 0; c.brake = br;
+    c.ctl.SetDriverInput(rev && fwd < 0 ? fwd : fwd * c.tc, c.steer / 0.62, br * c.abs, br > 0.3 && v < 2.5 ? 1 : I.hand);   // im Stand mitbremsen, sonst kriecht der Leerlauf
+
+    // Luft: Widerstand gegen die Fahrtrichtung, Abtrieb nach Gewichtsverteilung; loser Boden bremst
+    const V2 = c.speed, D = sp.drag * V2 + (off / 4) * sp.mass * (V2 > 1 ? 3.2 / Math.max(3, V2) * Math.min(1, V2 / 6) : 0.4) + 0.012 * sp.mass * 9.81 / Math.max(8, V2);
+    F.Set(-s.vx * D, -s.vy * D * 0.3 - (touch ? sp.down * v * v : 0), -s.vz * D); c.body.AddForce(F);
+    // Drehdämpfung: hält das Auto beim Rutschen fangbar, ohne es festzunageln; in der Luft ausgerichtet bleiben
+    const yaw = s.wy, calm = I.hand > 0.5 ? 1 : 1 - clamp((Math.abs(c.beta) - 0.12) * 3, 0, 0.8) * sp.stab, ref = touch ? -calm * clamp(c.fwd * Math.tan(c.steer) / c.wb, -aLat / Math.max(6, v), aLat / Math.max(6, v)) : 0, I0 = sp.mass * 1.6;
+    const k = touch ? (I.hand > 0.5 ? 0.3 : 1.7 + clamp((Math.abs(c.beta) - 0.09) * 16, 0, 3.4) * sp.stab) + (I.hand < 0.5 && yaw * ref >= 0 && Math.abs(yaw) > Math.abs(ref) ? 26 * sp.stab * clamp((Math.abs(yaw) - Math.abs(ref)) * 12, 0, 1) + 6 : 0) : 0.6; let M = clamp((ref - yaw) * k * I0, -I0 * 5, I0 * 5);
+    // Was am Drehen fehlt, zieht die Vorderachse herein; was zu viel ist, hält die Hinterachse. So schwenkt die Nase um das
+    // Heck statt des ganzen Autos um seine Mitte. Nur der Rest, den eine Achse nicht aufbringen könnte, bleibt Drehmoment.
+    if (touch > 2 && v > 4) {
+      const sense = Math.abs(ref) > 0.02 ? Math.sign(ref) : Math.sign(yaw), fr = M * sense > 0, zc = c.zc, arm = fr ? c.dims.wheels.FL.z - zc : zc - c.dims.wheels.RL.z, N = clamp(Math.abs(M) / arm, 0, sp.mass * 1.5), z = fr ? c.dims.wheels.FL.z : c.dims.wheels.RL.z;
+      F.Set(-c.rx * sense * N, 0, -c.rz * sense * N); FP.Set(s.x + c.fx * z, s.y + sp.com, s.z + c.fz * z); c.body.AddForce(F, FP); M -= (fr ? 1 : -1) * sense * N * arm;
+    }
+    F.Set(touch ? 0 : -s.wx * I0 * 1.5, M, touch ? 0 : -s.wz * I0 * 1.5); c.body.AddTorque(F);
+  }
+
+  let acc = 0;
+  function tick() {
+    for (const c of cars) { copy(c.prev, c.cur); drive(c); }
+    const n = hits.length; jolt.Step(DT, 1); if (hits.length > n) impacts(n); else for (const c of cars) { c.peak = Math.max(0, c.peak - 40 * DT); if (c.safe > 0) c.safe -= DT; } for (const c of cars) read(c);
+  }
+  function step(dt, before) { acc = Math.min(acc + dt, 0.1); let n = 0; while (acc >= DT) { if (before) before(DT); tick(); acc -= DT; n++; } W.alpha = acc / DT; return n; }
+  function view(c, o) {
+    const a = c.prev, b = c.cur, f = W.alpha, m = (k) => a[k] + (b[k] - a[k]) * f; o.x = m('x'); o.y = m('y'); o.z = m('z');
+    const d = a.qx * b.qx + a.qy * b.qy + a.qz * b.qz + a.qw * b.qw < 0 ? -1 : 1; let x = a.qx + (b.qx * d - a.qx) * f, y = a.qy + (b.qy * d - a.qy) * f, z = a.qz + (b.qz * d - a.qz) * f, w = a.qw + (b.qw * d - a.qw) * f; const l = Math.hypot(x, y, z, w);
+    o.qx = x / l; o.qy = y / l; o.qz = z / l; o.qw = w / l; o.steer = m('steer'); o.susp = o.susp || [0, 0, 0, 0]; o.rot = o.rot || [0, 0, 0, 0];
+    for (let n = 0; n < 4; n++) { o.susp[n] = a.susp[n] + (b.susp[n] - a.susp[n]) * f; let r = b.rot[n] - a.rot[n]; if (r > Math.PI) r -= 2 * Math.PI; else if (r < -Math.PI) r += 2 * Math.PI; o.rot[n] = a.rot[n] + r * f; }
+    return o;
+  }
+  const W = { props, eachProp, resetProps, add, step, tick, view, cars, hits, dents, damage: 1, alpha: 0, jolt, sys, free: () => jolt.sGetFreeMemory(), RPS };
+  return W;
+}

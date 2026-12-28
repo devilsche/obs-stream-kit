@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Race prototype</title>
+  <link rel="stylesheet" href="race.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body>
+  <a class="skip" href="#menu">Skip to race setup</a>
+  <main>
+    <h1 class="sr">Race prototype</h1>
+    <canvas id="view" tabindex="-1" aria-label="Race view"></canvas>
+
+    <div id="hud" hidden>
+      <div class="box pos"><span class="lab">Position</span><strong id="hPos">1</strong><span id="hOf">/ 4</span></div>
+      <div class="box lap"><span class="lab">Lap</span><strong id="hLap">1 / 3</strong><span id="hTime">0:00.000</span><span class="lab">Best <b id="hBest">–</b></span></div>
+      <canvas id="map" width="220" height="220" aria-hidden="true"></canvas>
+      <div class="dash"><progress class="rev" id="hRev" max="1" value="0" aria-hidden="true"></progress><strong id="hSpeed">0</strong><span class="unit">km/h</span><span id="hGear" aria-label="Gear">N</span><span id="hTc" class="tc">TC</span><span id="hAbs" class="tc">ABS</span></div>
+      <div class="hurt" id="hCar"><svg viewBox="0 0 60 104" aria-hidden="true"><path id="z0" data-l="0" d="M14 20Q15 4 30 4T46 20L42 26H18Z"/><path id="z1" data-l="0" d="M14 86 18 78H42L46 86Q45 100 30 100T14 86Z"/><path id="z2" data-l="0" d="M13 24 18 30V74L13 82Z"/><path id="z3" data-l="0" d="M47 24 42 30V74L47 82Z"/><path class="roof" d="M21 36H39V68H21Z"/></svg><span class="lab">Damage<b id="hDmg">0 %</b></span></div>
+      <p id="hBig" role="status" aria-live="assertive"></p>
+    </div>
+    <pre id="debug" hidden></pre>
+
+    <form id="menu" class="panel">
+      <p class="kick">Prototype</p>
+      <h2>Forest circuit <small>2.56 km</small></h2>
+      <fieldset><legend>Car</legend><div class="cars" id="cars"></div></fieldset>
+      <fieldset><legend>Paint</legend><div class="paints" id="paints"></div></fieldset>
+      <div class="row">
+        <label>Opponents <select id="opp"><option value="0">None</option><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></label>
+        <label>Laps <select id="laps"><option>1</option><option selected>3</option><option>5</option><option>10</option></select></label>
+        <label>Level <select id="level"><option value="0.2">Easy</option><option value="0.6" selected>Medium</option><option value="1">Hard</option></select></label>
+        <label>Damage <select id="hurt"><option value="1" selected>Full</option><option value="0.45">Light</option><option value="0">Off</option></select></label>
+        <label>Graphics <select id="gfx"><option value="low">Low</option><option value="mid">Medium</option><option value="high" selected>High</option></select></label>
+      </div>
+      <div class="row">
+        <label>Motion blur <input id="blur" type="range" min="0" max="100" value="60"></label>
+        <label>Volume <input id="vol" type="range" min="0" max="100" value="60"></label>
+      </div>
+      <button id="go" type="submit" disabled>Loading</button>
+      <p id="state" role="status">Loading track and physics</p>
+      <dl class="keys"><div><dt>Drive</dt><dd>W A S D or arrows, gamepad</dd></div><div><dt>Handbrake</dt><dd>Space</dd></div><div><dt>Camera</dt><dd>C</dd></div><div><dt>Recover and repair</dt><dd>R</dd></div><div><dt>Menu</dt><dd>Esc</dd></div><div><dt>Info</dt><dd>I</dd></div></dl>
+    </form>
+  </main>
+  <script src="js/car-race-sound.js"></script>
+  <script src="js/car-engine-audio.js"></script>
+  <script src="js/car-drive-sounds.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
