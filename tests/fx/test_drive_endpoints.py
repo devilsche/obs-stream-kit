@@ -181,3 +181,17 @@ def test_guest_only_in_test_room(conn, root, calls_test):
     c.get("/drive/TESTME")
     r = c.get("/drive/ABC234/ticket")
     assert r.status_code == 401 and r.get_json()["signin"]
+
+
+def test_perf_report_is_written_per_tenant(conn, root, calls):
+    ev = {"k": "perf", "gpu": "x", "now": {"fps": 5}}
+    assert _app(conn, root, 2).post("/s/tok/api/fx/car-drive?cmd=perf", json=ev).get_json()["ok"]
+    line = (root / "data" / "drive-logs" / "perf-2.jsonl").read_text().strip()
+    assert json.loads(line)["d"] == [ev] and calls == []
+
+
+def test_perf_rejects_get_and_junk(conn, root, calls):
+    c = _app(conn, root)
+    assert c.get("/s/tok/api/fx/car-drive?cmd=perf").status_code == 400
+    assert c.post("/s/tok/api/fx/car-drive?cmd=perf", json={"x": "y" * 3000}).status_code == 400
+    assert not (root / "data" / "drive-logs").exists()

@@ -1413,10 +1413,35 @@
   function dims(key) { var t = TPL[key] || TPL[MODELS[0]]; return t ? t.userData.dims : { L: 4.4, W: 1.8, H: 1.4, belt: 0.9 }; }
   function random() { var m = MODELS[Math.floor(Math.random() * MODELS.length)], p = pickPaint(m); return { model: m, color: p.c }; }
 
+  // Speicher freigeben: alle geladenen Vorlagen außer keep (Schlüssel) samt Netzen, Materialien, Lackkopien und Texturen.
+  // Nur aufrufen, wenn keine Kopie davon mehr in der Szene ist. → freigegebene Schlüssel (loadModel lädt sie bei Bedarf neu)
+  function release(keep) {
+    var gone = Object.keys(TPL).filter(function (k) { return (keep || []).indexOf(k) < 0; });
+    gone.forEach(function (k) {
+      var mats = {}, tex = [], geos = [], meta = META[k] || {};
+      function mat(m) { if (m && m.uuid) mats[m.uuid] = m; }
+      TPL[k].traverse(function (o) { if (o.geometry && geos.indexOf(o.geometry) < 0) geos.push(o.geometry); [].concat(o.material || []).forEach(mat); });
+      (meta.all || []).concat(meta.paint || [], meta.rim || []).forEach(mat);
+      Object.keys(meta.zones || {}).forEach(function (z) { [].concat(meta.zones[z] || []).forEach(mat); });
+      Object.keys(PAINTS).forEach(function (p) { if (mats[p.split(':').filter(function (x) { return mats[x]; })[0]]) { PAINTS[p].dispose(); delete PAINTS[p]; } });
+      Object.keys(mats).forEach(function (u) {
+        var m = mats[u];
+        Object.keys(m).forEach(function (f) { var t = m[f]; if (t && t.isTexture && t !== CARBON_TEX && tex.indexOf(t) < 0) tex.push(t); });
+        m.dispose();
+      });
+      geos.forEach(function (g) { g.dispose(); });
+      tex.forEach(function (t) { t.dispose(); if (t.image && typeof t.image.close === 'function') t.image.close(); });   // ImageBitmap: Bildspeicher sofort frei
+      delete TPL[k]; delete loading[k]; delete SEATS[k]; delete META[k];
+      var i = MODELS.indexOf(k); if (i >= 0) MODELS.splice(i, 1);
+    });
+    return gone;
+  }
+
   root.ToyCars = {
     ready: ready, build: build, dims: dims, pickPaint: pickPaint, paintAt: paintAt, random: random, applyCustom: applyCustom, prepare: prepare, detectWheels: detectWheels, checkWheels: checkWheels,
     meta: function (k) { return META[k]; }, editMode: function (on) { EDIT = !!on; },
     forget: function (k) { delete TPL[k]; delete loading[k]; delete SEATS[k]; var i = MODELS.indexOf(k); if (i >= 0) MODELS.splice(i, 1); },
+    release: release, loadedCount: function () { return Object.keys(TPL).length; },
     paintTemplate: paintTemplate, has: function (k) { return !!BYKEY[k] || !!TPL[k]; }, catalog: function () { return CATALOG; },
     loadCatalog: loadCatalog, loadModel: loadModel, mergeForRace: mergeForRace, vehicle: vehicle,
     seatOf: seatOf, autoSeat: autoSeat, bodyOf: bodyOf, rideOf: rideOf, applyRide: applyRide, RIDE_MIN: RIDE_MIN, RIDE_MAX: RIDE_MAX, addDriver: addDriver, updateDriverClip: updateDriverClip, updateDriverClips: updateDriverClips, autoWalls: autoWalls, forgetSeat: function (k) { delete SEATS[k]; }, MODELS: MODELS, UNIT: UNIT, base: function () { return BASE; }

@@ -756,6 +756,7 @@
     teardown();
     showPanel('loading');
     var opp = opponents || pickOpponents(s.opp, s.car);
+    freeCars([s.car].concat(opp.map(function (e) { return e.key; })));
     var entries = [byKey[s.car]].concat(opp), total = entries.length, done = 0, ok = {};
     ui.loadBar.max = total; ui.loadBar.value = 0;
     var token = {}; begin.token = token;
@@ -772,6 +773,12 @@
         }).then(function () { return next(i + 1); });
     }
     next(0).then(function (go) { if (go) setupRace(s, opp, ok); });
+  }
+
+  // Autos früherer Rennen aus dem (Grafik-)Speicher werfen – sonst wächst er mit jedem Rennen. Nur nach teardown()
+  function freeCars(keep) {
+    if (!TC.release) return;
+    TC.release(keep).forEach(function (k) { if (mp) { delete mp.loaded[k]; delete mp.loading[k]; } });
   }
 
   // Strecken-Kulisse (js/car-track-scene.js): Thema je Strecke mit Himmel, Licht, Nebel und optischer Höhe
@@ -1881,6 +1888,7 @@
     var keys = [mp.car], seen = {}, done = 0;
     mp.grid.forEach(function (g) { var d = rosterById(g.id); if (d && d.car) keys.push(d.car); });
     keys = keys.filter(function (k) { if (seen[k]) return false; seen[k] = 1; return true; });
+    freeCars(keys);
     // Strecke samt Kulissen-Modellen schon hinter dem Ladebalken aufbauen (sonst laden Bäume, Berge und Himmel erst
     // im Countdown nach und es ruckelt beim Start); danach Shader vorab übersetzen
     var idx = mp.room.track | 0;
@@ -2244,6 +2252,7 @@
       if (rc.st.race_id !== st.race_id || !mp || (race && race.chat)) return;
       teardown();
       st = rc.st;
+      freeCars((st.racers || []).map(function (r) { return r.car_key; }));
       var tIdx = ((st.track | 0) % Sim.TRACKS.length + Sim.TRACKS.length) % Sim.TRACKS.length, T = Sim.track(Sim.TRACKS[tIdx]);
       buildTrack(T);
       race = { s: { car: null, paint: 0, track: tIdx, laps: st.laps || 2 }, T: T, seed: T.seed, sim: null, ai: [], remotes: [],
@@ -2451,9 +2460,45 @@
     if (DET && race && race.me) DET.update(cam, race.me.holder.position.y);
     renderer.info.reset(); renderer.render(scene, cam);
     if (dt > 0) blurFrame(dt); else if (blur) blur.reset();
+    if (dt > 0) pf.work += Math.max(0, performance.now() - pf.t0);
+  }
+  // ---- Leistungs-Wächter: bricht die Bildrate im Rennen ein (unter 15 fps und unter die Hälfte des besten Werts), wird
+  // der Zustand davor und danach festgehalten: Konsole, Debug-Panel (I) und data/drive-logs/perf-<Tenant>.jsonl
+  // (POST cmd=perf, nur Seite des Streamers; im Raum über die Kontakt-Logs). work = Rechenzeit je Bild im Skript –
+  // klein bei wenig fps heißt: es hängt an Grafikkarte/Grafikspeicher
+  var pf = { t0: 0, at: 0, n: 0, work: 0, max: 0, best: 0, good: null, sent: -1e9, race: null, last: null };
+  function gpuName() {
+    if (pf.gpu == null) try { var gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); pf.gpu = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 160); } catch (e) { pf.gpu = '?'; }
+    return pf.gpu;
+  }
+  function perfState(fps) {
+    var m = renderer.info.memory, r = renderer.info.render, h = root.performance.memory;
+    return { fps: Math.round(fps), work: Math.round(pf.work / Math.max(1, pf.n) * 10) / 10, max: Math.round(pf.max), t: Math.round(race.t), lap: race.pc.laps | 0, cam: race.camMode,
+      draws: r.calls, tris: r.triangles, tex: m.textures, geo: m.geometries, prog: renderer.info.programs ? renderer.info.programs.length : 0,
+      heap: h ? Math.round(h.usedJSHeapSize / 1e6) : null, cars: TC.loadedCount ? TC.loadedCount() : null, voices: sm.others.length };
+  }
+  function perfFrame(now) {
+    var gap = now - pf.t0; pf.t0 = now;
+    if (!race || race.phase !== 'race' || race.paused || doc.hidden || wasHidden || warming || race !== pf.race) {
+      if (race !== pf.race) { pf.race = race; pf.best = 0; pf.good = null; }
+      pf.at = now; pf.n = pf.work = pf.max = 0; return;
+    }
+    pf.n++; pf.max = Math.max(pf.max, gap);
+    if (now - pf.at < 2000) return;
+    var fps = pf.n * 1000 / (now - pf.at), s = perfState(fps);
+    if (fps < 15 && fps < pf.best * 0.5 && now - pf.sent > 30000) {
+      pf.sent = now;
+      pf.last = { k: 'perf', gpu: gpuName(), size: [canvas.width, canvas.height], gfx: gfxLevel(), blur: blurOn, track: race.s.track, up: Math.round(now / 60000), lost: renderer.getContext().isContextLost(), before: pf.good, now: s };
+      console.warn('[car-drive] frame rate dropped ' + JSON.stringify(pf.last));
+      if (race.mp) clog(pf.last);
+      else if (root.__WIDGET_TOKEN__ && root.fetch) fetch('/s/' + root.__WIDGET_TOKEN__ + '/api/fx/car-drive?cmd=perf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pf.last) }).catch(function () { /* nur Diagnose */ });
+    }
+    if (fps >= pf.best * 0.8) { pf.best = Math.max(pf.best, fps); pf.good = s; }
+    pf.at = now; pf.n = pf.work = pf.max = 0;
   }
   function frame(now) {
     root.requestAnimationFrame(frame);
+    perfFrame(now);
     // Hänger im Mehrspieler sichtbar machen (3 s ohne Zustand = KI übernimmt): Bildlücke über 0,5 s in die Konsole
     if (race && race.mp && !doc.hidden && !wasHidden && lastT && now - lastT > 500) console.warn('[car-drive] frame gap ' + Math.round(now - lastT) + ' ms at race time ' + (race.t || 0).toFixed(1) + ' s');
     if (race && race.mp && lastT && now - lastT > 250) clog({ k: 'gap', ms: Math.round(now - lastT), hidden: !!doc.hidden || wasHidden });
@@ -2558,7 +2603,10 @@
       'Camera  x ' + cam.position.x.toFixed(0) + '  y ' + cam.position.y.toFixed(1) + '  z ' + cam.position.z.toFixed(0),
       'FPS     ' + Math.round(dbgFps),
       'Draws   ' + ri.calls + '   Tris ' + (ri.triangles / 1e6).toFixed(2) + ' M',
-      gi ? 'Grass   ' + gi.instances + ' tufts  q ' + gi.q : ''
+      gi ? 'Grass   ' + gi.instances + ' tufts  q ' + gi.q : '',
+      'Memory  ' + renderer.info.memory.textures + ' textures  ' + renderer.info.memory.geometries + ' meshes  ' + (TC.loadedCount ? TC.loadedCount() : 0) + ' cars',
+      'GPU     ' + gpuName(),
+      pf.last ? 'Drop    ' + pf.last.now.fps + ' fps at ' + pf.last.now.t + ' s (script ' + pf.last.now.work + ' ms)' : ''
     ].filter(Boolean).join('\n');
   }
   function stepWorld(dt, inp) {

@@ -1376,7 +1376,7 @@ def _drive_say(out, url=None):
 @bp_fx.route("/s/<token>/api/fx/car-drive", methods=["GET", "POST"])
 def car_drive_cmd(token):
     """Car-Drive-Räume (Streamer.bot per GET, Car-Drive-Seite des Streamers per POST):
-    cmd=open [track=0–4|random, laps=1–5, host=1 → Host-Ticket] · start · close · status.
+    cmd=open [track=0–4|random, laps=1–5, host=1 → Host-Ticket] · start · close · status · perf (POST, Diagnose).
     POST-Body {limits: {cars: {key: {vtop, lap}}}} legt die Grenzwerte je Auto ab (fx/drive_auth.save_limits)."""
     from fx import drive_auth
     if g.tenant_id is None:
@@ -1403,6 +1403,14 @@ def car_drive_cmd(token):
                                                     "display": display, "role": "host", "garage": None, "rnd": None})
             res["me"] = {"id": uid, "display": display}
         return _no_store(jsonify(res))
+    if cmd == "perf":
+        # Bildraten-Einbruch (js/car-drive.js perfFrame) → data/drive-logs/perf-<Tenant>.jsonl
+        from fx import drive_log
+        ev = drive_log.clean_events([request.get_json(silent=True)]) if request.method == "POST" else []
+        if not ev:
+            return jsonify({"ok": False, "say": "no data"}), 400
+        drive_log.write(current_app.config.get("_PROJECT_ROOT") or ".", "perf-%s" % g.tenant_id, {"d": ev})
+        return _no_store(jsonify({"ok": True}))
     if cmd in ("start", "close", "status"):
         out = drive_auth.call(cmd, tenant=g.tenant_id)
         if out.get("ok") is None:
