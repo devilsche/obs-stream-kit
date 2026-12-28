@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { auxDials } from './dash-aux.js';
 import { evDash } from './dash-ev.js';
+import { gtPanel, sidePanel } from './dash-gt.js';
 const TAU = Math.PI * 2, plane = (w, h, x, y, z, ny, nz, tex, u0 = 0, u1 = 1, round) => { const g = round ? new THREE.CircleGeometry(w / 2, 32) : new THREE.PlaneGeometry(w, h), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, u0 + (u1 - u0) * u.getX(i)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, color: 0xb8b8b8, fog: false })); m.position.set(x, y, z); m.lookAt(x, y + ny, z + nz); return m; };
 
 /* Rundinstrumente je Auto: Skalen und Lage vor den Zifferblättern des Modells. at = Mitte, n = Blickrichtung des Blatts, r = Radius (Meter);
@@ -63,7 +64,7 @@ const PANEL = {
   f849: [0.24, 0.12, 0.3315, 0.784, 0.756, 0.17, -0.985],
   g81: [0.21, 0.1, 0.372, 0.9265, 0.4965, 0.31, -0.95],
   revuelto: [0.205, 0.1, 0.365, 0.7535, 0.727, 0.08, -1],
-  one1: [0.106, 0.053, 0.3235, 0.7285, 0.6615, 0.47, -0.88]
+  one1: [0.112, 0.056, 0.3235, 0.7285, 0.6615, 0.47, -0.88]
 };
 // Zifferblätter des Modells bleiben sichtbar: nur Zeiger und Zahlen; a = [Winkel der Null, Bogen] in Grad, from = Beginn des Zeigers, hub = Farbe der Nabe, digits (fehlt = keine) = [x, y Tempo, x, y Gang] in 1/128 Radius
 function over(x, K) {
@@ -95,27 +96,12 @@ export function createDash(kind, spec) {
     if (K.over) paint = over(x, K);
     for (const a of [K.aux, K.aux2]) if (a) { const d = auxDials(a, spec, K.needle), f = paint; group.add(d.group); more.push(d); paint = (car) => { f(car); d.draw(car, 1 / 40); }; }
   } else {
-    // digitales Kombiinstrument: fester Grund einmal gezeichnet, darüber Zeiger, Zahlen und Anzeigen
-    c.width = 1024; c.height = 512; const F = '"DM Sans", Arial, sans-serif', CX = 512, CY = 262, RR = 214, A0 = Math.PI * 0.75, A1 = Math.PI * 2.25, MAX = Math.max(9, Math.ceil(spec.rpm[1] / 1000 + 0.3)), ang = (k) => A0 + (A1 - A0) * k / MAX, red = spec.rpm[1] / 1000;
-    const bg = document.createElement('canvas'); bg.width = 1024; bg.height = 512; const b = bg.getContext('2d'), txt = (g, t, px, py, size, col, w = 600, al = 'center') => { g.font = w + ' ' + size + 'px ' + F; g.fillStyle = col; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(t, px, py); };
-    b.fillStyle = '#030406'; b.fillRect(0, 0, 1024, 512); let gr = b.createRadialGradient(CX, CY, 40, CX, CY, RR + 34); gr.addColorStop(0, '#15181e'); gr.addColorStop(0.7, '#090b0f'); gr.addColorStop(0.93, '#1b1e25'); gr.addColorStop(0.96, '#6d737e'); gr.addColorStop(0.985, '#2a2d34'); gr.addColorStop(1, '#030406'); b.fillStyle = gr; b.beginPath(); b.arc(CX, CY, RR + 34, 0, TAU); b.fill();
-    b.strokeStyle = '#c3121a'; b.lineWidth = 13; b.beginPath(); b.arc(CX, CY, RR + 5, ang(red), A1); b.stroke();
-    for (let n = 0; n <= MAX * 10; n++) { const a = ang(n / 10), big = n % 10 === 0, mid = n % 5 === 0, l = big ? 32 : mid ? 21 : 11; b.strokeStyle = n / 10 >= red ? '#ff5b50' : big ? '#ffffff' : '#9aa1ad'; b.lineWidth = big ? 6 : mid ? 4 : 2; b.beginPath(); b.moveTo(CX + Math.cos(a) * (RR + 10), CY + Math.sin(a) * (RR + 10)); b.lineTo(CX + Math.cos(a) * (RR + 10 - l), CY + Math.sin(a) * (RR + 10 - l)); b.stroke(); if (big) txt(b, String(n / 10), CX + Math.cos(a) * (RR - 48), CY + Math.sin(a) * (RR - 48), 44, n / 10 >= red ? '#ff6a5e' : '#f3f4f6', 700); }
-    txt(b, 'rpm x1000', CX, CY + 182, 20, '#a4abb7'); b.fillStyle = '#0a0c10'; b.beginPath(); b.arc(CX, CY, 122, 0, TAU); b.fill(); b.strokeStyle = '#3b404a'; b.lineWidth = 3; b.stroke();
-    b.strokeStyle = '#22262e'; b.lineWidth = 2; for (const lx of [30, 790]) for (const ly of [190, 330]) { b.beginPath(); b.moveTo(lx, ly); b.lineTo(lx + 204, ly); b.stroke(); }
-    txt(b, 'BOOST', 34, 222, 19, '#8b929e', 600, 'left'); txt(b, 'BRAKE', 34, 280, 19, '#8b929e', 600, 'left'); txt(b, 'CAR', 794, 128, 19, '#8b929e', 600, 'left'); txt(b, 'GRIP', 794, 222, 19, '#8b929e', 600, 'left');
-    paint = (car) => {
-      x.drawImage(bg, 0, 0); const w = car.dmg.wreck, r = w ? 0 : Math.min(MAX, car.rpm / 1000), a = ang(r), d = Math.round(car.dmg.total * 100);
-      const sw = x.createConicGradient ? x.createConicGradient(A0, CX, CY) : null; if (sw) { sw.addColorStop(0, 'rgba(255,196,40,0)'); sw.addColorStop(Math.max(0.001, (a - A0) / TAU), r >= red - 0.4 ? 'rgba(255,60,40,.5)' : 'rgba(255,196,40,.34)'); sw.addColorStop(Math.min(1, (a - A0) / TAU + 0.001), 'rgba(0,0,0,0)'); x.fillStyle = sw; x.beginPath(); x.arc(CX, CY, RR + 8, A0, a); x.arc(CX, CY, 126, a, A0, true); x.fill(); }
-      x.save(); x.translate(CX, CY); x.rotate(a); x.shadowColor = '#ff2a1a'; x.shadowBlur = 14; x.fillStyle = '#ff3b28'; x.beginPath(); x.moveTo(122, -7); x.lineTo(RR + 4, -2); x.lineTo(RR + 4, 2); x.lineTo(122, 7); x.fill(); x.restore();
-      txt(x, car.held ? 'N' : car.gear < 0 ? 'R' : String(Math.max(1, car.gear)), CX, CY - 32, 124, r >= red - 0.4 ? '#ff5b46' : '#ffffff', 700); 
-      txt(x, String(Math.round(Math.abs(car.fwd) * 3.6)), CX, CY + 52, 66, '#ffffff', 700); txt(x, 'km/h', CX, CY + 94, 20, '#a4abb7');
-      for (const [y, v, col] of [[250, car.gas || 0, '#ffc428'], [308, car.brake || 0, '#ff3b28']]) { x.fillStyle = '#1b1f27'; x.fillRect(34, y - 6, 196, 10); x.fillStyle = col; x.fillRect(34, y - 6, 196 * Math.min(1, v), 10); }
-      txt(x, d ? d + ' % damage' : 'OK', 794, 160, d ? 32 : 40, d > 60 ? '#ff5a48' : d > 25 ? '#ffc428' : '#6fe08a', 700, 'left'); const tc = car.tc < 0.8 && car.gas > 0.2, ab = car.abs < 0.8 && car.brake > 0.2; txt(x, 'TC', 794, 262, 36, tc ? '#ffc428' : '#3b404a', 700, 'left'); txt(x, 'ABS', 868, 262, 36, ab ? '#ffc428' : '#3b404a', 700, 'left');
-    };
-    group.add(plane(...(PANEL[kind] || PANEL.sf90), tex)); group.children[0].material.color.setScalar(1.9);   // Bildschirm leuchtet selbst
+    // digitales Kombiinstrument und Beifahrerdisplay: dash-gt.js
+    c.width = 1024; c.height = 512; const main = gtPanel(kind, spec, x), side = sidePanel(kind); if (side) { group.add(side.group); more.push(side); } paint = (car) => { main(car); if (side) side.draw(car); };
+    const lit = plane(...(PANEL[kind] || PANEL.sf90), tex); lit.material.color.setScalar(1.9); group.add(lit);
+    if (kind === 'one1') { const back = plane(0.107, 0.08, 0.3235, 0.7245, 0.6598, 0.47, -0.88, null); back.material.color.set(0x030406); group.add(back); }   // deckt die gedruckte Anzeige des Modells ab   // Bildschirm leuchtet selbst
   }
-  return { group, draw(car, dt) { if ((t -= dt) > 0) return; t = 1 / 40; const k = Math.round(car.rpm / 25) + '|' + Math.round(car.fwd * 7) + '|' + car.gear + car.held + car.dmg.total + Math.round(car.gas * 9) + Math.round(car.brake * 9) + (car.tc < 0.8) + (car.abs < 0.8); if (k === last) return; last = k; paint(car); tex.needsUpdate = true; }, free() { tex.dispose(); more.forEach((d) => d.free()); group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } };
+  return { group, draw(car, dt) { if ((t -= dt) > 0) return; t = 1 / 40; const k = Math.round(car.rpm / 25) + '|' + Math.round(car.fwd * 7) + '|' + car.gear + car.held + car.dmg.total + Math.round(car.gas * 9) + Math.round(car.brake * 9) + (car.tc < 0.8) + (car.abs < 0.8) + '|' + Math.floor((car.lapT || 0) * 10); if (k === last) return; last = k; paint(car); tex.needsUpdate = true; }, free() { tex.dispose(); more.forEach((d) => d.free()); group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } };
 }
 
 // Ausschnitt je Spiegel: [u links, u rechts, v unten, v oben] im gespiegelten Bild nach hinten

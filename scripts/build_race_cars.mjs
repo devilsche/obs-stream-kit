@@ -71,6 +71,7 @@
  *   fat     [[Muster, [x0, x1], [y0, y1], [vorn, z0, z1], [hinten, z0, z1]], …] Breitbau: Blech so viele Meter nach außen; wirkt ab x0 (voll ab x1),
  *           bis zur Höhe y0 (null ab y1) und läuft in z von z0 bis z1 an (Türseite → Rad); Räder im Muster ausnehmen, die setzt track
  *   track   [vorn, hinten] Räder je Seite so viele Meter nach außen setzen (Reifen stehen im Original bündiger im Radlauf)
+ *   hub     [x, y, z] Drehpunkt des Lenkrads von Hand, wenn der Kranz aus mehreren Materialien besteht
  *   ring    [Muster, [x0, y0, z0, x1, y1, z1]] Lenkradkranz aus mehreren Stücken (Autoachsen, wie steer); held = Muster der Netze, die als Ganzes mitdrehen
  *   flip    gespiegelte Netze (Maßstab −1) wieder richtig herum wickeln, sonst fehlt ihr Glas von außen
  *   fuse    Netze mit gleicher Rolle bzw. gleichem Nachbau (finish, cabin mit fester Farbe) zu einem zusammenlegen – spart Zeichenaufrufe
@@ -420,8 +421,8 @@ for (const car of cars) {
     const p = raw(car.steer), all = groups.body.filter((g) => !/paint|engine|window|LightA/i.test(g.name + g.role)).map((g) => ({ g, parts: islands(g) }));
     let rim = null; if (car.ring) for (const { g, parts } of all) if (rx(car.ring[0]).test(g.full)) { const l = parts.filter((q) => [0, 1, 2].every((k) => q.lo[k] >= raw(car.ring[1])[k] && q.hi[k] <= raw(car.ring[1].slice(3))[k])); if (l.length) rim = part(g, l.flatMap((q) => q.I)); }
     if (!rim) for (const { parts } of all) for (const q of parts) { const w = q.hi[0] - q.lo[0]; if (w > 0.28 && w < (car.rim || 0.45) && q.hi[1] - q.lo[1] > 0.2 && [0, 1, 2].every((k) => p[k] > q.lo[k] - 0.05 && p[k] < q.hi[k] + 0.05) && (!rim || q.I.length > rim.I.length)) rim = q; }
-    const ax = axis(rim.g || rim, rim.I), c = car.tyre ? [0, 1, 2].map((k) => (rim.lo[k] + rim.hi[k]) / 2) : p, R = (rim.hi[0] - rim.lo[0]) / 2 + 0.02; fine.steer = [];
-    if (car.ring) { const up = ax[2] < 0 ? [0, -ax[2], ax[1]] : [0, ax[2], -ax[1]]; let top = -9; for (const v of rim.I) top = Math.max(top, (rim.g || rim).P[v * 3 + 1] * up[1] + (rim.g || rim).P[v * 3 + 2] * up[2]); const by = top - (rim.hi[0] - rim.lo[0]) / 2 - c[1] * up[1] - c[2] * up[2]; c[1] += up[1] * by; c[2] += up[2] * by; }   // unten abgeflachter Kranz: Mitte vom oberen Rand aus
+    const ax = axis(rim.g || rim, rim.I), c = car.hub ? raw(car.hub) : car.tyre ? [0, 1, 2].map((k) => (rim.lo[k] + rim.hi[k]) / 2) : p, R = (rim.hi[0] - rim.lo[0]) / 2 + 0.02; fine.steer = [];
+    if (car.ring && !car.hub) { const up = ax[2] < 0 ? [0, -ax[2], ax[1]] : [0, ax[2], -ax[1]]; let top = -9; for (const v of rim.I) top = Math.max(top, (rim.g || rim).P[v * 3 + 1] * up[1] + (rim.g || rim).P[v * 3 + 2] * up[2]); const by = top - (rim.hi[0] - rim.lo[0]) / 2 - c[1] * up[1] - c[2] * up[2]; c[1] += up[1] * by; c[2] += up[2] * by; }   // unten abgeflachter Kranz: Mitte vom oberen Rand aus
     for (const { g, parts } of all) { const take = [], stay = []; for (const q of parts) { let ok = true, far = -9, low = 9; if (car.held) ok = rx(car.held).test(g.full); else if (q !== rim) for (const v of q.I) { const d = [0, 1, 2].map((k) => g.P[v * 3 + k] - c[k]), h = d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2], r = Math.sqrt(Math.max(0, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - h * h)); far = Math.max(far, h); low = Math.min(low, h); if (r > R || h > 0.12) { ok = false; break; } }
       // hinter dem Kranz: Wippen und Hebel sitzen fest an der Lenksäule; was bis in die Speichen reicht, gehört zum Lenkrad
       // kleine Aufdrucke dahinter sind die Beschriftung der Hebel und bleiben mit ihnen stehen

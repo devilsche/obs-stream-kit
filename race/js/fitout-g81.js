@@ -28,7 +28,7 @@ export function revuelto() {
     ['Media', 'Phone', 'Car', 'Climate'].forEach((t, i) => { const X = w * (0.14 + i * 0.24), y = h - 92, r = 62; x.fillStyle = '#1d2027'; x.beginPath(); for (let k = 0; k < 6; k++) x.lineTo(X + Math.cos(k * Math.PI / 3) * r, y + Math.sin(k * Math.PI / 3) * r); x.closePath(); x.fill(); x.strokeStyle = i === 2 ? G : '#454b56'; x.lineWidth = 4; x.stroke(); txt(x, t, X, y, 23, '#dfe3e8', 600, 'center'); });
   });
   screen(body, [-0.3745, 0.6715, 0.7665], [-0.08, 0.34, -0.94], 0.224, 0.055, (x, w, h) => {
-    x.fillStyle = '#07080b'; x.fillRect(0, 0, w, h); txt(x, 'Revuelto', 30, 46, 40, '#ffffff', 700); x.fillStyle = G; x.fillRect(30, 78, 150, 5); [['Speed', '312', 'km/h'], ['Lateral', '1.4', 'g'], ['Lap', '1:27.6', '']].forEach(([a, v, u], i) => { const X = w * (0.3 + i * 0.235); txt(x, a, X, 54, 28, '#9aa3b0'); txt(x, v, X, 122, 60, '#ffffff', 700); if (u) txt(x, u, X + 118, 134, 26, '#9aa3b0'); }); txt(x, 'Sector 2  -0.31', 30, 190, 30, '#8df03c', 700); bar(x, w * 0.3, 196, w * 0.66, 10, 0.62, G);
+    x.fillStyle = '#07080b'; x.fillRect(0, 0, w, h); txt(x, 'Revuelto', w / 2, h / 2, 64, '#ffffff', 700, 'center'); x.fillStyle = G; x.fillRect(w / 2 - 150, h / 2 + 50, 300, 5);   // im Cockpit liegt die laufende Anzeige davor (dash-gt.js)
   });
   return done(body);
 }
