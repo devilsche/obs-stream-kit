@@ -2,8 +2,9 @@
 
 Es gilt dasselbe Auto oder die nächste Verwandte derselben Baureihe. Was hier nicht steht, hat noch kein Gegenstück: wer nur
 solche Autos besitzt, fährt das Leihauto der Klasse (race_srv/room.py choices). Neues Auto in race/js/specs.js → hier eine Zeile.
-Ohne altes Gegenstück: t1, t2, t3, fhr, naftal.
+Ohne altes Gegenstück: t1, t2, t3, fhr, naftal; solche Autos kauft man im neuen Spiel, sie stehen als „gp:<id>“ in derselben Tabelle (race_srv/shop.py).
 """
+NEW = "gp:"
 MAP = {
     "1990-bmw-m3-sport-evolution": "m3",
     "1990-mercedes-benz-190e-2-5": "e190", "mercedes-190e-evo-1982-3d-mo": "e190", "1984-mercedes-190e": "e190",
@@ -26,4 +27,4 @@ MAP = {
 
 def cars_of(keys):
     """Alte Schlüssel → neue IDs, ohne Doppelte, in der Reihenfolge des Kaufs."""
-    return list(dict.fromkeys(MAP[k] for k in keys if k in MAP))
+    return list(dict.fromkeys(MAP.get(k) or k[len(NEW):] for k in keys if k in MAP or k.startswith(NEW)))

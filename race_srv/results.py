@@ -1,5 +1,8 @@
 """Race Mehrspieler: Ergebnisse speichern und Bestenlisten lesen (Tabelle race_gp_result, core/schema_race_gp.sql).
 
+Coins (r["coins"], race_srv/shop.py) werden in derselben Transaktion gutgeschrieben wie die Zeile: ein zweiter Aufruf gibt nichts mehr.
+Die Wertung (ranks) rechnet mit den Punkten des alten Rennens (fx/race_db.py points), aber nur aus dieser Tabelle.
+
 record(tenant, results) ruft der Dienst nach jedem Rennen (RaceServer(record=…), in einem Thread). Je Rennen und Person
 entsteht genau eine Zeile; KI-Autos und Testfahrer stehen nicht drin. Als Bestzeit zählt eine Runde nur, wenn das Rennen
 gewertet wurde und die KI keinen Meter geholfen hat.
@@ -9,6 +12,8 @@ SQL im sqlite-Stil ('?'), auf Postgres über core.db_compat.SqliteCompatConn. Je
 import datetime
 import logging
 import time
+
+from fx import race_db
 
 log = logging.getLogger("race_ws")
 SCHEMA = """
@@ -32,12 +37,15 @@ def save(conn, tenant, res, at=None):
             if not r["human"] or not uid.isdigit():      # echte Twitch-Konten haben Zahlen als ID
                 continue
             fin = r["status"] == "finished"
-            n += conn.execute(
+            new = conn.execute(
                 "INSERT INTO race_gp_result (tenant_id, race_id, at, user_id, display, track, cls, car, laps, field, place, status, helped, time_s, best_s) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (tenant_id, race_id, user_id) DO NOTHING",
                 (tenant, res["race_id"], at, uid, (r.get("name") or "")[:40], res["track"], res["cls"], r["car"], res["laps"], len(res["list"]),
                  r["place"] if fin else None, r["status"], 1 if r["helped"] else 0, r["time"] if fin else None,
                  r["best"] if fin and not r["helped"] else None)).rowcount
+            n += new
+            if new == 1 and (r.get("coins") or 0) > 0:
+                race_db._credit(conn, tenant, uid, (r.get("name") or "")[:40], int(r["coins"]), at)
         conn.commit()
     except Exception:
         conn.rollback()
@@ -79,3 +87,15 @@ def board(conn, tenant, track, cls=None, car=None, user=None):
     """Bestenliste einer Klasse oder eines Autos. → {drivers: beste Runde je Fahrer, cars: beste je Auto, mine: eigene beste}"""
     mine = _best(conn, tenant, track, "user_id", cls, car, str(user), 1) if user else []
     return {"drivers": _best(conn, tenant, track, "user_id", cls, car), "cars": _best(conn, tenant, track, "car", cls, limit=60), "mine": mine[0] if mine else None}
+
+
+def ranks(conn, tenant, scope="month", limit=20, now=None):
+    """Wertung: Punkte je Fahrer im laufenden Monat (UTC) oder insgesamt. → [{user_id, display, points, races, wins, podiums, best}]"""
+    sql, args = "SELECT user_id, display, place, field, at FROM race_gp_result WHERE tenant_id = ?", [tenant]
+    if scope == "month":
+        sql, args = sql + " AND at LIKE ?", args + [(now or datetime.datetime.now(datetime.timezone.utc).isoformat())[:7] + "%"]
+    rows = [dict(r) for r in conn.execute(sql + " ORDER BY at, id", args).fetchall()]
+    out = race_db._rank([dict(r, points=race_db.points(r["place"], r["field"])) for r in rows])
+    for k, r in enumerate(out):
+        r["rank"] = k + 1
+    return out[:limit] if limit else out

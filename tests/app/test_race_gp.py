@@ -10,6 +10,7 @@ from core.db_compat import SqliteCompatConn
 from fx import drive_auth, race_db
 from race_srv import auth, results
 from tests.fx.test_race_gp import check_results, race, row
+from tests.fx.test_race_gp_shop import check_money, check_ranks
 from webcore import sessions
 
 SQL = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "core", "schema_race_gp.sql")
@@ -100,7 +101,7 @@ def test_rooms_stay_with_their_tenant(two):
     assert b.get("/race/AAAAAA/net/ticket").status_code == 401
     assert '"host"' in a.get("/race/AAAAAA/").get_data(as_text=True) and '"host"' not in b.get("/race/AAAAAA/").get_data(as_text=True)
     assert a.post("/race/net/room", data="cmd=close").status_code == 400
-    for bad in ({"cmd": "open", "cls": "plane"}, {"cmd": "open", "laps": 99}, {"cmd": "open", "laps": True}, {"cmd": "status"}):
+    for bad in ({"cmd": "open", "cls": "plane"}, {"cmd": "open", "laps": 99}, {"cmd": "open", "laps": True}, {"cmd": "open", "track": "moon"}, {"cmd": "open", "track": ["coast"]}, {"cmd": "status"}):
         assert a.post("/race/net/room", json=bad).status_code == 400
     assert a.post("/race/net/room", json={"cmd": "close"}).json["ok"] and not two["rooms"]
 
@@ -111,7 +112,7 @@ def test_chat_command(two):
     assert c.get(path % two["tok_b"], query_string={"q": "open bus"}).status_code == 403      # ohne Freischaltung stumm
     features.set_enabled(two["conn"], two["b"], ["race", "race-beta"])
     r = c.get(path % two["tok_b"], query_string={"q": "open bus 2", "role": "4"}).json
-    assert r["say"] == "Bus race, 2 laps. Drive with us: http://localhost/race/BBBBBB/"
+    assert r["say"] == "Forest circuit, Bus race, 2 laps. Type !gp join to take part or drive yourself: http://localhost/race/BBBBBB/"
     assert not c.get(path % two["tok_b"], query_string={"q": "close", "role": "1"}).json["ok"] and two["b"] in two["rooms"]
     assert c.get(path % two["tok_b"], query_string={"q": "link", "role": "1"}).json["ok"]
     assert c.get(path % two["tok_a"], query_string={"q": "link"}).json["say"] == "No race room is open."
@@ -135,7 +136,47 @@ def test_viewer_garage_and_records_follow_the_room(two):
     assert [(x["name"], x["time"], x["mine"]) for x in r["drivers"]] == [("N5", 90.0, True)] and r["mine"]["car_name"].startswith("VW T1") and "user_id" not in str(r)
     r = c.get("/race/BBBBBB/records").json
     assert [x["name"] for x in r["drivers"]] == ["N6"] and r["mine"] is None
-    assert c.get("/race/AAAAAA/records?cls=plane").status_code == 400
+    assert c.get("/race/AAAAAA/records?cls=plane").status_code == 400 and c.get("/race/AAAAAA/records?track=moon").status_code == 400
+    results.save(conn, two["a"], dict(race("r2", row("5", best=111.0)), track="coast"))
+    assert c.get("/race/AAAAAA/records?track=coast").json["mine"]["time"] == 111.0 and c.get("/race/AAAAAA/records").json["mine"]["time"] == 90.0
     # der Streamer eines fremden Tenants ist über seine Twitch-ID im eigenen Raum Host
     c.set_cookie(drive_auth.VIEWER_COOKIE, drive_auth.make_viewer({"id": "777", "login": "b"}), path="/race")
     assert [auth.read_ticket(c.get("/race/%s/net/ticket" % x).json["ticket"])["role"] for x in ("AAAAAA", "BBBBBB")] == ["viewer", "host"]
+
+
+def test_coins_and_ranking_on_postgres(two):
+    conn = SqliteCompatConn(two["conn"])
+    check_money(conn, two["a"], two["b"])
+    conn.execute("DELETE FROM race_gp_result")
+    conn.commit()
+    check_ranks(conn, two["a"], two["b"])
+
+
+def test_shop_and_chat_stay_with_the_tenant(two):
+    conn = SqliteCompatConn(two["conn"])
+    features.set_enabled(two["conn"], two["b"], ["race", "race-beta"])
+    race_db.add_coins(conn, two["a"], "5", "Five", 450)
+    for t in ("a", "b"):
+        auth.call("open", tenant=two[t])
+    c = two["client"]()
+    assert c.get("/race/AAAAAA/shop").status_code == 401
+    c.set_cookie(drive_auth.VIEWER_COOKIE, drive_auth.make_viewer({"id": "5", "login": "five"}), path="/race")
+    assert c.get("/race/AAAAAA/net/ticket").json["shop"] == "/race/AAAAAA/shop"
+    assert c.get("/race/AAAAAA/shop").json["coins"] == 450 and c.get("/race/BBBBBB/shop").json["coins"] == 0
+    assert c.post("/race/AAAAAA/shop", data="car=m3").status_code == 400 and c.post("/race/AAAAAA/shop", json={"car": "ufo"}).status_code == 400
+    r = c.post("/race/BBBBBB/shop", json={"car": "m3"}).json
+    assert not r["ok"] and r["status"] == "poor"
+    r = c.post("/race/AAAAAA/shop", json={"car": "m3"}).json
+    assert r["ok"] and r["coins"] == 50 and [x["id"] for x in r["cars"] if x["owned"]] == ["m3"]
+    assert auth.read_ticket(c.get("/race/AAAAAA/net/ticket").json["ticket"])["garage"] == ["m3"] and auth.read_ticket(c.get("/race/BBBBBB/net/ticket").json["ticket"])["garage"] == []
+
+    def say(t, **q):
+        return c.get("/s/%s/api/race/gp" % two["tok_" + t], query_string=dict({"id": "5", "user": "Five", "role": "1"}, **q)).json
+    assert say("a", q="coins")["coins"] == 50 and say("b", q="coins")["coins"] == 0
+    assert not say("a", q="give five 100")["ok"] and say("a", q="give five 1000", role="3")["coins"] == 1050
+    assert say("a", q="buy e92")["ok"] and say("a", q="buy e92")["status"] == "owned" and "BMW" in say("a", q="cars")["say"]
+    results.save(conn, two["a"], race("r1", row("5"), row("6", place=2)))
+    assert "1. N5 2" in say("a", q="top")["say"] and "Nobody" in say("b", q="top")["say"] and "1 win" in say("a", q="stats")["say"]
+    d = c.get("/race/AAAAAA/records?table=month").json
+    assert [(x["rank"], x["name"], x["points"], x["mine"]) for x in d["list"]] == [(1, "N5", 2, True), (2, "N6", 0, False)] and d["mine"]["wins"] == 1 and "user_id" not in str(d)
+    assert c.get("/race/BBBBBB/records?table=all").json["list"] == [] and c.get("/race/AAAAAA/records?table=x").status_code == 400

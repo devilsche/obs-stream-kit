@@ -6,17 +6,19 @@
 Derselbe Port nimmt http und https an. Aus dem Netz wird http auf https umgeleitet: Chrome gibt den berechneten
 Motorklang (AudioWorklet) nur auf sicheren Seiten frei. Das Zertifikat ist selbst ausgestellt (data/race/dev-*.pem),
 der Browser warnt deshalb einmal. localhost geht auch ohne https.
-Gibt ausschließlich frei: race/ (Seite), data/race/*.glb (Modelle), assets/textures|sounds und die Klang-Skripte.
+Gibt ausschließlich frei: race/ (Seite), effects/*.html, widgets/*.css, data/race/*.glb (Modelle), assets/textures|sounds und die Klang-Skripte.
 Schreiben kann die Seite nur /perf (Bildraten-Protokoll, data/race/perf.jsonl, höchstens 1 MB).
 
 Mehrspieler zum Ausprobieren: Testraum TESTME ohne Anmeldung, auch von anderen Rechnern im Netz (zweites Fenster = zweiter
 Fahrer; wer zuerst kommt, ist Host). Der Dienst (race_srv/) läuft dafür in diesem Prozess auf 127.0.0.1 mit einem Schlüssel, den
-es nur hier gibt; /race-ws/ wird dorthin durchgereicht. Im echten Dienst (race_ws.py) gibt es weder Testraum noch /net/ticket.
+es nur hier gibt. Coins, Garage und Wertung liegen in einer Datenbank im Arbeitsspeicher und sind beim nächsten Start leer; gesperrt werden Autos
+nur mit RACE_DEV_SHOP=1 (dann fährt jeder außer dem Host, was er gekauft hat, und beginnt mit 1000 Coins). Übertragung für OBS: /effects/race-live.html (Raum öffnen: /api/race/gp?q=open+classic+1, Zuschauer per Chat:
+…?q=join&id=1234&user=Name); /race-ws/ wird dorthin durchgereicht. Im echten Dienst (race_ws.py) gibt es weder Testraum noch /net/ticket.
 """
-import asyncio, http.server, json, os, re, secrets, select, socket, ssl, subprocess, sys, threading, time, urllib.parse
+import asyncio, hashlib, http.server, json, os, re, secrets, select, socket, sqlite3, ssl, subprocess, sys, threading, time, urllib.parse
 ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
-MAP = [("/models/", "data/race/", (".glb",)), ("/assets/textures/", "assets/textures/", (".jpg", ".png", ".webp", ".hdr")),
+MAP = [("/widgets-static/", "widgets/", (".css",)), ("/effects/", "effects/", (".html",)), ("/models/", "data/race/", (".glb", ".webp")), ("/assets/textures/", "assets/textures/", (".jpg", ".png", ".webp", ".hdr")),
        ("/assets/sounds/", "assets/sounds/", (".mp3", ".ogg", ".json", ".m4a", ".wav", ".webm", ".opus")), ("/js/car-", "js/car-", (".js",)), ("/js/rubber-duck", "js/rubber-duck", (".js",)), ("/", "race/", None)]
 TYPES = {".js": "text/javascript", ".wasm": "application/wasm", ".glb": "model/gltf-binary", ".hdr": "application/octet-stream", ".webp": "image/webp"}
 
@@ -37,16 +39,96 @@ class Net:
             print("Mehrspieler aus:", e, flush=True)
             return
         self.secret = secrets.token_hex(32)
-        self.srv = server.RaceServer(secret=self.secret)
+        from race_srv import auth
+        auth.call = lambda cmd, timeout=3.0, **p: asyncio.run_coroutine_threadsafe(self._internal(cmd, p), self.loop).result(5)
+        from fx import race_db
+        from race_srv import results
+        self.locked, self.lock = os.environ.get("RACE_DEV_SHOP") == "1", threading.RLock()
+        self.db = sqlite3.connect(":memory:", check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(results.SCHEMA)
+        race_db.init_schema(self.db)
+        self.srv = server.RaceServer(secret=self.secret, record=self._save)
         with socket.socket() as p:
             p.bind(("127.0.0.1", 0)); port = p.getsockname()[1]
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=lambda: self.loop.run_until_complete(server.run(self.srv, "127.0.0.1", port, lambda: setattr(self, "port", port))), daemon=True).start()
 
+    # Testfahrer heißen dev-…; gespeichert wird wie im echten Dienst nur unter Zahlen
+    @staticmethod
+    def _num(uid):
+        return uid if uid.isdigit() else str(int(hashlib.sha1(uid.encode()).hexdigest()[:12], 16))
+
+    def _save(self, tenant, res):
+        from race_srv import results
+        with self.lock:
+            results.save(self.db, tenant, dict(res, list=[dict(r, uid=self._num(r["uid"])) if r["human"] else r for r in res["list"]]))
+
+    def _garage(self, uid):
+        from race_srv import shop
+        with self.lock:
+            return shop.owned(self.db, 0, self._num(uid)) if self.locked else None
+
+    def shop(self, q, base, body=None):
+        from race_srv import auth, shop, track
+        uid, data, st = q.get("id", ""), track.load(), None
+        with self.lock:
+            if body and body.get("car") in data.cars:
+                st = shop.buy(self.db, data, 0, self._num(uid), body["car"])[0]
+            out = shop.view(self.db, data, 0, self._num(uid))
+        if st == "ok" and self.locked:
+            auth.call("garage", tenant=0, id=uid, garage=",".join(c["id"] for c in out["cars"] if c["owned"]))
+        return dict(out, ok=st in (None, "ok"), status=st)
+
+    def records(self, q, base):
+        from race_srv import results, track
+        with self.lock:
+            if q.get("table"):
+                l = [dict(r, name=r["display"]) for r in results.ranks(self.db, 0, q["table"], 20)]
+                return {"ok": True, "table": q["table"], "list": l, "mine": None}
+            b = results.board(self.db, 0, q.get("track") or "forest", q.get("cls"), q.get("car"))
+        row = lambda r: {"name": r["display"], "car_name": track.load().cars[r["car"]]["name"], "time": r["best_s"], "at": r["at"]}
+        return {"ok": True, "drivers": [row(r) for r in b["drivers"]], "cars": [row(r) for r in b["cars"]], "mine": None}
+
     async def _room(self, uid):
-        r = self.srv.hub.get(self.CODE) or self.srv.hub.open(0, self.srv.clock(), self.CODE)[0]
-        host = next((m for m in r.members.values() if m.host and m.online), None)
+        r = self.srv.hub.of_tenant(0) or self.srv.hub.open(0, self.srv.clock(), self.CODE)[0]
+        host = next((m for m in r.members.values() if m.host and (m.online or m.hold)), None)
         return r.info(), host is None or host.id == uid
+
+    async def _internal(self, cmd, p):
+        if cmd == "open" and not self.srv.hub.of_tenant(0):      # auch per Chat geöffnet heißt der Testraum immer gleich
+            self.srv.hub.open(0, self.srv.clock(), self.CODE)
+            cmd = "set"
+        return self.srv.internal(cmd, {k: str(v) for k, v in p.items() if v is not None})
+
+    # Wie /s/<token>/api/race/live und /s/<token>/api/race/gp in app/views_race_net.py, nur ohne Anmeldung
+    def live(self, q, base):
+        from race_srv import auth
+        now = auth.call("status", tenant=0)
+        if not now.get("ok"):
+            return {"ok": True, "open": False}
+        c = now["room"]["code"]
+        return {"ok": True, "open": True, "code": c, "url": base + "/?room=" + c, "ws": "/race-ws/" + c, "ticket": auth.make_ticket(0, c, {"id": "view"}, "view", [], self.secret)}
+
+    def gp(self, q, base):
+        from race_srv import auth, chat, track
+        cmd, o, err = chat.parse(q.get("q"))
+        if err:
+            return {"ok": False, "say": err}
+        url = lambda c: base + "/?room=" + c
+        if cmd in ("join", "leave"):
+            u = q.get("id", "")
+            who = {"id": u, "name": q.get("user") or u} if u.startswith("dev-") else chat.user(u, q.get("user"))
+            return chat.seat(cmd, 0, url, who, self._garage if self.locked else None, not self.locked, o.get("q"), track.load())
+        if cmd in chat.PURSE:
+            who = chat.user(self._num(q["id"]) if q.get("id") else None, q.get("user"))
+            now = auth.call("status", tenant=0)
+            with self.lock:
+                out = chat.purse(cmd, self.db, 0, track.load(), who, o.get("q"), None, now["room"]["settings"]["cls"] if now.get("ok") else None)
+            if out.pop("garage", None) and self.locked:
+                auth.call("garage", tenant=0, id=q["id"], garage=",".join(self._garage(q["id"])))
+            return out
+        return chat.run(cmd, 0, url, **o)
 
     def ticket(self, q):
         from race_srv import auth
@@ -54,8 +136,14 @@ class Net:
         uid = "dev-" + (uid if re.fullmatch(r"[a-z0-9]{6,20}", uid) else secrets.token_hex(6))
         name = "".join(c for c in q.get("name", "") if c.isprintable()).strip()[:24] or "Driver " + uid[-3:]
         info, host = asyncio.run_coroutine_threadsafe(self._room(uid), self.loop).result(5)
-        return {"ok": True, "test": True, "code": self.CODE, "ws": "/race-ws/" + self.CODE, "room": info, "user": {"id": uid, "name": name},
-                "ticket": auth.make_ticket(0, self.CODE, {"id": uid, "display": name}, "host" if host else "viewer", None, self.secret)}
+        lock = self.locked and not host
+        if lock:
+            from fx import race_db
+            with self.lock:
+                if not self.db.execute("SELECT 1 FROM fx_race_wallet WHERE user_id = ?", (self._num(uid),)).fetchone():
+                    race_db.add_coins(self.db, 0, self._num(uid), name, 1000)
+        return {"ok": True, "test": True, "shop": "net/shop?id=" + uid if lock else None, "code": info["code"], "ws": "/race-ws/" + info["code"], "room": info, "user": {"id": uid, "name": name},
+                "ticket": auth.make_ticket(0, info["code"], {"id": uid, "display": name}, "host" if host else "viewer", self._garage(uid) if lock else None, self.secret)}
 
 
 class H(http.server.SimpleHTTPRequestHandler):
@@ -64,6 +152,7 @@ class H(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         path = path.split("?")[0].split("#")[0]
+        path = path[7:] if path.startswith("/race/a/") else path      # Adressen wie in der Webanwendung
         for pre, folder, ext in MAP:
             if path.startswith(pre):
                 rel = path[len(pre):] or "index.html"
@@ -91,9 +180,13 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.tunnel()
         elif self.moved():
             pass
-        elif u.path == "/net/ticket":
-            ok = self.server.net.port is not None
-            b = json.dumps(self.server.net.ticket(dict(urllib.parse.parse_qsl(u.query))) if ok else {"ok": False, "error": "multiplayer is off"}).encode()
+        elif u.path == "/net/notes":
+            from race_srv import notes
+            self._notes(notes.load(ROOT))
+        elif u.path in ("/net/ticket", "/net/shop", "/net/records", "/api/race/live", "/api/race/gp"):
+            net, q, base = self.server.net, dict(urllib.parse.parse_qsl(u.query)), "http://" + (self.headers.get("Host") or "localhost")
+            ok = net.port is not None
+            b = json.dumps((net.ticket(q) if u.path == "/net/ticket" else getattr(net, u.path.rsplit("/", 1)[1])(q, base)) if ok else {"ok": False, "error": "multiplayer is off"}).encode()
             self.send_response(200 if ok else 404); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
         else:
             super().do_GET()
@@ -122,8 +215,29 @@ class H(http.server.SimpleHTTPRequestHandler):
         finally:
             b.close()
 
+    def _notes(self, d):
+        b = json.dumps({"ok": d is not None, "notes": d}).encode()
+        self.send_response(400 if d is None else 200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
+        u = urllib.parse.urlsplit(self.path)
+        if u.path == "/net/shop" and self.server.net.port is not None and 0 < n < 1024:
+            try:
+                b = json.dumps(self.server.net.shop(dict(urllib.parse.parse_qsl(u.query)), "", json.loads(self.rfile.read(n)))).encode()
+                self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+            except (ValueError, AttributeError):
+                self.send_response(400); self.send_header("Content-Length", "0"); self.end_headers()
+            return
+        if u.path == "/net/notes" and 0 < n < 8192:
+            from race_srv import notes
+            try:
+                b = json.loads(self.rfile.read(n))
+                d = notes.save(ROOT, b.get("car"), b.get("text"))
+            except (ValueError, AttributeError):
+                d = None
+            self._notes(d)
+            return
         f = os.path.join(ROOT, "data/race/perf.jsonl")
         if self.path != "/perf" or not 0 < n < 8192 or (os.path.exists(f) and os.path.getsize(f) > 1 << 20):
             self.send_response(400); self.send_header("Content-Length", "0"); self.end_headers(); return

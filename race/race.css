@@ -4,6 +4,7 @@ html { color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 16px/1.4 "DM Sans", system-ui, sans-serif; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#tags { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #view:focus { outline: 0 solid transparent; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .skip { position: fixed; left: 12px; top: -60px; z-index: 9; padding: 10px 14px; background: var(--gold); color: var(--ink); }
@@ -43,6 +44,18 @@ thead th { font-size: 15px; font-weight: 500; color: var(--soft); }
 .track { align-self: center; padding: 12px 0; }
 .track h2 { font-size: 25px; line-height: 1.1; font-weight: 750; }
 .track p { font-size: 15px; color: var(--soft); }
+.track .btn { min-height: 30px; margin-top: 6px; padding: 0 12px; font-size: 15px; }
+.tcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 0 0 18px; padding: 0; list-style: none; }
+.tcards li { display: grid; }
+.tcard { display: grid; gap: 3px; justify-items: start; align-content: start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 4px; background: #1c1e26; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.tcard:hover { border-color: var(--edge); }
+.tcard[aria-pressed="true"] { border-color: var(--gold); background: #35203f; box-shadow: inset 4px 0 0 var(--gold); }
+.tcard svg { width: 100%; height: 170px; margin-bottom: 6px; }
+.tcard .road { fill: none; stroke: #f3f3f5; stroke-width: 3.5; stroke-linejoin: round; }
+.tcard .line { fill: none; stroke: var(--gold); stroke-width: 7; }
+.tcard b { font-size: 20px; line-height: 1.2; }
+.tcard span { color: var(--soft); font-size: 15px; }
+.tcard em { min-height: 1.5em; color: var(--gold); font-size: 15px; font-style: normal; font-weight: 700; }
 .classes > div { display: flex; height: 100%; }
 .classes label { position: relative; flex: 0 1 150px; min-width: 0; display: grid; align-content: center; padding: 10px 14px; cursor: pointer; }
 .classes label:hover { background: #ffffff12; }
@@ -85,6 +98,18 @@ meter::-moz-meter-bar { background: var(--gold); }
 .launch { padding: 14px 20px; }
 #go { width: 100%; min-height: 54px; font-size: 20px; }
 #state { min-height: 22px; margin-top: 6px; font-size: 14px; color: var(--soft); text-align: center; }
+
+/* Viewer */
+#fView { order: -1; }
+.views { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 12px; }
+.views .btn, .btn.small { min-height: 36px; padding: 0 10px; font-size: 15px; }
+.views [aria-pressed="true"], #bViewer[aria-pressed="true"] { border-color: var(--gold); background: #35203f; box-shadow: inset 0 -3px 0 var(--gold); }
+textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--field); color: var(--text); font: inherit; resize: vertical; }
+#vwNotes { display: grid; gap: 6px; justify-items: start; margin: 8px 0; }
+#vwNotes .field { width: 100%; }
+#vwNotes .note { min-height: 21px; }
+.bare .menu { visibility: hidden; }
+#vwShow { position: fixed; right: 20px; bottom: 20px; }
 
 /* Ergebnis und Dialoge */
 .loading { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; justify-items: center; background: #101216e6; font-size: 26px; font-weight: 700; }

@@ -5,7 +5,7 @@ Testserver lässt ohne Anmeldung fahren.
 
 ## Teile
 - `race_srv/`, `race_ws.py` – Dienst (127.0.0.1:9012): Räume, Prüfung, Runden, Wertung, Ergebnisse. Protokoll im Kopf von `race_ws.py`.
-- `race/net.json` – Strecke und Grenzwerte je Auto; **nach jeder Änderung an `specs.js` oder `track.js`** `node scripts/build_race_net.mjs`
+- `race/net.json` – Strecken und Grenzwerte je Auto und Strecke; **nach jeder Änderung an `specs.js`, `track.js` oder `tracks/`** `node scripts/build_race_net.mjs`
   (`--check` meldet Abweichungen). Neue Räume lesen die Datei ohne Neustart neu ein.
 - `race/js/net.js` (Verbindung, Uhr, Vorhersage), `race/js/netphys.js` (Fremdautos in Jolt, Kontakt), `race/js/lobby.js`, `race/lobby.css`.
 - `app/views_race_net.py` – Seiten, Dateien, Anmeldung, Tickets, Räume, Bestenliste; in `app/` und `api_app/` registriert.
@@ -16,11 +16,15 @@ Testserver lässt ohne Anmeldung fahren.
 ## Adressen
 | Adresse | Wer | Was |
 |---|---|---|
-| `/race/` | Streamer, im Dashboard angemeldet, mit „race“ und „race-beta“ | das Spiel, „Host multiplayer“, „Lap records“ |
+| `/race/` | Streamer, im Dashboard angemeldet, mit „race“ und „race-beta“ | das Spiel, „Host multiplayer“, „Records“ |
+| `/race/net/notes` | nur Admin | Notizen aus dem Viewer lesen und speichern (`data/race-notes.json`) |
 | `/race/<code>/` | jeder mit dem Link; fahren nur mit Twitch-Anmeldung | der Raum; ist er zu, kommt eine Hinweisseite |
 | `/race/a/…` | öffentlich | Dateien des Spiels und `data/race/*.glb`, sonst nichts aus `data/race` |
-| `/race/net/room`, `/race/records`, `/race/<code>/records` | wie oben | Räume steuern, Bestenliste |
+| `/race/net/room`, `/race/records`, `/race/<code>/records` | wie oben | Räume steuern, Bestenliste; `?table=month` oder `all` = Wertung nach Punkten |
+| `/race/<code>/shop` | angemeldete Zuschauer | Guthaben und Preise (GET), Kauf (POST `{car}`) |
 | `/s/<token>/api/race/gp` | Streamer.bot | Chatbefehl |
+| `/s/<token>/effects/race-live.html` | OBS | Übertragung „Race live“ |
+| `/s/<token>/api/race/live` | die Übertragung | offener Raum, Link und Ticket der Rolle „view“ |
 
 Beide Seiten tragen `<base href="/race/a/">`: alle Pfade im Spiel bleiben relativ (Importmap, Worklet, wasm, Modelle), und jeder Raum benutzt
 denselben Zwischenspeicher. Läuft die Anwendung unter einem Präfix (`SCRIPT_NAME`), wandern alle Adressen mit; nur die nginx-Pfade und das
@@ -35,33 +39,98 @@ braucht `/race/`: `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-
 ## Chatbefehl (Streamer.bot, von Hand einzurichten)
 `!race` und `!drive` gehören dem alten Spiel, hier heißt es `!gp`.
 1. Commands → Add: `!gp`, Location „Start“, alle dürfen ihn benutzen. Neue Aktion „Race GP“ damit verbinden.
-2. Sub-Action „Core → Network → Fetch URL“, Ergebnis in `gp`, „Parse result as JSON“ an:
-   `https://stream-overlay.com/s/<token>/api/race/gp?role=%role%&q=%rawInput%`
-3. Sub-Action „Twitch → Chat → Send Message“: `%gp.say%`
+2. Eingerichtet ist eine C#-Unteraktion („Execute C# Code“), die `https://stream-overlay.com/s/<token>/api/race/gp?role=…&q=…` aufruft und
+   `say` in den Chat schreibt. Ohne C# geht dasselbe mit „Core → Network → Fetch URL“ (Ergebnis `gp`, „Parse result as JSON“) und „Send Message“ `%gp.say%`.
 
 | Chat | Wer | Wirkung |
 |---|---|---|
-| `!gp open <class> [laps]` | Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, ändert sich nur Klasse und Rundenzahl, der Link bleibt |
+| `!gp open <class> [laps] [track]` | Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, ändern sich nur Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast` |
 | `!gp start` | Mods, Kanal | Rennen starten, ohne auf „Ready“ zu warten |
 | `!gp close` | Mods, Kanal | Raum schließen, auch mitten im Rennen |
 | `!gp link` oder `!gp` | alle | Link des offenen Raums |
+| `!gp join` | alle | Platz in der Startaufstellung; die KI fährt unter dem eigenen Namen (Auto aus der Garage, sonst Leihauto) |
+| `!gp join <car>` | alle | dasselbe mit Wunschauto (`m3`, `918`, `mustang mach`); gehört es einem nicht, sagt die Antwort den Preis |
+| `!gp leave` | alle | Platz wieder freigeben, solange das Rennen nicht läuft |
+| `!gp coins` | alle | eigenes Guthaben |
+| `!gp cars [class]` | alle | Autos der Klasse mit Preis; ohne Angabe die Klasse des offenen Raums, sonst die eigene Garage |
+| `!gp buy <car>` | alle | Auto kaufen, gilt sofort, auch im offenen Spiel |
+| `!gp top [all]` | alle | die ersten fünf dieses Monats bzw. insgesamt |
+| `!gp stats` | alle | eigene Punkte, Plätze, Siege |
+| `!gp give <user> <coins>` | Mods, Kanal | Coins vergeben, mit Minus abziehen (nie unter 0). Nur genaue Namen von Leuten, die hier schon gefahren sind |
 
-Klassen: classic, muscle, sport, super, bus (auch `bulli`), truck (auch `lkw`); Runden 1–20. `role` prüft der Server: ab 3 (Mod) darf man
+**Für `join`, `leave`, `coins`, `cars`, `buy` und `stats` muss die Aktion zusätzlich `&id=%userId%&user=%user%` mitschicken** (Werte URL-kodiert).
+Fehlen sie, antwortet der Server, dass es hier nicht eingerichtet ist. Freiwillig: `&sub=%isSubscribed%&tier=%subscriptionTier%` (Subs verdienen mehr,
+gilt für Plätze per Chat) und `&target=%targetUserId%&targetName=%targetUser%` (`give` an jemanden, der hier noch nie gefahren ist). Öffnet jemand später den Link und meldet sich an, übernimmt er denselben Platz: vor dem Start zählt
+das Rennen voll, danach gilt es als „mit KI-Hilfe“. Chat-Plätze enden mit einem gefahrenen Rennen, ein Abbruch lässt sie stehen.
+
+**Wer rechnet die KI-Autos?** Der Dienst hat keine Physik. Der Reihe nach: ein Fahrer mit offenem Spiel, der Streamer als Zuschauer im Raum, als
+letzte Reserve die OBS-Quelle „Race live“ (beide `mode`). Mit laufender Quelle reichen also `!gp open`, `!gp join` und `!gp start`, ohne dass jemand
+das Spiel öffnet. Kommt oder geht ein Browser mitten im Rennen, wechselt die Zuständigkeit nach höchstens 3 s ohne Meldung. Ist weder ein Spiel noch
+die Quelle da, lehnt `!gp start` mit einem Hinweis ab; nach `!gp open` braucht die Quelle bis zu 5 s, bis sie den Raum bemerkt.
+
+Klassen: classic, muscle, sport, super, tuning, bus (auch `bulli`), truck (auch `lkw`); Runden 1–20. `role` prüft der Server: ab 3 (Mod) darf man
 steuern, ein nicht ersetzter Platzhalter zählt als Zuschauer. **Vor dem ersten Einsatz einmal als Zuschauer und einmal als Mod testen**, ob die
 eigene Streamer.bot-Version `%role%` füllt. Antworten kommen immer als `{ok, say, url}`.
+
+## Übertragung in OBS („Race live“)
+`effects/race-live.html` als Browserquelle, 1920×1080, Hintergrund durchsichtig. Ohne Raum ist nichts zu sehen und nichts geladen.
+Ablauf: Raum offen → Tafel mit Klasse, Runden, Fahrern und Link; Start → 3D-Bild mit Regie, Stand, Karte, schnellster Runde; Siegerehrung der
+ersten drei auf der Zielgeraden (9 s) → Ergebnis → Ausblenden.
+| Parameter | Werte | Bedeutung |
+|---|---|---|
+| `mode` | `full` (Standard), `panel` | `panel` zeigt nur Tafeln und Stand, ohne 3D |
+| `side` | `left`, `right` | Seite der Tafeln |
+| `gfx` | `low`, `mid`, `high` | Grafik; bei zu wenig Bildern sinkt die Auflösung von selbst |
+| `cam` | `auto`, `leader`, `host` | engster Zweikampf, Führender oder der Streamer |
+| `sound`, `volume` | `0`/`1`, `0`–`1` | Ton, Standard aus |
+
+- `race/js/live.js` (Verbindung, Tafeln), `live-model.js` (Stand, Abstände), `race/stage.html` + `stage.js` (3D in einem Rahmen, der nach dem
+  Schließen des Raums und nach fünf Rennen verworfen wird), `director.js` (Kamerastandorte und Schnitt).
+- Rolle „view“: hört nur zu, zählt nicht als Fahrer oder Zuschauer, hält keinen Raum offen, verzögert keinen Start. Höchstens 8 je Kanal.
+- `carrier.js` ist die Reserve: ein Worker mit eigener Verbindung (`hello {drive: true}`), der die Physik ohne Bild rechnet. Er hängt an keiner
+  Bildfrequenz und läuft in beiden `mode`. Der Raum teilt ihm Autos zu (`race_srv/room.py` helpers), alles andere nimmt der Dienst von ihm nicht an.
+  Gibt es mehrere Quellen, rechnet genau eine; meldet sie sich 3 s nicht, kommt die nächste dran. Kosten: rund 13 % eines Kerns bei 8 Autos.
+- `podium.js` + `podium.css` sind die Siegerehrung, auch im Spiel (dort mit „Skip to results“ oder Escape überspringbar). Es braucht mindestens
+  zwei Autos und einen im Ziel. Mit „weniger Bewegung“ steht die Kamera still und das Konfetti fällt weg.
+- Reißt die Verbindung ab, bleibt das Bild 12 s stehen, dann blendet es aus; ist sie wieder da, läuft es weiter.
+- Deploy dazu: `obs-stream-kit`, `obs-api` und `obs-race` neu starten, nginx bleibt.
+
+## Strecken
+Neue Strecke: `race/js/tracks/<id>.js` (Punkte, Ränder, Gelände), `<id>-world.js` (Himmel, Boden, Pflanzen), `<id>-plan.js` (Bauten); eintragen in `TRACKS` in
+`race/js/track.js` und in `race_srv/chat.py` (Name und Wörter für den Chat), dann `node scripts/build_race_net.mjs`. Ein Test vergleicht beide Listen.
+- Beim Wechsel lädt die Seite neu (`?track=<id>`): Sonne, Dunst und Tunnel stecken fest in den Shadern, und der Speicher der alten Strecke ist sicher frei.
+- Wechselt der Host die Strecke, laden alle Rechner von selbst neu und kommen zurück. Der Dienst hält ihre Plätze 45 s (`HOLD`), in den ersten 20 s lässt sich
+  nicht starten, solange jemand fehlt. Wer gerade noch das Ergebnis sieht, wechselt danach.
+- Die OBS-Quelle baut Karte, Stand und 3D-Rahmen für die Strecke des Raums neu auf; die Reserve (`carrier.js`) rechnet auf derselben.
+- `race_gp_result.track` gibt es seit Anfang an, alte Zeilen stehen auf `forest`: keine Migration. `/race/records?track=<id>`, ohne Angabe `forest`.
 
 ## Garage
 Zuschauer behalten ihre Autos aus dem alten Spiel (`fx_race_garage`, je Kanal). `race_srv/garage.py` ordnet die alten Schlüssel den neuen
 Fahrzeugen zu. Besitzt jemand nichts Passendes in der Klasse, fährt er das Leihauto (das langsamste der Klasse). Der Streamer fährt alles.
-Neue Fahrzeuge dort eintragen; der Test prüft, dass beide Seiten existieren.
+Neue Fahrzeuge dort eintragen; der Test prüft, dass beide Seiten existieren. Ein Auto ohne altes Gegenstück braucht keinen Eintrag.
+
+## Coins und Kauf
+Guthaben, Garage und Preise sind die des alten Rennens (`fx_race_wallet`, `fx_race_garage`, `fx/race_shop.py`); beide Spiele teilen sich einen
+Geldbeutel. `race_srv/shop.py` bepreist Autos mit altem Gegenstück wie dort und speichert den alten Schlüssel, das Auto steht dann in beiden Garagen.
+Alle anderen bekommen einen Preis aus Klasse und Leistung und liegen als `gp:<id>` in derselben Tabelle (das alte Spiel zeigt sie in `!garage` als „?“).
+- **Was ein Kauf bringt:** freie Wahl dieses Autos in Mehrspieler-Rennen, im Browser und mit `!gp join <car>`. Ohne eigenes Auto der Klasse gibt es
+  das Leihauto. Der Streamer fährt alles, im Einzelrennen ist nichts gesperrt.
+- **Verdienst** je Rennen wie bisher: Start 10, Ziel 5, dazu 30/20/10 für die Plätze 1–3; Subs ×1,25/1,5/2. Plätze per Chat zählen mit, KI-Autos nicht.
+  Nicht gewertete Fahrer bekommen nichts; kommt niemand ins Ziel oder bricht jemand das Rennen ab, gibt es für alle nichts.
+- Gutschrift und Ergebniszeile stehen in einer Transaktion, die `race_id` ist eindeutig: doppelt gemeldet zahlt nicht doppelt.
+- Neue Tabellen oder Spalten braucht es nicht; `obs-race` benutzt jetzt `fx_race_wallet` mit denselben Rechten wie `obs-api`.
+
+## Wertung
+`results.ranks()` rechnet Monat (UTC) und Gesamt aus `race_gp_result`, Punkte wie früher: einer je Auto hinter einem, einer extra für den Sieg.
+Die Punkte des alten Rennens (`fx_race_result`) bleiben unberührt und fließen nicht ein.
 
 ## Ergebnisse
 Eine Zeile je Rennen und Mensch in `obs.race_gp_result`. Rundenzeiten misst der Dienst selbst. `best_s` bleibt leer, wenn das Rennen nicht
 gewertet wurde oder die KI einen Teil gefahren ist; solche Zeiten stehen in keiner Bestenliste. Einzelrennen werden nicht gespeichert, weil
-niemand sie prüft. Coins gibt es im neuen Spiel noch nicht.
+niemand sie prüft.
 
 ## Prüfen
-- `python3 -m pytest tests/fx/test_race_net_room.py tests/fx/test_race_net_server.py tests/fx/test_race_net_views.py tests/fx/test_race_gp.py tests/app/test_race_gp.py`
+- `python3 -m pytest tests/fx/test_race_net_room.py tests/fx/test_race_net_server.py tests/fx/test_race_net_views.py tests/fx/test_race_net_live.py tests/fx/test_race_net_reserve.py tests/fx/test_race_gp.py tests/fx/test_race_gp_shop.py tests/app/test_race_gp.py`
   (die letzte Datei braucht `OBS_KIT_PG_DSN_TEST`, sonst wird sie übersprungen)
 - `node scripts/check_race_net.mjs [ping|contact|drop]` – mehrere Rechner mit eigener Physik, dazwischen 80 ms Ping, Streuung und Hänger.
 
@@ -72,7 +141,7 @@ Erst nach ausdrücklicher Freigabe. Server `S=root@31.70.95.217`, Schlüssel `~/
    `race/assets/dm-sans.woff2` müssen im Commit sein.
 2. **Modelle übertragen** (`data/` ist nicht im Repo). Am 2026-12-28 waren es 22 Dateien, rund 55 MB (20 Fahrzeuge, 2 Fahrerfiguren); Stand
    abfragen mit `du -cb data/race/*.glb | tail -1`. Nur `.glb`, nie das ganze Verzeichnis: daneben liegen Testschlüssel und Protokolle.
-   `rsync -tv --chmod=F644 --chown=obskit:obskit -e "ssh -i ~/.ssh/obskit" data/race/*.glb $S:/opt/obs-stream-kit/data/race/`
+   `rsync -tv --chmod=F644 --chown=obskit:obskit -e "ssh -i ~/.ssh/obskit" data/race/*.glb data/race/*.webp $S:/opt/obs-stream-kit/data/race/`
    (vorher `mkdir -p data/race` auf dem Server; kein `--delete`). `-t` erhält die Zeitstempel, daran hängt der Zwischenspeicher.
 3. **Tabelle anlegen**, nach dem Pull aus Schritt 4 oder mit kopierter Datei:
    `cd /opt/obs-stream-kit && LC_ALL=C sudo -u postgres psql -d obs_stream_kit -v ON_ERROR_STOP=1 -1 < core/schema_race_gp.sql`
@@ -86,7 +155,7 @@ Erst nach ausdrücklicher Freigabe. Server `S=root@31.70.95.217`, Schlüssel `~/
 8. **Prüfen:**
    - `curl -sI https://stream-overlay.com/race/a/models/m3.glb` → 200, `model/gltf-binary`
    - `curl -s -o /dev/null -w '%{http_code}' https://stream-overlay.com/race/a/models/dev-key.pem` → 404
-   - `/race/` als Admin öffnen, „Host multiplayer“, Raum betreten, 1 Runde fahren, „Lap records“ zeigt die Zeit
+   - `/race/` als Admin öffnen, „Host multiplayer“, Raum betreten, 1 Runde fahren, „Records“ zeigt die Zeit
    - den Link in einem privaten Fenster öffnen und mit einem zweiten Twitch-Konto anmelden: Rücksprung in den Raum, Leihauto
    - `/drive/TESTME` und `!race` des alten Spiels noch einmal antesten
 9. Streamer.bot einrichten (oben).

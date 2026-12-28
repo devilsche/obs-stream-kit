@@ -17,7 +17,7 @@ export function createMenu(on) {
   function setClass(c, want) {
     if (!(c in GA.CLASSES) || !GA.cars(c).length || (locked && c !== locked)) return; cls = c; store.set('cls', c); const l = GA.cars(c), old = want || store.get('car.' + c, l[0]); id = l.includes(old) ? old : l[0];
     for (const i of form.querySelectorAll('[name=cls]')) i.checked = i.value === 'cls-' + c; for (const e of $('cars').children) e.hidden = e.dataset.cls !== c;
-    crew = { who: store.get('who.' + c, GA.homeCrew(c)), outfit: store.get('outfit', 'knight'), stick: store.get('stick', '0') === '1' }; if (!(crew.who in GA.DRIVERS)) crew.who = 'man'; crewForm(); pick(id);
+    crew = { who: store.get('who.' + c, GA.homeCrew(c)), outfit: store.get('outfit', 'knight'), stick: store.get('stick', '0') === '1', deco: store.get('deco', 'none') }; if (!(crew.deco in GA.DECOS)) crew.deco = 'none'; if (!(crew.who in GA.DRIVERS)) crew.who = 'man'; crewForm(); pick(id);
   }
 
   /* ---------- Autos ---------- */
@@ -39,15 +39,16 @@ export function createMenu(on) {
 
   /* ---------- Fahrer ---------- */
   async function crewForm() {
-    for (const i of form.querySelectorAll('[name=who]')) i.checked = i.value === crew.who; $('stick').checked = crew.stick; const duck = crew.who === 'duck' || crew.stick; $('outfitRow').hidden = !duck; if (!duck || listed) return; listed = true;
+    for (const i of form.querySelectorAll('[name=who]')) i.checked = i.value === crew.who; $('stick').checked = crew.stick; $('deco').value = crew.deco; const duck = crew.who === 'duck' || crew.stick; $('outfitRow').hidden = !duck; if (!duck || listed) return; listed = true;
     const o = await GA.outfits(); if (!o.some(([, k]) => k === crew.outfit)) crew.outfit = 'none'; $('outfit').replaceChildren(...o.map(([t, k]) => new Option(t, k, false, k === crew.outfit)));
   }
   const crewed = () => { crewForm(); on.show(); bus.emit('choice', choice()); };
   $('who').append(...Object.entries(GA.DRIVERS).map(([k, t]) => { const i = el('input', { type: 'radio', name: 'who', value: k }); i.onchange = () => { crew.who = k; store.set(key('who'), k); crewed(); }; return el('label', {}, i, el('b', { text: t })); }));
+  $('deco').append(...Object.entries(GA.DECOS).map(([k, t]) => el('option', { value: k, text: t }))); $('deco').onchange = (e) => { crew.deco = e.target.value; store.set('deco', crew.deco); crewed(); };
   $('stick').onchange = (e) => { crew.stick = e.target.checked; store.set('stick', crew.stick ? 1 : 0); crewed(); }; $('outfit').onchange = (e) => { crew.outfit = e.target.value; store.set('outfit', crew.outfit); crewed(); };
 
   /* ---------- Optionen ---------- */
-  for (const [k, d] of [['opp', '3'], ['laps', '3'], ['level', '0.6'], ['hurt', '1'], ['vol', '60'], ['blur', still ? '0' : '60']]) { const e = $(k); e.value = P.get(k) ?? store.get(k, d); if (e.value === '') e.value = d; e.addEventListener('change', () => store.set(k, e.value)); }
+  for (const [k, d] of [['opp', '3'], ['laps', '3'], ['level', '0.6'], ['hurt', '1'], ['vol', '60'], ['blur', still ? '0' : '60'], ['names', '1']]) { const e = $(k); e.value = P.get(k) ?? store.get(k, d); if (e.value === '') e.value = d; e.addEventListener('change', () => store.set(k, e.value)); }
   $('gfx').addEventListener('change', () => { store.set('gfx', $('gfx').value); location.reload(); }); $('vol').addEventListener('input', () => on.volume($('vol').value / 100)); $('blur').addEventListener('input', () => on.blur($('blur').value / 60));
   const dialog = (d, b) => { for (const x of document.querySelectorAll(b)) x.addEventListener('click', () => $(d).showModal()); }; dialog('settings', '.bSettings'); dialog('controls', '.bControls'); for (const b of document.querySelectorAll('.shut')) b.addEventListener('click', () => b.closest('dialog').close());
   form.addEventListener('submit', (e) => { e.preventDefault(); on.start(); });
@@ -65,7 +66,7 @@ export function createMenu(on) {
     $('results').hidden = false; if (first) (o.net ? $('rMenu') : $('rAgain')).focus();
   }
 
-  const choice = () => ({ cls, id, color: color(), who: crew.who, outfit: crew.outfit, stick: crew.stick });
+  const choice = () => ({ cls, id, color: color(), who: crew.who, outfit: crew.outfit, stick: crew.stick, deco: crew.deco });
   return {
     ready() { list(); classes(); setClass(cls); }, choice, setClass, results, pause: openPause, closePause() { act = () => {}; if (pause.open) pause.close(); act = null; },
     lock(c) { locked = c && c in GA.CLASSES ? c : null; classes(); if (locked && cls !== locked) setClass(locked); },

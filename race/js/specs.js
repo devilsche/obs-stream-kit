@@ -1,7 +1,8 @@
 /* Race – Fahrdaten je Auto. Maße der Räder und der Karosserie kommen aus dem Modell (scene.extras).
  * up/down = Schaltdrehzahlen, aero = Abtrieb, eye = Augen im Cockpit, man = Fahrer gegenüber den Augen (vor, hoch, Größe),
  * pedal = Fußgelenke [hoch, vor], wenn der Boden hoch liegt (Bullis), hands = Griff am Kranz, Winkel über der Waagerechten (sonst aus dem Fahrermodell),
- * cls = Klasse (classic, muscle, sport, super, bus, truck), hood = Mitte und Größe des Aufklebers auf der Haube (Meter, Autoachsen: +x links, +z vorn). */
+ * body = 'bus': Bulli in einer anderen Klasse (hoher Schwerpunkt für die KI, Motorklang von hinten, Blech wie bei den Bussen),
+ * cls = Klasse (classic, muscle, sport, super, tuning, bus, truck), hood = Mitte und Größe des Aufklebers auf der Haube (Meter, Autoachsen: +x links, +z vorn). */
 export const SPECS = {
   m3: {
     cls: 'classic', name: 'BMW M3 Sport Evolution', year: 1990, engine: 'i4', drive: 'Rear-wheel drive', power: 238, mass: 1200,
@@ -31,6 +32,20 @@ export const SPECS = {
     grip: 1.135, stab: 0.6, hood: [1.28, 0.58], man: [0.04, 0, 0.98], eye: [0.3, 1.14, -0.16], com: 0.44, front: 0.54, spring: [1.9, 2.0], damp: 0.6, roll: [7600, 4800], brake: 1650, bias: 0.61,
     drag: 0.44, aero: 0.25, travel: [0.05, 0.18], colors: ['#f2f2ee', '#aeb4ba']
   },
+  s30: { // Renntrimm mit L28 und drei Doppelvergasern: 225 statt 130 PS, Käfig, breite Reifen; Rechtslenker
+    cls: 'classic', name: 'Nissan Fairlady Z (S30)', year: 1978, engine: 'f6', drive: 'Rear-wheel drive', power: 225, mass: 1130,
+    torque: 260, rpm: [900, 7200], curve: [[0, 0.5], [0.35, 0.84], [0.62, 1], [0.84, 0.95], [1, 0.8]], inertia: 0.17,
+    gears: [3.06, 1.86, 1.31, 1.0, 0.86], final: 3.9, shift: 0.18, up: 6950, down: 4200, split: [0, 1], lsd: 1.4,
+    grip: 1.14, stab: 0.6, hood: [1.25, 0.56], man: [-0.07, -0.01, 0.92], eye: [-0.4, 0.96, -0.49], com: 0.41, front: 0.51, spring: [2.0, 2.1], damp: 0.62, roll: [9000, 6000], brake: 1850, bias: 0.6,
+    drag: 0.41, aero: 0.35, travel: [0.05, 0.15], colors: ['#b3201c', '#e8e6df', '#d97a12', '#1f4f8f', '#2c5a3c', '#15171a']
+  },
+  capri: { // Vorbild 1,4-l-Turbo mit über 380 PS bei 900 kg; für die Klasse Ladedruck und Reifen gedrosselt, 150 kg Ballast
+    cls: 'classic', name: 'Ford Capri Group B', year: 1982, engine: 't4', drive: 'Rear-wheel drive', power: 245, mass: 1080,
+    torque: 300, rpm: [1100, 7600], curve: [[0, 0.4], [0.35, 0.68], [0.6, 1], [0.85, 0.92], [1, 0.76]], inertia: 0.16,
+    gears: [2.99, 2.0, 1.5, 1.2, 1.0], final: 4.1, shift: 0.16, up: 7300, down: 4700, split: [0, 1], lsd: 1.4,
+    grip: 1.11, stab: 0.7, hood: [1.35, 0.6], man: [0.02, 0, 0.98], eye: [0.345, 1.0, -0.37], com: 0.38, front: 0.52, spring: [2.2, 2.3], damp: 0.64, roll: [11000, 8000], brake: 1900, bias: 0.6,
+    drag: 0.56, aero: 0.8, travel: [0.04, 0.13], colors: ['#e9eaeb', '#1c4f9c', '#c4161c', '#e8b90c', '#1f6b3a', '#26282c']
+  },
   stang: { // Trans-Am-Aufbau: 395 statt 335 PS ab Werk, bessere Reifen, damit er in der Klasse mithält
     cls: 'muscle', name: "Ford Mustang Fastback '67", year: 1967, engine: 'v8m', drive: 'Rear-wheel drive', power: 395, mass: 1500,
     torque: 565, rpm: [750, 5900], curve: [[0, 0.72], [0.3, 0.95], [0.52, 1], [0.8, 0.9], [1, 0.7]], inertia: 0.26,
@@ -51,6 +66,20 @@ export const SPECS = {
     gears: [2.32, 1.69, 1.29, 1.0], final: 3.5, shift: 0.21, up: 5650, down: 3400, split: [0, 1], lsd: 1.4,
     grip: 1.125, stab: 0.75, hood: [1.6, 0.6], man: [0.02, 0, 0.92], eye: [0.385, 1.115, -0.31], com: 0.42, front: 0.57, spring: [1.8, 1.9], damp: 0.6, roll: [13500, 7500], brake: 2350, bias: 0.6,
     drag: 0.5, aero: 0.35, travel: [0.05, 0.16], colors: ['#1a3a78', '#c8241c', '#e0a010', '#e9e7df', '#2c5a3c', '#0f1114']
+  },
+  firebird: { // Ram Air IV: ab Werk 370 PS nach SAE brutto, Rennabstimmung wie die Trans-Am-Autos
+    cls: 'muscle', name: 'Pontiac Firebird Trans Am', year: 1970, engine: 'v8m', drive: 'Rear-wheel drive', power: 395, mass: 1580,
+    torque: 590, rpm: [750, 5900], curve: [[0, 0.74], [0.3, 0.95], [0.58, 1], [0.82, 0.88], [1, 0.68]], inertia: 0.27,
+    gears: [2.52, 1.88, 1.46, 1.0], final: 3.5, shift: 0.21, up: 5650, down: 3300, split: [0, 1], lsd: 1.4,
+    grip: 1.13, stab: 0.75, hood: [1.55, 0.6], man: [0.02, 0.06, 0.88], eye: [0.4, 1.02, -0.37], com: 0.42, front: 0.56, spring: [1.9, 2.0], damp: 0.6, roll: [13500, 7500], brake: 2350, bias: 0.6,
+    drag: 0.47, aero: 0.45, travel: [0.05, 0.16], colors: ['#e9e7df', '#1d56a8', '#a3141a', '#121417', '#c8780f', '#2c5a3c']
+  },
+  charger: { // 426 Hemi: 425 PS nach alter Norm; schwerster der Klasse, dafür das meiste Drehmoment
+    cls: 'muscle', name: 'Dodge Charger R/T 426 Hemi', year: 1969, engine: 'v8m', drive: 'Rear-wheel drive', power: 435, mass: 1730,
+    torque: 664, rpm: [750, 6200], curve: [[0, 0.7], [0.3, 0.93], [0.6, 1], [0.82, 0.92], [1, 0.74]], inertia: 0.3,
+    gears: [2.65, 1.93, 1.39, 1.0], final: 3.23, shift: 0.22, up: 5950, down: 3500, split: [0, 1], lsd: 1.4,
+    grip: 1.13, stab: 0.75, hood: [1.65, 0.64], man: [0.11, 0, 0.92], eye: [0.436, 1.06, -0.13], com: 0.43, front: 0.56, spring: [1.8, 1.9], damp: 0.6, roll: [14500, 8000], brake: 2600, bias: 0.6,
+    drag: 0.52, aero: 0.3, travel: [0.05, 0.16], colors: ['#c85a14', '#22402a', '#7e1518', '#101215', '#1f4a8c', '#c9ccd0']
   },
   e92: { // Stand des M3 CRT: 450 PS, 440 Nm, 1580 kg
     cls: 'sport', name: 'BMW M3 E92', year: 2008, engine: 'v8h', drive: 'Rear-wheel drive', power: 450, mass: 1580,
@@ -73,6 +102,20 @@ export const SPECS = {
     grip: 1.27, stab: 0.85, hood: [1.38, 0.62], man: [0.01, 0.01, 0.98], eye: [0.359, 1.155, -0.29], com: 0.41, front: 0.52, spring: [2.3, 2.4], damp: 0.65, roll: [15000, 10000], brake: 3100, bias: 0.59,
     drag: 0.46, aero: 0.6, travel: [0.045, 0.15], colors: ['#1c6fb0', '#eceded', '#0d0f13', '#a7abb0', '#c9501c']
   },
+  g81: { // Serie: 510 PS, 650 Nm, 1865 kg; hier 1790 kg (Carbonsitze, leichter Auspuff, leerer Laderaum)
+    cls: 'sport', name: 'BMW M3 Competition Touring', year: 2023, engine: 'i6t', drive: 'All-wheel drive', power: 510, mass: 1790,
+    torque: 650, rpm: [850, 7200], curve: [[0, 0.5], [0.22, 0.8], [0.35, 1], [0.76, 1], [0.92, 0.84], [1, 0.76]], inertia: 0.2,
+    gears: [5.0, 3.2, 2.14, 1.72, 1.31, 1.0, 0.82, 0.64], final: 3.15, shift: 0.08, up: 7000, down: 3900, split: [0.32, 0.68], lsd: 1.3,
+    grip: 1.25, stab: 0.9, hood: [1.35, 0.66], man: [0, 0, 0.98], eye: [0.375, 1.17, -0.24], com: 0.45, front: 0.53, spring: [2.4, 2.4], damp: 0.67, roll: [18000, 13500], brake: 3500, bias: 0.59,
+    drag: 0.48, aero: 0.6, travel: [0.045, 0.15], colors: ['#0f5a34', '#1c4f9c', '#e9eaea', '#0c0e11', '#c8541a', '#74797f']
+  },
+  r35: { // Rechtslenker. Serie: 600 PS, 652 Nm, 1720 kg; auf 530 PS gedrosselt (Leistungsgewicht der Klasse)
+    cls: 'sport', name: 'Nissan GT-R Nismo', year: 2017, engine: 'v6t', drive: 'All-wheel drive', power: 530, mass: 1720,
+    torque: 620, rpm: [900, 7100], curve: [[0, 0.45], [0.25, 0.75], [0.42, 1], [0.8, 0.98], [0.94, 0.88], [1, 0.76]], inertia: 0.2,
+    gears: [4.06, 2.3, 1.6, 1.25, 1.0, 0.8], final: 3.7, shift: 0.09, up: 6900, down: 4000, split: [0.4, 0.6], lsd: 1.3,
+    grip: 1.27, stab: 0.9, hood: [1.5, 0.6], man: [0, 0.01, 0.98], eye: [-0.372, 1.12, -0.22], com: 0.42, front: 0.54, spring: [2.5, 2.5], damp: 0.67, roll: [18000, 14000], brake: 3500, bias: 0.59,
+    drag: 0.44, aero: 0.8, travel: [0.045, 0.14], colors: ['#e9eaea', '#a50e12', '#0d0f12', '#8b9096', '#c65a16', '#17408c']
+  },
   fhr: { // leichtester und wendigster Truck; Luftmengenbegrenzer (1000 PS) und harte Reifen gleichen das aus
     cls: 'truck', name: 'Volvo FH Racing Truck', year: 2014, engine: 'd6', drive: 'Rear-wheel drive', power: 1000, mass: 5500,
     torque: 4900, rpm: [650, 2600], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 3.6,
@@ -87,33 +130,48 @@ export const SPECS = {
     grip: 1.42, stab: 1, mid: true, hood: [1.78, 0.5], man: [0, -0.03, 0.96], eye: [0.335, 0.965, 0], com: 0.35, front: 0.43, spring: [2.6, 2.7], damp: 0.68, roll: [21000, 18000], brake: 4300, bias: 0.57,
     drag: 0.48, aero: 1.8, travel: [0.04, 0.13], colors: ['#8d9296', '#0f1012', '#f2f3f3', '#b3101a', '#1a3f7c', '#7fae1e']
   },
+  // Busse: Schwerpunkt der Rennfassung so tief (Tieferlegung, Ballast, leeres Dach), dass halbe Spur / Höhe über dem Grip liegt – sonst heben zwei Räder ab
   t1: { // Renn-Bulli: 2,3-l-Typ-1-Umbau statt der 44 PS ab Werk
     cls: 'bus', name: 'VW T1 Samba (race-tuned)', year: 1963, engine: 'b4a', drive: 'Rear-wheel drive', power: 160, mass: 1120,
     torque: 210, rpm: [900, 6000], curve: [[0, 0.6], [0.3, 0.86], [0.55, 1], [0.78, 0.95], [0.92, 0.84], [1, 0.72]], inertia: 0.17,
     gears: [3.4, 1.98, 1.36, 1.0], final: 4.0, shift: 0.2, up: 5700, down: 3300, split: [0, 1], lsd: 1.35,
-    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [-0.04, 0, 0.98], eye: [0.375, 1.56, 0.92], hands: 0.6, pedal: [0.6, 1.68], com: 0.82, front: 0.47, spring: [1.4, 1.45], damp: 0.5, roll: [1200, 700], brake: 2000, bias: 0.7,
-    drag: 0.62, aero: 0.3, sag: [0.105, 0.1], travel: [0.05, 0.17], yaw: 1.9, upright: 0.8, hull: [[-2.05, 2.14, 0.34, 1.28], [-1.92, 1.82, 1.2, 1.88, 0.88]], colors: ['#2a8791', '#a8301f', '#7c9a4a', '#d9882b', '#34548c', '#8d5a7f']
+    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [-0.04, 0.02, 0.98], eye: [0.305, 1.6, 1.2], hands: 0.6, pedal: [0.62, 1.8], com: 0.6, front: 0.47, spring: [1.6, 1.65], damp: 0.56, roll: [5000, 3200], brake: 2000, bias: 0.7,
+    drag: 0.62, aero: 0.3, sag: [0.065, 0.06], travel: [0.05, 0.17], yaw: 1.9, upright: 0.8, hull: [[-2.1, 2.2, 0.34, 1.28], [-2.0, 1.9, 1.2, 1.92, 0.88]], colors: ['#2a8791', '#a8301f', '#7c9a4a', '#d9882b', '#34548c', '#8d5a7f']
   },
   t2: { // Renn-Bulli: 2,4-l-Typ-4-Umbau statt 50 PS
     cls: 'bus', name: 'VW T2 Kombi (race-tuned)', year: 1973, engine: 'b4a', drive: 'Rear-wheel drive', power: 172, mass: 1210,
     torque: 228, rpm: [900, 6000], curve: [[0, 0.6], [0.3, 0.87], [0.55, 1], [0.78, 0.95], [0.92, 0.84], [1, 0.72]], inertia: 0.18,
     gears: [3.4, 1.98, 1.36, 1.0], final: 4.05, shift: 0.2, up: 5700, down: 3300, split: [0, 1], lsd: 1.35,
-    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [-0.03, 0, 0.98], eye: [0.375, 1.57, 1.02], pedal: [0.6, 1.79], com: 0.83, front: 0.47, spring: [1.4, 1.45], damp: 0.52, roll: [1300, 800], brake: 2150, bias: 0.7,
-    drag: 0.66, aero: 0.3, sag: [0.105, 0.1], travel: [0.05, 0.17], yaw: 1.9, upright: 0.8, hull: [[-2.12, 2.28, 0.34, 1.28], [-2.0, 1.98, 1.2, 1.92, 0.9]], colors: ['#d2691e', '#3c6ea8', '#5f8f3e', '#b32d22', '#c9a227', '#2e7f78']
+    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [0.03, 0, 0.98], eye: [0.375, 1.57, 1.02], pedal: [0.6, 1.79], com: 0.61, front: 0.47, spring: [1.6, 1.65], damp: 0.57, roll: [5000, 3200], brake: 2150, bias: 0.7,
+    drag: 0.66, aero: 0.3, sag: [0.065, 0.06], travel: [0.05, 0.17], yaw: 1.9, upright: 0.8, hull: [[-2.12, 2.28, 0.34, 1.28], [-2.0, 1.98, 1.2, 1.92, 0.9]], colors: ['#d2691e', '#3c6ea8', '#5f8f3e', '#b32d22', '#c9a227', '#2e7f78']
   },
   t3: { // Renn-Bulli: 2,5-l-Wasserboxer statt 112 PS
     cls: 'bus', name: 'VW T3 Caravelle (race-tuned)', year: 1987, engine: 'b4w', drive: 'Rear-wheel drive', power: 185, mass: 1390,
     torque: 250, rpm: [900, 6100], curve: [[0, 0.6], [0.3, 0.88], [0.55, 1], [0.78, 0.95], [0.92, 0.85], [1, 0.74]], inertia: 0.19,
     gears: [3.55, 2.06, 1.42, 1.06], final: 4.0, shift: 0.18, up: 5850, down: 3400, split: [0, 1], lsd: 1.35,
-    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [-0.04, 0, 0.98], eye: [0.42, 1.63, 0.98], pedal: [0.65, 1.79], com: 0.88, front: 0.49, spring: [1.45, 1.5], damp: 0.55, roll: [1700, 1100], brake: 2450, bias: 0.7,
-    drag: 0.78, aero: 0.3, sag: [0.1, 0.095], travel: [0.05, 0.16], yaw: 1.9, upright: 0.8, hull: [[-2.13, 2.33, 0.36, 1.22], [-2.0, 1.8, 1.15, 1.9, 0.88]], colors: ['#9b2226', '#c8b48a', '#2f5d8a', '#4d7a4b', '#d8d8d4', '#c46a1b']
+    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [0.04, 0, 0.98], eye: [0.42, 1.63, 0.98], pedal: [0.65, 1.79], com: 0.64, front: 0.49, spring: [1.6, 1.65], damp: 0.6, roll: [6000, 4000], brake: 2450, bias: 0.7,
+    drag: 0.78, aero: 0.3, sag: [0.069, 0.064], travel: [0.05, 0.16], yaw: 1.9, upright: 0.8, hull: [[-2.13, 2.33, 0.36, 1.22], [-2.0, 1.8, 1.15, 1.9, 0.88]], colors: ['#9b2226', '#c8b48a', '#2f5d8a', '#4d7a4b', '#d8d8d4', '#c46a1b']
   },
   sprinter: { // Renntransporter: Vierzylinder-Diesel mit zwei Ladern, offen und mit Kennfeld (Serie 163 PS)
     cls: 'bus', name: 'Mercedes Sprinter (race-tuned)', year: 2014, engine: 'd4', drive: 'Rear-wheel drive', power: 220, mass: 1890,
     torque: 510, rpm: [800, 4800], curve: [[0, 0.45], [0.18, 0.8], [0.3, 1], [0.55, 0.98], [0.75, 0.82], [1, 0.52]], inertia: 0.3,
     gears: [4.2, 2.5, 1.63, 1.2, 0.93], final: 3.6, shift: 0.18, up: 4250, down: 2350, split: [0, 1], lsd: 1.35,
-    grip: 1.03, stab: 1, hood: [2.35, 0.6], man: [-0.03, -0.01, 1], eye: [0.52, 1.85, 0.83], pedal: [0.78, 1.66], com: 1.0, front: 0.52, spring: [1.45, 1.5], damp: 0.58, roll: [4200, 3100], brake: 3100, bias: 0.66,
+    grip: 1.03, stab: 1, hood: [2.35, 0.6], man: [-0.03, -0.01, 1], eye: [0.52, 1.85, 0.83], pedal: [0.78, 1.66], com: 0.72, front: 0.52, spring: [1.6, 1.65], damp: 0.6, roll: [10000, 7500], brake: 3100, bias: 0.66,
     drag: 0.98, aero: 0.3, travel: [0.05, 0.16], yaw: 1.9, upright: 1, hull: [[-2.98, 2.85, 0.4, 1.3], [-2.9, 1.5, 1.25, 2.52, 0.86]], colors: ['#e9eaea', '#c2321f', '#27457a', '#e0a51c', '#3f7d54', '#2a2c30']
+  },
+  idbuzz: { // Elektro-Bulli, fast Serie: 286 PS und 550 Nm wie der Pro (77 kWh), Innenraum bleibt; Begrenzer erst bei 158 statt 145 km/h, Renndämpfer. Nur ein Gang
+    cls: 'bus', name: 'VW ID. Buzz (race-tuned)', year: 2024, engine: 'ev', drive: 'Rear-wheel drive', power: 286, mass: 2470,
+    torque: 550, rpm: [200, 16000], curve: [[0, 1], [0.22, 1], [0.3, 0.75], [0.4, 0.56], [0.55, 0.4], [0.75, 0.29], [1, 0.2]], inertia: 0.09,
+    gears: [1], final: 13, shift: 0.1, up: 15600, down: 100, split: [0, 1], lsd: 1.35,
+    grip: 1.02, stab: 1, hood: [2.0, 0.6], man: [0, -0.02, 0.98], eye: [0.4, 1.6, 0.19], com: 0.6, front: 0.49, spring: [1.7, 1.75], damp: 0.62, roll: [12000, 9000], brake: 3900, bias: 0.62,
+    drag: 0.7, aero: 0.3, travel: [0.05, 0.16], vmax: 44, yaw: 1.7, upright: 1, hull: [[-2.38, 2.3, 0.3, 1.15], [-2.3, 1.55, 1.1, 1.93, 0.8]], colors: ['#d99a16', '#1f6f5c', '#c4431c', '#2f6fa8', '#e4e2da', '#3a3d42']
+  },
+  daily: { // Renntransporter: 3-Liter-Diesel mit zwei Ladern (Serie 205 PS), leerer Laderaum
+    cls: 'bus', name: 'Iveco Daily (race-tuned)', year: 2014, engine: 'd4', drive: 'Rear-wheel drive', power: 230, mass: 1900,
+    torque: 520, rpm: [800, 4600], curve: [[0, 0.45], [0.18, 0.8], [0.3, 1], [0.55, 0.98], [0.75, 0.82], [1, 0.52]], inertia: 0.3,
+    gears: [4.2, 2.5, 1.63, 1.2, 0.93], final: 3.5, shift: 0.18, up: 4100, down: 2300, split: [0, 1], lsd: 1.35,
+    grip: 1.03, stab: 1, hood: [2.35, 0.6], man: [-0.02, -0.01, 1], eye: [0.486, 1.74, 0.94], com: 0.7, front: 0.52, spring: [1.6, 1.65], damp: 0.6, roll: [10000, 7500], brake: 3150, bias: 0.66,
+    drag: 0.95, aero: 0.3, travel: [0.05, 0.16], yaw: 1.9, upright: 1, hull: [[-2.8, 2.8, 0.35, 1.2], [-2.75, 1.4, 1.15, 2.1, 0.76]], colors: ['#e9eaea', '#1f58a8', '#c2321f', '#e0a51c', '#2f7a4c', '#2a2c30']
   },
   f849: {
     cls: 'super', name: 'Ferrari 849 Testarossa', year: 2026, engine: 'v8f', drive: 'All-wheel drive', power: 1050, mass: 1640,
@@ -121,6 +179,76 @@ export const SPECS = {
     gears: [3.1, 2.18, 1.64, 1.29, 1.04, 0.86, 0.72, 0.6], final: 4.3, shift: 0.06, up: 8100, down: 5000, split: [0.28, 0.72], lsd: 1.3,
     grip: 1.41, stab: 1, mid: true, hood: [1.8, 0.5], man: [0.01, -0.01, 0.96], eye: [0.342, 0.93, 0.02], com: 0.35, front: 0.45, spring: [2.7, 2.8], damp: 0.68, roll: [22000, 18000], brake: 4300, bias: 0.57,
     drag: 0.5, aero: 2, travel: [0.04, 0.13], colors: ['#c0100a', '#efc01a', '#121316', '#e8e9ea', '#5c6066', '#14386f']
+  },
+  one1: { // Serie: 1360 PS, 1371 Nm, 1360 kg; für die Klasse auf 880 PS und 900 Nm begrenzt (nur Hinterradantrieb)
+    cls: 'super', name: 'Koenigsegg One:1', year: 2015, engine: 'v8p', drive: 'Rear-wheel drive', power: 880, mass: 1420,
+    torque: 900, rpm: [1000, 8250], curve: [[0, 0.5], [0.3, 0.85], [0.5, 1], [0.82, 1], [1, 0.84]], inertia: 0.18,
+    gears: [2.89, 2.05, 1.58, 1.27, 1.04, 0.88, 0.74], final: 3.6, shift: 0.05, up: 8050, down: 4900, split: [0, 1], lsd: 1.35,
+    grip: 1.41, stab: 1, mid: true, hood: [1.7, 0.5], man: [0, -0.01, 0.92], eye: [0.37, 0.89, -0.02], com: 0.34, front: 0.44, spring: [2.7, 2.8], damp: 0.68, roll: [21000, 17000], brake: 4300, bias: 0.56,
+    drag: 0.52, aero: 2, travel: [0.04, 0.13], colors: ['#e4e6e8', '#f07a12', '#1a4fa0', '#a31216', '#c9d02a', '#5e646b']
+  },
+  revuelto: { // V12 und drei Elektromotoren zusammen 1015 PS, 1772 kg trocken
+    cls: 'super', name: 'Lamborghini Revuelto', year: 2024, engine: 'v12', drive: 'All-wheel drive', power: 1015, mass: 1772,
+    torque: 940, rpm: [1100, 9400], curve: [[0, 0.72], [0.3, 0.96], [0.6, 1], [0.84, 0.93], [1, 0.8]], inertia: 0.2,
+    gears: [3.1, 2.2, 1.68, 1.33, 1.08, 0.9, 0.76, 0.63], final: 4.6, shift: 0.06, up: 9150, down: 5400, split: [0.3, 0.7], lsd: 1.3,
+    grip: 1.41, stab: 1, mid: true, hood: [1.8, 0.5], man: [0, -0.01, 0.94], eye: [0.365, 0.915, 0.05], com: 0.35, front: 0.44, spring: [2.7, 2.8], damp: 0.68, roll: [23000, 19000], brake: 4500, bias: 0.57,
+    drag: 0.5, aero: 2.1, travel: [0.04, 0.13], colors: ['#e0561a', '#8fbf1f', '#e6b80f', '#e8e9ea', '#121316', '#5b2a86']
+  },
+  f40: { // Serie: 478 PS, 577 Nm, 1235 kg; hier ein Umbau nach dem F40 LM (dort 720 PS, 1050 kg) mit 660 PS und 1150 kg, sonst hängt er in der Klasse hinterher
+    cls: 'super', name: 'Ferrari F40 LM', year: 1989, engine: 'v8f', drive: 'Rear-wheel drive', power: 660, mass: 1150,
+    torque: 690, rpm: [1000, 8000], curve: [[0, 0.4], [0.3, 0.68], [0.48, 0.98], [0.85, 1], [1, 0.84]], inertia: 0.17,
+    gears: [2.77, 1.86, 1.4, 1.11, 0.92], final: 3.2, shift: 0.12, up: 7750, down: 4700, split: [0, 1], lsd: 1.35,
+    grip: 1.43, stab: 1, mid: true, hood: [1.7, 0.56], man: [0, 0, 0.94], eye: [0.317, 0.93, 0], com: 0.35, front: 0.43, spring: [2.7, 2.8], damp: 0.68, roll: [16000, 13000], brake: 3500, bias: 0.57,
+    drag: 0.46, aero: 1.6, travel: [0.04, 0.13], colors: ['#c0100a', '#e8b90c', '#e8e9ea', '#101114', '#173f94', '#7f858b']
+  },
+  golf1: { // 2,8-l-VR6 mit Turbolader statt 110 PS, breite Reifen: Vorderradantrieb mit Sperre
+    cls: 'tuning', name: 'VW Golf 1 VR6 Turbo', year: 1983, engine: 'i6t', drive: 'Front-wheel drive', power: 300, mass: 1040,
+    torque: 395, rpm: [850, 7000], curve: [[0, 0.42], [0.28, 0.72], [0.48, 1], [0.75, 0.97], [1, 0.76]], inertia: 0.17,
+    gears: [3.3, 2.05, 1.46, 1.13, 0.91], final: 3.4, shift: 0.15, up: 6800, down: 4000, split: [1, 0], lsd: 1.25,
+    grip: 1.165, stab: 0.8, hood: [1.25, 0.6], man: [0.09, 0, 0.98], eye: [0.31, 1.11, -0.22], com: 0.4, front: 0.61, spring: [2.6, 2.6], damp: 0.66, roll: [9000, 11000], brake: 2150, bias: 0.66,
+    drag: 0.42, aero: 0.3, travel: [0.03, 0.12], colors: ['#c0141a', '#e9e9e4', '#111215', '#1c4f9e', '#e6b400', '#2f7a46']
+  },
+  e36: { // 3,2 l mit Turbolader statt 286 PS, Karosseriesatz und tiefes Fahrwerk
+    cls: 'tuning', name: 'BMW E36 Turbo', year: 1996, engine: 'i6t', drive: 'Rear-wheel drive', power: 400, mass: 1380,
+    torque: 520, rpm: [850, 7000], curve: [[0, 0.44], [0.26, 0.74], [0.46, 1], [0.75, 0.97], [1, 0.78]], inertia: 0.19,
+    gears: [4.2, 2.49, 1.66, 1.24, 1.0], final: 3.15, shift: 0.15, up: 6800, down: 4000, split: [0, 1], lsd: 1.45,
+    grip: 1.14, stab: 0.85, hood: [1.42, 0.62], man: [0, 0.02, 0.98], eye: [0.385, 1.12, -0.25], com: 0.41, front: 0.51, spring: [2.6, 2.7], damp: 0.67, roll: [15000, 10000], brake: 2650, bias: 0.59,
+    drag: 0.44, aero: 0.5, travel: [0.03, 0.12], colors: ['#b8161c', '#e9eaeb', '#1a3f8f', '#121316', '#5a2a86', '#e0b400']
+  },
+  civic: { // B16 mit Turbolader statt 185 PS, tiefer, breitere Reifen, Sperre vorn
+    cls: 'tuning', name: 'Honda Civic Type R Turbo', year: 1998, engine: 't4', drive: 'Front-wheel drive', power: 310, mass: 1080,
+    torque: 340, rpm: [950, 8600], curve: [[0, 0.4], [0.3, 0.64], [0.52, 1], [0.8, 0.98], [1, 0.84]], inertia: 0.13,
+    gears: [3.23, 2.1, 1.46, 1.11, 0.88], final: 4.2, shift: 0.13, up: 8350, down: 5200, split: [1, 0], lsd: 1.25,
+    grip: 1.135, stab: 0.8, hood: [1.45, 0.62], man: [0, -0.01, 0.99], eye: [0.33, 1.13, -0.19], com: 0.4, front: 0.61, spring: [2.6, 2.6], damp: 0.67, roll: [9500, 12500], brake: 2050, bias: 0.64,
+    drag: 0.41, aero: 0.4, travel: [0.03, 0.12], colors: ['#eeeeea', '#c4141b', '#e8bd12', '#101114', '#1d4fa8', '#7f858c']
+  },
+  s180: { // SR20DET mit großem Lader statt 205 PS, Käfig, ausgeräumter Innenraum, viel Lenkeinschlag
+    cls: 'tuning', name: 'Nissan 180SX Drift', year: 1994, engine: 't4', drive: 'Rear-wheel drive', power: 370, mass: 1180,
+    torque: 430, rpm: [900, 7800], curve: [[0, 0.4], [0.28, 0.62], [0.5, 1], [0.78, 0.98], [1, 0.8]], inertia: 0.15,
+    gears: [3.32, 1.9, 1.31, 1.0, 0.8], final: 3.9, shift: 0.13, up: 7550, down: 4500, split: [0, 1], lsd: 1.8,
+    grip: 1.14, stab: 0.75, hood: [1.5, 0.6], man: [-0.14, -0.005, 0.9], eye: [0.345, 1.005, -0.19], com: 0.39, front: 0.53, spring: [2.6, 2.6], damp: 0.67, roll: [13500, 9500], brake: 2250, bias: 0.59,
+    drag: 0.42, aero: 0.6, travel: [0.03, 0.12], colors: ['#eeeeea', '#7a1fa0', '#e2561a', '#1688a8', '#15161a', '#c21a50']
+  },
+  t1low: { // Umbau: 2,5-l-Boxer mit Turbolader aus dem Subaru Impreza statt 44 PS, dessen Bremsen und Getriebe, Luftfahrwerk ganz unten, Breitreifen
+    cls: 'tuning', body: 'bus', name: 'VW T1 Low Turbo', year: 1965, engine: 'b4w', drive: 'Rear-wheel drive', power: 340, mass: 1190,
+    torque: 430, rpm: [900, 7000], curve: [[0, 0.5], [0.22, 0.72], [0.42, 1], [0.7, 1], [0.9, 0.84], [1, 0.72]], inertia: 0.17,
+    gears: [3.45, 1.95, 1.37, 1.03, 0.78], final: 3.9, shift: 0.13, up: 6700, down: 3900, split: [0, 1], lsd: 1.35,
+    grip: 1.22, stab: 1, hood: [1.0, 0.8], man: [0.07, 0.06, 0.98], eye: [0.3, 1.42, 1.0], hands: 0.6, pedal: [0.6, 1.62], com: 0.44, front: 0.46, spring: [2.2, 2.3], damp: 0.64, roll: [13000, 10000], brake: 2700, bias: 0.62,
+    drag: 0.58, aero: 0.5, travel: [0.035, 0.12], yaw: 1.6, upright: 0.4, hull: [[-2.05, 2.15, 0.2, 1.1], [-1.9, 1.85, 1.1, 1.74, 0.88]], colors: ['#2f8f86', '#c8551b', '#1c4f8a', '#8e1f26', '#e0b02c', '#5b3a78']
+  },
+  moon: { // Umbau: 2,6-l-Typ-4 mit Turbolader statt 50 PS, Porsche-Getriebe und -Bremsen, breite Räder; Heckmotor
+    cls: 'tuning', name: 'VW 1303 Moon Turbo', year: 1973, engine: 'b4a', drive: 'Rear-wheel drive', power: 265, mass: 960,
+    torque: 335, rpm: [950, 7000], curve: [[0, 0.52], [0.25, 0.78], [0.45, 1], [0.7, 1], [0.9, 0.86], [1, 0.74]], inertia: 0.16,
+    gears: [3.4, 2.0, 1.4, 1.06, 0.82], final: 3.75, shift: 0.13, up: 6700, down: 4000, split: [0, 1], lsd: 1.35,
+    grip: 1.22, stab: 1, mid: true, hood: [1.4, 0.5], man: [0, -0.06, 1.02], eye: [0.313, 1.155, -0.08], com: 0.4, front: 0.42, spring: [2.2, 2.4], damp: 0.64, roll: [10000, 7000], brake: 2200, bias: 0.58,
+    drag: 0.5, aero: 0.5, travel: [0.045, 0.14], colors: ['#f0d000', '#141518', '#1f7f8c', '#c23a1e', '#dfe0dc', '#6f3f8f']
+  },
+  z350: { // Umbau: 3,5-l-V6 mit zwei Turboladern statt 287 PS, Käfig, Carbonhauben, breite Kotflügel; 1560 → 1430 kg
+    cls: 'tuning', name: 'Nissan 350Z Wide Body', year: 2005, engine: 'v6t', drive: 'Rear-wheel drive', power: 345, mass: 1430,
+    torque: 440, rpm: [900, 7200], curve: [[0, 0.55], [0.25, 0.82], [0.4, 1], [0.7, 1], [0.92, 0.85], [1, 0.75]], inertia: 0.19,
+    gears: [3.79, 2.32, 1.62, 1.27, 1.0, 0.79], final: 3.54, shift: 0.11, up: 6900, down: 4000, split: [0, 1], lsd: 1.35,
+    grip: 1.2, stab: 0.9, hood: [1.45, 0.6], man: [0.04, 0, 1.02], eye: [0.355, 1.03, -0.3], com: 0.4, front: 0.52, spring: [2.6, 2.7], damp: 0.66, roll: [16000, 12000], brake: 3000, bias: 0.59,
+    drag: 0.46, aero: 1.0, travel: [0.035, 0.12], colors: ['#17803a', '#c9ccd1', '#d6651a', '#1d3f9c', '#7c1420', '#101114']
   },
   naftal: {
     cls: 'truck', name: 'Mercedes-Benz Actros "Naftal"', year: 2008, engine: 'd6', drive: 'Rear-wheel drive', power: 1180, mass: 7100,
@@ -142,5 +270,12 @@ export const SPECS = {
     gears: [4.6, 3.2, 2.28, 1.7, 1.28, 1.0], final: 2.9, shift: 0.2, up: 2180, down: 1220, split: [0.35, 0.65], lsd: 1.35,
     grip: 1.0, stab: 1, man: [0, 0, 0.98], eye: [0.4665, 2.3, 1.0], com: 0.92, front: 0.45, spring: [1.6, 1.7], damp: 0.6, roll: [3000, 2500], brake: 15000, bias: 0.52,
     drag: 5, aero: 0.6, travel: [0.05, 0.18], vmax: 44.4, wheel: 130, clutch: 340, hand: 26000, yaw: 3.6, upright: 1.1, hull: [[-4.15, 3.65, 0.6, 1.4], [-4.1, 0, 1.3, 2.7, 0.95], [0.65, 2.0, 1.2, 2.55, 0.8]], colors: ['#66704f', '#c2a878', '#e9e7df', '#3e5f8a', '#a8321f', '#2a2c2e']
+  },
+  xf95: { // Sattelzugmaschine mit Super-Space-Cab; 12,6-l-DAF auf Renn-Truck-Leistung gebracht (Serie 530 PS)
+    cls: 'truck', name: 'DAF XF 95 (race-tuned)', year: 2004, engine: 'd6', drive: '6x4, tandem rear axle', power: 1220, mass: 8000,
+    torque: 6400, rpm: [600, 2400], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 4.3,
+    gears: [4.6, 3.2, 2.28, 1.7, 1.28, 1.0], final: 2.72, shift: 0.2, up: 2180, down: 1220, split: [0, 1], lsd: 1.35,
+    grip: 0.985, stab: 1, man: [0, 0, 0.98], eye: [0.802, 2.65, 2.59], com: 0.9, front: 0.5, spring: [1.7, 1.8], damp: 0.7, roll: [5000, 4500], brake: 13000, bias: 0.55,
+    drag: 4.7, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 130, clutch: 340, hand: 24000, yaw: 3.6, dual: 0.17, upright: 1.1, hull: [[-3.8, 3.65, 0.5, 1.35, 0.84], [1.42, 3.6, 1.2, 3.5, 0.8]], colors: ['#a3201c', '#ffffff', '#1f58c8', '#f2b705', '#1d6b45', '#26282c']
   }
 };

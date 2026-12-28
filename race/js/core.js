@@ -2,6 +2,8 @@
 export const $ = (id) => document.getElementById(id);
 export const P = new URLSearchParams(location.search);
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+// Kritisch gedämpfte Feder: o = { x, v } läuft ohne Knick und ohne Überschwingen auf goal zu; w = Eckfrequenz (etwa 2/w s Verzug), bei jeder Bildrate gleich
+export function ease(o, goal, w, dt, vmax = 1e9) { const d = o.x - goal, e = Math.exp(-w * dt), t = (o.v + w * d) * dt, x0 = o.x; o.v = (o.v - w * t) * e; o.x = goal + (d + t) * e; const m = vmax * dt; if (Math.abs(o.x - x0) > m) { o.v = Math.sign(o.x - x0) * vmax; o.x = x0 + Math.sign(o.x - x0) * m; } return o.x; }
 export const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const store = {
   get(k, d) { try { return localStorage.getItem('race.' + k) ?? d; } catch { return d; } },

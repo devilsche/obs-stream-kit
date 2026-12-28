@@ -7,6 +7,8 @@ Phasen:  lobby → load (alle laden Strecke und Autos) → countdown (gemeinsame
 
 Jedes Auto hat einen Startplatz (slot) und genau einen Rechner, der es fährt (owner). Menschen fahren ihr eigenes Auto,
 der Träger (carrier: der Host, sonst ein anderer Fahrer) rechnet die KI-Autos und jedes Auto, dessen Fahrer weg ist.
+Ist weder ein Fahrer noch der Host da, springt eine Übertragung ein (helpers, OBS-Quelle „Race live“): sie ist kein Mitglied, zählt nirgends mit
+und rechnet nur, was ihr zugeteilt ist. Es rechnet immer genau eine; schweigt sie, kommt die nächste dran.
 owner wechselt im laufenden Rennen (Abbruch → KI, Rückkehr → Mensch); Meldungen eines anderen Rechners zählen nicht.
 
 Geprüft wird jede Meldung:
@@ -17,6 +19,11 @@ Geprüft wird jede Meldung:
     genau auf der Linie und muss über der Mindestzeit des Autos liegen
 Verstöße machen die laufende Runde ungültig, ein Fahrer mit ungültiger Runde bekommt keinen Platz.
 
+Anmeldung per Chat (seat/unseat): ein Platz ohne Rechner (Member.chat). Die KI fährt das Auto unter seinem Namen (Car.bot), bis
+die Person den Link öffnet und geladen hat; danach ist es ein gewöhnlicher Fahrer. Vor dem Start übernommen zählt voll, später wie jede
+KI-Hilfe (helped, keine Bestzeit). Irgendein Rechner muss die KI-Autos rechnen: sitzt niemand sonst am Steuer, macht das der Host, auch
+wenn er nur zuschaut. Nach dem Rennen sind die Plätze per Chat wieder frei.
+
 Treffer (bump) zwischen zwei Rechnern: nur wenn beide Autos wirklich beieinander sind, höchstens so hart, wie ihr
 Tempounterschied hergibt, und mit begrenzter Rate; nur der Rechner des Getroffenen erfährt davon.
 """
@@ -26,7 +33,7 @@ import re
 import secrets
 import time
 
-from race_srv import track as trk
+from race_srv import shop, track as trk
 
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LEN = 6
@@ -38,6 +45,8 @@ LOAD_END = 120.0         # hat bis dahin niemand fertig geladen, geht es zurück
 COUNTDOWN = 5.0
 TAKEOVER_GAP = 3.0       # so lange ohne Meldung → KI übernimmt
 FINISH_WINDOW = 60.0     # so lange dürfen die anderen nach dem Sieger noch ins Ziel
+HELPER_REST = 15.0       # Übertragung, die nichts mehr meldet, wird so lange übergangen
+HOLD, HOLD_START = 45.0, 20.0      # nach einem Streckenwechsel lädt jede Seite neu: so lange bleibt der Platz; so lange lässt sich nicht starten
 EMPTY_END = 20.0         # Rennen ohne einen Fahrer (getrennt oder ausgestiegen) endet nach dieser Zeit
 ROOM_TTL = 1800.0
 STAMP_BACK, STAMP_AHEAD = 3.0, 0.15
@@ -51,6 +60,14 @@ DENTS_KEEP = 10
 DAMAGE = (0.0, 0.45, 1.0)
 LEVELS = (0.2, 0.6, 1.0)
 WHO = ("man", "hippie", "duck")
+def paint_gap(a, b):
+    """Farbabstand zweier #rrggbb, wie gap() in race/js/paint.js."""
+    (r, g, u), (x, y, z) = ([int(h[k:k + 2], 16) for k in (1, 3, 5)] for h in (a, b))
+    m = (r + x) / 2
+    return ((2 + m / 256) * (r - x) ** 2 + 4 * (g - y) ** 2 + (2 + (255 - m) / 256) * (u - z) ** 2) ** 0.5
+
+
+DECOS = ("mix", "none", "twotone", "accent", "luckor", "entry", "luke", "sunset", "surf", "flower", "stripes", "flames")      # wie DESIGNS in race/js/livery.js
 NAMES = ("Rossi", "Lang", "Weber", "Costa", "Novak", "Berg", "Moreau", "Kelly", "Sato", "Lund", "Pires", "Voss")
 _OUTFIT = re.compile(r"^[a-zA-Z0-9_-]{1,40}$")
 
@@ -84,11 +101,15 @@ class Member:
         self.conns = 0
         self.playing = False
         self.car, self.color, self.who, self.outfit, self.stick, self.loan = None, 0, "man", "none", False, False
+        self.deco = "none"          # Folierung
         self.ready = False
+        self.chat = False                      # Platz per Chat genommen: bleibt auch ohne Verbindung, die KI fährt
         self.away = False                      # im laufenden Rennen ausgestiegen (quit), bis der Rechner wieder geladen hat
         self.loaded = None                     # race_id, für das dieser Rechner fertig geladen hat
         self.ping = None
         self.joined = 0.0
+        self.hold = 0.0                        # bis dahin bleibt der Platz, während der Rechner die neue Strecke lädt
+        self.sub = 0                           # Sub-Stufe (0, 1000, 2000, 3000), kommt mit !gp join
 
     @property
     def online(self):
@@ -96,8 +117,8 @@ class Member:
 
     def public(self):
         return {"id": self.id, "name": self.name, "host": self.host, "online": self.online, "playing": self.playing,
-                "car": self.car, "color": self.color, "who": self.who, "outfit": self.outfit, "stick": self.stick,
-                "loan": self.loan, "ready": self.ready, "ping": self.ping}
+                "car": self.car, "color": self.color, "who": self.who, "outfit": self.outfit, "stick": self.stick, "deco": self.deco,
+                "loan": self.loan, "ready": self.ready, "ping": self.ping, "chat": self.chat, "moving": bool(self.hold and self.playing and not self.online)}
 
 
 class Car:
@@ -107,8 +128,10 @@ class Car:
         self.slot, self.uid, self.car, self.color, self.name, self.skill = slot, uid, car, color, name, skill
         self.human = member is not None
         self.who, self.outfit, self.stick = (member.who, member.outfit, member.stick) if member else ("man", "none", False)
+        self.deco = member.deco if member else None      # None: das Spiel sucht für KI-Autos selbst etwas aus
         self.owner = None           # uid des Rechners, der dieses Auto gerade fährt
-        self.ai = not self.human    # fährt gerade die KI?
+        self.bot = bool(member and member.chat and not member.online)   # Platz per Chat, noch niemand am Steuer
+        self.ai = not self.human or self.bot    # fährt gerade die KI?
         self.helped = False         # ein Mensch, für den die KI einen Teil gefahren ist
         self.at = None              # Empfangszeit der letzten Meldung
         self.ts = 0.0
@@ -121,6 +144,7 @@ class Car:
         self.lap, self.lap_t0, self.lap_bad, self.lap_ai = 0, None, False, False
         self.laps = []              # [(Zeit, gültig, KI)]
         self.finish = None
+        self.sub = member.sub if member else 0      # Sub-Stufe aus dem Chat, nur für die Coins
         self.reasons = []
         self.dents, self.dmg = [], None
 
@@ -131,7 +155,7 @@ class Car:
 
     def spec(self):
         return {"slot": self.slot, "uid": self.uid, "car": self.car, "color": self.color, "name": self.name, "who": self.who,
-                "outfit": self.outfit, "stick": self.stick, "human": self.human, "skill": self.skill}
+                "outfit": self.outfit, "stick": self.stick, "deco": self.deco, "human": self.human, "skill": self.skill}
 
 
 class Room:
@@ -148,6 +172,7 @@ class Room:
         self.created = self.active = now
         self.empty_at = None
         self.bumps = {}
+        self.helpers = {}           # Übertragungen, die KI-Autos rechnen können: ID → {loaded, bad}
 
     # ---- Auskunft ----
     def settings(self):
@@ -180,7 +205,7 @@ class Room:
         else:
             m.garage, m.host = ident.get("garage"), ident.get("role") == "host"
         m.conns += 1
-        m.loaded = None
+        m.loaded, m.hold = None, 0.0
         return m
 
     def exit(self, uid, now):
@@ -193,11 +218,19 @@ class Room:
         if m.conns:
             return
         m.ready, m.loaded, m.ping = False, None, None
+        if m.hold > now and m.playing and self.phase in ("lobby", "done"):
+            return      # lädt nur die neue Strecke (die Seite baut sich dafür neu auf)
         if uid not in {c.uid for c in self.cars.values()} or self.phase in ("lobby", "done"):
-            if not m.host:
-                self.members.pop(uid, None)
-            else:
-                m.playing = False
+            self._gone(m)
+
+    def _gone(self, m):
+        """Jemand ist nicht mehr verbunden: ein Platz per Chat bleibt, sonst wird er frei (der Host bleibt Mitglied)."""
+        if m.chat and m.playing:
+            return
+        if m.host:
+            m.playing = False
+        else:
+            self.members.pop(m.id, None)
 
     def choices(self, m):
         """Autos, die jemand in der Klasse des Raums fahren darf. → (Liste, Leihauto?)"""
@@ -227,6 +260,7 @@ class Room:
         o = msg.get("outfit")
         m.outfit = o if isinstance(o, str) and _OUTFIT.match(o) else "none"
         m.stick = msg.get("stick") is True
+        m.deco = msg.get("deco") if msg.get("deco") in DECOS else "none"
         if not m.playing:
             m.playing, m.ready, m.joined = True, False, now
         if want is not None and want != car:
@@ -237,8 +271,60 @@ class Room:
         m = self.members.get(uid)
         if not m or not m.playing or self.phase not in ("lobby", "done"):
             return False
-        m.playing = m.ready = False
+        m.playing = m.ready = m.chat = False
         return True
+
+    # ---- Plätze per Chat ----
+    def grant(self, uid, garage):
+        """Garage hat sich geändert (Kauf): ab sofort wählbar, der Platz bleibt."""
+        m = self.members.get(uid)
+        if m and m.garage is not None:
+            m.garage = garage
+            m.loan = m.loan and m.car not in garage
+        return bool(m)
+
+    def seat(self, ident, now, car=None, sub=None):
+        """Platz für jemanden, der nur im Chat schreibt. → (Ergebnis joined | changed | already | running | full, Member | None)"""
+        m = self.members.get(str(ident["id"]))
+        if m and sub is not None:
+            m.sub = sub
+        if self.phase not in ("lobby", "done"):
+            return ("already" if str(ident["id"]) in {c.uid for c in self.cars.values()} else "running"), m
+        if m and m.playing:
+            if not car or m.online or not m.chat:
+                return "already", m
+            m.garage, was = ident.get("garage"), m.car      # anderes Auto für den Platz per Chat
+            self.join(m.id, {"car": car, "who": m.who}, now)
+            m.deco, m.color = None, self._free_color(m)
+            return "changed" if m.car != was else "already", m
+        if sum(x.playing for x in self.members.values()) >= MAX_CARS:
+            return "full", None
+        self.active = now
+        if m is None:
+            m = self.members[str(ident["id"])] = Member(ident)
+        elif not m.online:
+            m.garage, m.host = ident.get("garage"), ident.get("role") == "host"
+        m.sub = sub or 0
+        self.join(m.id, {"who": "hippie" if self.cls == "bus" else "man", **({"car": car} if car else {})}, now)
+        m.chat, m.deco, m.color = True, None, self._free_color(m)      # keine Folierung gewählt: das Spiel sucht eine aus
+        return "joined", m
+
+    def unseat(self, uid, now):
+        """Platz wieder abgeben. → left | none | running"""
+        m = self.members.get(uid)
+        if self.phase not in ("lobby", "done"):
+            return "running" if uid in {c.uid for c in self.cars.values()} else "none"
+        if not m or not m.playing:
+            return "none"
+        self.active = now
+        self.leave(uid)
+        if not m.online:
+            self._gone(m)
+        return "left"
+
+    def _free_color(self, m):
+        """Lack, der sich am besten von denen der anderen Angemeldeten abhebt."""
+        return self._paint(m.car, [(x.car, self.data.cars[x.car]["colors"][x.color]) for x in self.members.values() if x.playing and x is not m])
 
     def ready(self, uid, on):
         m = self.members.get(uid)
@@ -262,8 +348,14 @@ class Room:
                 if m.playing:
                     cars, m.loan = self.choices(m)
                     m.car, m.color, m.ready = (m.car if m.car in cars else cars[0]), 0, False
-        if isinstance(msg.get("track"), str) and msg["track"] in self.data.tracks:
+                    if m.chat and not m.online:
+                        m.color, m.who = self._free_color(m), "hippie" if self.cls == "bus" else "man"
+        if isinstance(msg.get("track"), str) and msg["track"] in self.data.tracks and msg["track"] != self.track:
             self.track = msg["track"]
+            for m in self.members.values():
+                m.ready = False
+                if m.playing and (m.online or m.hold):
+                    m.hold = now + HOLD
         v = num(msg.get("laps"), LAPS_MIN, LAPS_MAX)
         self.laps = int(v) if v is not None else self.laps
         v = num(msg.get("fill"), 0, MAX_CARS)
@@ -272,14 +364,24 @@ class Room:
         self.level = near_value(msg.get("level"), LEVELS, self.level)
         return True
 
+    def _paint(self, car, used=None):
+        """Lack eines KI-Gegners: am weitesten weg von allen schon vergebenen, gleiches Modell zählt voll (wie race/js/paint.js)."""
+        used = [(c.car, self.data.cars[c.car]["colors"][c.color]) for c in self.cars.values()] if used is None else used
+        cols = self.data.cars[car]["colors"]
+        return max(range(len(cols)), key=lambda n: (min((paint_gap(cols[n], u) * (1 if k == car else 2) for k, u in used), default=0), -n))
+
     # ---- Ablauf ----
     def start(self, now, force=False):
         if self.phase not in ("lobby", "done"):
             return False, "race already running"
-        ms = sorted((m for m in self.members.values() if m.playing and m.online), key=lambda m: m.joined)
+        ms = sorted((m for m in self.members.values() if m.playing and (m.online or m.chat)), key=lambda m: m.joined)
         if not ms:
             return False, "nobody on the grid"
-        wait = [m.name for m in ms if not m.ready and not m.host]
+        if not any(m.online for m in ms) and not any(m.host and m.online for m in self.members.values()) and not self.helpers:
+            return False, "nobody to run the race"      # alle nur im Chat: es fehlt ein Rechner, der die Autos fährt
+        wait = [m.name for m in ms if m.online and not m.ready and not m.host] + [m.name for m in self.members.values() if m.hold > now and m.playing and not m.online]
+        if any(m.hold - HOLD + HOLD_START > now and m.playing and not m.online for m in self.members.values()):
+            return False, "drivers are loading the track"
         if wait and not force:
             return False, "waiting for " + ", ".join(wait)
         # nach einem Rennen startet der Letzte vorn, sonst gilt die Reihenfolge der Anmeldung; KI füllt hinten auf
@@ -294,12 +396,13 @@ class Room:
         k = 0
         while len(self.cars) < min(self.fill, MAX_CARS):
             s, car = len(self.cars), pool[k % len(pool)]
-            taken = [(c.car, c.color) for c in self.cars.values()]      # möglichst kein Lack doppelt
-            color = min(range(len(self.data.cars[car]["colors"])), key=lambda n: (taken.count((car, n)), n))
+            color = self._paint(car)
             self.cars[s] = Car(s, "ai-%d" % k, None, car, color, names[k], round(max(0.0, self.level - 0.05 * k), 2))
             k += 1
         for m in self.members.values():
-            m.loaded, m.away = None, False
+            m.loaded, m.away, m.hold = None, False, 0.0
+        for h in self.helpers.values():
+            h.update(loaded=None, bad=0.0)
         self.race_id = "race-%s-%s" % (self.code, secrets.token_hex(5))
         self.phase, self.phase_at, self.start_at = "load", now, None
         self.first_finish = self.results = self.empty_at = None
@@ -308,11 +411,16 @@ class Room:
         self._owners(now)
         return True, "loading"
 
-    def loaded(self, uid, race_id):
+    def loaded(self, uid, race_id, now=None):
         m = self.members.get(uid)
         if not m or race_id != self.race_id or self.phase == "lobby":
             return False
         m.loaded, m.away = race_id, False
+        c = next((c for c in self.cars.values() if c.uid == uid and c.bot), None)
+        if c:       # rechtzeitig am Steuer: vor dem Start gehört ihm sein Auto ganz, später holt er es mit claim
+            c.bot = False
+            if self.phase in ("load", "countdown"):
+                self._owners(now if now is not None else self.active)
         return True
 
     def back_to_lobby(self, now):
@@ -320,27 +428,58 @@ class Room:
         self.cars = {}
         self._tidy()
 
-    def _tidy(self):
-        """Nach dem Rennen: niemand ist mehr bereit, wer weg ist, gibt seinen Platz frei (der Host bleibt Mitglied)."""
+    def _tidy(self, over=False):
+        """Niemand ist mehr bereit, wer weg ist, gibt seinen Platz frei. over = Rennen gefahren: auch die Plätze per Chat enden."""
         for m in list(self.members.values()):
             m.ready = False
+            m.chat = m.chat and not over
             if not m.online:
-                if m.host:
-                    m.playing = False
-                else:
-                    self.members.pop(m.id)
+                self._gone(m)
 
     def carrier(self, now):
         """Wer KI-Autos rechnet: verbundener, fertig geladener Fahrer, dessen Meldungen ankommen; bevorzugt der bisherige, dann der Host."""
         live = []
         for c in self.cars.values():
             m = self.members.get(c.uid)
-            if m and m.online and not (self.phase in ("race", "done") and (c.ai or m.loaded != self.race_id or self._stale(c, now))):
+            if m and m.online and not c.bot and not (self.phase in ("race", "done") and (c.ai or m.loaded != self.race_id or self._stale(c, now))):
                 live.append(m)
         if not live:
-            return None
+            m = self._spare()
+            return m.id if m else self._helper(now)
         cur = next((c.owner for c in self.cars.values() if c.ai and c.owner), None)
         return min(live, key=lambda m: (m.loaded != self.race_id, m.id != cur, not m.host, m.ping or 0)).id
+
+    def _spare(self):
+        """Der Host als Zuschauer mit offenem Rennen: sein Rechner springt ein, wenn kein Fahrer die KI-Autos rechnen kann."""
+        mine = {c.uid for c in self.cars.values()}
+        return next((m for m in self.members.values() if m.host and m.online and not m.away and m.id not in mine
+                     and (self.phase == "load" or m.loaded == self.race_id)), None)
+
+    # ---- Übertragungen als Reserve ----
+    def help_in(self, hid):
+        self.helpers[hid] = {"loaded": None, "bad": 0.0}
+
+    def help_out(self, hid):
+        self.helpers.pop(hid, None)
+
+    def help_loaded(self, hid, race_id):
+        if hid not in self.helpers or race_id != self.race_id or self.phase == "lobby":
+            return False
+        self.helpers[hid]["loaded"] = race_id
+        return True
+
+    def _helper(self, now):
+        """Die Übertragung, die rechnet: fertig geladen, nicht verstummt, bevorzugt die bisherige."""
+        ok = [h for h, d in self.helpers.items() if d["loaded"] == self.race_id]
+        cur = next((c.owner for c in self.cars.values() if c.ai and c.owner in ok), None)
+        return min(ok, key=lambda h: (self.helpers[h]["bad"] > now, h != cur)) if ok else None
+
+    def _silent(self, now):
+        """Meldet die rechnende Übertragung nichts mehr (OBS hat sie angehalten), kommt die nächste dran."""
+        for h, d in self.helpers.items():
+            mine = [c for c in self.cars.values() if c.owner == h]
+            if mine and all(self._stale(c, now) for c in mine):
+                d["bad"] = now + HELPER_REST
 
     def _stale(self, c, now):
         return now - max(c.at or 0.0, self.start_at or now) > TAKEOVER_GAP
@@ -351,13 +490,15 @@ class Room:
         for c in self.cars.values():
             m = self.members.get(c.uid) if c.human else None
             if self.phase in ("load", "countdown"):
-                c.ai = not c.human
+                c.ai = not c.human or c.bot
             elif self.phase == "race" and c.human and not c.ai and (not m or self._stale(c, now)):   # kurze Aussetzer überbrückt die Vorhersage
                 c.ai = c.lap_ai = True
                 if c.finish is None:
                     c.helped = True
             if not c.ai:
                 c.owner = c.uid
+        if self.phase == "race":
+            self._silent(now)
         car = self.carrier(now)
         for c in self.cars.values():
             if c.ai and (c.owner != car):
@@ -378,6 +519,9 @@ class Room:
         """Fahrer steigt mitten im Rennen aus: die KI fährt weiter, bis er zurückkommt."""
         m = self.members.get(uid)
         c = next((c for c in self.cars.values() if c.uid == uid), None)
+        if m and m.host and not c and self.phase in ("load", "countdown", "race"):      # der Host hört auf zuzuschauen
+            m.loaded, m.away = None, True
+            return self._owners(now)
         if not m or not c or self.phase not in ("load", "countdown", "race"):
             return False
         m.loaded, m.away = None, True
@@ -390,14 +534,21 @@ class Room:
     def tick(self, now):
         """Phasen und Besitz weiterschieben. → Nachrichten an alle."""
         out = []
+        late = [m for m in self.members.values() if m.hold and m.hold <= now]
+        for m in late:              # nicht wiedergekommen: Platz frei
+            m.hold = 0.0
+            if not m.online and self.phase in ("lobby", "done"):
+                self._gone(m)
+                out = [self.lobby_msg()]
         if self.phase == "load":
-            ds = [self.members.get(c.uid) for c in self.cars.values() if c.human]
-            ds = [m for m in ds if m and m.online and not m.away]
+            ds = [self.members.get(c.uid) for c in self.cars.values() if c.human and not c.bot]
+            ds = [m for m in ds if m and m.online and not m.away] or [m for m in [self._spare()] if m]
             wait = now - self.phase_at
-            if (not ds and wait > EMPTY_END) or (wait > LOAD_END and not any(m.loaded == self.race_id for m in ds)):
+            ready = self._helper(now)           # eine Übertragung kann einspringen; auf sie wartet nur, wer sonst niemanden hat
+            if (not ds and not ready and wait > (LOAD_MAX if self.helpers else EMPTY_END)) or (not ready and wait > LOAD_END and not any(m.loaded == self.race_id for m in ds)):
                 self.back_to_lobby(now)
                 return [self.lobby_msg()]
-            if ds and (all(m.loaded == self.race_id for m in ds) or (wait > LOAD_MAX and any(m.loaded == self.race_id for m in ds))):
+            if (ds and (all(m.loaded == self.race_id for m in ds) or (wait > LOAD_MAX and any(m.loaded == self.race_id for m in ds)))) or (ready and (not ds or wait > LOAD_MAX)):
                 self.phase, self.phase_at, self.start_at = "countdown", now, now + COUNTDOWN
                 self._owners(now)
                 out.append(self.race_msg())
@@ -405,11 +556,16 @@ class Room:
             self.phase, self.phase_at = "race", now
             for c in self.cars.values():
                 c.at = c.at or now
+                if c.bot:
+                    c.helped = c.lap_ai = True
             out.append({"t": "go", "race_id": self.race_id, "start_at": self.start_at})
         if self.phase == "race":
             if self._owners(now):
                 out.append({"t": "own", "list": self.own_list()})
             live = any(m and m.online and not m.away for m in (self.members.get(c.uid) for c in self.cars.values() if c.human))
+            # nur Plätze per Chat unterwegs: das Rennen läuft, solange der zuschauende Host es rechnet
+            live = live or bool(any(c.bot for c in self.cars.values()) and self._spare() and any(now - c.at < TAKEOVER_GAP for c in self.cars.values()))
+            live = live or any(c.owner in self.helpers and now - c.at < TAKEOVER_GAP for c in self.cars.values())      # die Übertragung fährt es zu Ende
             self.empty_at = None if live else (self.empty_at or now)
             left = [c for c in self.cars.values() if c.finish is None]
             people = [c for c in left if c.human]
@@ -419,7 +575,7 @@ class Room:
                 self.results = self._results()
                 self.phase, self.phase_at = "done", now
                 out.append(dict(self.results, t="results"))
-                self._tidy()
+                self._tidy(True)
                 out.append(self.lobby_msg())
         return out
 
@@ -577,13 +733,15 @@ class Room:
         st = {c.slot: status(c) for c in cs}
         rank = {"finished": 0, "dnf": 1, "invalid": 2}
         cs.sort(key=lambda c: (rank[st[c.slot]], c.finish if st[c.slot] == "finished" else 0, -(c.prog or 0)))
-        out, place = [], 0
+        out, place, any_in = [], 0, "finished" in st.values()
         for c in cs:
             fin = st[c.slot] == "finished"
             place += fin
             out.append({"slot": c.slot, "uid": c.uid, "name": c.name, "car": c.car, "human": c.human, "place": place if fin else None,
                         "time": c.finish, "best": min((t for t, ok, ai in c.laps if ok), default=None), "laps": len(c.laps),
-                        "status": st[c.slot], "helped": c.helped, "reasons": list(c.reasons)})
+                        "status": st[c.slot], "helped": c.helped, "chat": c.bot, "reasons": list(c.reasons)})
+            if c.human:
+                out[-1]["coins"] = shop.earn(st[c.slot], place if fin else None, c.sub, any_in)
         return {"race_id": self.race_id, "cls": self.cls, "track": self.track, "laps": self.laps, "list": out}
 
 

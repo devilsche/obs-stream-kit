@@ -15,6 +15,9 @@
  * Von uns: Luftwiderstand/Abtrieb, Reibkreis je Reifen, Lenkhilfe, Schlupfregelung, ABS, Bremsen im Kies.
  */
 import { HALF, KERB } from './track.js';
+// Rückschaltdrehzahl: höchstens so hoch, dass der Motor im nächstkleineren Gang noch 10 % unter der Hochschaltdrehzahl bleibt – sonst hängt er
+// nach dem Zurückschalten im Begrenzer und bremst bei Vollgas (großer Sprung vom ersten zum zweiten Gang)
+export const downAt = (sp) => sp.gears.reduce((d, g, i) => (i ? Math.min(d, sp.up * 0.9 * g / sp.gears[i - 1]) : d), sp.down);
 export const DT = 1 / 120;
 const IDS = ['FL', 'FR', 'RL', 'RR'], clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const RPS = 2 * Math.PI / 60;
@@ -60,8 +63,10 @@ export function createWorld(J, T) {
     for (let i = 0; i < n; i += S) {
       const j = Math.min(n, i + S) % n, qa = sd * (T.rail(i, sd) + 0.25), qb = sd * (T.rail(j, sd) + 0.25);
       const a = T.point(i, qa), b = T.point(j, qb), dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz), h = Math.atan2(dx, dz) / 2;
-      const y = (T.surf(i, qa) + T.surf(j, qb)) / 2, half = V(0.25, 1.4, l / 2 + 0.12), p = V((a[0] + b[0]) / 2, y + 0.9, (a[2] + b[2]) / 2), q = new J.Quat(0, Math.sin(h), 0, Math.cos(h));
-      comp.AddShape(p, q, new J.BoxShapeSettings(half, 0.02), 0); [half, p, q].forEach(J.destroy);
+      const y = (T.surf(i, qa) + T.surf(j, qb)) / 2, deep = T.under(i) || T.under(i + S), half = V(0.25, deep ? 4 : 1.4, l / 2 + 0.12), p = V((a[0] + b[0]) / 2, y + (deep ? 3.5 : 0.9), (a[2] + b[2]) / 2), q = new J.Quat(0, Math.sin(h), 0, Math.cos(h));
+      comp.AddShape(p, q, new J.BoxShapeSettings(half, 0.02), 0);
+      if (deep && sd > 0) { const w = T.rail(i, 1) + T.rail(i, -1), top = V(w / 2 + 1, 0.3, l / 2 + 0.3), o = V(p.GetX() + T.TZ[i] * w / 2, y + 7.6, p.GetZ() - T.TX[i] * w / 2); comp.AddShape(o, q, new J.BoxShapeSettings(top, 0.02), 0); [top, o].forEach(J.destroy); }   // Tunneldecke
+      [half, p, q].forEach(J.destroy);
     }
     const r = comp.Create(); if (r.HasError()) throw new Error('Leitplanke: ' + r.GetError().c_str());
     fixed(r.Get(), 0.12).rail = true;
@@ -148,7 +153,7 @@ export function createWorld(J, T) {
     const ct = new J.WheeledVehicleControllerSettings(), E = ct.mEngine, G = ct.mTransmission;
     E.mMaxTorque = spec.torque; E.mMinRPM = spec.rpm[0]; E.mMaxRPM = spec.rpm[1]; E.mInertia = spec.inertia; E.mAngularDamping = 0.25; curve(E.mNormalizedTorque, spec.curve);
     G.mMode = J.ETransmissionMode_Auto; G.mGearRatios.clear(); spec.gears.forEach((g) => G.mGearRatios.push_back(g)); G.mReverseGearRatios.clear(); G.mReverseGearRatios.push_back(-spec.gears[0]);
-    G.mSwitchTime = spec.shift; G.mClutchReleaseTime = spec.shift * 0.8; G.mSwitchLatency = 0.35; G.mShiftUpRPM = spec.up; G.mShiftDownRPM = spec.down; G.mClutchStrength = spec.clutch || 14;
+    G.mSwitchTime = spec.shift; G.mClutchReleaseTime = spec.shift * 0.8; G.mSwitchLatency = 0.35; G.mShiftUpRPM = spec.up; G.mShiftDownRPM = downAt(spec); G.mClutchStrength = spec.clutch || 14;
     ct.mDifferentials.clear(); ct.mDifferentialLimitedSlipRatio = 1.4;
     spec.split.forEach((t, a) => { if (!t) return; const d = new J.VehicleDifferentialSettings(); d.mLeftWheel = a * 2; d.mRightWheel = a * 2 + 1; d.mDifferentialRatio = spec.final; d.mLimitedSlipRatio = spec.lsd; d.mEngineTorqueRatio = t; ct.mDifferentials.push_back(d); });
     vs.mController = ct;
@@ -291,6 +296,9 @@ export function createWorld(J, T) {
     const d = a.qx * b.qx + a.qy * b.qy + a.qz * b.qz + a.qw * b.qw < 0 ? -1 : 1; let x = a.qx + (b.qx * d - a.qx) * f, y = a.qy + (b.qy * d - a.qy) * f, z = a.qz + (b.qz * d - a.qz) * f, w = a.qw + (b.qw * d - a.qw) * f; const l = Math.hypot(x, y, z, w);
     o.qx = x / l; o.qy = y / l; o.qz = z / l; o.qw = w / l; o.steer = m('steer'); o.susp = o.susp || [0, 0, 0, 0]; o.rot = o.rot || [0, 0, 0, 0];
     for (let n = 0; n < 4; n++) { o.susp[n] = a.susp[n] + (b.susp[n] - a.susp[n]) * f; let r = b.rot[n] - a.rot[n]; if (r > Math.PI) r -= 2 * Math.PI; else if (r < -Math.PI) r += 2 * Math.PI; o.rot[n] = a.rot[n] + r * f; }
+    // Boden unter dem Auto (Höhe und Normale) für den Schatten: er liegt auf der Fahrbahn, auch wenn das Auto sich neigt oder abhebt
+    const l0 = c.loc, i = l0.i, j = (i + 1) % T.N, up = (T.Y[j] - T.Y[i]) / T.ds, gx = up * T.TX[i] + T.BANK[i] * T.TZ[i], gz = up * T.TZ[i] - T.BANK[i] * T.TX[i];
+    o.gy = l0.y - 0.012 * Math.max(0, Math.abs(l0.q) - 9) + (o.x - b.x) * gx + (o.z - b.z) * gz; o.gx = gx; o.gz = gz;
     return o;
   }
   const W = { J, hurt, rim, props, eachProp, resetProps, add, step, tick, view, cars, hits, dents, damage: 1, alpha: 0, jolt, sys, free: () => jolt.sGetFreeMemory(), RPS };

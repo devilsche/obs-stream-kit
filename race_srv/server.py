@@ -3,6 +3,7 @@ import asyncio
 import hmac
 import json
 import logging
+import secrets
 import time
 import urllib.parse
 
@@ -19,6 +20,7 @@ STATE_RATE, STATE_BURST = 90.0, 60.0     # Zustandspakete je Verbindung (30 Hz, 
 TEXT_RATE, TEXT_BURST = 25.0, 40.0
 LAG_SKIP, LAG_DROP = 128 << 10, 4 << 20  # Rückstau: Zustände auslassen, darüber trennen
 PING_EVERY = 1.0
+MAX_VIEWS = 8                            # Übertragungen (OBS-Quellen) je Raum; sie zählen nicht zu MAX_CLIENTS
 LOBBY_EVERY = 0.2                        # Lobby-Stand je Raum höchstens so oft an alle: ein Einzelner kann sonst 20 Rundsendungen je Sekunde auslösen
 
 
@@ -56,7 +58,7 @@ class RaceServer:
     def __init__(self, secret=None, record=None, clock=time.time, hub=None):
         self.secret, self.record, self.clock, self.hub = secret, record, clock, hub or rm.Hub()
         self.key = auth.internal_key(secret)
-        self.conns = {}
+        self.conns, self.views = {}, {}      # Code → Verbindungen; views = Rolle „view“, kein Mitglied des Raums
         self.ping_at = {}
         self.dirty, self.lobby_at = set(), {}
 
@@ -67,10 +69,14 @@ class RaceServer:
             broadcast(wss, data)
 
     def all(self, code, obj, skip=None):
-        self._send([c for c in self.conns.get(code, ()) if c is not skip], dumps(obj))
+        self._send([c for c in self._ears(code) if c is not skip], dumps(obj))
+
+    def _ears(self, code):
+        """Alle, die zuhören: Mitglieder und Übertragungen."""
+        return [*self.conns.get(code, ()), *self.views.get(code, ())]
 
     def _user(self, code, uid, obj):
-        self._send([c for c in self.conns.get(code, ()) if c.uid == uid], dumps(obj))
+        self._send([c for c in self._ears(code) if c.uid == uid], dumps(obj))
 
     # ---- HTTP: nur intern ----
     def process_request(self, connection, request):
@@ -113,11 +119,38 @@ class RaceServer:
         if cmd == "start":
             ok, msg = self._start(r, True, now)
             return {"ok": ok, "msg": msg, "room": r.info()}
+        if cmd == "garage":      # nach einem Kauf: gilt sofort, auch im offenen Spiel
+            uid, cars = str(q.get("id") or ""), [x for x in q.get("garage", "").split(",") if x]
+            if r.grant(uid, cars):
+                self._user(r.code, uid, {"t": "garage", "list": cars})
+                self.dirty.add(r.code)
+            return {"ok": True, "room": r.info()}
+        if cmd in ("join", "leave"):
+            return self._chat(r, cmd, q, now)
         if cmd == "close":
             self.hub.close(tid)
             self._shut(r, "the host closed the room")
             return {"ok": True}
         return {"ok": False, "error": "unknown command"}
+
+    def _chat(self, r, cmd, q, now):
+        """Platz per Chat nehmen oder abgeben (!gp join, !gp leave). garage = Autos mit Komma, „*“ = alle."""
+        uid = str(q.get("id") or "")
+        if not uid or len(uid) > 40:
+            return {"ok": False, "error": "bad user"}
+        if cmd == "leave":
+            what = r.unseat(uid, now)
+            self.dirty.add(r.code)
+            return {"ok": what == "left", "what": what, "room": r.info()}
+        g = q.get("garage", "")
+        sub = int(q["sub"]) if q.get("sub") in ("0", "1000", "2000", "3000") else None
+        what, m = r.seat({"id": uid, "display": q.get("name") or uid, "role": "host" if q.get("role") == "host" else "viewer",
+                          "garage": None if g == "*" else [x for x in g.split(",") if x]}, now, q.get("car"), sub)
+        self.dirty.add(r.code)
+        out = {"ok": what in ("joined", "changed"), "what": what, "room": r.info()}
+        if m and m.playing:
+            out.update(id=m.car, car=r.data.cars[m.car]["name"], loan=m.loan, online=m.online)
+        return out
 
     def _configure(self, r, q, now):
         m = {k: q[k] for k in ("cls", "track") if k in q}
@@ -139,7 +172,7 @@ class RaceServer:
 
     def _shut(self, r, why):
         self.all(r.code, {"t": "closed", "msg": why})
-        for c in self.conns.pop(r.code, set()):
+        for c in [*self.conns.pop(r.code, ()), *self.views.pop(r.code, ())]:
             asyncio.get_running_loop().create_task(self._bye(c, 4000, "room closed"))
         self.ping_at.pop(r.code, None)
         self.lobby_at.pop(r.code, None)
@@ -164,6 +197,9 @@ class RaceServer:
         if not r or not who or who["code"].upper() != r.code or who["tid"] != r.tenant:
             await ws.send(dumps({"t": "error", "msg": "sign-in expired, reload the page"}))
             await ws.close(4401, "bad ticket")
+            return
+        if who.get("role") == "view":
+            await self.view(ws, r, hello.get("drive") is True)
             return
         peers = self.conns.setdefault(r.code, set())
         # Voll gilt nur für neue Zuschauer: Host, Fahrer des laufenden Rennens und ein zweites Fenster (ersetzt das erste) kommen immer herein
@@ -218,6 +254,65 @@ class RaceServer:
                 r.exit(me.id, self.clock())
                 self.dirty.add(r.code)
 
+    async def view(self, ws, r, drive=False):
+        """Übertragung (OBS-Quelle): kein Mitglied, kein Platz, hält weder Raum noch Start auf. Ohne drive wird allein der Ping angenommen.
+        drive = Reserve: kann KI-Autos rechnen, wenn kein Spiel offen ist (room.py helpers). Angenommen werden dann „loaded“ und Fahrzustände,
+        Treffer und Schäden der Autos, die ihr der Raum zugeteilt hat."""
+        peers = self.views.setdefault(r.code, set())
+        if sum(bool(c.uid) == drive for c in peers) >= MAX_VIEWS:
+            await ws.send(dumps({"t": "error", "msg": "too many views"}))
+            await ws.close(4429, "full")
+            return
+        hid = "view-" + secrets.token_hex(5) if drive else None
+        cl = Client(ws, hid)
+        peers.add(cl)
+        if hid:
+            r.help_in(hid)
+        try:
+            await ws.send(dumps({"t": "welcome", "id": hid, "host": False, "view": True, "code": r.code, "now": self.clock(), "garage": []}))
+            await ws.send(dumps(r.lobby_msg()))
+            if r.phase in ("load", "countdown", "race"):
+                await ws.send(dumps(r.race_msg()))
+                for d in r.scars():
+                    await ws.send(dumps(d))
+            if r.results:                    # nach einem Aussetzer kurz vor dem Ende; die Quelle zeigt jedes Ergebnis nur einmal
+                await ws.send(dumps(dict(r.results, t="results")))
+            async for raw in ws:
+                if cl not in peers:
+                    break
+                now = self.clock()
+                if hid and isinstance(raw, (bytes, bytearray)):
+                    if cl.states.take(now):
+                        self.on_state(r, cl, raw, now)
+                    continue
+                if not cl.texts.take(now):
+                    cl.over += 1
+                    if cl.over > 400:
+                        await ws.close(4408, "too many messages")
+                        break
+                    continue
+                if isinstance(raw, (bytes, bytearray)):
+                    continue
+                try:
+                    m = json.loads(raw)
+                except (ValueError, RecursionError):
+                    continue
+                if not isinstance(m, dict):
+                    continue
+                if hid and m.get("t") == "loaded":
+                    r.help_loaded(hid, m.get("race_id"))
+                elif hid and m.get("t") in ("bump", "dent"):
+                    self.on_text(r, cl, m, now)
+                c = rm.num(m.get("c")) if m.get("t") == "ping" else None
+                if c is not None:
+                    self._send([cl], dumps({"t": "pong", "c": c, "s": now}))
+        except ConnectionClosed:
+            pass
+        finally:
+            peers.discard(cl)
+            if hid:
+                r.help_out(hid)
+
     def on_state(self, r, cl, raw, now):
         u = wire.unpack(raw)
         if not u:
@@ -230,7 +325,7 @@ class RaceServer:
                 good.append(s.raw)
         if good:
             out = []
-            for c in self.conns.get(r.code, ()):
+            for c in self._ears(r.code):
                 n = c.backlog() if c is not cl else LAG_SKIP + 1
                 if n <= LAG_SKIP:
                     out.append(c)
@@ -267,6 +362,8 @@ class RaceServer:
             r.ready(uid, m.get("on") is True)
             self.dirty.add(r.code)
         elif t == "set" and r.is_host(uid):
+            if m.get("track") is not None and m["track"] not in list(r.data.tracks):
+                self._send([cl], dumps({"t": "denied", "msg": "unknown track, this server knows " + ", ".join(r.data.tracks)}))
             r.configure(m, now)
             self.dirty.add(r.code)
         elif t == "start" and r.is_host(uid):
@@ -277,7 +374,10 @@ class RaceServer:
             r.back_to_lobby(now)
             self.dirty.add(r.code)
         elif t == "loaded":
-            if r.loaded(uid, m.get("race_id")):
+            own = r.own_list()
+            if r.loaded(uid, m.get("race_id"), now):
+                if r.own_list() != own:      # Platz per Chat, jetzt sitzt jemand am Steuer
+                    self.all(r.code, {"t": "own", "list": r.own_list()})
                 for d in r.scars():
                     self._send([cl], dumps(d))
         elif t == "claim":

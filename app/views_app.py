@@ -112,8 +112,16 @@ TOOLS = [
      "path": "tools/car-picker.html",
      "admin_only": True,
      "domain": "race"},
+    {"key": "race-viewer",
+     "label": "Race vehicle viewer",
+     "desc": "All vehicles of the new race: turn, zoom, look inside, steer and spin the wheels, try paints and designs, leave notes.",
+     "path": "race/index.html",
+     "url": "/race/?viewer",
+     "admin_only": True,
+     "feature": "race-beta",
+     "domain": "race"},
     {"key": "car-viewer",
-     "label": "Car viewer",
+     "label": "Car viewer (old race)",
      "desc": "One car model large on screen: turn, zoom, front/side/rear/top view.",
      "path": "tools/car-viewer.html",
      "admin_only": True,
@@ -132,7 +140,7 @@ TOOLS = [
      "domain": "race"},
     {"key": "race",
      "label": "Race (beta)",
-     "desc": "The new racing game: six vehicle classes, AI opponents, cockpit view and damage. Open a room to race your viewers.",
+     "desc": "The new racing game: seven vehicle classes, AI opponents, cockpit view and damage. Open a room to race your viewers.",
      "path": "race/index.html",
      "url": "/race/",
      "admin_only": False,
@@ -679,7 +687,7 @@ def urls():
     from core.features import EXTRAS, TOOL_CARD_EXTRAS
     # Sonderpunkte (PUBG, Gothic 1, Race, Ducks, Weather) nur mit Freischaltung
     widgets_list = [w for w in widgets_list if _widget_domain(w[0]) not in EXTRAS or _widget_domain(w[0]) in feats]
-    effects = [e for e in effects if e["domain"] not in EXTRAS or e["domain"] in feats]
+    effects = [e for e in effects if (e["domain"] not in EXTRAS or e["domain"] in feats) and (not e.get("feature") or e["feature"] in feats)]
     for e in effects:
         e["switches"] = [sw for sw in e["switches"] if not sw.get("feature") or sw["feature"] in feats]
         if e["file"] in ("item-rain.html", "car-burnout.html"):

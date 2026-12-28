@@ -1,6 +1,6 @@
 /* Race – Mehrspieler: Verbindung zum Dienst (race_ws.py), gemeinsame Uhr, Binärformat, Vorhersage. Ohne DOM und three.js, läuft auch in Node.
  *
- *   const net = connect({ url, ticket, onText(msg), onStates(ts, [Datensatz]), onLink('open' | 'retry' | 'lost') })
+ *   const net = connect({ url, ticket, onText(msg), onStates(ts, [Datensatz]), onLink('open' | 'retry' | 'lost'), hello? })
  *     net.send(obj) · net.states(ts, liste)   Text bzw. Fahrzustände senden
  *     net.now()                               Server-Uhr in s (kürzeste Laufzeit der letzten Pings, Korrekturen laufen weich ein)
  *     net.rtt                                 Ping in s oder null
@@ -84,7 +84,7 @@ export function connect(opt) {
   }
   function start() {
     ws = new WS(opt.url); ws.binaryType = 'arraybuffer';
-    ws.onopen = () => { open = true; pings = []; ws.send(JSON.stringify({ t: 'hello', ticket: opt.ticket })); [30, 160, 300, 500, 800].forEach((d) => setTimeout(ping, d)); clearInterval(timer); timer = setInterval(ping, 2000); if (opt.onLink) opt.onLink('open'); };
+    ws.onopen = () => { open = true; pings = []; ws.send(JSON.stringify({ t: 'hello', ticket: opt.ticket, ...opt.hello })); [30, 160, 300, 500, 800].forEach((d) => setTimeout(ping, d)); clearInterval(timer); timer = setInterval(ping, 2000); if (opt.onLink) opt.onLink('open'); };
     ws.onmessage = (e) => { tries = 0; if (typeof e.data === 'string') { let m; try { m = JSON.parse(e.data); } catch { return; } text(m); } else { const u = unpack(e.data); if (u) opt.onStates(u.ts, u.list); } };
     // Codes ab 4000 hat der Dienst bewusst gesetzt (Raum zu, Anmeldung abgelaufen): dann nicht neu verbinden
     ws.onclose = (e) => { open = false; clearInterval(timer); if (over) return; if (e.code >= 4000 || tries >= 12) { over = true; if (opt.onLink) opt.onLink('lost', e.code); return; } tries++; if (opt.onLink) opt.onLink('retry', tries); setTimeout(() => { if (!over) start(); }, Math.min(4000, 400 * tries)); };

@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- Race – backt Baumbilder für „Coast“: acht Ansichten je Baum (4 × 2 Felder), Farbe mit Alpha und Normalen im Kameraraum. Aufruf über scripts/build_race_coast.py;
+     Palme und Zypresse werden hier gebaut, Pinie, Olive und Strauch kommen von Poly Haven (CC0). window.bake(name) → { rgb, nrm, w, h } -->
+<html lang="en"><head><meta charset="utf-8"><title>Tree bake</title>
+<script type="importmap">{ "imports": { "three": "../race/vendor/three.module.js", "three/addons/": "../race/vendor/addons/" } }</script></head><body>
+<script type="module">
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const rnd = ((s) => () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; })(1234), V = (x, y, z) => new THREE.Vector3(x, y, z), MOD = new URLSearchParams(location.search).get('mod') || '/mod/';
+const R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; document.body.append(R.domElement);
+// Dreiecke mit Farbe je Ecke
+function soup() { const P = [], N = [], C = []; const tri = (a, b, c, n, k) => { for (const p of [a, b, c]) { P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); C.push(k[0], k[1], k[2]); } }; return { tri, mesh() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); const m = new THREE.Mesh(g, flat(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }))); m.userData.own = true; return m; } }; }
+// Normalen so nehmen, wie sie gesetzt sind (Rückseiten nicht umdrehen)
+function flat(m, more = '', head = '') { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + head).replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0') + more); }; m.customProgramCacheKey = () => 'flat' + more; return m; }
+function tube(q, path, rad, col, n = 12) { for (let i = 0; i + 1 < path.length; i++) for (let k = 0; k < n; k++) { const at = (j, m) => { const a = m / n * 6.2832, r = rad(j / (path.length - 1)) * (1 + 0.05 * Math.sin(j * 2.7)); return path[j].clone().add(V(Math.cos(a) * r, 0, Math.sin(a) * r)); }, a = at(i, k), b = at(i, k + 1), c = at(i + 1, k), d = at(i + 1, k + 1), e = (k + 0.5) / n * 6.2832, m = V(Math.cos(e), 0, Math.sin(e)), f = col(i, k); q.tri(a, c, b, m, f); q.tri(b, c, d, m, f); } }
+function palm() {   // Dattelpalme: Stamm mit Blattnarben, 58 gebogene Wedel, alte hängen
+  const q = soup(), H = 7.6, path = []; for (let i = 0; i <= 60; i++) { const t = i / 60; path.push(V(0.5 * t * t, H * t, 0.12 * Math.sin(t * 2.5))); }
+  tube(q, path, (t) => 0.27 - 0.07 * t + 0.12 * Math.exp(-t * 14) + 0.10 * Math.exp(-((1 - t) * 14)), (i, k) => { const b = (0.75 + 0.5 * rnd()) * ((i + (k % 2)) % 3 ? 1 : 0.6); return [0.22 * b, 0.165 * b, 0.11 * b]; }, 14); const top = path[60];
+  for (let f = 0; f < 64; f++) { const age = f / 64, a = f * 2.39996, el = 1.35 - 2.15 * Math.pow(age, 0.8) + (rnd() - 0.5) * 0.16, L = 3.3 + rnd() * 0.5 - 0.7 * (age < 0.12 ? 1 : 0), dead = age > 0.93, side = V(-Math.sin(a), 0, Math.cos(a)); let p = top.clone().add(V(Math.cos(a) * 0.12, 0.1 - age * 0.35, Math.sin(a) * 0.12)), e = el; const M = 46;
+    for (let s = 0; s < M; s++) { const u = s / M, dir = V(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)), up = V(-Math.cos(a) * Math.sin(e), Math.cos(e), -Math.sin(a) * Math.sin(e)), n = p.clone().addScaledVector(dir, L / M), w = 0.022 * (1 - u) + 0.006, c = dead ? [0.30, 0.22, 0.10] : [0.19, 0.22, 0.07]; q.tri(p.clone().addScaledVector(side, w), n, p.clone().addScaledVector(side, -w), up, c);
+      if (s > 4) for (const sd of [-1, 1]) for (let m = 0; m < 2; m++) { const l = 0.62 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.86)), 0.6) * (0.85 + rnd() * 0.3), o = p.clone().lerp(n, m / 2 + rnd() * 0.2), t = o.clone().addScaledVector(side, sd * l * 0.72).addScaledVector(dir, l * 0.62).addScaledVector(up, l * (0.34 - 0.5 * rnd() * age)).add(V(0, -0.16 * l, 0)), b = 0.72 + rnd() * 0.5, k = dead ? [0.34 * b, 0.25 * b, 0.12 * b] : [0.115 * b, 0.165 * b, 0.05 * b], nn = up.clone().addScaledVector(side, -sd * 0.5).normalize(); q.tri(o.clone().addScaledVector(dir, -0.017), t, o.clone().addScaledVector(dir, 0.017), nn, k); }
+      p = n; e -= (0.018 + 0.034 * u) * (el > 0.9 ? 0.75 : 1) * (dead ? 0.6 : 1) * (Math.cos(e) + 0.25); } }
+  return { o: q.mesh(), w: 7.6, h: 11.4 };
+}
+function cypress() {   // Säulenzypresse: dichte, aufstrebende Büschel um eine Spindel
+  const q = soup(), H = 10.6; tube(q, [V(0, 0, 0), V(0, 1.4, 0)], () => 0.17, () => [0.16, 0.12, 0.08], 10); const lump = (a, y) => 1 + 0.16 * Math.sin(a * 3 + y * 1.7) * Math.sin(y * 1.1 + a) + 0.09 * Math.sin(a * 7 - y * 3.1);
+  for (let k = 0; k < 26000; k++) { const t = Math.pow(rnd(), 0.8), y = 0.45 + t * (H - 0.6), a = rnd() * 6.2832, r0 = 1.18 * Math.pow(Math.min(1, t + 0.02), 0.3) * Math.pow(1 - t, 0.62) * lump(a, y), d = Math.pow(rnd(), 0.28), r = r0 * d, o = V(Math.cos(a) * r, y, Math.sin(a) * r), out = V(Math.cos(a), 0, Math.sin(a)), dir = out.clone().multiplyScalar(0.34 + 0.3 * rnd()).add(V((rnd() - 0.5) * 0.5, 1, (rnd() - 0.5) * 0.5)).normalize(), l = 0.17 + rnd() * 0.2, s = V(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.03 + rnd() * 0.035).applyAxisAngle(dir, (rnd() - 0.5) * 2), b = (0.45 + 0.65 * Math.pow(d, 5)) * (0.75 + rnd() * 0.5), n = out.clone().add(V(0, 0.35, 0)).normalize(); q.tri(o.clone().add(s), o.clone().addScaledVector(dir, l), o.clone().sub(s), n, [0.078 * b, 0.112 * b, 0.042 * b]); }
+  return { o: q.mesh(), w: 2.9, h: 11 };
+}
+async function model(name, pick, w, h, tone = 1) {
+  const g = await new GLTFLoader().loadAsync(`${MOD}${name}/${name}.gltf`), root = new THREE.Group(), src = pick === undefined ? g.scene : g.scene.children[pick]; if (pick !== undefined) src.position.set(0, 0, 0); root.add(src); root.updateMatrixWorld(true);
+  src.traverse((o) => { if (!o.isMesh) return; const m = o.material; if (m.map) m.map.anisotropy = 8; o.material = new THREE.MeshLambertMaterial({ map: m.map, normalMap: null, alphaTest: m.alphaTest || (m.transparent ? 0.45 : 0), alphaMap: m.alphaMap, side: THREE.DoubleSide, color: new THREE.Color(tone, tone, tone) }); });
+  const b = new THREE.Box3().setFromObject(root), c = b.getCenter(V(0, 0, 0)); src.position.x -= c.x; src.position.z -= c.z; src.position.y -= b.min.y; const s = b.getSize(V(0, 0, 0)); console.log(name, g.scene.children.length, s.toArray().map((x) => x.toFixed(2)).join(' ')); const d = Math.hypot(s.x, s.z) * 0.5 + Math.max(s.x, s.z) * 0.25;
+  return { o: root, w: w || Math.max(d * 1.45, 0.5), h: h || s.y * 1.02 };
+}
+const LIST = { palm, cypress, pine: () => model('tree_small_02'), olive: () => model('island_tree_01'), bush: () => model('searsia_lucida', 2) };
+const CELL = { palm: [512, 768], cypress: [256, 896], pine: [512, 448], olive: [512, 448], bush: [288, 256] };
+window.bake = async (name) => {
+  const [cw, ch] = CELL[name];
+  const t = await LIST[name](), S = new THREE.Scene(), far = 40; S.add(t.o); const u = V(0, t.h / 2, 0), rad = Math.hypot(t.w, t.h) * 0.6; t.o.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  // weiches Himmelslicht aus sieben Richtungen: das Innere der Krone wird dunkel
+  const L = []; for (let k = 0; k < 7; k++) { const l = new THREE.DirectionalLight(0xffffff, k ? 0.36 : 0.62), a = k * 1.047, e = k ? 0.62 : 1.57; l.position.set(Math.cos(a) * Math.cos(e) * far, Math.sin(e) * far + u.y, Math.sin(a) * Math.cos(e) * far); l.target.position.copy(u); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); Object.assign(l.shadow.camera, { left: -rad, right: rad, top: rad, bottom: -rad, near: 1, far: far * 2.5 }); l.shadow.bias = -0.002; l.shadow.normalBias = 0.03; l.shadow.radius = 3; S.add(l, l.target); L.push(l); }
+  const amb = new THREE.AmbientLight(0xffffff, 0.95); S.add(amb); const cam = new THREE.OrthographicCamera(-t.w / 2, t.w / 2, t.h, 0, 0.1, far * 2), W = cw * 4, H = ch * 2; R.setPixelRatio(1); R.setSize(W, H, false); R.setClearColor(0, 0); R.autoClear = false; R.toneMapping = THREE.NoToneMapping;
+  const draw = () => { R.setViewport(0, 0, W, H); R.setScissorTest(false); R.clear(); for (let k = 0; k < 8; k++) { const a = k / 8 * 6.2832; cam.position.set(Math.sin(a) * far, 0, Math.cos(a) * far); cam.lookAt(0, 0, 0); R.setViewport((k % 4) * cw, (1 - Math.floor(k / 4)) * ch, cw, ch); R.setScissor((k % 4) * cw, (1 - Math.floor(k / 4)) * ch, cw, ch); R.setScissorTest(true); R.render(S, cam); } return R.domElement.toDataURL('image/png'); };
+  const rgb = draw(); t.o.traverse((o) => { if (!o.isMesh) return; const m = o.material; if (o.userData.own) { o.material = flat(new THREE.MeshNormalMaterial({ side: THREE.DoubleSide })); return; }
+    // Laub gescannter Bäume: Normalen zur Hälfte aus der Kronenform, sonst rauscht das Licht
+    const n = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }), leaf = m.alphaTest > 0 || name === 'bush'; n.onBeforeCompile = (s) => { s.uniforms.mm = { value: m.map }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 qU; varying vec3 qP;').replace('#include <project_vertex>', '#include <project_vertex>\nqU = uv; qP = mvPosition.xyz - (viewMatrix * vec4(0., ' + (t.h * 0.5).toFixed(3) + ', 0., 1.)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform sampler2D mm; varying vec2 qU; varying vec3 qP;\nvoid main() { ${leaf ? `if (texture2D(mm, qU).a < ${(m.alphaTest || 0).toFixed(2)}) discard;` : ''}`).replace('#include <normal_fragment_maps>', leaf ? 'normal = normalize(normal * .55 + normalize(qP) * .9);' : ''); }; n.customProgramCacheKey = () => 'n' + leaf; o.material = n; });
+  const nrm = draw(); return { rgb, nrm, w: t.w, h: t.h };
+};
+window.ready = true;
+</script></body></html>

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Race Live</title>
+  <!-- Übertragung des neuen Rennspiels für OBS, 1920x1080, durchsichtig. Ablauf und URL-Parameter: race/js/live.js, Aussehen: race/live.css.
+       Theme-Tokens (--theme-*): der Server setzt data-theme aufs <html>. Die Adressen gehen von /s/<token>/effects/ nach /race/a/ -->
+  <link rel="stylesheet" href="../../../widgets-static/themes/master.css">
+  <link rel="stylesheet" href="../../../race/a/live.css">
+  <link rel="stylesheet" href="../../../race/a/podium.css">
+</head>
+<body>
+  <main id="live" class="live" aria-label="Race broadcast">
+    <h1 class="sr">Race broadcast</h1>
+    <div id="scene" class="scene"></div>
+
+    <section id="lobby" class="card lobby" aria-labelledby="lbTitle">
+      <header><h2 id="lbTitle">Race room open</h2><p id="lbRace"></p></header>
+      <ol id="lbList"></ol>
+      <p id="lbFill" class="dim"></p>
+      <div class="how">
+        <p>Type <b>!gp join</b> in chat<span id="lbNote">The AI drives your car</span></p>
+        <p>Drive yourself at <b id="lbUrl"></b><span>Sign in with Twitch</span></p>
+      </div>
+    </section>
+
+    <section id="board" class="card board" aria-labelledby="bdLap">
+      <header><h2 id="bdLap">Lap 1 / 3</h2><span id="bdTime">0:00</span></header>
+      <ol id="bdList"></ol>
+      <p id="bdBest" class="best"><span>Fastest lap</span><b id="bdBestTime"></b><span id="bdBestName"></span></p>
+    </section>
+
+    <div id="lights" class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <p id="flash" class="flash" role="status"></p>
+
+    <div id="driver" class="card driver"><b id="drPlace"></b><p><strong id="drName"></strong><span id="drCar"></span></p><p class="gap"><strong id="drGap"></strong><span id="drGapTo"></span></p></div>
+    <canvas id="map" class="map" width="300" height="300" aria-hidden="true"></canvas>
+
+    <section id="results" class="card results" aria-labelledby="rsTitle">
+      <header><h2 id="rsTitle">Race results</h2><p id="rsRace"></p></header>
+      <table><thead><tr><th scope="col">Pos.</th><th scope="col">Driver</th><th scope="col">Vehicle</th><th scope="col" class="n">Time</th><th scope="col" class="n">Best lap</th></tr></thead><tbody id="rsRows"></tbody></table>
+    </section>
+  </main>
+  <script type="module" src="../../../race/a/js/live.js"></script>
+</body>
+</html>

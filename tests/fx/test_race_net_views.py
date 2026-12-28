@@ -146,3 +146,18 @@ def test_perf_needs_a_known_driver(client, tmp_path):
     client.post("/race/a/perf", data='{"kind":"race"}')
     client.post("/race/a/perf", data="x" * 9000)
     assert log.read_text().count("\n") == 1
+
+
+def test_viewer_notes_are_for_admins_only(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(v, "_root", lambda: str(tmp_path))
+    put = lambda **b: client.post("/race/net/notes", json=b)
+    monkeypatch.setattr(v, "_streamer", lambda: {"tenant_id": 2, "is_admin": False})
+    assert client.get("/race/net/notes").status_code == 403 and put(car="t3", text="x").status_code == 403
+    monkeypatch.setattr(v, "_streamer", lambda: {"tenant_id": 7, "is_admin": True})
+    assert client.get("/race/net/notes").json == {"ok": True, "notes": {}}
+    assert put(car="t3", text=" Räder schief ").json["notes"]["t3"]["text"] == "Räder schief"
+    assert client.get("/race/net/notes").json["notes"].keys() == {"t3"}
+    for bad in ({"car": "../x", "text": "a"}, {"car": "t3", "text": 5}, {"car": "t3", "text": "x" * 1001}, {}):
+        assert put(**bad).status_code == 400
+    assert client.post("/race/net/notes", data="car=t3&text=a").status_code == 400
+    assert put(car="t3", text="").json["notes"] == {}

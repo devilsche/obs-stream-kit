@@ -1,0 +1,112 @@
+/* Race – Regie der OBS-Übertragung: Kameras an der Strecke, Verfolger, Fahrt vor dem Auto, Hubschrauber, Haube; wer gezeigt wird und wie lange.
+ *   const D = createDirector({ T, scene, cam, mode })     mode = auto (engster Zweikampf) | leader | host
+ *     D.start(autos)                 neues Rennen, autos = Autos der Physik mit slot, model, v, loc
+ *     D.update(dt, clock, rows, host) → { car, focus: Vector3, cut, near }     stellt cam; rows = live-model.js rows(), host = uid des Streamers
+ *     D.sites                        geprüfte Streckenkameras · D.shot · D.force(art, platz) für Prüfläufe
+ *
+ * Streckenkameras werden einmal gesucht: an jeder Kurve und auf den langen Stücken stehen Kandidaten knapp hinter der Leitplanke. Es zählt, wie
+ * lange man ein Auto von dort ohne Baum, Hügel oder Bauwerk dazwischen sieht. Was zu kurz ist, fällt weg.
+ * Ruhe: jede Einstellung steht mindestens MIN s; danach wird erst geschnitten, wenn das Bild leer würde oder MAX erreicht ist. */
+import * as THREE from 'three';
+import { clamp, still } from './core.js';
+const MIN = 4.5, MAX = 12, NEED = 4.2, V3 = () => new THREE.Vector3();
+
+export function findSites(T, scene) {
+  /* Hindernisse: Bäume als Säulen im Raster, alles Gebaute über einen Strahl */
+  const CELL = 12, grid = new Map(), solid = []; scene.updateMatrixWorld(true);
+  scene.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return; const t = o.geometry.attributes.t; if (t) { if (o.geometry.attributes.r) for (let i = 0; i < t.count; i++) { const x = t.getX(i), z = t.getZ(i), s = t.getW(i), k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL); if (s < 0.5) continue; if (!grid.has(k)) grid.set(k, []); grid.get(k).push([x, z, Math.min(5.6, 2.6 * s), t.getY(i) + 10.5 * s]); } return; }
+    if (o.isInstancedMesh || o.geometry.attributes.a || !o.geometry.attributes.position || o.material?.transparent || o.material?.isShaderMaterial) return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius < 400) solid.push(o);
+  });
+  const tree = (x, y, z) => { const a = Math.floor(x / CELL), b = Math.floor(z / CELL); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const t of grid.get((a + i) + ',' + (b + j)) || []) if (y < t[3] && (t[0] - x) ** 2 + (t[1] - z) ** 2 < t[2] * t[2]) return true; return false; };
+  const L = {}, P = [0, 0, 0], A = V3(), B = V3(), ray = new THREE.Raycaster();
+  function clear(c, i) {   // Sichtlinie von c auf ein Auto an Punkt i, erst Bäume und Gelände
+    T.point(i, 0, P); const y1 = P[1] + 0.9, d = Math.hypot(P[0] - c[0], P[2] - c[2]), n = Math.ceil(d / 2.5); let h = -1;
+    for (let k = 0; k < n; k++) { const u = k / n, x = c[0] + (P[0] - c[0]) * u, y = c[1] + (y1 - c[1]) * u, z = c[2] + (P[2] - c[2]) * u; T.locate(x, z, h, L); h = L.i; const a = Math.abs(L.q), r = T.rail(L.i, L.q < 0 ? -1 : 1); if (a > r - 1.5 && tree(x, y, z)) return false; if (a < r + 1.4) { if (T.surf(L.i, L.q) + (a > r - 0.3 && k > 1 ? 1.25 : 0.1) > y) return false; } else if ((a > r + 1.5 && T.ground(x, z) + 0.3 > y)) return false; } return true;
+  }
+  function open(c, i) { T.point(i, 0, P); A.set(...c); B.set(P[0], P[1] + 0.9, P[2]).sub(A); ray.far = B.length() - 2; ray.near = 0.05; ray.set(A, B.normalize()); return !ray.intersectObjects(solid, false).length; }
+
+  /* Orte: Scheitel jeder Kurve, dazwischen alle 200 m einer */
+  const N = T.N, spots = []; { let on = -1, top = 0; for (let i = 0; i < N; i++) { const k = Math.abs(T.K[i]); if (k > 0.006) { if (on < 0) { on = i; top = i; } if (k > Math.abs(T.K[top])) top = i; } else if (on >= 0) { if (i - on > 8) spots.push(top); on = -1; } } }
+  for (let k = 0, l = [...spots]; k < l.length; k++) { const a = l[k], b = l[(k + 1) % l.length], d = (b - a + N) % N; for (let n = 1; n < Math.round(d * T.ds / 200); n++) spots.push((a + Math.round(d * n / Math.round(d * T.ds / 200))) % N); }
+  const out = [], STEP = 4;
+  for (const i0 of spots) {
+    let best = null;
+    for (const sd of [-1, 1]) for (const di of [-18, -6, 6, 18, 30]) for (const [dq, h] of [[0.35, 2.1], [1.9, 4.6], [1.9, 6.2]]) {
+      const i = (i0 + di + N) % N; if (T.under(i)) continue; const q = sd * (T.rail(i, sd) + dq); T.point(i, q, P); const c = [P[0], T.surf(i, q) + h, P[2]]; T.locate(c[0], c[2], -1, L); if (Math.abs(L.q) < T.rail(L.i, L.q < 0 ? -1 : 1) + dq - 0.3 || tree(...c)) continue;   // dort liegt schon ein anderes Stück Strecke oder ein Baum
+      let a = 0, b = 0; while (a < 130 && clear(c, i - a - STEP)) a += STEP; while (b < 48 && clear(c, i + b + STEP)) b += STEP; const m = (a + Math.min(b, 34) * 0.8) * T.ds; if (m < 90) continue;
+      let v = 0; for (let k = -a; k < b; k++) v += Math.max(12, Math.min(60, Math.sqrt(11 / Math.max(0.003, Math.abs(T.K[(i + k + N) % N]))))); v /= a + b;   // grobes Tempo
+      const score = Math.min(9, m / v) + (h < 3 ? 0.5 : 0) + (T.K[i] * sd < 0 ? 0.6 : 0); if (best && best.score >= score) continue; if (![-a, -a >> 1, 0, b >> 1, b].every((k) => open(c, i + k))) continue; best = { i, sd, pos: c, a: a * T.ds, b: b * T.ds, score, s: i * T.ds };
+    }
+    if (best && !out.some((o) => Math.hypot(o.pos[0] - best.pos[0], o.pos[2] - best.pos[2]) < 25)) out.push(best);
+  }
+  // Ziel: Kamera hinter der Linie, sieht das Feld die Gerade herunterkommen
+  const f = Math.round(9 / T.ds), q = -(T.rail(f, -1) - 0.3); T.point(f, q, P); const finish = { i: f, sd: -1, pos: [P[0], T.surf(f, q) + 2.6, P[2]], a: 330, b: 70, s: f * T.ds, finish: true };
+  return { list: out.sort((a, b) => a.s - b.s), finish };
+}
+
+export function createDirector({ T, scene, cam, mode = 'auto', aspect = 16 / 9 }) {
+  const { list: sites, finish } = findSites(T, scene), wrap = (d) => d - T.length * Math.round(d / T.length), P = [0, 0, 0], L = {};
+  const at = V3(), aim = V3(), pos = V3(), dir = V3(), tmp = V3(), tmp2 = V3(), focus = V3(), Y = new THREE.Vector3(0, 1, 0); let cars = [], shot = null, age = 0, fov = 40, snap = true, last = [], lastSite = null, forced = null, pair = null, grid = 0, ended = 0, air = {};
+  const roof = (s) => { if (!T.tunnel) return false; const a = T.tunnel.a * T.ds, b = T.tunnel.b * T.ds; return s > a - 130 && s < b + 60; };   // hier kann kein Hubschrauber folgen
+  const bySlot = (s) => cars.find((c) => c.slot === s) || null;
+
+  /* ---------- Wer wird gezeigt? ---------- */
+  // Zweikampf: je enger, desto besser; vorn zählt mehr, Menschen am Steuer auch; das laufende Duell hat einen Vorsprung, damit nicht hin und her geschnitten wird; wer lange im Bild war (air, s), macht anderen Platz
+  function choose(rows, host) {
+    const live = rows.filter((r) => !r.done && r.seen), first = live[0] || rows[0]; pair = null; if (!first) return null; if (mode === 'leader') return first; const h = mode === 'host' && rows.find((r) => r.uid === host); if (h && (!h.done || !live.length)) return h;
+    let best = null, top = 0; for (let k = 1; k < live.length; k++) { const b = live[k], a = live[k - 1]; if (b.place !== a.place + 1 || b.prog < 0) continue; const v = (1 / (0.35 + b.ahead)) * (1 + 0.8 / a.place) * (1 + (a.human && !a.bot ? 0.2 : 0) + (b.human && !b.bot ? 0.2 : 0)) * (shot && shot.slot === b.slot ? 1.35 : 1) / (1 + (air[b.slot] || 0) / 14); if (b.ahead < 2.5 && v > top) { top = v; best = [a, b]; } }
+    if (best) { pair = [best[0].slot, best[1].slot]; return best[1]; } return first;
+  }
+
+  /* ---------- Welche Einstellung? ---------- */
+  function siteFor(c) {   // Streckenkamera, an der dieses Auto gleich vorbeikommt und lange genug im Bild bleibt
+    const v = Math.max(14, c.speed); let best = null, top = 0; for (const o of sites) { if (o === lastSite) continue; const d = wrap(o.s - c.loc.s); if (d > o.a - 4 || d < 25) continue; const t = (d + Math.min(o.b, 45)) / v; if (t < NEED) continue; const n = Math.min(t, 8) + (d < 200 ? 1 : 0); if (n > top) { top = n; best = o; } } return best;
+  }
+  function next(rows, host, clock) {
+    const r = choose(rows, host), c = r && bySlot(r.slot); if (!c) return null; if (!forced && rows.every((x) => x.done)) return { slot: rows[0].slot, pair: null, kind: last[0] === 'heli' || roof(c.loc.s) ? 'chase' : 'heli', min: 6, max: MAX }; const base = { slot: r.slot, pair, min: MIN, max: MAX }; if (forced) return { ...base, ...forced, min: 1e9, max: 1e9 };
+    if (clock > 5) { const o = siteFor(c); if (o && (last[0] !== 'track' || last[1] !== 'track')) return { ...base, kind: 'track', site: o, max: 16 }; }
+    const near = pair && pair[1] === r.slot && r.ahead < 1.2, pool = [['chase', 3], ['heli', 2], ['front', near ? 2.5 : 1.2], ['hood', near ? 1.6 : 0.3]].filter(([k]) => k !== last[0] && (k !== 'heli' || !roof(c.loc.s)) && (k !== 'front' || c.speed > 8)); let n = Math.random() * pool.reduce((a, x) => a + x[1], 0); const kind = (pool.find((x) => (n -= x[1]) <= 0) || pool[0])[0];
+    return { ...base, kind, min: 6, max: kind === 'hood' ? 7 : kind === 'chase' ? 10 : 8 };
+  }
+  // Ist die laufende Einstellung am Ende?
+  function over(rows, clock) {
+    if (!shot) return true; const c = bySlot(shot.slot), r = rows.find((x) => x.slot === shot.slot); if (!c || !r) return true; if (shot.until !== undefined) return clock > shot.until; if (age >= shot.max || (shot.kind === 'heli' && !shot.forced && roof(c.loc.s))) return true;
+    if (shot.kind === 'track') { const d = wrap(shot.site.s - c.loc.s); return d < -shot.site.b || (age > MIN && d > shot.site.a + 20); } if (r.done && clock > r.done + 2.5 && rows.some((x) => !x.done)) return true;
+    if (age < shot.min) return false; if (rows.some((x) => !x.done) && siteFor(c) && shot.kind !== 'track') return true; return age > shot.max - 1;
+  }
+
+  // In den Leitplanken bleiben, über der Fahrbahn
+  function inside(p, min = 0.7) { T.locate(p.x, p.z, -1, L); const lim = T.rail(L.i, L.q < 0 ? -1 : 1) - 0.5; if (Math.abs(L.q) > lim) { const o = Math.sign(L.q) * (Math.abs(L.q) - lim); p.x += T.TZ[L.i] * o; p.z -= T.TX[L.i] * o; } p.y = Math.max(p.y, T.surf(L.i, clamp(L.q, -lim, lim)) + min); return p; }
+  const ease = (a, b, k, dt) => a + (b - a) * (snap ? 1 : 1 - Math.exp(-dt * k)), glide = (a, b, k, dt) => { if (snap) a.copy(b); else a.lerp(b, 1 - Math.exp(-dt * k)); return a; };
+  const spot = (c, up, out) => out.set(c.v.x, c.v.y + up, c.v.z), tall = (c) => c.dims.box.y1, vfov = (wide, d) => 2 * Math.atan(Math.tan(Math.atan(wide / 2 / Math.max(1, d))) / aspect) * 180 / Math.PI;
+
+  function update(dt, clock, rows, host) {
+    age += dt; for (const k in air) air[k] *= Math.exp(-dt / 45); if (shot) air[shot.slot] = (air[shot.slot] || 0) + dt; let cut = false; const lead = rows.find((r) => !r.done), run = rows[0]; if (!cars.length || !run) return null; const total = run.goal || 0;
+    // Ziel: rechtzeitig vor dem Sieger steht die Zielkamera und bleibt, bis die Verfolger durch sind
+    const home = total && lead && !forced && clock > 10 ? total - lead.prog : 1e9;
+    const line = home < 300 && home > 60 && bySlot(lead.slot)?.speed > 5 && (!rows.some((r) => r.done) || lead.gap < 12 || lead.human);
+    let want = null; if (forced) { if (!shot || !shot.forced) want = 'force'; } else if (clock < -2.2) { if (shot?.kind !== 'grid') want = { kind: 'grid', slot: run.slot, until: -2.2 }; } else if (clock < 3.2) { if (shot?.kind !== 'lights') want = { kind: 'lights', slot: run.slot, until: 3.2 }; } else if (line && shot?.kind !== 'finish') want = { kind: 'finish', site: finish, slot: lead.slot, until: 1e9 };
+    if (!want && shot?.kind === 'finish') { const c = bySlot(shot.slot), n = lead && total - lead.prog < 260 ? lead : null; if (n && n.slot !== shot.slot && wrap(finish.s - c.loc.s) < -12) { shot.slot = n.slot; } else if (wrap(finish.s - c.loc.s) < -finish.b && wrap(finish.s - c.loc.s) > -400) shot = null; }
+    if (want === 'force') { shot = { ...next(rows, host, clock), forced: true }; cut = true; } else if (want) { shot = want; cut = true; } else if (over(rows, clock)) { const n = next(rows, host, clock); if (n) { if (shot) { last.unshift(shot.kind === 'finish' ? 'track' : shot.kind); last.length = Math.min(last.length, 3); } if (n.kind === 'track') lastSite = n.site; shot = n; cut = true; } }
+    if (!shot) return null; if (cut) { snap = true; age = 0; } const c = bySlot(shot.slot); if (!c) { shot = null; return null; } const v = c.v, sp = c.speed, box = c.dims.box, len = box.z1 - box.z0; let f = 40; cam.up.set(0, 1, 0);
+
+    // Zweiter im Bild: der Gegner des Duells, wenn er nah genug ist
+    const mate = shot.pair ? bySlot(shot.pair[0] === shot.slot ? shot.pair[1] : shot.pair[0]) : null, gap = mate ? Math.hypot(mate.v.x - v.x, mate.v.z - v.z) : 1e9;
+    if (shot.kind === 'track' || shot.kind === 'finish') {
+      pos.set(...shot.site.pos); spot(c, tall(c) * 0.5, at); tmp2.copy(at).sub(pos).normalize(); const side = Math.abs(tmp2.x * c.rx + tmp2.z * c.rz), across = Math.sqrt(Math.max(0, 1 - side * side)); let wide = Math.max(6.5, (len * across + 2 * side) * 2.1); if (mate && gap < 32) { at.lerp(spot(mate, tall(mate) * 0.5, tmp), 0.45); wide += gap * across * 0.95; } if (shot.kind === 'finish') wide += 3; glide(aim, at, 9, dt); f = clamp(vfov(wide, pos.distanceTo(aim)), 5.5, 52); fov = ease(fov, f, 2.2, dt); cam.position.copy(pos); cam.lookAt(aim);
+    } else if (shot.kind === 'grid') {   // langsame Fahrt am Feld entlang, von vorn nach hinten
+      const u = still ? 0.4 : clamp(age * 0.11, 0, 1), s = 9 - u * (grid - 14); T.point(Math.round(s / T.ds), 0, P); const i = ((Math.floor(s / T.ds) % T.N) + T.N) % T.N, q = 5.4, fr = s / T.ds - Math.floor(s / T.ds); T.point(i, q, P); pos.set(P[0] + T.TX[i] * fr * T.ds, P[1] + 1.9, P[2] + T.TZ[i] * fr * T.ds); T.point(i - 9, -0.6, P); aim.set(P[0] + T.TX[i] * fr * T.ds, P[1] + 0.7, P[2] + T.TZ[i] * fr * T.ds); fov = 44; cam.position.copy(pos); cam.lookAt(aim);
+    } else if (shot.kind === 'lights') { const i = -Math.round((grid + 13) / T.ds); T.point(i, 4.2, P); pos.set(P[0], P[1] + 4.6 + tall(c) * 0.5, P[2]); T.point(0, 0, P); aim.set(P[0], P[1] + 2.9, P[2]); fov = clamp(vfov(19, grid + 13), 14, 40) + (still ? 0 : age * 0.25); cam.position.copy(pos); cam.lookAt(aim);
+    } else {
+      tmp.set(c.fx, 0, c.fz); if (sp > 5) tmp.lerp(tmp2.set(c.cur.vx, 0, c.cur.vz).normalize(), 0.5).normalize(); glide(dir, tmp, shot.kind === 'front' ? 2.2 : 3.4, dt).normalize();
+      if (shot.kind === 'heli') { const s = c.loc.s - 27 - len, n = Math.floor(s / T.ds), fr = s / T.ds - n, i = ((n % T.N) + T.N) % T.N; T.point(i, c.loc.q * 0.3, P); tmp.set(P[0] + T.TX[i] * fr * T.ds, v.y + 15.5, P[2] + T.TZ[i] * fr * T.ds); glide(pos, tmp, 3, dt); spot(c, 0.6, at).addScaledVector(dir, 5); if (mate && gap < 32) at.lerp(spot(mate, 0.6, tmp), 0.4); glide(aim, at, 6, dt); fov = ease(fov, 40 + Math.min(14, len), 2, dt); cam.position.copy(pos); cam.lookAt(aim); }
+      else if (shot.kind === 'front') { const back = box.z1 + 6.5 + len * 0.35; pos.copy(spot(c, 0, tmp)).addScaledVector(dir, back).addScaledVector(tmp2.crossVectors(dir, Y), -1.4); pos.y = v.y + tall(c) * 0.75 + 0.55; inside(pos, 0.8); spot(c, tall(c) * 0.52, aim); fov = ease(fov, 46, 3, dt); cam.position.copy(pos); cam.lookAt(aim); }
+      else if (shot.kind === 'hood') { const q = c.model.root.quaternion; pos.set(0, box.y0 + (box.y1 - box.y0) * (box.y1 > 1.8 ? 0.6 : box.y1 < 1.35 ? 0.83 : 0.76), box.y1 > 1.8 ? box.z1 + 0.06 : box.z1 * (box.y1 < 1.35 ? 0.5 : 0.42)).applyQuaternion(q).add(tmp.set(v.x, v.y, v.z)); cam.up.set(0, 1, 0).applyQuaternion(q); aim.set(0, -0.05, 1).applyQuaternion(q).multiplyScalar(20).add(pos); fov = ease(fov, 60 + Math.min(12, sp * 0.18), 3, dt); cam.position.copy(pos); cam.lookAt(aim); }
+      else { const d = 4.2 - box.z0 + Math.max(0, tall(c) - 1.3) * 1.8 + Math.min(1.2, sp * 0.014); pos.copy(spot(c, 0, tmp)).addScaledVector(dir, -d); pos.y = v.y + 1.6 + Math.max(0, tall(c) - 1.3) * 1.2; inside(pos); spot(c, 0.75 + Math.max(0, tall(c) - 1.3) * 0.6, aim).addScaledVector(dir, 5); fov = ease(fov, 50 + Math.min(10, sp * 0.13), 2, dt); cam.position.copy(pos); cam.lookAt(aim); }
+    }
+    cam.fov = fov; cam.updateProjectionMatrix(); snap = false; focus.copy(shot.kind === 'grid' || shot.kind === 'lights' ? tmp.copy(cam.position).lerp(aim, 0.5) : spot(c, 0, tmp));
+    return { car: c, focus, cut, kind: shot.kind, zoom: Math.tan(cam.fov * Math.PI / 360) / 0.55 };
+  }
+  return { update, sites, finish, start(list) { cars = list; air = {}; shot = lastSite = pair = null; last = []; age = 0; snap = true; grid = Math.max(20, ...list.map((c) => -wrap(c.loc.s))); }, stop() { cars = []; shot = null; }, resize(a) { aspect = a; }, get shot() { return shot; }, get age() { return age; }, force(kind, site) { forced = kind ? { kind, site } : null; shot = null; } };
+}

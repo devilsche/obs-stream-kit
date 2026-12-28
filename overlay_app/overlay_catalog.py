@@ -439,6 +439,22 @@ EFFECT_META = {
         {"key": "glow", "label": "Underglow", "type": "select", "default": "1", "options": [["1", "On"], ["0", "Off"]],
          "tooltip": "Soft neon light under the car in your theme's accent color"},
     ]},
+    # Race live (race/js/live.js): Übertragung des neuen Rennspiels; Befehle gehen an /api/race/gp, nicht an fx/commands.py
+    "race-live.html": {"domain": "race", "size": "1920×1080", "feature": "race-beta", "switches": [
+        {"key": "mode", "label": "Show", "type": "select", "default": "full",
+         "options": [["full", "TV broadcast (3D race full screen)"], ["panel", "Panels only (you show your own game window)"]],
+         "tooltip": "The source stays invisible until a room is open. Panels only: lobby, standings and results without 3D graphics"},
+        {"key": "side", "label": "Panel side", "type": "select", "default": "left", "options": [["left", "Left"], ["right", "Right"]],
+         "tooltip": "Where lobby and standings sit"},
+        {"key": "gfx", "label": "Graphics", "type": "select", "default": "mid", "options": [["low", "Low"], ["mid", "Medium"], ["high", "High"]],
+         "tooltip": "Only for the TV broadcast. The race runs on the streaming PC, choose Low if OBS drops frames"},
+        {"key": "cam", "label": "Camera follows", "type": "select", "default": "auto", "options": [["auto", "Closest battle"], ["leader", "Leader"], ["host", "Streamer"]],
+         "tooltip": "Which car the broadcast shows"},
+        {"key": "sound", "label": "Sound", "type": "select", "default": "0", "options": [["0", "Off"], ["1", "On"]],
+         "tooltip": "Engine and crash sounds of the broadcast"},
+        {"key": "volume", "label": "Volume", "type": "select", "default": "0.5", "options": [["0.2", "20 %"], ["0.35", "35 %"], ["0.5", "50 %"], ["0.7", "70 %"], ["1", "100 %"]],
+         "tooltip": "Only with sound on"},
+    ]},
     # Car Race (js/car-race.js): Fenster 16:9, Standard 640×360 (bis 960×540); Befehle/Knöpfe folgen mit dem Podest.
     # Nachlauf nach dem Sieger gibt der Server vor (fest 15 s); ?finish= wirkt nur in der Vorschau.
     # Befehle/Knöpfe gehen an /api/fx/car-race (eigener Endpoint, nicht fx/commands.py).
@@ -1356,6 +1372,7 @@ def list_dir_sources(root: str, subdir: str, size: str = "1920×1080",
                     "commands": meta.get("commands", []),
                     "controls": meta.get("controls", []),
                     "preview_query": meta.get("preview_query", ""),
+                    "feature": meta.get("feature"),
                     "domain": meta.get("domain") or (SOURCE_FEATURE.get(fn) if subdir == "effects" else None)
                               or DEFAULT_EFFECT_DOMAIN,
                     "live": _live_keys(subdir, key, meta.get("switches", []))})

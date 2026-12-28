@@ -34,3 +34,8 @@
 }
 @media (max-width: 700px) { .lobby > .room { flex: none; min-height: 0; } .lobby .host .row { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) { .lobby th, .lobby td { padding: 9px 8px; } }
+/* Garage (race/js/shop.js) */
+#shop .purse { margin-bottom: 6px; font-size: 20px; font-weight: 700; color: #ffd04a; }
+#shop .note[role=status] { min-height: 22px; color: #ffd04a; }
+#shop .table { max-height: 46vh; }
+#shop td .btn { min-height: 36px; padding: 4px 16px; }

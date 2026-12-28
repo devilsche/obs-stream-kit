@@ -1,8 +1,9 @@
 /* Race (Prototyp) – misst das Fahrverhalten ohne Browser: node scripts/check_race.mjs [data/race]
+ * Andere Strecke: TRACK=coast node scripts/check_race.mjs [data/race] [id|hit|steer|damage|field|edge]
  * Beschleunigung, Bremsweg, Kurvengrip, Runde eines Gegners, Rempler nach Masse, Planke, Speicher. */
 import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { build, HALF } from '../race/js/track.js';
+import { build, HALF, known } from '../race/js/track.js';
 import { createWorld, DT } from '../race/js/physics.js';
 import { createDriver, ideal } from '../race/js/ai.js';
 import { SPECS } from '../race/js/specs.js';
@@ -10,11 +11,11 @@ const root = new URL('../race/vendor/', import.meta.url), init = (await import(n
 const J = await init({ wasmBinary: readFileSync(new URL('jolt-physics.wasm.wasm', root)) });
 const dir = process.argv[2] || new URL('../data/race', import.meta.url).pathname;
 const dims = (id) => { const b = readFileSync(`${dir}/${id}.glb`), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); return j.scenes[0].extras; };
-const T = build(); let bad = 0; const ok = (n, c, t) => { if (!c) bad++; console.log((c ? 'ok    ' : 'FEHLER') + ' ' + n + ': ' + t); };
+const TRACK = process.env.TRACK || 'forest'; if (!known(TRACK)) throw new Error('Strecke unbekannt: ' + TRACK); const T = build(TRACK); let bad = 0; const ok = (n, c, t) => { if (!c) bad++; console.log((c ? 'ok    ' : 'FEHLER') + ' ' + n + ': ' + t); };
 const run = (W, s, f) => { for (let t = 0; t < s; t += DT) { if (f && f(t) === false) return t; W.tick(); } return s; };
-const IDS = Object.keys(SPECS).filter((id) => existsSync(`${dir}/${id}.glb`)), D = Object.fromEntries(IDS.map((id) => [id, dims(id)])), T100 = { t1: [7, 11.5], t2: [7, 11.5], t3: [7, 11.5], sprinter: [7, 11.5], fhr: [4.6, 7.5], naftal: [6, 9.5], ct680: [6, 10.5], ural: [6, 10.5], m3: [5, 7.6], sf90: [2, 3.4], e190: [5.5, 8], b2002: [6, 8.8], stang: [4.8, 7.4], mach1: [4.8, 7.4], vette: [3.6, 5.4], e92: [4.2, 5.6], c911: [3.4, 5.2], m2: [3.7, 5.2], p918: [2.2, 3.4], f849: [2, 3.3] }, only = process.argv[3];
+const IDS = Object.keys(SPECS).filter((id) => existsSync(`${dir}/${id}.glb`)), D = Object.fromEntries(IDS.map((id) => [id, dims(id)])), T100 = { t1: [7, 11.5], t2: [7, 11.5], t3: [7, 11.5], sprinter: [7, 11.5], idbuzz: [6, 10], daily: [7, 11.5], xf95: [6, 10.5], fhr: [4.6, 7.5], naftal: [6, 9.5], ct680: [6, 10.5], ural: [6, 10.5], m3: [5, 7.6], sf90: [2, 3.4], e190: [5.5, 8], b2002: [6, 8.8], s30: [5.6, 8], capri: [4.8, 7.5], firebird: [4.8, 7.2], charger: [4.8, 7.2], stang: [4.8, 7.4], mach1: [4.8, 7.4], vette: [3.6, 5.4], e92: [4.2, 5.6], c911: [3.4, 5.2], m2: [3.7, 5.2], golf1: [4.2, 6.4], e36: [3.8, 5.6], civic: [4.2, 6.6], s180: [3.8, 5.6], t1low: [4.2, 6.6], moon: [4, 6.4], z350: [3.8, 5.6], p918: [2.2, 3.4], f849: [2, 3.3], g81: [3.1, 4.6], r35: [2.8, 4.4], one1: [2.3, 3.8], revuelto: [2, 3.4], f40: [2.6, 4.6] }, only = process.argv[3];
 // Ohne Auswahl läuft jeder Teil in einem eigenen Prozess: die Physik gibt ihren Speicher je Welt nicht zurück
-if (!only) { let n = 0; for (const p of [...IDS, 'hit', 'steer', 'damage', 'field']) if (spawnSync(process.execPath, [process.argv[1], dir, p], { stdio: 'inherit' }).status) n++; console.log(n ? n + ' Teile mit Fehlern' : 'alle Teile in Ordnung'); process.exit(n ? 1 : 0); }
+if (!only) { let n = 0; for (const p of [...IDS, 'hit', 'steer', 'damage', 'field', 'edge']) if (spawnSync(process.execPath, [process.argv[1], dir, p], { stdio: 'inherit' }).status) n++; console.log(n ? n + ' Teile mit Fehlern' : 'alle Teile in Ordnung'); process.exit(n ? 1 : 0); }
 for (const id of IDS) {
   if (only && only !== id) continue; const sp = SPECS[id];
   { // stehen, beschleunigen, bremsen auf der Zielgeraden
@@ -31,8 +32,8 @@ for (const id of IDS) {
   }
   { // Runde allein
     const W = createWorld(J, T), c = W.add(sp, D[id], { i: T.N - 6, q: 0 }), dr = createDriver(T, c, 1, 0.3); run(W, 0.5); c.held = false; let laps = 0, last = c.loc.s, t0 = 0, best = 0, out = 0, vm = 0, vn = 99, beta = 0, tilt = 1, low = 0, on = 0;
-    run(W, 240, (t) => { dr(DT, W.cars); if (last > T.length * 0.9 && c.loc.s < T.length * 0.1) { laps++; if (laps === 2) best = t - t0; t0 = t; } last = c.loc.s; if (laps === 1) { if (Math.abs(c.loc.q) > HALF + 0.6) out += DT; vm = Math.max(vm, c.fwd); vn = Math.min(vn, c.fwd); beta = Math.max(beta, Math.abs(c.beta)); tilt = Math.min(tilt, c.uy); if (c.gas > 0.6) { on += DT; if (c.rpm < sp.rpm[1] * 0.42) low += DT; } } return laps < 2; });
-    let ref = 0; for (const v of ideal(T, sp).v) ref += T.ds / v; ok(id + ' Runde', best > 0 && out < 2, `${best.toFixed(2)} s (Rechnung ${ref.toFixed(1)}), neben der Bahn ${out.toFixed(1)} s, ${(vn * 3.6).toFixed(0)}–${(vm * 3.6).toFixed(0)} km/h, Driftwinkel ${(beta * 57.3).toFixed(0)}°, Hits ${W.hits.length}`); ok(id + ' Schaltung', on > 5 && low / on < 0.12, `${(low / on * 100).toFixed(0)} % der Zeit am Gas mit zu niedriger Drehzahl`);
+    run(W, 240 * Math.max(1, T.length / 3000), (t) => { dr(DT, W.cars); if (last > T.length * 0.9 && c.loc.s < T.length * 0.1) { laps++; if (laps === 2) best = t - t0; t0 = t; } last = c.loc.s; if (laps === 1) { if (Math.abs(c.loc.q) > HALF + 0.6) out += DT; vm = Math.max(vm, c.fwd); vn = Math.min(vn, c.fwd); beta = Math.max(beta, Math.abs(c.beta)); tilt = Math.min(tilt, c.uy); if (c.gas > 0.6) { on += DT; if (c.rpm < sp.rpm[1] * 0.42) low += DT; } } return laps < 2; });
+    let ref = 0; for (const v of ideal(T, sp).v) ref += T.ds / v; ok(id + ' Runde', best > 0 && out < 2, `${best.toFixed(2)} s (Rechnung ${ref.toFixed(1)}), neben der Bahn ${out.toFixed(1)} s, ${(vn * 3.6).toFixed(0)}–${(vm * 3.6).toFixed(0)} km/h, Driftwinkel ${(beta * 57.3).toFixed(0)}°, Hits ${W.hits.length}`); ok(id + ' Schaltung', on > 5 && (low / on < 0.12 || sp.gears.length < 2), `${(low / on * 100).toFixed(0)} % der Zeit am Gas mit zu niedriger Drehzahl`);
   }
 }
 if (!only || only === 'hit') {
@@ -53,7 +54,8 @@ if (!only || only === 'hit') { // zwanzigmal Autos anlegen und entfernen: der Sp
 }
 if (!only || only === 'steer') { // Lenken bei Tempo: die Räder dürfen nie gegen die gehaltene Taste stehen; Reifenstapel halten auf
   for (const [id, v] of [['m3', 30], ['sf90', 45], ['sf90', 55]]) {
-    const W = createWorld(J, T), c = W.add(SPECS[id], D[id], { i: T.N - 30, q: -2 }); c.held = false; const X = new J.Vec3(c.fx * v, 0, c.fz * v); c.body.SetLinearVelocity(X); J.destroy(X); c.wheels.forEach((w, n) => w.SetAngularVelocity(v / D[id].wheels[['FL', 'FR', 'RL', 'RR'][n]].r));
+    const F = build('forest'), W = createWorld(J, F), c = W.add(SPECS[id], D[id], { i: F.N - 30, q: -2 });   // braucht die breite Gerade des Waldes, am Hafen steht die Planke näher
+    c.held = false; const X = new J.Vec3(c.fx * v, 0, c.fz * v); c.body.SetLinearVelocity(X); J.destroy(X); c.wheels.forEach((w, n) => w.SetAngularVelocity(v / D[id].wheels[['FL', 'FR', 'RL', 'RR'][n]].r));
     let s = 0, low = 9, h0 = null, g = 0, n = 0, be = 0; run(W, 1.3, (t) => { s = Math.min(1, s + 3.8 * DT); c.input = { throttle: 0.35, brake: 0, steer: s, hand: 0 }; if (t > 0.1) low = Math.min(low, c.steer, c.cur.steer); be = Math.max(be, Math.abs(c.beta)); const h = Math.atan2(c.cur.vx, c.cur.vz); if (t > 0.5) { g += (h0 - h) / DT * c.speed / 9.81; n++; } h0 = h; });
     ok(`${id} Lenken ${(v * 3.6).toFixed(0)}`, low > 0.01 && g / n > SPECS[id].grip * 0.85, `kleinster Ausschlag ${(low * 57.3).toFixed(1)}°, Querkraft ${(g / n).toFixed(2)} g, Schwimmwinkel bis ${(be * 57.3).toFixed(0)}°`);
   }
@@ -70,5 +72,15 @@ if (!only || only === 'field') { // Rennen zu viert, zwei Minuten
   const W = createWorld(J, T), cs = [0, 1, 2, 3, 4, 5].map((n) => W.add(SPECS.sf90, D.sf90, { i: T.N - 6 - n * 5, q: n % 2 ? 2.6 : -2.6 })), dr = cs.map((c, n) => createDriver(T, c, 1 - n * 0.12, n)); run(W, 0.5); cs.forEach((c) => c.held = false); W.hits.length = 0; let big = 0, cc = 0, sep = 0; const f0 = W.free(), t0 = Date.now(); let prog = cs.map(() => 0), last = cs.map((c) => c.loc.s);
   let wr = 0; run(W, 90, () => { dr.forEach((d) => d(DT, W.cars)); for (const c of cs) if (c.dmg.wreck) { wr++; c.repair(); c.place(c.loc.i, 0); } cs.forEach((c, n) => { let d = c.loc.s - last[n]; if (d < -T.length / 2) d += T.length; if (d > T.length / 2) d -= T.length; prog[n] += d; last[n] = c.loc.s; }); for (const h of W.hits) { if (h.a && h.b) cc++; big = Math.max(big, h.v); } W.hits.length = 0; });
   const ms = (Date.now() - t0) / (90 / DT); ok('Feld aus 6', prog.every((p) => p > 2000) && ms < 1.5, `Weg ${prog.map((p) => p.toFixed(0)).join('/')} m, Totalschäden ${wr}, Auto-Kontakte ${cc} Schritte, stärkster ${(big * 3.6).toFixed(0)} km/h, ${ms.toFixed(3)} ms je Schritt, Speicher ${((f0 - W.free()) / 1024).toFixed(0)} KB gewachsen`);
+}
+if (!only || only === 'edge') { // Ränder: gemischtes volles Feld eine Runde, steile Einschläge an der ganzen Strecke, Rücksetzen überall
+  const kinds = ['fhr', 'ural', 't1', 'sprinter', 'sf90', 'm3', 'b2002', 'idbuzz'].filter((id) => D[id]);
+  { const W = createWorld(J, T), cs = kinds.map((id, n) => W.add(SPECS[id], D[id], { i: Math.floor(T.N - 8 - n * 7), q: n % 2 ? 2.6 : -2.6 })), dr = cs.map((c, n) => createDriver(T, c, 0.95, n)), prog = cs.map(() => 0), last = cs.map((c) => c.loc.s); let out = 0, low = 9, wr = 0, resets = 0; cs.forEach((c) => { c.onReset = () => resets++; }); run(W, 0.5); cs.forEach((c) => { c.held = false; });
+    run(W, 260, () => { dr.forEach((d) => d(DT, W.cars)); cs.forEach((c, n) => { if (c.dmg.wreck) { wr++; c.repair(); c.place(c.loc.i, 0); } let d = c.loc.s - last[n]; if (d < -T.length / 2) d += T.length; if (d > T.length / 2) d -= T.length; prog[n] += d; last[n] = c.loc.s; out = Math.max(out, Math.abs(c.loc.q) - T.rail(c.loc.i, c.loc.q < 0 ? -1 : 1)); low = Math.min(low, c.cur.y - c.loc.y); }); });
+    ok('Gemischtes Feld', prog.every((p) => p > T.length) && out < 0.6 && low > -1, `${kinds.join('/')} ${prog.map((p) => (p / T.length).toFixed(2)).join('/')} Runden, weitester Punkt zur Planke ${out.toFixed(2)} m, tiefster ${low.toFixed(2)} m, Totalschäden ${wr}, Rücksetzen ${resets}`); }
+  { let thru = 0, worst = -9, n = 0; for (const id of ['m3', 'fhr', 't1'].filter((k) => D[k])) { const W = createWorld(J, T); W.damage = 0; const c = W.add(SPECS[id], D[id], { i: 0, q: 0 }); run(W, 0.3);
+      for (let i = 0; i < T.N; i += 23) for (const sd of [-1, 1]) { c.place(i, 0); run(W, 0.05); c.held = false; const v = id === 'm3' ? 42 : 24, V = new J.Vec3(c.fx * v * 0.8 + c.rx * sd * v * 0.6, 0, c.fz * v * 0.8 + c.rz * sd * v * 0.6); c.body.SetLinearVelocity(V); J.destroy(V); run(W, 1.4); n++; const o = Math.abs(c.loc.q) - T.rail(c.loc.i, c.loc.q < 0 ? -1 : 1); worst = Math.max(worst, o); if (o > 0.6 || c.cur.y < c.loc.y - 1) { thru++; console.log('  durch', id, 'bei', (i * T.ds).toFixed(0), 'Seite', sd, o.toFixed(1), (c.cur.y - c.loc.y).toFixed(1)); } } }
+    ok('Ränder halten', !thru, `${n} Einschläge mit 37°, weiteste Mitte ${worst.toFixed(2)} m zur Planke, durchbrochen ${thru}`); }
+  { const W = createWorld(J, T), id = D.fhr ? 'fhr' : 'm3', c = W.add(SPECS[id], D[id], { i: 0, q: 0 }); let worst = 0, tilt = 1; for (let i = 0; i < T.N; i += 11) for (const q of [-4, 4]) { c.place(i, q); run(W, 0.35); worst = Math.max(worst, Math.abs(c.cur.y - T.surf(c.loc.i, c.loc.q))); tilt = Math.min(tilt, c.uy); } ok('Rücksetzen überall', worst < 0.35 && tilt > 0.95, `${id}: größte Abweichung in der Höhe ${(worst * 100).toFixed(0)} cm, Neigung ${tilt.toFixed(3)}`); }
 }
 console.log(bad ? bad + ' Fehler' : 'alles in Ordnung'); process.exit(bad ? 1 : 0);

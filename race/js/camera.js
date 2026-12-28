@@ -2,7 +2,7 @@
  *   createCamera({ cam, T, input, post, seat }) → { follow(me, dt), show(stage, body, t), next(), set(n), jolt(v), cut(), view, cockpit, back }
  * Lange und hohe Fahrzeuge: Abstand, Höhe und Blickpunkt folgen den Maßen des Modells; Spec-Feld cam: [d, h, a] übersteuert (Abstand hinter der Mitte, Höhe, Blickhöhe). */
 import * as THREE from 'three';
-import { clamp, still } from './core.js';
+import { clamp, ease, still } from './core.js';
 const VIEWS = [{ chase: 1 }, { chase: 1, far: 1 }, { hood: 1 }, { cockpit: 1 }], Y1 = new THREE.Vector3(0, 1, 0);
 
 // Verfolger: ein Pkw von 4,4 m Länge und 1,3 m Höhe steht 5,4 m vor der Kamera auf 1,75 m
@@ -10,7 +10,7 @@ export function chase(spec, box) { const tall = Math.max(0, box.y1 - 1.3), auto 
 
 export function createCamera({ cam, T, input, post, seat, view = 0 }) {
   const cp = new THREE.Vector3(), ct = new THREE.Vector3(), dirv = new THREE.Vector3(0, 0, 1), vd = new THREE.Vector3(), tmp = new THREE.Vector3(), up = new THREE.Vector3(), L0 = {}, blur = post.opts.blur;
-  let fov = 62, shake = 0, sq = 0, roll = 0, pushy = 0, ax = 0, lv = 0, snap = true, turnV = 0, turnH = 0, back = false, base = blur;
+  let fov = 62, shake = 0, sq = 0, roll = 0, pushy = 0, ax = 0, lv = 0, snap = true, turnV = 0, turnH = 0, back = false, base = blur; const into = { x: 0, v: 0 };   // Blick in die Kurve
 
   // Umschauen: weich zur Seite, der Rückblick schneidet hart um. Während des Schwenks zeichnet die Bewegungsunschärfe nicht, sonst verwischt das ganze Bild
   function around(dt, V) {
@@ -21,6 +21,7 @@ export function createCamera({ cam, T, input, post, seat, view = 0 }) {
   }
 
   function follow(me, dt) {
+    if (snap) { into.x = me.v.steer; into.v = 0; } else ease(into, me.v.steer, 6.5, dt);   // der Kopf folgt dem Lenken weich, nicht starr
     const v = me.v, V = VIEWS[view], b = me.model.tpl.box, sp = me.speed, q = me.model.root.quaternion, k = clamp(sp / 85, 0, 1.1);
     const acc = dt > 0 ? clamp((me.fwd - lv) / dt, -20, 14) : ax; lv = me.fwd; ax += (acc - ax) * Math.min(1, dt * 5); shake = Math.max(0, shake - dt * 2.6); sq += dt * (18 + sp * 0.5); around(dt, V);
     const rough = me.air ? 0 : me.surf.reduce((s, x) => s + [0, 0.5, 0.7, 1][x], 0) / me.surf.length * Math.min(1, sp / 18), am = still ? 0 : (shake * 0.05 + rough * 0.012 + k * k * 0.0012) * (V.cockpit ? 0.12 : V.hood ? 0.4 : 1), nx = (Math.sin(sq * 2.1) + Math.sin(sq * 3.7)) * am, ny = (Math.sin(sq * 2.9 + 1) + Math.cos(sq * 4.3)) * am;
@@ -29,7 +30,7 @@ export function createCamera({ cam, T, input, post, seat, view = 0 }) {
       cam.position.set(0, b.y0 + (b.y1 - b.y0) * 0.8, b.z0 - 0.06).applyQuaternion(q).add(tmp.set(v.x, v.y, v.z)); cam.up.set(0, 1, 0).applyQuaternion(q); cam.lookAt(tmp.set(0, -0.06, -1).applyQuaternion(q).multiplyScalar(20).add(cam.position)); f = 58;
     } else if (!V.chase) {
       tmp.set(...(V.cockpit ? me.spec.eye : (b.y1 > 1.8 ? [0, b.y0 + (b.y1 - b.y0) * 0.6, b.z1 + 0.06] : [0, b.y0 + (b.y1 - b.y0) * (b.y1 < 1.35 ? 0.83 : 0.76), b.z1 * (b.y1 < 1.35 ? 0.5 : 0.42)]))).applyQuaternion(q); cam.position.set(v.x, v.y, v.z).add(tmp); up.set(0, 1, 0).applyQuaternion(q);
-      tmp.set((V.cockpit ? -0.02 : 0) - Math.sin(v.steer) * (V.cockpit ? 0.55 : 0.25), (V.cockpit ? -0.13 : -0.05) - ax * 0.002, 1); if (turnV || turnH) { tmp.y += turnH; tmp.applyAxisAngle(Y1, -turnV); }
+      tmp.set((V.cockpit ? -0.02 : 0) - Math.sin(into.x) * (V.cockpit ? 0.55 : 0.25), (V.cockpit ? -0.13 : -0.05) - ax * 0.002, 1); if (turnV || turnH) { tmp.y += turnH; tmp.applyAxisAngle(Y1, -turnV); }
       tmp.applyQuaternion(q); cam.position.y += ny; cam.up.copy(up); cam.lookAt(tmp.multiplyScalar(20).add(cam.position)); f = V.cockpit ? 62 + k * 7 : 62 + k * 20;
     } else {
       const [d0, h0, a0] = chase(me.spec, b), d = V.far ? d0 * 1.52 : d0, h = V.far ? h0 * 1.55 : h0;

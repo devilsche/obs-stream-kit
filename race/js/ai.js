@@ -4,20 +4,21 @@
  *   level(T, spec, ref)               → Fahrdaten, mit denen spec etwa so schnell ist wie ref (gemischtes Feld)
  *   createDriver(T, car, skill, seed) → f(dt, cars), setzt car.input */
 import { line, HALF } from './track.js';
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), cache = new Map(), times = new Map(), mixed = new Map();
-const wide = (sp) => (sp.cls === 'truck' || sp.cls === 'bus' ? 0.35 : 0);   // breite Fahrzeuge halten mehr Abstand zum Rand
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), memo = new WeakMap(), of = (T) => { let m = memo.get(T); if (!m) memo.set(T, m = { cache: new Map(), times: new Map(), mixed: new Map() }); return m; };   // je Strecke eigene Werte
+const wide = (sp) => (sp.cls === 'truck' || sp.cls === 'bus' || sp.body === 'bus' ? 0.35 : 0);   // breite Fahrzeuge halten mehr Abstand zum Rand
 
 export function ideal(T, sp) {
+  const { cache } = of(T);
   if (!cache.has(sp)) {
-    const P = sp.power * 735 * 0.86, vmax = Math.min(95, sp.vmax || 95), calm = sp.cls === 'truck' || sp.cls === 'bus' ? 0.94 : 1;   // hoher Schwerpunkt: etwas Reserve in Kurven
+    const P = sp.power * 735 * 0.86, vmax = Math.min(95, sp.vmax || 95), calm = sp.cls === 'truck' || sp.cls === 'bus' || sp.body === 'bus' ? 0.94 : 1;   // hoher Schwerpunkt: etwas Reserve in Kurven
     cache.set(sp, line(T, sp.grip * 0.93 * calm, sp.aero / sp.mass / 9.81, (v) => Math.max(0.3, Math.min(sp.grip * 6.5, P / (sp.mass * Math.max(8, v))) - sp.drag * v * v / sp.mass), sp.grip * 7.6 * calm, vmax, 1.7 + wide(sp)));
   }
   return cache.get(sp);
 }
-export function lapTime(T, sp) { if (!times.has(sp)) { let t = 0; for (const v of ideal(T, sp).v) t += T.ds / v; times.set(sp, t); } return times.get(sp); }
+export function lapTime(T, sp) { const { times } = of(T); if (!times.has(sp)) { let t = 0; for (const v of ideal(T, sp).v) t += T.ds / v; times.set(sp, t); } return times.get(sp); }
 // Kleine Anpassung der Leistung (und ein Hauch Grip), damit ein BMW 2002 neben einem M3 mithält – nur für die KI, −34 bis +20 % Leistung, Grip ein Drittel davon
 export function level(T, sp, ref) {
-  if (!ref || sp === ref) return sp; if (!mixed.has(sp)) mixed.set(sp, new Map()); const by = mixed.get(sp); if (by.has(ref)) return by.get(ref);
+  const { cache, times, mixed } = of(T); if (!ref || sp === ref) return sp; if (!mixed.has(sp)) mixed.set(sp, new Map()); const by = mixed.get(sp); if (by.has(ref)) return by.get(ref);
   const goal = lapTime(T, ref); let best = sp, d0 = Math.abs(lapTime(T, sp) - goal);
   if (d0 / goal > 0.004) for (let f = 0.66; f < 1.201; f += 0.02) { const s = { ...sp, power: sp.power * f, torque: sp.torque * f, grip: sp.grip * (1 + (f - 1) * 0.35) }, d = Math.abs(lapTime(T, s) - goal); cache.delete(s); times.delete(s); if (d < d0) { d0 = d; best = s; } }
   by.set(ref, best); return best;

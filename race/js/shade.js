@@ -1,7 +1,7 @@
 /* Race – Schatten bis zum Horizont. Die nahe Schattenkarte (scharf, folgt dem Auto) reicht rund 60 m; dahinter übernimmt
  * eine zweite, einmal beim Laden gerechnete Karte der ganzen Strecke. Überblendet wird am Rand der nahen Karte, deshalb
  * taucht kein Baumschatten plötzlich auf.
- *   patch(SUN)                  einmal vor dem ersten Bild: erweitert die Licht-Bausteine von three.js, dazu Dunst mit Sonnenseite und gezähmte Glanzpunkte
+ *   patch(SUN, warm, tube)                  einmal vor dem ersten Bild: erweitert die Licht-Bausteine von three.js, dazu Dunst mit Sonnenseite und gezähmte Glanzpunkte
  *   haze(SUN)                   GLSL: vec3 haze(Dunstfarbe, Blickrichtung im Kameraraum) für eigene Shader
  *   shade(mat)                  Material nutzt die Fernkarte mit
  *   FAR = { farMap, farM, farN } Uniforms (auch für eigene Shader; FARLIT = GLSL-Funktion farLit(Weltpunkt) → 0..1)
@@ -9,14 +9,27 @@
 import * as THREE from 'three';
 export const FAR = { farMap: { value: null }, farM: { value: new THREE.Matrix4() }, farN: { value: new THREE.Matrix4() } };
 export const FARLIT = 'uniform highp sampler2DShadow farMap; uniform mat4 farM; float farLit(vec3 p){ vec3 c = (farM * vec4(p, 1.)).xyz; if (min(c.x, c.y) < 0. || max(c.x, c.y) > 1.) return 1.; return texture(farMap, vec3(c.xy, c.z - .0015)); }\n';
-export const haze = (S) => `vec3 haze(vec3 f, vec3 v){ vec3 s = normalize((viewMatrix * vec4(${S.x.toFixed(4)}, 0., ${S.z.toFixed(4)}, 0.)).xyz); float k = max(dot(normalize(v), s), 0.); return mix(f, vec3(.86, .74, .58), .62 * k * k * k); }\n`;
+export const haze = (S, warm = '.86, .74, .58') => `vec3 haze(vec3 f, vec3 v){ vec3 s = normalize((viewMatrix * vec4(${S.x.toFixed(4)}, 0., ${S.z.toFixed(4)}, 0.)).xyz); float k = max(dot(normalize(v), s), 0.); return mix(f, vec3(${warm}), .62 * k * k * k); }\n`;
 let done = false;
-export function patch(S) {
+export function patch(S, warm, tube) {
   if (done) return; done = true; const C = THREE.ShaderChunk;
   C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogV;\n#endif'; C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogV = mvPosition.xyz;\n#endif';
-  C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogV;') + '\n#ifdef USE_FOG\n' + haze(S) + '#endif'; C.fog_fragment = C.fog_fragment.replace(/mix\( gl_FragColor\.rgb, fogColor, fogFactor \)/, 'mix( gl_FragColor.rgb, haze( fogColor, vFogV ), fogFactor )');
+  C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogV;') + '\n#ifdef USE_FOG\n' + haze(S, warm) + '#endif'; C.fog_fragment = C.fog_fragment.replace(/mix\( gl_FragColor\.rgb, fogColor, fogFactor \)/, 'mix( gl_FragColor.rgb, haze( fogColor, vFogV ), fogFactor )');
   // Sonnenglanz auf Lack und Chrom: Helligkeit läuft weich gegen eine Obergrenze, sonst bläht der Leuchteffekt jeden Punkt zum Stern auf
   C.opaque_fragment += '\n{ float gl = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); if (gl > 1.6) gl_FragColor.rgb *= (1.6 + 1.5 * (1. - exp(-(gl - 1.6) / 1.5))) / gl; }';
+  // Tunnel: Himmelslicht und Spiegelungen fallen weg, dafür Lampen in festem Abstand; gilt für alles, auch für Autos und Cockpit
+  if (tube) { const f = (x) => x.toFixed(5), t = tube;
+    C.lights_pars_begin += `\nfloat tubeIn(vec3 p, out float u){ vec2 d = p.xz - vec2(${f(t.x)}, ${f(t.z)}); float r = length(d) - ${f(t.r)}; u = 0.; if (abs(r) > ${f(t.hw)}) return 0.; float a = atan(d.y, d.x); a += a < 0. ? 6.2831853 : 0.; u = (a - ${f(t.a0)}) * ${f(t.r)}; float l = ${f((t.a1 - t.a0) * t.r)}, y = p.y - mix(${f(t.y0)}, ${f(t.y1)}, u / l); if (u < 0. || u > l || y < -2. || y > ${f(t.top)}) return 0.; float e = min(u, l - u); return 1. - .5 * exp(-e / 4.) - .5 * exp(-e / 13.); }\n`;
+    C.lights_fragment_maps += `
+#if defined( RE_IndirectDiffuse ) && defined( USE_ENVMAP ) && defined( STANDARD )
+{ float tu; vec3 tp = cameraPosition + (vec4(-vViewPosition, 0.) * viewMatrix).xyz; float tk = tubeIn(tp, tu); if (tk > 0.) { vec3 tn = (vec4(normal, 0.) * viewMatrix).xyz; float q = (fract(tu / ${f(t.lamp)}) - .5) * ${f(t.lamp)}, pool = exp(-q * q / 13.), up = tn.y * .5 + .5; vec3 L = vec3(1., .70, .40);
+  irradiance = mix(irradiance, L * (.95 + 1.7 * pool) * (.38 + 2.2 * up * up), tk);
+  vec3 rd = (vec4(reflect(-geometryViewDir, normal), 0.) * viewMatrix).xyz; float hit = rd.y > .06 ? smoothstep(1.6, .4, abs(fract((tu + rd.x * 0. + dot(rd.xz, normalize(vec2(-(tp.z - ${f(t.z)}), tp.x - ${f(t.x)}))) / rd.y * 5.6) / ${f(t.lamp)}) - .5) * ${f(t.lamp)} - 0.) : 0.; radiance = mix(radiance, L * (.10 + .16 * max(rd.y, 0.) + 1.5 * hit * smoothstep(.06, .4, rd.y) * (1. - material.roughness * .8)), tk);
+  #ifdef USE_CLEARCOAT
+    clearcoatRadiance = mix(clearcoatRadiance, L * (.08 + .12 * max(rd.y, 0.) + 2.6 * hit * smoothstep(.06, .3, rd.y)), tk);
+  #endif
+} }
+#endif`; }
   const a = 'getShadow( directionalShadowMap[ i ],', i = C.lights_fragment_begin.indexOf(a); if (i < 0) throw new Error('Schatten-Baustein nicht gefunden');
   const e = C.lights_fragment_begin.indexOf(') : 1.0;', i); C.lights_fragment_begin = C.lights_fragment_begin.slice(0, i) + 'farMix( vDirectionalShadowCoord[ i ], ' + C.lights_fragment_begin.slice(i, e) + ')' + C.lights_fragment_begin.slice(e);
   C.shadowmap_pars_fragment += `

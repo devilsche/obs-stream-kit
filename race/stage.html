@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Race broadcast stage</title>
+  <!-- 3D-Teil der OBS-Übertragung: läuft in einem Rahmen von effects/race-live.html (race/js/live.js) und wird mit ihm wieder weggeworfen -->
+  <link rel="stylesheet" href="stage.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body>
+  <canvas id="view" aria-hidden="true"></canvas>
+  <canvas id="tags" aria-hidden="true"></canvas>
+  <script type="module" src="js/stage.js"></script>
+</body>
+</html>

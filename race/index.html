@@ -12,6 +12,7 @@
   <main>
     <h1 class="sr">Race</h1>
     <canvas id="view" tabindex="-1" aria-label="Race view"></canvas>
+    <canvas id="tags" aria-hidden="true"></canvas>
 
     <div id="hud" hidden>
       <div class="box pos"><span class="lab">Position</span><strong id="hPos">1</strong><span id="hOf">/ 4</span><ol id="hField"></ol></div>
@@ -25,9 +26,9 @@
 
     <form id="menu" class="menu">
       <header class="head">
-        <div class="track"><h2>Forest circuit</h2><p id="trackInfo"></p></div>
+        <div class="track"><h2 id="trackName">Track</h2><p id="trackInfo"></p><button type="button" class="btn" id="bTrack" aria-haspopup="dialog">Change track</button></div>
         <fieldset class="classes"><legend class="sr">Vehicle class</legend><div id="classes"></div></fieldset>
-        <div class="tools"><div id="mp"></div><button type="button" class="btn bControls">Controls</button><button type="button" class="btn bSettings">Settings</button></div>
+        <div class="tools"><div id="mp"></div><button type="button" class="btn" id="bViewer" aria-pressed="false">Viewer</button><button type="button" class="btn bControls">Controls</button><button type="button" class="btn bSettings">Settings</button></div>
       </header>
 
       <section class="side left" aria-label="Vehicle">
@@ -39,9 +40,20 @@
         <fieldset><legend>Driver</legend>
           <div class="crew" id="who"></div>
           <label class="tick"><input type="checkbox" id="stick"> Duck sticker on the bonnet</label>
+          <label class="field">Design <select id="deco"></select></label>
           <label class="field" id="outfitRow" hidden>Duck outfit <select id="outfit"></select></label>
         </fieldset>
-        <fieldset><legend>Race</legend>
+        <fieldset id="fView" hidden><legend>Viewer</legend>
+          <div class="views" id="vwViews" role="group" aria-label="Camera"><button type="button" class="btn" value="orbit">Turntable</button><button type="button" class="btn" value="front">Front</button><button type="button" class="btn" value="side">Side</button><button type="button" class="btn" value="rear">Rear</button><button type="button" class="btn" value="top">Top</button><button type="button" class="btn" value="inside">Inside</button><button type="button" class="btn" value="fwheel">Front wheel</button><button type="button" class="btn" value="rwheel">Rear wheel</button></div>
+          <label class="field">Steering <input type="range" id="vwSteer" min="-100" max="100" value="0" step="5"></label>
+          <button type="button" class="btn small" id="vwZero">Straighten wheels</button>
+          <label class="tick"><input type="checkbox" id="vwSpin"> Spin the wheels</label>
+          <label class="tick"><input type="checkbox" id="vwTurn" checked> Turn slowly</label>
+          <div id="vwNotes" hidden><label class="field">Note for this vehicle <textarea id="vwNote" rows="3" maxlength="1000"></textarea></label><button type="button" class="btn small" id="vwSave">Save note</button><p id="vwSaid" class="note" role="status"></p></div>
+          <p class="note">Drag to turn, scroll to zoom.</p>
+          <button type="button" class="btn small" id="vwHide" aria-keyshortcuts="h">Hide panels (H)</button>
+        </fieldset>
+        <fieldset id="fRace"><legend>Race</legend>
           <div class="row">
             <label class="field">Opponents <select id="opp"><option value="0">None</option><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></label>
             <label class="field">Laps <select id="laps"><option>1</option><option selected>3</option><option>5</option><option>10</option></select></label>
@@ -58,6 +70,8 @@
       </footer>
     </form>
 
+    <button type="button" class="btn" id="vwShow" hidden>Show panels (H)</button>
+
     <div id="loading" class="loading" role="status" hidden><p>Loading vehicles</p><progress aria-label="Loading"></progress></div>
 
     <section id="results" class="results" aria-labelledby="rTitle" hidden>
@@ -65,6 +79,12 @@
       <div class="table"><table><thead><tr><th scope="col">Pos.</th><th scope="col">Driver</th><th scope="col">Vehicle</th><th scope="col" class="n">Time</th><th scope="col" class="n">Gap</th><th scope="col" class="n">Best lap</th></tr></thead><tbody id="rRows"></tbody></table></div>
       <div class="acts"><button type="button" class="btn gold" id="rAgain">Race again</button><button type="button" class="btn" id="rMenu">Back to menu</button></div>
     </section>
+
+    <dialog id="tracks" class="box-d wide" aria-labelledby="tTitle">
+      <h2 id="tTitle">Choose a track</h2><p class="note">The page reloads when you pick another track.</p>
+      <ul id="trackList" class="tcards"></ul>
+      <div class="acts"><button type="button" class="btn shut">Cancel</button></div>
+    </dialog>
 
     <dialog id="pause" class="box-d" aria-labelledby="pTitle">
       <h2 id="pTitle">Paused</h2><p id="pNote" hidden>The race keeps running.</p>
@@ -75,6 +95,7 @@
       <h2 id="sTitle">Settings</h2>
       <label class="field">Volume <input id="vol" type="range" min="0" max="100" value="60"></label>
       <label class="field">Motion blur <input id="blur" type="range" min="0" max="100" value="60"></label>
+      <label class="field">Driver names above vehicles <select id="names"><option value="1" selected>On</option><option value="0">Off</option></select></label>
       <label class="field">Graphics <select id="gfx" aria-describedby="gfxNote"><option value="low">Low</option><option value="mid">Medium</option><option value="high" selected>High</option></select></label>
       <p class="note" id="gfxNote">Changing graphics reloads the page and ends a running race.</p>
       <div class="acts"><button type="button" class="btn gold shut">Done</button></div>

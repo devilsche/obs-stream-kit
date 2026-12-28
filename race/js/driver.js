@@ -114,17 +114,36 @@ function wing(mat, R) {
       for (let j = 0; j <= n; j++) { const f = j / n * Math.PI * 2, x = Math.cos(f), y = Math.sin(f), l = x * wd + (x > 0 ? x * x * fe : 0), q = (i * (n + 1) + j) * 3; pos[q] = c.x + w.x * l + k.x * y * th; pos[q + 1] = c.y + w.y * l + k.y * y * th; pos[q + 2] = c.z + w.z * l + k.z * y * th; } }
     g.attributes.position.needsUpdate = true; g.computeVertexNormals(); } };
 }
+// Platz um den Fahrer aus dem Modell messen (Autoachsen, Meter): Dach, Tür (sd = Seite: 1 Linkslenker, −1 Rechtslenker), Sitzfläche und die Lehne je Höhe
+const ROOM = new WeakMap(), mid = (a, f = 0.5) => { a.sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * f))] : null; };
+function room(tpl, E) {
+  if (ROOM.has(tpl)) return ROOM.get(tpl); const T = [], lod = tpl.scene.getObjectByName('lod0') || tpl.scene, a = V(), b = V(), c = V(), h = V(), ray = new THREE.Ray(), I0 = new THREE.Matrix4(), sd = E.x < 0 ? -1 : 1, near = new THREE.Box3(V([E.x - 0.5, E.y - 1, E.z - 0.7]), V([E.x + 0.5, E.y + 0.5, E.z + 0.4])), bb = new THREE.Box3(); tpl.scene.updateMatrixWorld(true);
+  lod.traverse((o) => { if (!o.isMesh || !(/^body/.test(o.name) || /^body/.test(o.parent.name)) || /glass|clear/.test(o.material.userData.role || '')) return; const M = o.userData.flat ? I0 : o.matrixWorld, p = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : p.count, g = (v, i) => v.fromBufferAttribute(p, I ? I.getX(i) : i).applyMatrix4(M); for (let i = 0; i < n; i += 3) { g(a, i); g(b, i + 1); g(c, i + 2); bb.makeEmpty().expandByPoint(a).expandByPoint(b).expandByPoint(c); if (bb.intersectsBox(near)) T.push([a.clone(), b.clone(), c.clone()]); } });
+  const cast = (x, y, z, d) => { ray.origin.set(x, y, z); ray.direction.set(...d); let t = 9; for (const q of T) if (ray.intersectTriangle(q[0], q[1], q[2], false, h)) t = Math.min(t, h.distanceTo(ray.origin)); return t; };
+  const grid = (xs, ys, zs, d, max) => xs.flatMap((x) => ys.flatMap((y) => zs.map((z) => cast(E.x + x, E.y + y, E.z + z, d)))).filter((t) => t < max), W = [-0.1, -0.03, 0.04, 0.11];
+  const roof = E.y + Math.max(0.13, mid(grid(W, [0.02], [-0.16, -0.08, 0, 0.08], [0, 1, 0], 0.6), 0.2) ?? 0.3) + 0.02, seat = E.y - 0.3 - Math.max(0.24, mid(grid(W, [-0.3], [0, 0.08, 0.16], [0, -1, 0], 0.7)) ?? 0.42), door = Math.abs(E.x) + Math.max(0.2, mid(grid([0], [-0.45, -0.3, -0.15], [-0.15, 0, 0.12], [sd, 0, 0], 0.6), 0.25) ?? 0.35), back = [];
+  for (let k = 0; k < 24; k++) { const y = 0.2 - k * 0.05; back.push(E.y + y > roof - 0.02 || E.y + y < seat + 0.06 ? null : mid(grid(W, [y], [0], [0, 0, -1], 0.7))); }
+  // Lücken und Ausreißer glätten; oben ohne Kopfstütze bleibt frei
+  const B = back.map((v, k) => mid([k - 1, k, k + 1].map((i) => back[i]).filter((x) => x != null))); let last = null; for (let k = 0; k < 24; k++) if (B[k] == null) B[k] = last ?? 0.7; else last = B[k] = Math.max(k < 8 ? 0.12 : 0.19, B[k]);   // Gurte und Lenksäule zählen nicht als Lehne
+  const out = { roof, seat, door, sd, back: (y) => { const f = THREE.MathUtils.clamp((E.y + 0.2 - y) / 0.05, 0, 22.99), i = Math.floor(f); return E.z - (B[i] + (B[i + 1] - B[i]) * (f - i)); } }; ROOM.set(tpl, out); return out;
+}
+// Ente an den Platz drücken: was über eine Wand hinausragte, läuft weich an ihr aus, statt hindurchzustehen
+function press(body, S) {
+  const soft = (d, m) => (d < m ? m * Math.exp((d - m) / m) : d), inv = new THREE.Matrix4(), M = new THREE.Matrix4(), N = new THREE.Matrix4(), v = V(), o0 = body.position; body.updateMatrixWorld(true); inv.copy(body.matrixWorld).invert();
+  body.traverse((o) => { if (!o.isMesh) return; const g = o.geometry.clone(), p = g.attributes.position; M.multiplyMatrices(inv, o.matrixWorld); N.copy(M).invert(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M).add(o0); v.y = S.roof - 0.012 - soft(S.roof - 0.012 - v.y, 0.03); v.y = S.seat + soft(v.y - S.seat, 0.05); const z = S.back(v.y) + 0.012; v.z = z + soft(v.z - z, 0.06); v.x = S.sd * (S.door - 0.015 - soft(S.door - 0.015 - S.sd * v.x, 0.04)); v.sub(o0).applyMatrix4(N); p.setXYZ(i, v.x, v.y, v.z); } o.geometry = g; g.boundingSphere = g.boundingBox = null; });
+}
 export function seatDuck(tpl, spec, outfit) {
-  const root = new THREE.Group(), [duck, drop] = buildDuck(outfit, true), R = { ...rimOf(tpl) }, E = V(spec.eye), top = new THREE.Box3().setFromObject(duck).max.y, k = Math.min(0.3, (tpl.box.y1 - 0.075 - E.y + 0.02) / Math.max(0.3, top - 1.12)); // Schnabel zeigt im Bausatz nach +x, im Auto nach +z
+  const root = new THREE.Group(), [duck, drop] = buildDuck(outfit, true), R = { ...rimOf(tpl) }, E = V(spec.eye), S0 = room(tpl, E), k = Math.min(0.3, Math.max(0.2, (S0.roof - E.y + 0.03) / 0.7)); // Kopf samt Helm unter das Dach, Kamm und Hut legen sich an; Schnabel zeigt im Bausatz nach +x, im Auto nach +z
   R.x = V([1, 0, 0]); R.x.addScaledVector(R.ax, -R.x.dot(R.ax)).normalize(); R.y = V().crossVectors(R.ax, R.x); if (R.y.y < 0) R.y.negate();
-  const body = new THREE.Group(); duck.rotation.y = -Math.PI / 2; duck.scale.setScalar(k); duck.position.set(0, -1.12 * k, -0.4 * k); body.add(duck); body.position.copy(E).add(V([0, -0.02, -0.1])); root.add(body);
+  const body = new THREE.Group(); duck.rotation.y = -Math.PI / 2; duck.scale.setScalar(k); duck.position.set(0, -1.12 * k, -0.4 * k); body.add(duck); const gap = E.z - Math.max(...[0.08, 0.03, -0.02, -0.07].map((d) => S0.back(E.y + d))); body.position.copy(E).add(V([0, -0.045, -0.1 + THREE.MathUtils.clamp(0.13 + 0.52 * k - gap, 0, 0.12)]));   // Kopf vor die Kopfstütze
+  press(body, S0); root.add(body);
   // Flügel am Lenkrad: ein durchgehendes Netz von der Schulter bis zum Kranz, vorn drei Federfinger, die ihn umgreifen
   const wm = duck.userData.wingMat, wings = [1, -1].map((sd) => { const w = wing(wm, R), g = new THREE.Group(); g.add(w.hand); root.add(w.arm, g); return { ...w, g, sd }; });
   let yaw = 0, on = false; const qa = Q(), p = V(), s0 = V(), el = V(), t = V(), o = V(), m = new THREE.Matrix4();
   const S = { root, lod(n) { root.visible = n < 2; }, cockpit(v) { on = v; body.visible = !on; },
     pose(turn, car, dt) { for (const h of wings) { const a = (h.sd > 0 ? 0.16 : Math.PI - 0.16); o.copy(R.x).multiplyScalar(Math.cos(a)).addScaledVector(R.y, Math.sin(a)).applyQuaternion(qa.setFromAxisAngle(R.ax, hold(turn))); t.crossVectors(R.ax, o); p.copy(R.c).addScaledVector(o, R.r); h.g.position.copy(p); h.g.quaternion.setFromRotationMatrix(m.makeBasis(o, t, R.ax));
         s0.copy(E).add(el.set(h.sd * 0.2, -0.3, -0.1)); p.addScaledVector(o, 0.026).addScaledVector(R.ax, 0.012); el.copy(s0).lerp(p, 0.55); el.x += h.sd * 0.1; el.y -= 0.07; h.bend(s0, el, p, t, o); }
-      yaw += (THREE.MathUtils.clamp(turn * 0.3, -0.45, 0.45) - yaw) * Math.min(1, dt * 5); body.rotation.y = yaw; }, free() { root.removeFromParent(); drop(); wings.forEach((h) => { h.arm.geometry.dispose(); h.hand.geometry.dispose(); }); } };
+      yaw += (THREE.MathUtils.clamp(turn * 0.12, -0.12, 0.12) - yaw) * Math.min(1, dt * 5); body.rotation.y = yaw; }, free() { root.removeFromParent(); drop(); wings.forEach((h) => { h.arm.geometry.dispose(); h.hand.geometry.dispose(); }); } };
   S.pose(0, null, 1); return S;
 }
 

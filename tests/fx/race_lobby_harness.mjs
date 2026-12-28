@@ -12,7 +12,7 @@ const nap = (ms) => new Promise((f) => setTimeout(f, ms)), { mount } = await imp
 
 const subs = {}, calls = [], choice = { id: 'm3', color: '#1', who: 'man', outfit: 'none', stick: false }; let state = 'menu';
 const J = { Vec3: class {}, GroupFilterTable: class { AddRef() {} Release() {} }, destroy() {} };
-const game = { T: { length: 1000 }, W: { J, hits: [], dents: [], step() {} }, SPECS: { m3: { name: 'M3', colors: ['#1'] } }, CLASSES: { classic: 'Classics' }, get state() { return state; }, choice: () => choice, lockClass() {}, setNet() {}, message() {},
+const game = { T: { length: 1000 }, W: { J, hits: [], dents: [], step() {} }, SPECS: { m3: { name: 'M3', colors: ['#1'] } }, CLASSES: { classic: 'Classics' }, get state() { return state; }, choice: () => choice, lockClass() {}, lockTrack() {}, track: "forest", setNet() {}, message() {},
   on: (n, f) => { subs[n] = f; }, begin: async () => { state = 'race'; return []; }, stop() { calls.push('stop'); state = 'menu'; subs.state('menu'); }, finish() { calls.push('finish'); } };
 await mount(game, new Node('mp')); const L = globalThis.__raceNet, settings = { cls: 'classic', classes: ['classic'], laps: 3, fill: 6, level: 0.6, damage: 1 };
 const lobby = (phase, playing) => ({ t: 'lobby', phase, settings, list: [{ id: 'me', name: 'Me', online: true, playing, car: 'm3' }] }), race = { t: 'race', race_id: 'r1', phase: 'race', start_at: 1, laps: 3, cls: 'classic', damage: 1, cars: [], own: [], at: [] };

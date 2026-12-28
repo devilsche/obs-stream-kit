@@ -9,6 +9,7 @@ import { SPECS } from './specs.js';
 import { make } from './cars.js';
 import { createDriver, level } from './ai.js';
 import { bus, clamp } from './core.js';
+import { deal, seedOf } from './livery.js';
 import * as GA from './garage.js';
 const MARK = 40;   // alle 40 m eine Zeitmarke für die Abstände
 
@@ -23,11 +24,12 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
     opt = { laps: 3, damage: 1, ...o }; if (!opt.net) net = null; W.damage = opt.damage; clock = opt.clock ? opt.clock() : -3.6; count = 4;
     // Startplätze alle 10 m, abwechselnd links und rechts, Nase an der Linie; lange Fahrzeuge stehen weiter auseinander
     const len = Math.max(...ids.map((id) => tpl[id].box.z1 - tpl[id].box.z0)), gap = len > 8.5 ? 10 * Math.ceil((len + 2) / 10) : 10, ref = opt.net ? null : SPECS[list.find((e) => e.mine)?.id], n = list.length;
+    const decos = deal(list.map((e) => ({ cls: SPECS[e.id].cls, deco: e.deco })), opt.seed ?? seedOf(list.map((e) => e.name).join('|') + (opt.net ? '' : Math.random())));   // im Mehrspieler sehen alle dieselbe Auslosung
     for (const [k, e] of list.entries()) {
       const slot = e.slot ?? k, t = tpl[e.id], spec = e.mine || e.remote || !ref ? SPECS[e.id] : level(T, SPECS[e.id], ref), c = W.add(spec, t, { i: Math.floor(T.N - (6.5 + slot * gap + t.box.z1) / T.ds), q: slot % 2 ? 2.6 : -2.6 });
       Object.assign(c, { kind: e.id, mine: !!e.mine, remote: !!e.remote, uid: e.uid ?? k, name: e.name || 'Driver ' + (k + 1), slot, prog: c.loc.s - T.length, lastS: c.loc.s, lap: 0, done: 0, best: 0, t0: 0, marks: [], wreckT: 0, moved: 0, wait: 0, v: {}, onReset });
       c.model = make(t, e.color || SPECS[e.id].colors[k % SPECS[e.id].colors.length], spec); c.model.spec = spec; c.ai = createDriver(T, c, e.skill ?? 0.6, slot + 1); cars.push(c); world.scene.add(c.model.root); W.view(c, c.v);
-      await GA.board(c.model, t, spec, { who: e.who || GA.homeCrew(SPECS[e.id].cls), outfit: e.outfit, stick: e.stick }, e.mine ? 0 : k + 1, R, world.scene.environment);
+      await GA.board(c.model, t, spec, { who: e.who || GA.homeCrew(SPECS[e.id].cls), outfit: e.outfit, stick: e.stick, deco: decos[k], no: slot + 1, paint: e.color || SPECS[e.id].colors[0] }, e.mine ? 0 : k + 1, R, world.scene.environment);
     }
     GA.trim(ids, 0); W.hits.length = W.dents.length = 0; W.resetProps(world.stack); fx.clear(); debris.clear(); return cars.slice(0, n);
   }
@@ -52,6 +54,7 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
     for (const c of cars) {
       if (!c.remote) {
         if (c.wait > 0 && (c.wait -= dt) <= 0 && clock > 0) c.held = false; c.moved = c.speed > 3 ? c.moved + dt : c.moved;
+        if (c.cur.y < c.loc.y - 5) { revive(c); c.held = true; c.wait = 0.8; }   // über die Planke hinaus abgestürzt
         if (c.dmg.wreck) { if (!c.wreckT) bus.emit('wreck', c); c.wreckT += dt; if (c.wreckT > 5) { revive(c); c.held = true; c.wait = 0.8; } }
       }
       let d = c.loc.s - c.lastS; if (d > T.length / 2) d -= T.length; if (d < -T.length / 2) d += T.length; c.prog += d; c.lastS = c.loc.s;

@@ -13,10 +13,15 @@
 - 2019 BMW M2 Competition von Ddiaz Design, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/2019-bmw-m2-competition-e43741a793da4e3f8e9747e31a1a8ff6
 - Porsche 918 Spyder 2015 von vecarz (nach einem Modell von DisneyCars), Sketchfab, CC BY: https://sketchfab.com/3d-models/porsche-918-spyder-2015-wwwvecarzcom-9fb9a088d0704a06ba69a8a6de100f10
 - 2026 Ferrari 849 Testarossa von Ddiaz Design, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/2026-ferrari-849-testarossa-6e0619a84ef746998989d633a33a1851
-- VW Van (T1) von jesseroberts, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-718f8f0185bb4ce1b34242796b19418c
+- „Volkswagen Kombi Micro Bus“ (T1) von winterborn, Sketchfab, CC BY: https://sketchfab.com/3d-models/volkswagen-kombi-micro-bus-d34fd744db1c4f84ad40c854ddbff9e9
+- „VW T1“ (tiefergelegt) von joop.hermans, Sketchfab, CC BY: https://sketchfab.com/3d-models/vw-t1-ca63758a97804d81bdcb5e15cb369b77
+- „volkswagen 1303 MOON“ von Configcars, Sketchfab, CC BY: https://sketchfab.com/3d-models/volkswagen-1303-moon-8394b4dc3a884d639c32f3db33a071e1
+- „Nissan 350z Rocket Bunny“ von Black Snow, Sketchfab, CC BY: https://sketchfab.com/3d-models/nissan-350z-rocket-bunny-c881a7e4285c42c2b359abf525fa7c95
 - VOLKSWAGEN KOMBI 1973 (T2) von Batman KNIGHTs, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-58502461f5f14fb6bae7e19dd7a8e9ed
 - Volkswagen T3 - Commercial von culerdamage, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-440b67b7d22f4d6b8436196a084741b6
 - Mercedes_ Sprinter 2021 von CloudHubOmniTeam, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-15562e65c77a4d6494ea9abca8827d47
+- Volkswagen ID. Buzz von geyges, Sketchfab, Free Standard: https://sketchfab.com/3d-models/b600c44ffb5741feb0aa7faadb2db9d7
+- Iveco Daily Van 2014 von Max (sketchfab.com/Max-7215), Sketchfab, CC BY; der Urheber bittet in der Beschreibung um Nachricht über die Verwendung: https://sketchfab.com/3d-models/30003fba5b074d6eb7bc74fd5e1e7d19
 - 1969 Ford Mustang Mach-1 428 Cobra Jet von Ddiaz Design, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/679cdf81b9854759860b0afe9d1e4012
 - 1962 Chevrolet Corvette Grand Sport von amogusstrikesback2, Sketchfab, CC BY: https://sketchfab.com/3d-models/e198431adc0c4694a8278e100e83894c
 - BMW M3 e92 [stance] von BlackSnow02, Sketchfab, CC BY: https://sketchfab.com/3d-models/c35a14d811b042d792a6da69381f7f80
@@ -24,9 +29,28 @@
 - naftal truck algeria (Zugmaschine, ohne Auflieger) von Belmihoub, Sketchfab, CC BY: https://sketchfab.com/3d-models/naftal-truck-algeria-e4a31d45250a4922a8753c4f4b12c862
 - Caterpillar CT680 von geyges, Sketchfab, Free Standard: https://sketchfab.com/3d-models/caterpillar-ct680-67cba8df57094b34ab83d4c67680f926
 - URAL-4320 (soviet-army truck) von zhe_kan, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/ural-4320-soviet-army-truck-e3aadc206ef2413c90f350a3f4e8a5cd
+- DAF XF 95 (Zugmaschine) von Kabourek Roman (sketchfab.com/Krakatit), Sketchfab, CC BY: https://sketchfab.com/3d-models/1e61dfadf7114ad38076f1a6a871ccf1
+- Nissan Fairlady Z S30 (240Z) 1978 von Lexyc16, Sketchfab, CC BY-NC: https://sketchfab.com/3d-models/nissan-fairlady-z-s30240z-1978-0d9286ebb8cc426e993e1d398b874a34
+- Ford Capri Group B von Tiaan.Pretorius, Sketchfab, CC BY: https://sketchfab.com/3d-models/ford-capri-group-b-a8821371a98a4ccbad0beee12fd4f3e9
+- 1970 Pontiac Firebird Trans Am von everhard, Sketchfab, CC BY: https://sketchfab.com/3d-models/1970-pontiac-firebird-trans-am-192ee303d279425b974ccfe4eb3edfff
+- Dodge Charger 1969 von Ilya_1392, Sketchfab, CC BY: https://sketchfab.com/3d-models/dodge-charger-1969-5d0a26841d5145289b72b7198469d872
+- BMW m3 Competition Tourning [g81] von Black Snow (BlackSnow02), Sketchfab, CC BY: https://sketchfab.com/3d-models/bmw-m3-competition-tourning-g81-e2a4d608b2034e639c7eb6a2ef8dbfa1
+- Nissan_skyline_r35_gtr_nismo._free von Jean Wally's™ (JeanWallace10), Sketchfab, CC BY: https://sketchfab.com/3d-models/nissan-skyline-r35-gtr-nismo-free-b2f9f4aa2c7b4cd9a71471641a2dcace
+- Koenigsegg One Pro (One:1) von Allay Design (Alister.Dsa), Sketchfab, CC BY: https://sketchfab.com/3d-models/koenigsegg-one-pro-26d50f742f3241f5a36081d93205c764
+- Lamborghini Revuelto von Anatolian Studios (AnatolianStudios), Sketchfab, CC BY: https://sketchfab.com/3d-models/lamborghini-revuelto-099b60042519463ead19ce054d479724
+- Ferrari f40 von Black Snow (BlackSnow02), Sketchfab, CC BY: https://sketchfab.com/3d-models/ferrari-f40-52a66c41cfcd4f999fb1b1c49bf24d70
+- „Volkswagen Golf mk1 [Tuning]“ von Black Snow, Sketchfab, CC BY: https://sketchfab.com/3d-models/191d4905f1274cee8539a39a0a672fd9
+- „BMW 3-Series e36 [Street]“ von Black Snow, Sketchfab, CC BY: https://sketchfab.com/3d-models/13d0a12ecda04317b96ce1e618300412
+- „Honda Civic Type R -98 (Free Asset)“ von tiedtke, Sketchfab, CC BY: https://sketchfab.com/3d-models/b9604dd71c6546ec842702682019492a
+- „Nissan 180sx [FREE]“ von autoNgraphic, Sketchfab, CC BY: https://sketchfab.com/3d-models/b37cea6e8a864a2aa602934ddb0e6ff0
 - Cockpits, Sitze, Verkleidungen, Vorhänge, Spiegel und Scheinwerfer der drei Bullis (`scripts/race_bus_parts.mjs`): selbst gebaut
 
 Alle Automodelle sind verändert (verkleinert, Räder getrennt, neuer Lack) und liegen nicht im Repo.
+
+Strecke „Coast circuit“ (`race/assets/coast/`, gebaut mit `scripts/build_race_coast.py` und `RACE_SET=coast scripts/build_race_props.mjs`, verkleinert und verändert), alles von Poly Haven, CC0 (`https://polyhaven.com/a/<Name>`):
+- Himmel `wasteland_clouds_puresky`; Oberflächen `rock_face_03`, `rustic_stone_wall_02`, `clay_roof_tiles_02`, `withered_grass`, `dry_ground_rocks`
+- Bilder von Pinie, Ölbaum und Strauch aus den Modellen `tree_small_02`, `island_tree_01`, `searsia_lucida`; Felsen `namaqualand_boulder_04`, `namaqualand_boulder_02`, `namaqualand_cliff_02`, `coast_rocks_05`
+- Palme, Zypresse, Häuser, Boote, Leuchtturm, Tunnel und Meer: selbst gebaut
 
 Klänge (`assets/sounds/race/`, geschnitten mit `scripts/build_race_sounds.py`, verändert), alle von freesound.org:
 - „Mumbling crowd - people talking background sound“ von imagefilm.berlin, CC BY: https://freesound.org/s/746444/

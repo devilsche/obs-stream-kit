@@ -5,9 +5,12 @@
 import * as THREE from 'three';
 // Kachelgröße in Metern, Stärke des Reliefs, Anteil der Zeichnung, Rauheit
 export const KIND = { leather: [0.3, 1.0, 0.7, 0.55], plastic: [0.13, 0.8, 0.5, 0.62], check: [0.2, 0.7, 1, 0.95], wool: [0.24, 0.7, 0.9, 1], carpet: [0.42, 1.3, 1, 1], wood: [0.5, 0.15, 1, 0.24] };
+KIND.perf = [0.1, 0.8, 1, 0.9];   // gelochter Dachhimmel
+KIND.grain = [0.13, 0.75, 0.12, 0.6]; KIND.tweed = [0.085, 0.6, 0.75, 1];   // Armaturenpolster und feines Karo: Kacheln von Leder und Karo, enger gelegt
+const SAME = { suit: 'wool', grain: 'leather', tweed: 'check' };
 KIND.suit = [0.085, 1.1, 0.6, 0.92];   // Overall des Fahrers: feine Webart, gleiche Kachel wie Wolle
 const T = {}; let job;
-export const ready = () => (job ||= Promise.all(Object.keys(KIND).filter((k) => k !== 'suit').map(async (k) => { const t = await new THREE.TextureLoader().loadAsync(`assets/cabin_${k}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; T[k] = t; if (k === 'wool') T.suit = t; })));
+export const ready = () => (job ||= Promise.all(Object.keys(KIND).filter((k) => !SAME[k]).map(async (k) => { const t = await new THREE.TextureLoader().loadAsync(`assets/cabin_${k}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; T[k] = t; for (const o in SAME) if (SAME[o] === k) T[o] = t; })));
 export function cabin(m, still) {
   const s = m.userData.cabin?.s; if (!KIND[s]) return m; const [size, bump, tone] = KIND[s], f = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile'), k = own ? m.customProgramCacheKey.bind(m) : () => '';
   m.onBeforeCompile = (p, r) => {
@@ -17,7 +20,7 @@ export function cabin(m, still) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         { vec3 w = pow(abs(normalize(cbN)), vec3(5.)); w /= w.x + w.y + w.z; vec3 q = cbP * cbS.x, a = texture2D(cbT, q.zy).rgb, b = texture2D(cbT, q.xz).rgb, c = texture2D(cbT, q.xy).rgb;
           cbD = vec3(0., a.y - .5, a.x - .5) * w.x + vec3(b.x - .5, 0., b.y - .5) * w.y + vec3(c.x - .5, c.y - .5, 0.) * w.z; cbL = a.z * w.x + b.z * w.y + c.z * w.z;
-          diffuseColor.rgb *= mix(1., cbL * 2., cbS.z)${still ? '' : ' * mix(.45, 1., smoothstep(.2, .85, cbP.y))'}; }`)   // Fußraum liegt im Dunkeln
+          diffuseColor.rgb *= mix(1., cbL * 2., cbS.z)${still ? '' : ' * mix(.7, 1., smoothstep(.2, .85, cbP.y))'}; }`)   // Fußraum liegt im Dunkeln (den Rest macht ao.js)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (.5 - cbL) * .35, .08, 1.);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (normalMatrix * cbD) * cbS.y * 2.);');
   };

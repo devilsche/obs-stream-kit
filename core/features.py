@@ -36,6 +36,7 @@ SOURCE_FEATURE = {
     **{f: "ducks" for f in ("knife-duck.html", "duck-greet.html", "duck-parade.html", "duck-assembly.html",
                             "duck-court.html")},
     "friend.html": "friend",
+    "race-live.html": "race-beta",
 }
 
 # Erstes Pfadstück hinter /api/fx/ → nötige Freischaltung (Enten prüft fx/endpoints.py selbst)

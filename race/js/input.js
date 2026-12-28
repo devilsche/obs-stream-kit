@@ -1,12 +1,12 @@
 /* Race – Eingaben: Tastatur, Gamepad (Fahren, Umschauen, Menüs), rechte Maustaste zum Umschauen.
  *   createInput({ driving(), action(name) })  → { drive(c, dt), look(), menu(dt), clear() }
  * action: 'view' | 'reset' | 'pause' | 'info' */
-import { $, clamp } from './core.js';
+import { $, clamp, ease } from './core.js';
 const MAP = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', Space: 'h', KeyQ: 'ql', KeyE: 'qr', KeyB: 'qb' };
 const TYPING = /^(INPUT|SELECT|TEXTAREA)$/;
 
 export function createInput({ driving, action }) {
-  const keys = new Set(), soft = { t: 0, b: 0, s: 0 }, mouse = { x: 0, y: 0, on: false }, was = {};
+  const keys = new Set(), soft = { t: 0, b: 0 }, wheel = { x: 0, v: 0 }, mouse = { x: 0, y: 0, on: false }, was = {};
   // Nur Geräte mit Standard-Belegung (sonst lägen Gas und Lenkung auf beliebigen Achsen); bei mehreren gilt das zuletzt benutzte
   const busy = (p) => p.buttons.some((b) => b.pressed || b.value > 0.2) || p.axes.some((a) => Math.abs(a) > 0.4); let cur = -1, used = false;
   const pad = () => { const l = navigator.getGamepads ? [...navigator.getGamepads()].filter((p) => p && p.connected !== false && p.mapping === 'standard') : [], g = l.find((p) => p.index === cur); if (g && (l.length < 2 || busy(g))) return g; const n = l.find(busy) || g || l[0] || null; cur = n ? n.index : -1; return n; };
@@ -27,15 +27,15 @@ export function createInput({ driving, action }) {
   addEventListener('pointerup', (e) => { if (e.button === 2) { mouse.on = false; mouse.x = mouse.y = 0; } });
   addEventListener('pointermove', (e) => { if (mouse.on) { mouse.x = clamp(mouse.x + e.movementX / 420, -1, 1); mouse.y = clamp(mouse.y - e.movementY / 420, -1, 1); } });
 
-  /* Fahren: Tasten kennen nur ganz oder gar nicht – Pedale laufen kurz an, die Lenkung baut sich auf */
+  /* Fahren: Tasten kennen nur ganz oder gar nicht – Pedale laufen kurz an, die Lenkung baut sich weich auf und ab (keine Rampe mit Ecken, die sieht man im Cockpit als Ruck) */
   function drive(c, dt) {
     const g = pad(); let t = keys.has('u') ? 1 : 0, b = keys.has('d') ? 1 : 0, s = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), h = keys.has('h') ? 1 : 0, an = false;
     if (g) {
       const x = g.axes[0], dz = 0.09, a = Math.abs(x) > dz ? Math.sign(x) * Math.pow((Math.abs(x) - dz) / (1 - dz), 1.5) : 0; if (a) { s = a; an = true; }
       const tr = (n) => clamp((g.buttons[n].value - 0.05) / 0.9, 0, 1); t = Math.max(t, tr(7)); b = Math.max(b, tr(6)); if (a || t || b) used = true; if (g.buttons[0].pressed || g.buttons[5].pressed) h = 1;
     }
-    const to = (k, v, up, dn) => { soft[k] += clamp(v - soft[k], -dn * dt, up * dt); return soft[k]; }, r = s === 0 || s * soft.s < 0 ? 7 : 3.8;
-    c.input.throttle = to('t', t, 7, 12); c.input.brake = to('b', b, 7, 14); soft.s = an ? s : soft.s + clamp(s - soft.s, -r * dt, r * dt); c.input.steer = soft.s; c.input.hand = h;
+    const to = (k, v, up, dn) => { soft[k] += clamp(v - soft[k], -dn * dt, up * dt); return soft[k]; };
+    c.input.throttle = to('t', t, 7, 12); c.input.brake = to('b', b, 7, 14); c.input.steer = clamp(ease(wheel, s, an ? 38 : 12.5, dt), -1, 1); c.input.hand = h;
   }
   // Knöpfe während der Fahrt (auch für Zuschauer)
   function buttons() { const g = pad(); edges(g); if (!g) { if (used) { used = false; action('pause'); } return; } if (hit[3]) action('view'); if (hit[1]) action('reset'); if (hit[9]) action('pause'); }   // Gamepad abgezogen oder leer: anhalten
@@ -63,5 +63,5 @@ export function createInput({ driving, action }) {
     for (const e of all) { if (e === cur) continue; const [u, v] = at(e), f = (u - x) * dir[0] + (v - y) * dir[1], s = Math.abs((u - x) * dir[1]) + Math.abs((v - y) * dir[0]); if (f < 4) continue; const d = f + s * 2.2; if (d < bd) { bd = d; best = e; } } if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); }
   }
   addEventListener('keydown', () => document.body.classList.remove('pad'), true); addEventListener('pointerdown', () => document.body.classList.remove('pad'), true);
-  return { drive, buttons, look, menu, clear() { let_go(); used = false; soft.t = soft.b = soft.s = 0; } };
+  return { drive, buttons, look, menu, clear() { let_go(); used = false; soft.t = soft.b = wheel.x = wheel.v = 0; } };
 }

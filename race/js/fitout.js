@@ -7,8 +7,15 @@ import { shade } from './shade.js';
 import { SCREENS } from './fitout-screens.js';
 import { vette } from './fitout-vette.js';
 import { e92 } from './fitout-e92.js';
+import { g81, revuelto } from './fitout-g81.js';
 import { fhr, ural } from './fitout-truck.js';
 import { naftal } from './fitout-naftal.js';
+import { civic, e36 } from './fitout-civic.js';
+import { xf95 } from './fitout-xf95.js';
+import { idbuzz } from './fitout-idbuzz.js';
+import { daily } from './fitout-daily.js';
+import { capri } from './fitout-capri.js';
+import { t2, t3 } from './fitout-bus.js';
 const TAU = Math.PI * 2, CACHE = {}, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const mat = (o) => shade(new THREE.MeshStandardMaterial(o)), skin = (s, c, r) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: r ?? KIND[s][3], metalness: 0 }); m.userData.cabin = { s }; cabin(m, true); return shade(m); };
 const pic = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -53,4 +60,4 @@ function mustang(rim) {
   return { body, steer };
 }
 export { mat, skin, pic, slab, gauge, brushed };
-export function fit(kind, rim) { const make = kind === 'stang' ? mustang : kind === 'vette' ? vette : kind === 'e92' ? e92 : { fhr, ural, naftal }[kind] || SCREENS[kind]; if (!make) return null; const f = (CACHE[kind] ||= make(rim())); return { body: f.body.clone(), steer: f.steer.clone() }; }
+export function fit(kind, rim) { const make = kind === 'stang' ? mustang : kind === 'vette' ? vette : kind === 'e92' ? e92 : { g81, revuelto, fhr, ural, naftal, xf95, idbuzz, daily, capri, civic, e36, t2, t3 }[kind] || SCREENS[kind]; if (!make) return null; const f = (CACHE[kind] ||= make(rim())); return { body: f.body.clone(), steer: f.steer.clone() }; }

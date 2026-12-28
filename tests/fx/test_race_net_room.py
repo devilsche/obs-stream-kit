@@ -359,6 +359,53 @@ def test_huge_numbers_are_refused_without_an_exception():
         assert r.bump("u0", bump(**{k: 1e300}), now) is None
 
 
+# ---- Strecken ----
+
+def test_track_change_holds_the_seats_until_the_pages_have_reloaded():
+    r = make(3)
+    r.configure({"track": "nowhere"}, T0)
+    r.configure({"track": ["coast"]}, T0)
+    assert r.track == "forest" and r.settings()["tracks"] == ["forest", "coast"] and r.members["u1"].ready
+    r.configure({"track": "coast"}, T0)
+    assert r.track == "coast" and not r.members["u1"].ready
+    r.exit("u1", T0 + 1)
+    r.exit("u2", T0 + 1)
+    assert r.members["u1"].public()["moving"] and len(r.lobby_msg()["list"]) == 3
+    assert r.start(T0 + 2, True) == (False, "drivers are loading the track")      # auch der Host kann sie jetzt nicht überfahren
+    r.enter(ident("u1"), T0 + 8)
+    assert r.members["u1"].playing and not r.members["u1"].public()["moving"]
+    ok, why = r.start(T0 + 30)
+    assert not ok and "U2" in why
+    r.tick(T0 + rm.HOLD + 1)
+    assert "u2" not in r.members and r.members["u1"].playing      # nicht wiedergekommen: Platz frei
+    assert r.start(T0 + rm.HOLD + 2, True)[0] and r.race_msg()["track"] == "coast" and len(r.cars) == 2
+
+
+def test_laps_and_limits_belong_to_the_track():
+    co = DATA.tracks["coast"]
+    assert co.length > TR.length and all(DATA.min_lap(c, "coast") > DATA.min_lap(c, "forest") > 60 for c in DATA.cars)
+    for i in range(0, co.n, 7):
+        assert abs(co.locate(co.x[i], co.z[i])[1] - i * co.ds) < 1.0
+    r = make(1)
+    r.configure({"track": "coast", "laps": 1}, T0)
+    r.ready("u0", True)
+    assert r.start(T0)[0] and r.loaded("u0", r.race_id)
+    r.tick(T0 + 1)
+    v, ds, out = co.length / (DATA.min_lap("m3", "coast") + 20), co.ds, []
+    for k in range(int((co.length + 40) / v * 10)):
+        now, s = r.start_at + k * 0.1, -8.0 + v * k * 0.1
+        r.tick(now)
+        f = (s % co.length) / ds
+        i, u = int(f) % co.n, f - int(f)
+        j, c = (i + 1) % co.n, lambda a: int(round(a * 100))
+        st = wire.State(wire.REC.pack(0, 0, co.x[i] + (co.x[j] - co.x[i]) * u, co.y[i], co.z[i] + (co.z[j] - co.z[i]) * u, 0, 0, 0, 32767, c(co.tx[i] * v), 0, c(co.tz[i] * v), 0, 0, 0, 0, 0, 0, 0, 255, 0, 128, 3, 0, 0))
+        ok, ev = r.state("u0", now, st, now)
+        assert ok
+        out += ev
+    laps = [e for e in out if e["t"] == "lap"]
+    assert len(laps) == 1 and laps[0]["ok"] and laps[0]["finish"]
+
+
 def test_open_keeps_the_old_room_when_the_track_data_is_missing():
     data = [DATA]
     hub = rm.Hub(loader=lambda: data.pop())

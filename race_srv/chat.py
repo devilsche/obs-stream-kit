@@ -1,39 +1,169 @@
-"""Race: Chatbefehl „!gp …“ lesen und Räume steuern. Dashboard (POST /race/net/room) und Chat nutzen dieselbe Funktion run()."""
-from race_srv import auth, room as rm
+"""Race: Chatbefehl „!gp …“ lesen und Räume steuern. Dashboard (POST /race/net/room) und Chat nutzen dieselbe Funktion run().
 
-NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": "Supercars", "bus": "Bus race", "truck": "Trucks"}      # wie CLASSES in race/js/garage.js
+run()   open, start, close, link    seat()  join, leave    purse()  coins, cars, buy, give, top, stats (Coins, Garage, Wertung: Datenbank)
+"""
+from fx import race_db, race_shop
+from race_srv import auth, results, room as rm, shop
+
+NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": "Supercars", "tuning": "Tuning", "bus": "Bus race", "truck": "Trucks"}      # wie CLASSES in race/js/garage.js
 _WORDS = {"classic": "classic classics oldtimer old", "muscle": "muscle", "sport": "sport sports", "super": "super supercar supercars hypercar",
+          "tuning": "tuning tuner tuned stance jdm",
           "bus": "bus buses busses bulli bullis vw van vans", "truck": "truck trucks lkw lorry"}
+TRACKS = {"forest": "Forest circuit", "coast": "Coast circuit"}      # wie TRACKS in race/js/track.js
+_TRACK_WORDS = {"forest": "forest wood woods wald", "coast": "coast coastal sea seaside beach harbour harbor"}
+TRACK_OF = {w: t for t, ws in _TRACK_WORDS.items() for w in ws.split()}
 CLASS_OF = {w: c for c, ws in _WORDS.items() for w in ws.split()}
 HOST_ROLE = 3          # Streamer.bot %role%: 1 Zuschauer, 2 VIP, 3 Mod, 4 Kanal
-HELP = "Use !gp open <class> [laps], !gp start, !gp close or !gp link. Classes: " + ", ".join(NAMES)
+PURSE = ("coins", "cars", "buy", "give", "top", "stats")
+ANYONE = ("link", "join", "leave", "coins", "cars", "buy", "top", "stats")      # Befehle für alle
+_SAME = {"garage": "cars", "shop": "cars", "wallet": "coins", "points": "top", "ranking": "top", "me": "stats", "cancel": "leave"}
+GIVE_MAX = 100000
+HELP = "Use !gp join [car], leave, link, coins, cars, buy <car>, top or stats. Mods: !gp open <class> [laps] [track], start, close, give <user> <coins>. Classes: " + ", ".join(NAMES) + ". Tracks: " + ", ".join(TRACKS)
 BUSY = ("load", "countdown", "race")
 
 
 def parse(text):
-    """„open bus 3“ → (cmd, {cls, laps}, Fehler)."""
+    """„open bus 3 coast“ → (cmd, {cls, laps, track}, Fehler). Was bei join, cars, buy, give und top hinter dem Befehl steht, kommt als q."""
     w = (text or "").lower().replace("%rawinput%", "").split()       # Streamer.bot lässt den Platzhalter ohne Zusatz stehen
     cmd, o = (w[0] if w else "link"), {}
-    if cmd not in ("open", "start", "close", "link"):
+    cmd = _SAME.get(cmd, cmd)
+    if cmd not in ("open", "start", "close", "give") + ANYONE:
         return None, {}, HELP
+    if cmd in ("join", "cars", "buy", "give", "top") and len(w) > 1:
+        o["q"] = " ".join(w[1:])[:80]
     for x in w[1:] if cmd == "open" else []:
         if x in CLASS_OF:
             o["cls"] = CLASS_OF[x]
+        elif x in TRACK_OF:
+            o["track"] = TRACK_OF[x]
+        elif x in ("circuit", "track"):      # „coast circuit“
+            continue
         elif x.isdecimal():
             if len(x) > 4 or not rm.LAPS_MIN <= int(x) <= rm.LAPS_MAX:
                 return None, {}, "Laps: %d to %d." % (rm.LAPS_MIN, rm.LAPS_MAX)
             o["laps"] = int(x)
         else:
-            return None, {}, "Unknown class. Classes: " + ", ".join(NAMES)
+            return None, {}, "I do not know \"%s\". Classes: %s. Tracks: %s" % (x[:20], ", ".join(NAMES), ", ".join(TRACKS))
     return cmd, o, None
 
 
 def may(cmd, role):
     """Darf diese Rolle den Befehl? Ohne Angabe (eigener Aufruf der Token-Adresse) ja, mit unlesbarer Angabe nein."""
-    if cmd == "link" or role is None:
+    if cmd in ANYONE or role is None:
         return True
     role = role.strip()
     return role.isdecimal() and len(role) < 4 and int(role) >= HOST_ROLE
+
+
+def user(uid, name):
+    """Wer schreibt? → {id, name} oder None (Streamer.bot hat %userId% nicht ersetzt)."""
+    uid, name = (uid or "").strip(), "".join(c for c in name or "" if c.isprintable()).strip().lstrip("@")[:40]
+    if not (uid.isascii() and uid.isdigit() and len(uid) <= 20):
+        return None
+    return {"id": uid, "name": name if name and "%" not in name else "Driver " + uid[-4:]}
+
+
+def _miss(data, q, near):
+    return "I do not know the car \"%s\"." % q[:30] + (" Did you mean %s?" % " or ".join(data.cars[k]["name"] for k in near[:3]) if near else " !gp cars shows them.")
+
+
+def seat(cmd, tenant, url_of, who, garage=None, host=False, q=None, data=None, sub=None):
+    """!gp join [Auto] | leave. who = user(…), garage(id) → Autos der Person, sub = Sub-Stufe für die Coins. Antwort wie run()."""
+    if not who:
+        return {"ok": False, "say": "Joining by chat is not set up here. Use !gp link."}
+    p = {"tenant": tenant, "id": who["id"]}
+    if cmd == "join":
+        p.update(name=who["name"], garage="*" if host else ",".join(garage(who["id"]) if garage else ()), role="host" if host else None, sub=sub)
+        if q and data:
+            want, near = shop.find(data, q)
+            if not want:
+                return {"ok": False, "say": who["name"] + ", " + _miss(data, q, near)}
+            p["car"] = want
+    r = auth.call(cmd, **p)
+    if r.get("error"):
+        return {"ok": False, "say": "No race room is open right now."} if r["error"] == "no room open" else {"ok": False, "offline": True, "say": "The race server is offline."}
+    url, what, n = url_of(r["room"]["code"]), r.get("what"), who["name"]
+    want = p.get("car")
+    if want and what in ("joined", "changed", "already") and r.get("id") != want and not r.get("online"):      # Platz ja, Wunschauto nein: sagen, warum
+        c, cls = data.cars[want], r["room"]["settings"]["cls"]
+        hint = "The %s is not in this race (%s)." % (c["name"], NAMES.get(cls, cls)) if c["cls"] != cls else "You do not own the %s yet: !gp buy %s (%d coins)." % (c["name"], want, shop.price(data, want))
+        return {"ok": bool(r.get("ok")), "say": "%s, you are on the grid in a %s%s. %s" % (n, r["car"], " (loan car)" if r.get("loan") else "", hint), "code": r["room"]["code"], "url": url, "room": r["room"]}
+    if cmd == "leave":
+        say = {"left": "%s left the grid." % n, "running": "%s, the race is running. The AI finishes it for you." % n}.get(what, "%s, you are not on the grid." % n)
+    elif what == "changed":
+        say = "%s switched to a %s." % (n, r["car"])
+    elif what == "joined":
+        say = "%s is on the grid in a %s%s." % (n, r["car"], " (loan car)" if r.get("loan") else "")
+        say += "" if r.get("online") else " The AI drives for you. Take the wheel yourself: " + url
+    else:
+        say = {"already": "%s, you are already on the grid%s. Drive yourself: %s" % (n, " in a " + r["car"] if r.get("car") else "", url),
+               "running": "%s, a race is running. Join again after the finish." % n, "full": "%s, the grid is full. Watch here: %s" % (n, url)}.get(what, "That did not work.")
+    return {"ok": bool(r.get("ok")), "say": say, "code": r["room"]["code"], "url": url, "room": r["room"]}
+
+
+def purse(cmd, conn, tenant, data, who, q=None, target=None, cls=None):
+    """coins | cars | buy | give | top | stats. target = user(…) des Beschenkten, falls Streamer.bot ihn auflöst; cls = Klasse des offenen Raums.
+    → {ok, say, …}; nach einem Kauf garage = alle Autos der Person."""
+    if cmd == "top":
+        scope = "all" if (q or "").split(" ")[0] in ("all", "ever", "total") else "month"
+        l = results.ranks(conn, tenant, scope, 5)
+        head = "All-time ranking: " if scope == "all" else "Ranking this month: "
+        return {"ok": True, "say": head + ", ".join("%d. %s %d" % (r["rank"], r["display"], r["points"]) for r in l) + " points" if l else "Nobody has scored yet. !gp join is all it takes."}
+    if cmd == "give":
+        w = (q or "").split()
+        try:
+            n = int(w[-1])
+        except (IndexError, ValueError):
+            n = 0
+        name = " ".join(w[:-1]).lstrip("@")
+        if not n or abs(n) > GIVE_MAX or not name:
+            return {"ok": False, "say": "Usage: !gp give <user> <coins>, up to %d." % GIVE_MAX}
+        if not target or race_shop.norm(target["name"]) != race_shop.norm(name):
+            known = shop.people(conn, tenant)
+            ids = list(known)
+            hit = [i for i in ids if race_shop.norm(known[i]) == race_shop.norm(name)]
+            if len(hit) != 1:      # nur genaue Treffer: Coins sollen nie bei jemand anderem landen
+                near = [] if hit else race_shop.find_name(name, [known[i] for i in ids])
+                near = ([near[0]] if near[0] is not None else near[1]) if near else []
+                return {"ok": False, "say": "I do not know %s here yet. They have to race once first." % name + (" Did you mean %s?" % " or ".join(known[ids[k]] for k in near[:3]) if near else "")}
+            target = {"id": hit[0], "name": known[hit[0]]}
+        left = race_db.add_coins(conn, tenant, target["id"], target["name"], n)
+        return {"ok": True, "coins": left, "say": "%s %s %d race coins and has %d now." % (target["name"], "got" if n > 0 else "lost", abs(n), left)}
+    if not who:
+        return {"ok": False, "say": "That is not set up here yet: the chat command does not say who you are."}
+    uid, n = who["id"], who["name"]
+    if cmd == "stats":
+        a, m = ([r for r in results.ranks(conn, tenant, s, 0) if r["user_id"] == uid] for s in ("all", "month"))
+        if not a:
+            return {"ok": True, "say": "%s, you have not raced yet. !gp join is all it takes." % n}
+        a = a[0]
+        now = "this month %d points (place %d), " % (m[0]["points"], m[0]["rank"]) if m else ""
+        return {"ok": True, "say": "%s: %sall time %d points (place %d), %d %s, %d %s, %d on the podium." % (n, now, a["points"], a["rank"], a["races"], "race" if a["races"] == 1 else "races", a["wins"], "win" if a["wins"] == 1 else "wins", a["podiums"])}
+    if cmd == "coins":
+        c = race_db.coins(conn, tenant, uid)
+        return {"ok": True, "coins": c, "say": "%s, you have %d race coins. !gp cars shows what they buy." % (n, c)}
+    if cmd == "cars":
+        first = (q or "").split(" ")[0]
+        c = CLASS_OF.get(first)
+        if first and not c:
+            return {"ok": False, "say": "Unknown class. Classes: " + ", ".join(NAMES)}
+        v = shop.view(conn, data, tenant, uid)
+        c = c or cls
+        if not c:      # kein Raum offen: die eigene Garage
+            mine = [x["name"] for x in v["cars"] if x["owned"]]
+            return {"ok": True, "coins": v["coins"], "say": "%s, %s You have %d coins. Prices: !gp cars <class>" % (n, "your garage: " + ", ".join(mine[:10]) + "." if mine else "your garage is empty.", v["coins"])}
+        l = [x["name"] + (" (yours)" if x["owned"] else " %d" % x["price"]) for x in v["cars"] if x["cls"] == c]
+        return {"ok": True, "coins": v["coins"], "say": ("%s: %s. You have %d coins." % (NAMES[c], ", ".join(l), v["coins"]))[:450]}
+    if not q:
+        return {"ok": False, "say": "Usage: !gp buy <car>. !gp cars shows them."}
+    car, near = shop.find(data, q)
+    if not car:
+        return {"ok": False, "say": n + ", " + _miss(data, q, near)}
+    status, left, cost = shop.buy(conn, data, tenant, uid, car)
+    name = data.cars[car]["name"]
+    say = {"owned": "%s, you already own the %s." % (n, name), "poor": "%s, the %s costs %d coins, you have %d." % (n, name, cost, left),
+           "ok": "%s bought the %s for %d coins, %d left. Race it: !gp join %s" % (n, name, cost, left, car)}[status]
+    return {"ok": status == "ok", "status": status, "coins": left, "car": car, "say": say, **({"garage": shop.owned(conn, tenant, uid)} if status == "ok" else {})}
 
 
 def run(cmd, tenant, url_of, **o):
@@ -48,7 +178,7 @@ def run(cmd, tenant, url_of, **o):
 
     def invite(r):
         s = r["settings"]
-        return "%s, %d %s. Drive with us: %s" % (NAMES.get(s["cls"], s["cls"]), s["laps"], "lap" if s["laps"] == 1 else "laps", url_of(r["code"]))
+        return "%s, %s, %d %s. Type !gp join to take part or drive yourself: %s" % (TRACKS.get(s.get("track"), s.get("track") or "Forest circuit"), NAMES.get(s["cls"], s["cls"]), s["laps"], "lap" if s["laps"] == 1 else "laps", url_of(r["code"]))
     if cmd == "open":
         if room and room["phase"] in BUSY:
             return out(False, "A race is running. Wait for the finish or use !gp close.", room)
@@ -65,5 +195,5 @@ def run(cmd, tenant, url_of, **o):
     r = auth.call("start", tenant=tenant)
     why = r.get("msg") or r.get("error") or ""
     say = "Drivers, take your seats. The race starts in a few seconds." if r.get("ok") else \
-        {"nobody on the grid": "Nobody is on the grid yet.", "race already running": "The race is already running."}.get(why, "The race could not be started.")
+        {"nobody on the grid": "Nobody is on the grid yet. Type !gp join to take part.", "nobody to run the race": "Nobody can run the race yet. Show the \"Race live\" source in OBS or open the room in a browser: " + url_of(room["code"]), "race already running": "The race is already running.", "drivers are loading the track": "The drivers are still loading the new track. Try again in a few seconds."}.get(why, "The race could not be started.")
     return out(bool(r.get("ok")), say, r.get("room") or room)

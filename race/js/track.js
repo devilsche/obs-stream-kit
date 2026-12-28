@@ -1,26 +1,27 @@
 /* Race – die Strecke: Mittellinie, Höhen, Breite, Randbeläge und das Gelände darum. Reine Rechnung, läuft auch in Node.
+ * Jede Strecke ist eine eigene Datei in tracks/<id>.js (Daten und Abweichungen), ihr Aussehen steht in tracks/<id>-world.js. Neue Strecke: beide
+ * Dateien anlegen, hier in TRACKS eintragen, dann scripts/build_race_net.mjs laufen lassen.
+ *   Definition: { id, name, short, about, pts: [[x, z, Höhe], …] }  und, wo sie vom Üblichen abweicht:
+ *     edge(T, i, side, k)  Abstand Mitte → Leitplanke;  ground(T) → f(x, z) Geländehöhe;  tube { x, z, r, a0, a1 } Tunnel auf einem Kreisbogen;  wall(T, i, side) → 0 Leitplanke, 1 Mauer, 2 Tunnelwand
  * Richtung: s wächst in Fahrtrichtung; q = seitlicher Abstand zur Mitte in Metern, + = rechts.
  */
+import forest from './tracks/forest.js';
+import coast from './tracks/coast.js';
 export const HALF = 6.5;          // halbe Fahrbahnbreite
 export const KERB = 1.1;          // Breite der Randsteine
 export const STEP = 2;            // Abstand der Stützpunkte in Metern
-
-// Stützpunkte: x, z, Höhe. Start/Ziel liegt am Anfang und mitten in der Geraden, gefahren wird in dieser Reihenfolge.
-const PTS = [
-  [0, 0, 0], [0, 150, 0], [0, 300, 0], [0, 430, 0], [0, 560, 1], [6, 670, 3], [52, 742, 7], [128, 752, 11], [186, 704, 14], [206, 622, 15],
-  [252, 562, 17], [330, 562, 21], [386, 612, 25], [452, 636, 27], [520, 600, 26], [538, 524, 23], [500, 458, 19],
-  [428, 426, 15], [374, 380, 12], [362, 300, 10], [388, 214, 12], [424, 132, 16], [418, 46, 18], [378, -34, 15], [352, -114, 11], [358, -196, 8], [382, -270, 7], [430, -332, 6.5],
-  [492, -374, 6], [516, -446, 5], [474, -512, 5], [392, -532, 6], [300, -522, 8], [226, -490, 9], [172, -514, 8], [128, -572, 6], [62, -598, 3], [10, -556, 1], [0, -450, 0], [0, -300, 0], [0, -150, 0]
-];
+export const TRACKS = { forest, coast };
+export const known = (id) => Object.prototype.hasOwnProperty.call(TRACKS, id);
 
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 export function noise(x, y) {
   const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
   return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
 }
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function build() {
+export function build(id = 'forest') {
+  const D = TRACKS[known(id) ? id : 'forest'], PTS = D.pts;
   // zentripetale Catmull-Rom-Kurve, danach gleichmäßig nach Bogenlänge abgetastet
   const n = PTS.length, raw = [];
   const at = (k) => PTS[(k + n) % n];
@@ -55,7 +56,9 @@ export function build() {
   // +x ist bei Blick nach +z links → rechts = (−TZ, TX) …: q + = rechts
   for (let i = 0; i < N; i++) BANK[i] = Math.max(-0.06, Math.min(0.06, K[i] * 3.2));
   blur(BANK, 8, 2);
-  const T = { N, ds, length: total, X, Y, Z, TX, TZ, K, BANK };
+  const T = { id: D.id, name: D.name, def: D, N, ds, length: total, X, Y, Z, TX, TZ, K, BANK, tunnel: null };
+  // Tunnel: der Teil der Strecke, der auf dem Kreisbogen D.tube liegt (Winkel über 180° laufen durch)
+  if (D.tube) { const c = D.tube; for (let i = 0; i < N; i++) { let a = Math.atan2(Z[i] - c.z, X[i] - c.x); if (a < 0) a += 2 * Math.PI; if (a > c.a0 + 0.03 && a < c.a1 - 0.03 && Math.abs(Math.hypot(X[i] - c.x, Z[i] - c.z) - c.r) < 2) { T.tunnel ||= { a: i, b: i }; T.tunnel.b = i; } } }
 
   // Reifenstapel außen in den engen Kurven, dicht an dicht vor der Leitplanke (Bild und Physik nutzen dieselbe Liste)
   T.stackList = () => { const l = []; for (let i = 0; i < N; i++) for (const sd of [-1, 1]) if (Math.abs(K[i]) > 0.013 && K[i] * sd < 0) for (const u of [0, 0.68, 1.36]) { const a = sd * (T.rail(i, sd) - 0.42); l.push({ x: X[i] - TZ[i] * a + TX[i] * u, y: T.surf(i, a), z: Z[i] + TX[i] * a + TZ[i] * u, c: Math.floor(i / 4) % 2 ? 0 : Math.floor(i / 8) % 2 ? 1 : 2, r: (i * 2.399 + u) % 6.28 }); } return l; };
@@ -84,13 +87,16 @@ export function build() {
     out.y = Y[i] + (Y[j] - Y[i]) * f - out.q * BANK[i]; return out;
   };
   T.point = function (i, q, out) { i = ((i % N) + N) % N; out = out || [0, 0, 0]; out[0] = X[i] - TZ[i] * q; out[1] = Y[i] - q * BANK[i]; out[2] = Z[i] + TX[i] * q; return out; };
+  T.under = (i) => { i = ((i % N) + N) % N; return !!T.tunnel && i >= T.tunnel.a && i <= T.tunnel.b; };   // im Tunnel
   // Auslauf je Seite: außen in Kurven breiter (Kies), Leitplanke dahinter
-  T.edge = function (i, side) { const k = -K[i] * side; return HALF + KERB + 5 + 10 * smooth(0.004, 0.016, k); };
+  T.edge = function (i, side) { const k = -K[i] * side; if (D.edge) return D.edge(T, i, side, k); return HALF + KERB + 5 + 10 * smooth(0.004, 0.016, k); };
   const E = [new Float64Array(N), new Float64Array(N)];
   [-1, 1].forEach((sd, a) => { for (let i = 0; i < N; i++) E[a][i] = T.edge(i, sd); blur(E[a], 12, 3); });
   // auf den inneren Seiten nie weiter als der Kurvenradius
   T.rail = (i, side) => E[side < 0 ? 0 : 1][i];
   T.gravel = (i, side) => smooth(HALF + KERB + 7.5, HALF + KERB + 11, T.rail(i, side));
+
+  T.wall = (i, side) => (D.wall ? D.wall(T, ((i % N) + N) % N, side) : 0);
 
   // Oberfläche im Streckenstreifen: Fahrbahn, Randstein-Wulst, Auslauf fällt leicht ab
   T.surf = function (i, q) {
@@ -100,7 +106,7 @@ export function build() {
 
   // Gelände: nahe der Strecke auf Fahrbahnhöhe, außen Hügel
   const L = {};
-  T.ground = function (x, z) {
+  T.ground = D.ground ? D.ground(T) : function (x, z) {
     T.locate(x, z, -1, L); const a = Math.abs(L.q), side = L.q < 0 ? -1 : 1, d = Math.hypot(x - X[L.i], z - Z[L.i]);
     const hill = noise(x * 0.004 + 7, z * 0.004 + 3) * 46 + noise(x * 0.013, z * 0.013) * 11 + noise(x * 0.05, z * 0.05) * 1.6 - 16;
     const w = smooth(T.rail(L.i, side) + 1, 90, Math.max(a, d));

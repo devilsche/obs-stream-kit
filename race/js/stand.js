@@ -1,5 +1,5 @@
 /* Race – Tribüne: Betonstufen mit Klappsitzen, Treppen, Geländer, Stahldach mit Trapezblech und sitzende oder stehende Zuschauer.
- *   createStand(T, k, q, { mt, sign, rand }) → Gruppe an Streckenpunkt k im Abstand q (negativ = rechts)
+ *   createStand(T, k, q, { mt, sign, rand, title }) → Gruppe an Streckenpunkt k im Abstand q (q wie überall: + = rechts; −x zeigt immer zur Strecke)
  * Örtliche Achsen: −x zur Strecke, +z Fahrtrichtung; Meter. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -41,9 +41,9 @@ export function crowd(kind, list, low = false) {
   g.setAttribute('cA', new THREE.InstancedBufferAttribute(A, 3)); g.setAttribute('cB', new THREE.InstancedBufferAttribute(B, 3)); o.receiveShadow = true; o.computeBoundingSphere(); return o;
 }
 
-export function createStand(T, k, q, { mt, sign, rand }) {
+export function createStand(T, k, q, { mt, sign, rand, title = 'FOREST GP' }) {
   const G = new THREE.Group(), r = rand(11), conc = mt(0xffffff, 0.92, 0, { map: concrete(rand(3)) }), steel = mt(0xd4d6d8, 0.45, 0.35), dark = mt(0x24262b, 0.55, 0.35), rail = mt(0x8f969b, 0.35, 0.9), yellow = mt(0xd9a514, 0.7), sheet = mt(0xaeb3b8, 0.5, 0.45, { side: THREE.DoubleSide }), purple = mt(0x4a1f63, 0.45), lamp = new THREE.MeshBasicMaterial({ color: 0xf4f1e6 });
-  G.position.set(T.X[k] - T.TZ[k] * q, T.Y[k], T.Z[k] + T.TX[k] * q); G.rotation.y = Math.atan2(T.TX[k], T.TZ[k]); if (q > 0) G.scale.x = -1;
+  G.position.set(T.X[k] - T.TZ[k] * q, T.Y[k], T.Z[k] + T.TX[k] * q); G.rotation.y = Math.atan2(T.TX[k], T.TZ[k]); if (q > 0) G.rotation.y += Math.PI;
   const add = (l, m, cast = true) => { const o = new THREE.Mesh(mergeGeometries(l), m); o.castShadow = cast; o.receiveShadow = true; G.add(o); return o; };
   const aisle = (z) => { const a = ((z + L / 2) % BAY + BAY) % BAY; return a < 0.65 || a > BAY - 0.65; }, zs = Array.from({ length: L / BAY + 1 }, (_, i) => -L / 2 + i * BAY);
 
@@ -65,7 +65,7 @@ export function createStand(T, k, q, { mt, sign, rand }) {
   { const P = [], I = [], A = [[0, 0], [0.12, 0], [0.17, 0.06], [0.29, 0.06], [0.34, 0]], N = Math.ceil((L + 2) / 0.34); let n = 0; for (let i = 0; i < N; i++) for (let j = 0; j < 4; j++) { const [a, b] = A[j], [c, d] = A[j + 1], z = -(L + 2) / 2 + i * 0.34; for (const [zz, y] of [[a, b], [c, d]]) P.push(RX0 - 0.3, ry(RX0 - 0.3) + 0.2 + y, z + zz, RX1 + 0.3, ry(RX1 + 0.3) + 0.2 + y, z + zz); I.push(n, n + 2, n + 1, n + 1, n + 2, n + 3); n += 4; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I); g.computeVertexNormals(); const o = new THREE.Mesh(g, sheet); o.castShadow = o.receiveShadow = true; G.add(o); }
   add([box(0.12, 0.95, L + 2.2, RX0 - 0.36, ry(RX0) - 0.12, 0), box(RX1 - RX0, 0.5, 0.1, (RX0 + RX1) / 2, ry((RX0 + RX1) / 2) + 0.02, L / 2 + 1.05, -0.085), box(RX1 - RX0, 0.5, 0.1, (RX0 + RX1) / 2, ry((RX0 + RX1) / 2) + 0.02, -L / 2 - 1.05, -0.085)], purple);
   { const l = []; for (const z of zs.slice(0, -1)) for (const x of [1.5, 6.5]) l.push(box(0.16, 0.07, 1.6, x, ry(x) - dep(x) - 0.05, z + BAY / 2)); add(l, lamp, false); }
-  const board = (t, w, h, bg, fg, x, y, z) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), sign(t, w, h, bg, fg)); o.position.set(x, y, z); o.rotation.y = -Math.PI / 2; G.add(o); }; for (const z of [-30, 0, 30]) board('FOREST GP', 9, 0.8, '#4a1f63', '#f2b705', RX0 - 0.43, ry(RX0) - 0.12, z); ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].forEach((c, i) => board(c, 1, 1, '#24262b', '#f3f3f5', BACK - 0.15, TOP + 0.95, -L / 2 + BAY * (i + 0.5)));
+  const board = (t, w, h, bg, fg, x, y, z) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), sign(t, w, h, bg, fg)); o.position.set(x, y, z); o.rotation.y = -Math.PI / 2; G.add(o); }; for (const z of [-30, 0, 30]) board(title, 9, 0.8, '#4a1f63', '#f2b705', RX0 - 0.43, ry(RX0) - 0.12, z); ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].forEach((c, i) => board(c, 1, 1, '#24262b', '#f3f3f5', BACK - 0.15, TOP + 0.95, -L / 2 + BAY * (i + 0.5)));
 
   // Klappsitze: je Block ein Muster aus zwei Farben
   const seat = mergeGeometries([box(0.4, 0.045, 0.43, -0.02, 0.43, 0, 0.06), box(0.045, 0.36, 0.43, 0.2, 0.64, 0, -0.14), box(0.05, 0.42, 0.06, 0.12, 0.21, 0)]), spots = [], M = new THREE.Matrix4(), c = new THREE.Color();

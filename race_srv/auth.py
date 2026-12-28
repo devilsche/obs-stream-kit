@@ -1,8 +1,8 @@
 """Race Mehrspieler: Tickets und interne Schnittstelle Flask → Dienst.
 
-Ticket (signiert mit dem Flask-SECRET_KEY, eigenes Salz, 12 h gültig): {tid, code, id, login, display, role host|viewer,
+Ticket (signiert mit dem Flask-SECRET_KEY, eigenes Salz, 12 h gültig): {tid, code, id, login, display, role host|viewer|view,
 garage (Liste der Auto-IDs aus race/js/specs.js | None = alle)}. Flask stellt es aus, der Dienst prüft es; der Browser
-sieht nur die signierte Zeichenkette. Das Zuschauer-Cookie aus „Sign in with Twitch“ (fx/drive_auth.py) gilt hier mit.
+sieht nur die signierte Zeichenkette. „view“ ist die Übertragung in OBS (über den Tenant-Token): sieht zu und rechnet höchstens KI-Autos, die ihr der Raum als Reserve zuteilt. Das Zuschauer-Cookie aus „Sign in with Twitch“ (fx/drive_auth.py) gilt hier mit.
 Einen Schalter für anonyme Räume gibt es hier bewusst nicht: den Testraum bietet allein scripts/race_dev.py an, mit einem
 Schlüssel, der nur in diesem Prozess existiert.
 """
@@ -29,7 +29,7 @@ def _secret():
 def make_ticket(tid, code, user, role="viewer", garage=None, secret=None):
     return URLSafeTimedSerializer(secret or _secret(), salt=SALT).dumps(
         {"tid": tid, "code": code, "id": str(user["id"]), "login": user.get("login") or "", "display": user.get("display") or user.get("login") or "",
-         "role": "host" if role == "host" else "viewer", "garage": garage})
+         "role": role if role in ("host", "view") else "viewer", "garage": garage})
 
 
 def read_ticket(ticket, secret=None, max_age=TICKET_AGE):
@@ -45,7 +45,7 @@ def internal_key(secret=None):
 
 
 def call(cmd, timeout=3.0, **params):
-    """Interner Aufruf beim Dienst (open, status, start, close, room). → dict; bei Fehler {"ok": False, "error": …}."""
+    """Interner Aufruf beim Dienst (open, status, start, close, join, leave, garage, room). → dict; bei Fehler {"ok": False, "error": …}."""
     base = os.environ.get("OBS_KIT_RACE_URL") or DEFAULT_URL
     url = "%s/internal/%s?%s" % (base.rstrip("/"), cmd, urllib.parse.urlencode({k: v for k, v in params.items() if v is not None}))
     try:

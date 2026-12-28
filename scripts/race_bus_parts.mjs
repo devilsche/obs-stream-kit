@@ -1,9 +1,11 @@
 /* Race – Bausatz für die Bullis: Cockpit, Sitze, Verkleidung und Anbauteile, die den Modellen fehlen. Wird von
  * scripts/build_race_cars.mjs aufgerufen (Regel parts), die Teile landen im Modell wie alle anderen (Lenkrad und Spiegel
  * werden dort herausgelöst, Fahrerprüfung und Schäden rechnen mit).
- *   build(name, { body, ground, mid, material }) → Teile wie aus gather(): { mat, name, full, key, role, inn, look, P, Q, U, I, lo, hi }
+ *   build(name, { body, ground, mid, wheels, material }) → Teile wie aus gather(): { mat, name, full, key, role, inn, look, P, Q, U, I, lo, hi }
  * Alle Maße in Autoachsen: +x links, +y oben, +z vorn, Ursprung am Boden zwischen den Achsen, Meter. */
 import * as THREE from '../race/vendor/three.module.js';
+import { occluder, cast } from './race_ao.mjs';
+import { cabinT2, cabinT3, lining } from './race_bus_cabins.mjs';   // Innenräume von T2b und T3
 const TAU = Math.PI * 2, V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 
 /* ---------- Werkstoffe: [Oberfläche aus race/js/cabin.js oder null, Farbe, Metall, Rauheit] ---------- */
@@ -65,6 +67,61 @@ function liner(K, body, ground, mid, pick, cuts, zone, gap = 0.014) {
   for (const m in by) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(by[m][0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(by[m][1], 3)); K.add(m, g); }
 }
 
+/* ---------- Tiefe an der Außenhaut: Radkästen, Fugen, Fensterdichtungen, Scheinwerfer, Unterboden ---------- */
+Object.assign(MATS, { well: [null, '#131314', 0, 0.96], under: [null, '#19191b', 0, 0.92], seam: [null, '#050506', 0, 0.85], seal: [null, '#0c0c0e', 0, 0.5], band: [null, '#060708', 0, 0.22], glow: [null, '#f4efdd', 0, 0.25] });
+// Suchbaum aus den gewählten Blechen, in Autoachsen
+const skinOf = (env, pick) => occluder(env.body.filter(pick).map((g) => ({ P: g.P, I: g.I, o: [0, -env.ground, -env.mid] })));
+const raw = (P, I, N) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); if (N) g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); else g.computeVertexNormals(); return g; };
+// Dreiecke der Karosserie, für die test(Mitte, Normale) gilt, bekommen einen anderen Werkstoff (Unterboden, Radkasten von innen)
+function recoat(K, env, m, pick, test) {
+  let n = 0; for (const g of env.body) { if (!pick(g)) continue; const J = [], P = [], N = []; for (let i = 0; i < g.I.length; i += 3) { const t = [g.I[i], g.I[i + 1], g.I[i + 2]], c = [0, 1, 2].map((k) => (g.P[t[0] * 3 + k] + g.P[t[1] * 3 + k] + g.P[t[2] * 3 + k]) / 3), q = [0, 1, 2].map((k) => (g.Q[t[0] * 3 + k] + g.Q[t[1] * 3 + k] + g.Q[t[2] * 3 + k]) / 3); if (!test(c[0], c[1] - env.ground, c[2] - env.mid, q)) { J.push(...t); continue; } n++; for (const v of t) { P.push(g.P[v * 3], g.P[v * 3 + 1] - env.ground, g.P[v * 3 + 2] - env.mid); N.push(g.Q[v * 3], g.Q[v * 3 + 1], g.Q[v * 3 + 2]); } } if (!P.length) continue; g.I = Uint32Array.from(J); K.add(m, raw(P, P.map((_, i) => i).slice(0, P.length / 3), N)); } console.log(K.name, m + ':', n, 'Dreiecke umgefärbt');
+}
+// Innenkotflügel: folgt dem Radausschnitt des Blechs, nach innen bis xin (eine Zahl oder [vorn, hinten]), oben höchstens top. Schließt den Blick auf Boden, Sitze und Wände
+// seat = [Höhe, u]: vorn liegt der Kotflügel bis zum Anteil u der Breite tiefer, unter dem Sitzpolster; nur die Außenkante reicht bis ans Blech hinauf
+function wells(K, env, skin, xin, top, big = 0.5, seat = [top, 0], low = 0.42) {
+  const n = 40, a0 = -low, a1 = Math.PI + low; for (const k in env.wheels) {
+    const w = env.wheels[k], xi = xin[w.z > 0 ? 0 : 1] ?? xin, sd = Math.sign(w.x), R = [], X = []; for (let i = 0; i <= n; i++) { const a = lerp(a0, a1, i / n), at = (q) => [w.y + Math.sin(a) * q, w.z + Math.cos(a) * q]; let q = w.r + 0.035, x = null; for (; q < big; q += 0.006) { const [y, z] = at(q), t = cast(skin, sd * (Math.abs(w.x) - 0.1), y, z, sd, 1e-6, 1e-6, 0.6); if (t < 0.6) { x = Math.abs(w.x) - 0.1 + t; break; } } R.push(x === null ? 0 : q + 0.016); X.push(x); }
+    for (let i = 0; i <= n; i++) if (!R[i]) { let j = 1; while (!R[i] && j < n) { R[i] = R[i - j] || R[i + j] || 0; X[i] ??= X[i - j] ?? X[i + j] ?? null; j++; } } const S = R.map((_, i) => Math.max(...[-1, 0, 1].map((d) => R[clamp(i + d, 0, n)]))), P = [], I = [], C = [], J = []; C.push(sd * xi, w.y, w.z);
+    for (let i = 0; i <= n; i++) { const a = lerp(a0, a1, i / n), full = Math.max(0.28, w.y + Math.sin(a) * S[i]), y = Math.min(top, full), z = w.z + Math.cos(a) * S[i], [yo, zo] = [y, z], t = cast(skin, sd * (Math.abs(w.x) - 0.1), yo, zo, sd, 1e-6, 1e-6, 0.6), xo = (t < 0.6 ? Math.abs(w.x) - 0.1 + t : X[i]) - 0.006; for (const u of [0, 0.35, 0.62, 0.72, 0.9, 1]) P.push(sd * lerp(xi, xo, u), u === 1 ? full : w.z > 0 && u <= seat[1] ? Math.min(y, seat[0]) : y, z);
+      C.push(sd * xi, y, z); if (i < n) { for (let u = 0; u < 5; u++) { const a = i * 6 + u, b = a + 6; sd > 0 ? I.push(a, b, a + 1, a + 1, b, b + 1) : I.push(a, a + 1, b, a + 1, b + 1, b); } sd > 0 ? J.push(0, i + 1, i + 2) : J.push(0, i + 2, i + 1); } }
+    // Innenseite: beide Richtungen anlegen kostet wenig und lässt nirgends eine Lücke
+    for (const [p, q] of [[P, I], [C, J]]) { const g = raw(p, q), c = V(w.x, w.y, w.z), m = Math.floor(q.length / 6) * 3, a = V().fromArray(p, q[m] * 3), nn = V().fromBufferAttribute(g.attributes.normal, q[m]); if (nn.dot(c.sub(a)) < 0) { for (let i = 0; i < q.length; i += 3) [q[i], q[i + 1]] = [q[i + 1], q[i]]; K.add('well', raw(p, q)); } else K.add('well', g); }
+  }
+}
+// Ecken eines Linienzugs [(a, b), …] runden
+const round = (pts, r = 0.05) => pts.flatMap((p, i) => { if (!i || i === pts.length - 1) return [p]; const a = pts[i - 1], b = pts[i + 1], q = (o) => { const d = Math.hypot(o[0] - p[0], o[1] - p[1]), t = Math.min(0.5, r / d); return [p[0] + (o[0] - p[0]) * t, p[1] + (o[1] - p[1]) * t]; }, s = q(a), e = q(b); return [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => [0, 1].map((k) => (1 - t) ** 2 * s[k] + 2 * t * (1 - t) * p[k] + t * t * e[k])); });
+// Fuge: dunkles Band auf dem Blech. side = [±1, 'x'] (Punkte z, y) oder [±1, 'z'] (Punkte x, y); wo das Blech springt, reißt sie ab
+function seam(K, skin, [sd, ax], pts, w = 0.0055, m = 'seam') {
+  const far = 3, hit = (a, y) => { const o = ax === 'x' ? [sd * far, y, a] : [a, y, sd * far], d = ax === 'x' ? [-sd, 1e-6, 1e-6] : [1e-6, 1e-6, -sd], t = cast(skin, ...o, ...d, far); return t < far - 0.05 ? V(o[0] + d[0] * t, o[1], o[2] + d[2] * t) : null; }, run = []; const flush = () => { if (run.length > 1) { const P = [], N = [], I = []; run.forEach(([p, n], i) => { const t = run[Math.min(run.length - 1, i + 1)][0].clone().sub(run[Math.max(0, i - 1)][0]).normalize(), b = t.clone().cross(n).normalize(); for (const u of [-1, 1]) { P.push(...p.clone().addScaledVector(b, u * w / 2).addScaledVector(n, 0.0024).toArray()); N.push(...n.toArray()); } if (i) { const a = i * 2 - 2, f = b.clone().cross(t).dot(n) > 0; f ? I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) : I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }); K.add(m, raw(P, I, N)); } run.length = 0; };
+  for (let i = 0; i + 1 < pts.length; i++) { const [a, b] = [pts[i], pts[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.03)); for (let j = i ? 1 : 0; j <= n; j++) { const u = lerp(a[0], b[0], j / n), y = lerp(a[1], b[1], j / n), p = hit(u, y), e = 0.004, q = hit(u + e, y), r = hit(u, y + e); if (!p || !q || !r) { flush(); continue; } const nn = q.sub(p).cross(r.sub(p)).normalize(); if ((ax === 'x' ? nn.x : nn.z) * sd < 0) nn.negate(); if (Math.abs(ax === 'x' ? nn.x : nn.z) < 0.35) { flush(); continue; } if (run.length && run[run.length - 1][0].distanceTo(p) > 0.07) flush(); run.push([p, nn]); } } flush();
+}
+// Rand jeder Scheibe als geordneter Linienzug mit Normale nach außen: [{ p, n, b }, …], b zeigt in der Scheibenebene nach außen
+function panes(env, pick, want = () => true) {
+  const out = []; for (const g of env.body) { if (!pick(g)) continue; const id = new Map(), at = [], N = [], re = (v) => { const p = [g.P[v * 3], g.P[v * 3 + 1] - env.ground, g.P[v * 3 + 2] - env.mid], k = p.map((x) => Math.round(x * 2500)).join(); if (!id.has(k)) { id.set(k, at.length); at.push(V(...p)); N.push(V()); } const i = id.get(k); N[i].add(V(g.Q[v * 3], g.Q[v * 3 + 1], g.Q[v * 3 + 2])); return i; }, E = new Map(); for (let i = 0; i < g.I.length; i += 3) { const t = [re(g.I[i]), re(g.I[i + 1]), re(g.I[i + 2])]; for (let j = 0; j < 3; j++) { const a = t[j], b = t[(j + 1) % 3]; if (a === b) continue; const k = Math.min(a, b) + '_' + Math.max(a, b); E.set(k, E.has(k) ? null : [a, b]); } }
+    const nx = new Map(); for (const e of E.values()) if (e) for (const [a, b] of [e, [e[1], e[0]]]) (nx.get(a) || nx.set(a, []).get(a)).push(b); const used = new Set();
+    for (const s of nx.keys()) { if (used.has(s)) continue; const L = [s]; used.add(s); for (let c = s; ;) { const n = nx.get(c).find((q) => !used.has(q)); if (n === undefined) break; used.add(n); L.push(n); c = n; } const len = L.reduce((x, v, i) => x + at[v].distanceTo(at[L[(i + 1) % L.length]]), 0); if (len < 0.8 || L.length < 4) continue;
+      const Q = []; for (const v of L) if (!Q.length || at[v].distanceTo(at[Q[Q.length - 1]]) > 0.012) Q.push(v); if (at[Q[0]].distanceTo(at[Q[Q.length - 1]]) < 0.012) Q.pop(); const c = V(); for (const v of Q) c.addScaledVector(at[v], 1 / Q.length); const A = V(); Q.forEach((v, i) => A.add(at[v].clone().sub(c).cross(at[Q[(i + 1) % Q.length]].clone().sub(c)))); A.normalize(); if (A.dot(V(c.x, 0, Math.abs(c.x) > 0.5 ? 0 : c.z)) < 0) { A.negate(); Q.reverse(); }
+      if (!want(c, A, len)) continue; out.push({ c, A, len, list: Q.map((v, i) => { const p = at[v], a = at[Q[(i + Q.length - 1) % Q.length]], b = at[Q[(i + 1) % Q.length]], d0 = p.clone().sub(a).normalize(), d1 = b.clone().sub(p).normalize(), t = d0.clone().add(d1).normalize(), n = N[v].clone().normalize(); if (n.dot(A) < 0) n.negate(); if (n.dot(A) < 0.5) n.copy(A); const e = t.clone().cross(n).normalize(), k = 1 / Math.max(0.6, d0.clone().cross(n).normalize().dot(e)); return { p: p.clone(), n, b: e, k }; }) }); } } return out;
+}
+// Rand der sichtbaren Öffnung, wo die Scheibe hinter dem Blech liegt: von der Mitte aus in alle Richtungen bis zum Blech suchen
+function opening(pane, skin) {
+  const { c, A } = pane, u = V(0, 1, 0).cross(A).normalize(), v = A.clone().cross(u), at = (w, q) => { const o = c.clone().addScaledVector(u, Math.cos(w) * q).addScaledVector(v, Math.sin(w) * q).addScaledVector(A, 0.4); return [o, cast(skin, o.x, o.y, o.z, -A.x + 1e-6, -A.y + 1e-6, -A.z + 1e-6, 0.46)]; }, L = [], n = 220;
+  for (let i = 0; i < n; i++) { const w = i / n * TAU; let a = 0.1, b = 0; for (let q = 0.12; q < 1.2; q += 0.012) if (at(w, q)[1] < 0.46) { b = q; break; } else a = q; if (!b) continue; for (let k = 0; k < 9; k++) { const m = (a + b) / 2; if (at(w, m)[1] < 0.46) b = m; else a = m; } const [o, t] = at(w, b); L.push(o.addScaledVector(A, -t)); }
+  const Q = L.filter((p, i) => !i || p.distanceTo(L[i - 1]) > 0.004); return { ...pane, list: Q.map((p, i) => { const e = Q[(i + 1) % Q.length].clone().sub(Q[(i + Q.length - 1) % Q.length]).cross(A).normalize(); if (e.dot(p.clone().sub(c)) < 0) e.negate(); return { p, n: A, b: e, k: 1 }; }) };
+}
+// Profil [(b, n), …] um den Rand einer Scheibe ziehen
+function frame(K, pane, prof, m = 'seal') {
+  const P = [], I = [], n = pane.list.length, q = prof.length; for (const { p, n: nn, b, k } of pane.list) for (const [u, v] of prof) P.push(...p.clone().addScaledVector(b, u * k).addScaledVector(nn, v).toArray()); for (let i = 0; i < n; i++) for (let j = 0; j + 1 < q; j++) { const a = i * q + j, b = ((i + 1) % n) * q + j; I.push(a, a + 1, b, a + 1, b + 1, b); } let g = raw(P, I); const mj = Math.floor(q / 2), nv = V().fromBufferAttribute(g.attributes.normal, mj); if (nv.dot(pane.list[0].n) < 0) { for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; g = raw(P, I); } K.add(m, crease(g, 50));
+}
+const RUBBER = [[-0.011, -0.03], [-0.0105, 0.001], [-0.007, 0.0055], [0, 0.0075], [0.007, 0.006], [0.0105, 0.001], [0.011, -0.006]];
+// Scheinwerfer: Chromring, Hohlspiegel mit Birne, klares Glas davor; n = Blickrichtung
+function lamp(K, at, n, R, deep, { glass = 0.3, ring = 0.008, rm = 'chrome' } = {}) {
+  const M = new THREE.Matrix4().compose(V(...at), new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(...n).normalize()), V(1, 1, 1)), put = (m, g, z = 0, role) => K.add(m, g, 0, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, z)), role), pr = []; for (let i = 0; i <= 14; i++) { const u = i / 14; pr.push(new THREE.Vector2(Math.max(0.0001, u * R), deep * (u * u - 1))); } const b = new THREE.LatheGeometry(pr, R < 0.07 ? 30 : 44).rotateX(Math.PI / 2).scale(1, 1, 1), p = b.attributes.position, q = b.attributes.normal; // Hohlspiegel öffnet nach +z
+  const I = [...b.index.array], v = V().fromBufferAttribute(q, 7 * 1); if (v.z < 0) { for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; b.setIndex(I); for (let i = 0; i < q.count; i++) q.setXYZ(i, -q.getX(i), -q.getY(i), -q.getZ(i)); } void p; put('mirrorbowl', b); put(rm, torus(R + ring * 0.4, ring, 12, 56)); put('glow', ball(R * 0.13, 14), -deep * 0.5); put('chrome', cyl(R * 0.2, R * 0.2, R * 0.05, 24).rotateX(Math.PI / 2), -deep * 0.28);
+  if (glass) { const g = new THREE.SphereGeometry(R, R < 0.07 ? 30 : 40, R < 0.07 ? 9 : 14, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, glass); put('lens', g, 0.001, 'clear'); }
+}
+MATS.mirrorbowl = [null, '#e4e8ea', 1, 0.12];
+
 /* ---------- Bauteile ---------- */
 // Lenkrad: c = Mitte des Kranzes, a = Achse zum Fahrer, R = Radius; Speichen [Winkel, Breite]
 function wheel(K, c, a, R, { rim = 'black', spokes = [[0, 0.03], [Math.PI, 0.03]], hub = 0.045, horn = 'chrome', pad, metal = 'black', drop = 0.045 }) {
@@ -120,9 +177,12 @@ function cab(K, c) {
   // Fußraum: schräges Blech bis unter das Armaturenbrett
   { const n = 14, pr = []; for (let i = 0; i <= n; i++) { const y = lerp(floor - 0.01, c.dashY - 0.1, i / n); pr.push([y, c.nose(y) - 0.075 - 0.2 * Math.max(0, 1 - i / 4) ** 1.5]); } K.add('panel', sweep(pr, -wx + 0.02, wx - 0.02, 16, (x) => -c.bow * x * x)); }
   // Seitenwände bis unter die Fenster, vorn bis an die Front
-  if (c.sides) for (const sd of [1, -1]) { const P = [], I = [], n = 30, m = 10; for (let j = 0; j <= m; j++) { const y = lerp(c.floor2 - 0.01, c.belt - 0.005, j / m), x = c.w(y) + c.sides, e = c.nose(y) - c.bow * x * x - 0.02; for (let i = 0; i <= n; i++) P.push(sd * x, y, lerp(c.rear, e, i / n)); } for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + n + 1; sd > 0 ? I.push(a, a + 1, b, a + 1, b + 1, b) : I.push(a, b, a + 1, a + 1, b, b + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const sgn = g.attributes.normal.getX(40) * sd; if (sgn > 0) { for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; g.setIndex(I); g.computeVertexNormals(); } K.add('door', g); }
+  if (c.sides) for (const sd of [1, -1]) { const P = [], I = [], cutZ = [Math.max(b0, c.rear), b1, a0, a1], Zs = [...Array.from({ length: 31 }, (_, i) => i / 30 * 9), ...cutZ.map(() => 9)].length - 1, n = Zs, Ys = [...Array.from({ length: 11 }, (_, j) => lerp(c.floor2 - 0.01, c.belt - 0.005, j / 10)), at].sort((p, q) => p - q), m = Ys.length - 1, F = [];
+    for (let j = 0; j <= m; j++) { const y = Ys[j], x = c.w(y) + c.sides, e = c.nose(y) - c.bow * x * x - 0.02, z = [...Array.from({ length: 31 }, (_, i) => lerp(c.rear, e, i / 30)), ...cutZ].sort((p, q) => p - q); F.push(z); for (let i = 0; i <= n; i++) P.push(sd * x, y, z[i]); }
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const zm = (F[j][i] + F[j][i + 1]) / 2; if (Ys[j] < at - 1e-6 && ((zm > a0 && zm < a1) || (zm > cutZ[0] && zm < b1))) continue;   // Radausschnitt bleibt frei
+      const a = j * (n + 1) + i, b = a + n + 1; sd > 0 ? I.push(a, a + 1, b, a + 1, b + 1, b) : I.push(a, b, a + 1, a + 1, b, b + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const sgn = g.attributes.normal.getX(40) * sd; if (sgn > 0) { for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; g.setIndex(I); g.computeVertexNormals(); } K.add('door', g); }
   // Sitzkasten über den Radkästen
-  const bz = s.z - 0.04, bl = 0.6, top = s.y - 0.11; K.add('seatbox', box(ai * 2, top - floor + 0.02, bl, 0.012, [8, 6, 6]), [0, (top + floor) / 2, bz + bl / 2]); K.add('seatbox', box(wx * 2 - 0.03, Math.max(0.03, top - at), bl, 0.012, [8, 4, 6]), [0, (top + at) / 2, bz + bl / 2]); for (const x of [0.22, -0.22]) slot(K, 'chrome', x, (top + floor) / 2 + 0.03, bz + bl + 0.003, 0.09, 0.012);
+  const bz = s.z - 0.04, bl = 0.6, top = s.y - 0.11; K.add('seatbox', box(ai * 2, top - floor + 0.02, bl, 0.012, [8, 6, 6]), [0, (top + floor) / 2, bz + bl / 2]); K.add('seatbox', box(wx * 2 - 0.03, Math.max(0.03, top - at), bl, 0.012, [8, 4, 6]), [0, at + 0.003 + Math.max(0.03, top - at) / 2, bz + bl / 2]); for (const x of [0.22, -0.22]) slot(K, 'chrome', x, (top + floor) / 2 + 0.03, bz + bl + 0.003, 0.09, 0.012);
   if (c.bench) { seat(K, s.x, s.w, s.y, s.z, { ...c.style }); seat(K, -wx + 0.04 + c.bench / 2, c.bench, s.y, s.z, { ...c.style, ribs: Math.round(c.style.ribs * c.bench / s.w) }); } else for (const sd of [1, -1]) seat(K, sd * s.x, s.w, s.y, s.z, c.style);
   // Lenksäule bis zum Boden, Lenkrad
   wheel(K, w.c, w.a, w.R, w); const ax = V(...w.a).normalize(), st = V(...w.c).addScaledVector(ax, -0.055), l = Math.min(1.1, (st.y - floor - 0.02) / ax.y), l2 = Math.min(l, (front - 0.03 - st.z) / -ax.z), q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), ax); K.add(w.col || 'black', cyl(0.021, 0.021, l2, 24), st.clone().addScaledVector(ax, -l2 / 2).toArray(), q); K.add(w.col || 'black', cyl(0.032, 0.026, 0.13, 28), st.clone().addScaledVector(ax, -0.05).toArray(), q); K.add('rubber', cyl(0.024, 0.05, 0.03, 24), st.clone().addScaledVector(ax, -l2 + 0.02).toArray(), q);
@@ -164,52 +224,45 @@ function t1(K, env) {
   for (const s of [1, -1]) mirror(K, [s * 0.931, 1.362, 1.774], [-s * 0.17, 0.07, -0.98], 0.118, 0.118, null, 0.059);   // Gläser der runden Außenspiegel
   // Blumenvase
   { const x = 0.12, z = F(0.12) - 0.02; K.add('white', cyl(0.018, 0.01, 0.075, 20), [x, 1.3, z]); for (const [dx, h, t] of [[-0.012, 0.1, 0.2], [0.014, 0.075, -0.5], [0.002, 0.125, 0.9]]) { K.add('green', tube([[x, 1.32, z], [x + dx * 0.6, 1.33 + h * 0.5, z], [x + dx * 1.8, 1.33 + h, z - 0.01]], 0.0016, 10, 6)); daisy(K, [x + dx * 1.8, 1.332 + h, z - 0.011], 0.022, -0.8, t); } }
+  // Außenhaut: Radkästen, Türfugen (Fahrertüren, Doppeltür links, Heck), Scheinwerfer mit Tiefe
+  const pick = (g) => /Body_(Top|Bottom)/.test(g.full) && /White|Body_Bottom1/.test(g.name), skin = skinOf(env, pick), low = (g) => pick(g) || /Body.*tire/.test(g.full), near = (y, z) => Object.values(env.wheels).some((q) => Math.hypot(y - q.y, z - q.z) < q.r + 0.16);
+  recoat(K, env, 'under', (g) => /tire/.test(g.name), (x, y) => y < 0.4); recoat(K, env, 'under', low, (x, y, z, n) => (n[1] < -0.55 && y < 0.62 && Math.abs(x) < 0.78 && z > -1.92 && z < 1.98) || (near(y, z) && Math.abs(x) < 0.76 && y < 0.75 && (Math.abs(n[0]) < 0.55 || n[0] * x < 0))); wells(K, env, skin, 0.465, 0.71, 0.5, [0.672, 0.9]);
+  for (const s of [1, -1]) { seam(K, skin, [s, 'x'], round([[1.695, 1.25], [1.7, 0.33]], 0.03)); seam(K, skin, [s, 'x'], round([[1.8, 1.31], [1.545, 1.737], [0.772, 1.737], [0.772, 0.3]], 0.05)); }
+  seam(K, skin, [1, 'x'], round([[0.735, 0.42], [0.735, 1.737], [-0.435, 1.737], [-0.435, 0.42], [0.735, 0.42]], 0.045)); seam(K, skin, [1, 'x'], [[0.175, 1.735], [0.175, 0.42]]); for (const y of [1.1, 0.6]) for (const z of [0.752, -0.452]) K.add('chrome', cyl(0.009, 0.009, 0.06, 14), [0.815, y, z]);
+  seam(K, skin, [-1, 'x'], round([[-0.78, 0.98], [-0.62, 0.98], [-0.62, 0.8], [-0.78, 0.8], [-0.78, 0.98]], 0.03));
+  seam(K, skin, [-1, 'z'], round([[0, 0.94], [0.63, 0.94], [0.6, 1.745], [-0.6, 1.745], [-0.63, 0.94], [0, 0.94]], 0.06)); seam(K, skin, [-1, 'z'], round([[-0.37, 0.44], [-0.37, 0.89], [0.37, 0.89], [0.37, 0.44]], 0.09));
+  K.add('chrome', box(0.05, 0.035, 0.03, 0.01), [0, 0.97, -1.965]); K.add('chrome', box(0.04, 0.03, 0.03, 0.01), [0, 0.86, -1.975]);
+  for (const s of [1, -1]) lamp(K, [s * 0.578, 0.735, 2.036], [s * 0.12, 0.02, 1], 0.098, 0.03, { glass: 0 });
   return K;
 }
 
 /* ---------- VW T2 „Bay Window“: schwarzes Polster, drei Uhren, große gewölbte Scheibe ---------- */
 function t2(K, env) {
-  Object.assign(K.mats, { panel: ['plastic', '#cfc6b0'], seat: ['check', '#a5672c'], seat2: ['leather', '#2a211b'], seatbox: ['plastic', '#2c2b2a'], mat: ['plastic', '#232324'], floor: ['wood', '#6b472a'], door: ['leather', '#3a2f27'], door2: ['leather', '#1c1a19'], roof: ['wool', '#e4dcc8'], visor: ['leather', '#d8cfba'], curtain: ['check', '#7f8f3a'], dash: ['leather', '#17171a'] });
-  const w = (y) => (y < 1.32 ? 0.785 : 0.785 - (y - 1.32) * 0.2), nose = (y) => (y < 1.15 ? 2.2 : 2.2 - (y - 1.15) * 0.3);
+  cabinT2(K, { curtain });
   liner(K, env.body, env.ground, env.mid, (g) => g.role === 'livery' || (/1_Body/.test(g.full) && g.lo[1] > 0.5), [[1, 0.42], [1, 1.76], [2, 1.92]], (x, y, z) => (y > 1.76 ? 'roof' : y > 1.25 ? null : z > 1.92 ? 'panel' : y > 0.42 && Math.abs(x) > 0.5 ? 'door' : y > 0.42 ? 'panel' : null));
-  cab(K, { w, nose, bow: 0.13, sides: 0.004, floor: 0.5, floor2: 0.47, belt: 1.25, winTop: 1.75, rear: -1.98, dashY: 1.17, arch: [0.44, 0.755, 0.8, 1.64, -1.66, -0.78], seat: { x: 0.375, y: 0.8, z: 0.97, w: 0.54 }, style: { ribs: 6, deep: 0.5, back: 0.54, lean: 19, head: 1 }, pedal: [0.66, 1.84],
-    wheel: { c: [0.375, 1.14, 1.44], a: [0, 0.78, -0.63], R: 0.195, rim: 'black', metal: 'black', col: 'black', spokes: [[-0.1, 0.045], [Math.PI + 0.1, 0.045]], hub: 0.042, horn: 'black', pad: [0.17, 0.085], drop: 0.045 }, gear: { at: [0.02, 1.6], h: 0.5, back: 0.12 }, visor: [1.79, 1.72, 0.1], mirror: { at: [0, 1.69, 1.74], n: [0.31, -0.11, -0.94], w: 0.22, h: 0.06, top: [1.83, 1.8] }, benches: [-0.35, -1.35], curtains: [[0.66, 0.84], [-0.42, -0.22], [-0.72, -0.54], [-1.72, -1.5]] });
-  const dz = (x) => -0.13 * x * x, pr = [[1.235, 2.2], [1.25, 2.13], [1.262, 2.05], [1.268, 1.98], [1.262, 1.945], [1.244, 1.925], [1.215, 1.918], [1.1, 1.935], [1.075, 1.95], [1.07, 2.02]]; K.add('dash', sweep(pr.reverse(), -0.77, 0.77, 40, dz)); const F = (x) => 1.93 + dz(x);
-  // Instrumententafel mit Haube: Tank/Uhr, Tacho, Drehzahlmesser
-  K.add('dash', box(0.5, 0.16, 0.08, 0.03, [14, 10, 8]), [0.375, 1.185, F(0.375) + 0.012], [0.12, 0.09, 0]); K.add('dash', box(0.52, 0.028, 0.13, 0.013, [14, 6, 8]), [0.375, 1.275, F(0.375) - 0.015], [0.06, 0.09, 0]);
-  gauge(K, [0.375, 1.19, F(0.375) - 0.043], [0, 0.22, -0.97], 0.055, 'black', 0.03); gauge(K, [0.235, 1.19, F(0.235) - 0.055], [0, 0.22, -0.97], 0.055, 'black', 0.03); gauge(K, [0.515, 1.19, F(0.515) - 0.03], [0, 0.22, -0.97], 0.055, 'black', 0.03);
-  K.add('white', box(0.05, 0.003, 0.002, 0.001), [0.515, 1.2, F(0.515) - 0.0345]); K.add('red', box(0.004, 0.034, 0.002, 0.001), [0.53, 1.205, F(0.515) - 0.036], [0, 0, -0.7]); K.add('white', box(0.004, 0.028, 0.002, 0.001), [0.5, 1.175, F(0.515) - 0.036], [0, 0, 0.4]);
-  // Mitte: Lüftung, Radio, Regler; rechts Handschuhfach
-  for (const s of [-1, 1]) { K.add('black', box(0.11, 0.05, 0.02, 0.008), [-0.03 + s * 0.06, 1.215, F(0.05) - 0.012]); for (let i = 0; i < 4; i++) K.add('dark', box(0.1, 0.004, 0.018, 0.0015), [-0.03 + s * 0.06, 1.2 + i * 0.01, F(0.05) - 0.018]); }
-  K.add('chrome', box(0.19, 0.054, 0.018, 0.005), [-0.03, 1.145, F(0.03) - 0.006]); K.add('black', box(0.176, 0.042, 0.014, 0.004), [-0.03, 1.145, F(0.03) - 0.012]); K.add('lampwarm', box(0.09, 0.016, 0.004, 0.0015), [-0.03, 1.153, F(0.03) - 0.0195]); for (const s of [-1, 1]) knob(K, -0.03 + s * 0.071, 1.146, F(0.03) - 0.022, 'black', 0.0115); for (let i = 0; i < 5; i++) K.add('chrome', box(0.015, 0.008, 0.01, 0.003), [-0.066 + i * 0.018, 1.133, F(0.03) - 0.02]);
-  K.add('black', box(0.3, 0.12, 0.006, 0.0025, [4, 4, 4]), [-0.42, 1.165, F(0.42) - 0.002], [0, -0.11, 0]); K.add('dash', box(0.292, 0.112, 0.014, 0.008, [10, 8, 4]), [-0.42, 1.165, F(0.42) - 0.006], [0, -0.11, 0]); K.add('chrome', box(0.045, 0.014, 0.016, 0.005), [-0.42, 1.2, F(0.42) - 0.016]); K.add('black', tube([[-0.3, 1.255, F(0.3) - 0.01], [-0.33, 1.262, F(0.33) - 0.045], [-0.55, 1.262, F(0.55) - 0.045], [-0.58, 1.255, F(0.58) - 0.01]], 0.009, 40, 10));
-  // Zeichen vorn, Gläser der Außenspiegel, Gänseblümchen auf dem Brett
+  mirror(K, [0, 1.69, 1.74], [0.31, -0.11, -0.94], 0.22, 0.06, 'black', 0.02, 0.018); K.add('chrome', tube([[0, 1.7, 1.76], [0, 1.74, 1.775], [0, 1.83, 1.8]], 0.0055, 20, 8));
+  // Zeichen vorn, Gläser der Außenspiegel
   logo(K, 0.13, new THREE.Matrix4().makeTranslation(0, 0.925, 2.288), 'white', 0.014, true); for (const s of [1, -1]) mirror(K, [s * 0.953, 1.435, 1.617], [0, 0.02, -1], 0.098, 0.12, null, 0.016);
-  K.add('chrome', cyl(0.016, 0.011, 0.06, 20), [0.09, 1.29, 1.98]); for (const [dx, h, t] of [[-0.012, 0.09, 0.2], [0.014, 0.065, -0.5]]) { K.add('green', tube([[0.09, 1.3, 1.98], [0.09 + dx * 0.6, 1.31 + h * 0.5, 1.98], [0.09 + dx * 1.8, 1.31 + h, 1.97]], 0.0016, 10, 6)); daisy(K, [0.09 + dx * 1.8, 1.312 + h, 1.968], 0.022, -0.8, t); }
+  // Radkästen geschlossen (sonst schaut der Sitzbezug durch), Scheinwerfer mit Hohlspiegel
+  const skin = skinOf(env, (g) => g.role === 'livery' || (/1_Body/.test(g.full) && g.lo[1] > 0.5)); wells(K, env, skin, 0.455, 0.74, 0.5, [0.672, 0.62]); for (const s of [1, -1]) lamp(K, [s * 0.565, 0.85, 2.182], [s * 0.05, 0.1, 1], 0.074, 0.052, { glass: 0, ring: 0.011 });
 }
 
 /* ---------- VW T3: kantiges Kunststoffbrett, Doppelscheinwerfer, Spiegel, Wischer ---------- */
 function t3(K, env) {
-  Object.assign(K.mats, { panel: ['plastic', '#3a3b3e'], seat: ['check', '#4d5a78'], seat2: ['leather', '#22252e'], seatbox: ['plastic', '#2b2c2f'], mat: ['plastic', '#1f2022'], floor: ['carpet', '#3f4148'], door: ['wool', '#4a5064'], door2: ['plastic', '#26272b'], roof: ['wool', '#d3d0c8'], pillar: ['plastic', '#b9b6ae'], visor: ['leather', '#c9c6bd'], curtain: ['wool', '#8b2f3c'], dash: ['plastic', '#25262a'] });
-  const w = (y) => (y < 1.2 ? 0.885 : 0.885 - (y - 1.2) * 0.25), nose = (y) => (y < 1.15 ? 2.22 : 2.22 - (y - 1.15) * 0.7);
+  cabinT3(K);
   liner(K, env.body, env.ground, env.mid, (g) => g.role === 'paint', [[1, 0.5], [1, 1.17], [1, 1.75], [2, 1.93]], (x, y, z) => (y > 1.75 ? 'roof' : y > 1.17 ? 'pillar' : z > 1.93 ? 'panel' : y > 0.5 && Math.abs(x) > 0.5 ? 'door' : y > 0.5 ? 'panel' : null), 0.02);
-  cab(K, { w, nose, bow: 0.05, sides: 0.004, floor: 0.55, floor2: 0.54, belt: 1.19, winTop: 1.74, rear: -1.98, dashY: 1.1, arch: [0.52, 0.8, 0.8, 1.66, -1.68, -0.8], seat: { x: 0.42, y: 0.87, z: 0.92, w: 0.54 }, style: { ribs: 5, deep: 0.5, back: 0.56, lean: 19, head: 1 }, pedal: [0.71, 1.84],
-    wheel: { c: [0.42, 1.15, 1.38], a: [0, 0.72, -0.69], R: 0.195, rim: 'black', metal: 'black', col: 'black', spokes: [[-0.2, 0.05], [Math.PI + 0.2, 0.05]], hub: 0.045, horn: 'black', pad: [0.2, 0.1], drop: 0.045 }, gear: { at: [0.02, 1.52], h: 0.48, back: 0.12 }, visor: [1.775, 1.55, 0.14], mirror: { at: [0, 1.69, 1.68], n: [0.33, -0.1, -0.94], w: 0.23, h: 0.06, top: [1.82, 1.72] }, benches: [-0.35, -1.35], curtains: [[0.36, 0.54], [-0.5, -0.32], [-0.86, -0.68], [-1.6, -1.42]] });
-  const dz = (x) => -0.05 * x * x, pr = [[1.165, 2.16], [1.18, 2.02], [1.183, 1.9], [1.176, 1.862], [1.155, 1.848], [1.06, 1.852], [1.045, 1.87], [1.03, 1.93], [0.93, 1.96], [0.92, 2.04]]; K.add('dash', sweep(pr.reverse(), -0.865, 0.865, 30, dz, 25)); const F = (x) => 1.85 + dz(x);
-  // Kombiinstrument unter eigener Haube
-  K.add('dash', box(0.42, 0.2, 0.14, 0.018, [12, 8, 8]), [0.42, 1.165, F(0.42) - 0.005], [0.18, 0, 0]); K.add('dash', box(0.45, 0.022, 0.2, 0.01, [12, 6, 8]), [0.42, 1.275, F(0.42) - 0.03], [0.05, 0, 0]); for (const s of [-1, 1]) K.add('dash', box(0.018, 0.19, 0.12, 0.008, [4, 8, 8]), [0.42 + s * 0.216, 1.175, F(0.42) - 0.06], [0.18, 0, 0]);
-  K.add('glassblack', box(0.39, 0.165, 0.006, 0.003), [0.42, 1.178, F(0.42) - 0.08], [0.18, 0, 0]); for (const s of [-1, 1]) gauge(K, [0.42 + s * 0.087, 1.182, F(0.42) - 0.089], [0, 0.18, -0.98], 0.062, 'dark', 0.012);
-  for (const [i, c] of [[0, 'green'], [1, 'red'], [2, 'yellow'], [3, 'red']]) K.add(c, box(0.008, 0.008, 0.003, 0.001), [0.42, 1.145 + i * 0.022, F(0.42) - 0.088]);
-  // Mitte: Lüfter, Schieber, Radio; Handschuhfach
-  for (const x of [-0.06, 0.1, -0.76]) { K.add('black', box(0.13, 0.052, 0.02, 0.005), [x, 1.125, F(x) - 0.004]); for (let i = 0; i < 4; i++) K.add('dark', box(0.118, 0.0035, 0.016, 0.0015), [x, 1.108 + i * 0.011, F(x) - 0.012]); }
-  K.add('dash', box(0.26, 0.2, 0.09, 0.015, [8, 8, 6]), [0.02, 0.965, 1.9], [0.1, 0, 0]); for (let i = 0; i < 3; i++) { K.add('black', box(0.2, 0.01, 0.006, 0.003), [0.02, 1.035 - i * 0.022, 1.851 + i * 0.001]); K.add('white', box(0.012, 0.017, 0.016, 0.003), [-0.04 + i * 0.045, 1.035 - i * 0.022, 1.845]); }
-  K.add('black', box(0.185, 0.054, 0.02, 0.004), [0.02, 0.93, 1.858], [0.1, 0, 0]); K.add('green', box(0.075, 0.015, 0.004, 0.0015), [0.02, 0.94, 1.848], [0.1, 0, 0]); for (const s of [-1, 1]) knob(K, 0.02 + s * 0.075, 0.93, 1.846, 'black', 0.01); for (let i = 0; i < 6; i++) K.add('dark', box(0.013, 0.008, 0.008, 0.002), [-0.017 + i * 0.015, 0.916, 1.85]);
-  K.add('dash', box(0.36, 0.09, 0.014, 0.008, [10, 8, 4]), [-0.45, 1.1, F(0.45) - 0.006]); K.add('black', box(0.06, 0.014, 0.014, 0.005), [-0.45, 1.128, F(0.45) - 0.015]); K.add('black', tube([[-0.32, 1.17, F(0.3) - 0.0], [-0.35, 1.19, F(0.33) - 0.04], [-0.6, 1.19, F(0.55) - 0.04], [-0.63, 1.17, F(0.58) - 0.0]], 0.009, 40, 10));
+  mirror(K, [0, 1.69, 1.68], [0.33, -0.1, -0.94], 0.23, 0.06, 'black', 0.02, 0.018); K.add('chrome', tube([[0, 1.7, 1.7], [0, 1.74, 1.715], [0, 1.82, 1.72]], 0.0055, 20, 8));
   // Außen: Scheinwerfer, Zeichen, Spiegel, Wischer
-  for (const s of [1, -1]) { for (const [x, rad] of [[0.715, 0.069], [0.56, 0.062]]) { const at = [s * x, 0.928, 2.318 - (x - 0.56) * 0.12], bowl = new THREE.SphereGeometry(rad * 1.12, 32, 12, 0, TAU, 0, 1.1).rotateX(Math.PI / 2).scale(1, 1, 0.45); K.add('chrome', torus(rad, 0.007, 10, 48), at); K.add('alu', cyl(rad, rad, 0.04, 40, true), [at[0], at[1], at[2] - 0.02], [Math.PI / 2, 0, 0]); K.add('lens', bowl, [at[0], at[1], at[2] - rad * 0.235]); }
+  for (const s of [1, -1]) { for (const [x, rad] of [[0.715, 0.069], [0.56, 0.062]]) { const at = [s * x, 0.928, 2.318 - (x - 0.56) * 0.12]; lamp(K, at, [0, 0, 1], rad, 0.05, { glass: 0.26 }); K.add('black', cyl(rad * 1.16, rad * 1.2, 0.05, 40, true), [at[0], at[1], at[2] - 0.026], [Math.PI / 2, 0, 0]); }
     const m = [s * 1.055, 1.34, 1.67]; mirror(K, m, [s * -0.12, 0.03, -0.99], 0.13, 0.19, 'black', 0.025, 0.075); K.add('black', tube([[s * 0.985, 1.3, 1.7], [s * 0.94, 1.27, 1.705], [s * 0.9, 1.255, 1.71]], 0.013, 16, 10)); K.add('black', tube([[s * 0.985, 1.25, 1.7], [s * 0.94, 1.235, 1.705], [s * 0.9, 1.225, 1.71]], 0.013, 16, 10)); K.add('black', box(0.03, 0.085, 0.09, 0.012), [s * 0.908, 1.24, 1.71]); }
   logo(K, 0.082, new THREE.Matrix4().makeTranslation(0, 0.93, 2.352), 'chrome', 0.012, true);
   const gz = (y) => 2.145 - (y - 1.19) * 0.71 + 0.03; for (const x of [0.52, -0.12]) { K.add('black', cyl(0.014, 0.018, 0.03, 16), [x, 1.19, gz(1.19)]); K.add('black', tube([[x, 1.195, gz(1.195)], [x - 0.18, 1.25, gz(1.25)], [x - 0.3, 1.28, gz(1.28)]], 0.006, 16, 8)); K.add('black', tube([[x - 0.02, 1.235, gz(1.235) - 0.008], [x - 0.3, 1.285, gz(1.285) - 0.008], [x - 0.56, 1.325, gz(1.325) - 0.012]], 0.005, 20, 6)); }
+  // Außenhaut: Radkästen, Gummi um die Seitenscheiben, Fugen der Türen, der Schiebetür (rechts) samt Laufschiene, Heckklappe und Motorklappe
+  const skin = skinOf(env, (g) => g.role === 'paint'); wells(K, env, skin, 0.54, 0.775, 0.5, [0.742, 0.62]); for (const p of panes(env, (g) => g.role === 'glass', (c) => Math.abs(c.x) > 0.6)) frame(K, opening(p, skin), RUBBER); for (const p of panes(env, (g) => g.role === 'glass', (c) => Math.abs(c.x) < 0.3)) lining(K, opening(p, skin));
+  for (const s of [1, -1]) seam(K, skin, [s, 'x'], round([[2.012, 0.42], [2.012, 1.2], [1.66, 1.722], [1.6, 1.738], [0.765, 1.748], [0.765, 0.86], [0.86, 0.735], [1.02, 0.722]], 0.05));
+  seam(K, skin, [-1, 'x'], round([[0.7, 0.35], [0.7, 1.775], [-0.53, 1.775], [-0.53, 0.35], [0.7, 0.35]], 0.05)); seam(K, skin, [-1, 'x'], [[-0.55, 1.105], [-1.93, 1.105]], 0.014); K.add('black', box(0.03, 0.026, 0.13, 0.01), [-0.945, 0.885 + 0.2, 0.61]);
+  seam(K, skin, [-1, 'x'], round([[0.98, 0.98], [1.14, 0.98], [1.14, 0.84], [0.98, 0.84], [0.98, 0.98]], 0.03));
+  seam(K, skin, [-1, 'z'], round([[0, 0.965], [0.765, 0.965], [0.745, 1.3], [0.665, 1.8], [-0.665, 1.8], [-0.745, 1.3], [-0.765, 0.965], [0, 0.965]], 0.05)); seam(K, skin, [-1, 'z'], round([[-0.5, 0.56], [-0.5, 0.94], [0.5, 0.94], [0.5, 0.56]], 0.04)); K.add('black', box(0.12, 0.03, 0.03, 0.01), [0, 1.03, -2.15]); K.add('under', box(0.05, 0.05, 0.75, 0.01), [-0.86, 0.33, -0.7]);
 }
 MATS.lens = [null, '#e7ecee', 0.35, 0.28];
 
@@ -230,6 +283,10 @@ function sprinter(K, env) {
   K.add('bolt', box(0.3, 0.34, 0.62, 0.03, [8, 8, 8]), [0, 0.8, 0.95]); for (const s of [-1, 1]) K.add('bolt', new THREE.CylinderGeometry(0.038, 0.038, 0.06, 24), [s * 0.07, 0.975, 1.1]);
   for (const [dx, big] of [[0.12, 0], [0, 0], [-0.11, 1]]) { const x = 0.52 + dx; K.add('rubber', box(0.062, big ? 0.17 : 0.062, 0.016, 0.006, [6, 8, 4]), [x, big ? 0.84 : 0.87, 1.72], [0.55, 0, 0]); K.add('black', tube([[x, 0.86, 1.735], [x, 0.98, 1.79], [x, 1.1, 1.8]], 0.007, 16, 8)); } K.add('bolt', box(1.7, 0.6, 0.02, 0.005, [4, 4, 4]), [0, 0.9, 1.86], [-0.14, 0, 0]);
   mirror(K, [0, 1.965, 1.36], [0.43, -0.1, -0.9], 0.23, 0.065, 'black', 0.02, 0.018); K.add('black', tube([[0, 1.98, 1.38], [0, 2.02, 1.4], [0, 2.06, 1.36]], 0.007, 16, 8)); for (const s of [1, -1]) K.add('roof', box(0.5, 0.014, 0.17, 0.006, [8, 4, 8]), [s * 0.42, 2.045, 1.27], [0.1, 0, 0]);
+  // Außenhaut: Unterboden und Radkästen schwarz statt Wagenfarbe, geklebte Scheiben mit schwarzem Rand und Fuge
+  const skin = skinOf(env, (g) => g.role === 'paint' || /Material_09/.test(g.name)), near = (y, z) => Object.values(env.wheels).some((q) => Math.hypot(y - q.y, z - q.z) < q.r + 0.16);
+  recoat(K, env, 'under', (g) => g.role === 'paint', (x, y, z, n) => (n[1] < -0.6 && y < 0.62 && Math.abs(x) < 0.95) || (near(y, z) && Math.abs(x) < 0.93 && y < 0.95 && (Math.abs(n[0]) < 0.5 || n[0] * x < 0))); wells(K, env, skin, [0.71, 0.6], 0.86, 0.56);   // vorn weiter außen: dahinter stehen die Füße des Fahrers
+  for (const p of panes(env, (g) => g.role === 'glass', (c, A) => c.z < 0.4 && Math.abs(A.y) < 0.5)) { frame(K, p, [[-0.038, 0.0006], [-0.036, 0.0026], [-0.004, 0.0026]], 'band'); frame(K, p, [[-0.005, -0.02], [-0.005, 0.0027], [-0.001, 0.0036], [0.004, 0.002], [0.0065, -0.004]], 'seal'); }
 }
 // Armaturenbrett, Bodenmatte und Wände dürfen vorn nicht durchs Blech stoßen: jeder Punkt vor der Sitzbank wird waagerecht
 // auf der Linie zur Fahrzeugmitte so weit zurückgenommen, bis er hinter der Außenhaut liegt
@@ -241,3 +298,4 @@ function tuck(K, { body, ground, mid }, pick, z0 = 1.2, gap = 0.018) {
 }
 const KITS = { t1, t2, t3, sprinter };
 export function build(name, env) { const K = new Kit(name); KITS[name](K, env); if (SKIN[name]) tuck(K, env, SKIN[name]); return K.out(env); }
+export { Kit, MATS, V, TAU, clamp, lerp, crease, box, cyl, ball, torus, tube, sweep, curtain, liner, skinOf, raw, recoat, wells, round, seam, panes, opening, frame, RUBBER, lamp, wheel, logo, seat, gauge, mirror, slot, lever, knob, tuck };   // für scripts/race_kits_vw.mjs

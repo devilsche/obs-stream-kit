@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-from fx import race_shop
+from fx import race_db, race_shop
 from race_srv import auth, chat, garage, results, track
 
 NEW = track.load()
@@ -11,15 +11,23 @@ NEW = track.load()
 
 @pytest.mark.parametrize("text,cmd,opts", [
     ("open bus 3", "open", {"cls": "bus", "laps": 3}), ("OPEN Bulli", "open", {"cls": "bus"}), ("open 5 trucks", "open", {"cls": "truck", "laps": 5}),
-    ("open", "open", {}), ("start", "start", {}), ("close now", "close", {}), ("link", "link", {}), ("", "link", {}), (None, "link", {}), ("%rawInput%", "link", {})])
+    ("open", "open", {}), ("open bus 3 coast", "open", {"cls": "bus", "laps": 3, "track": "coast"}), ("open Coast circuit", "open", {"track": "coast"}), ("open forest", "open", {"track": "forest"}), ("start", "start", {}), ("close now", "close", {}), ("link", "link", {}), ("", "link", {}), (None, "link", {}), ("%rawInput%", "link", {})])
 def test_parse(text, cmd, opts):
     assert chat.parse(text) == (cmd, opts, None)
 
 
-@pytest.mark.parametrize("text", ["buy m3", "open plane", "open bus 0", "open bus 21", "open bus -1"])
+@pytest.mark.parametrize("text", ["paint m3", "open plane", "open bus 0", "open bus 21", "open bus -1"])
 def test_parse_errors(text):
     cmd, _, err = chat.parse(text)
     assert cmd is None and err
+
+
+def test_tracks_are_the_same_in_chat_and_game_and_an_unknown_one_is_named():
+    assert list(chat.TRACKS) == list(NEW.tracks) and set(chat.TRACK_OF.values()) == set(chat.TRACKS) and not set(chat.TRACK_OF) & set(chat.CLASS_OF)
+    src = "".join(open("race/js/tracks/%s.js" % t, encoding="utf-8").read() for t in chat.TRACKS)
+    assert all("name: '%s'" % n in src for n in chat.TRACKS.values())
+    err = chat.parse("open bus moonbase")[2]
+    assert "moonbase" in err and "coast" in err and "classic" in err and all(t in chat.HELP for t in chat.TRACKS)
 
 
 def test_roles():
@@ -48,7 +56,7 @@ def url(code):
 def test_open_keeps_the_link_of_an_open_room(monkeypatch):
     seen = fake(monkeypatch, {"ok": False, "error": "no room open"})
     r = chat.run("open", 1, url, cls="bus", laps=1)
-    assert r["ok"] and r["say"] == "Bus race, 1 lap. Drive with us: https://e/race/ABCDEF/" and seen[-1] == ("open", {"tenant": 1, "cls": "bus", "laps": 1})
+    assert r["ok"] and r["say"] == "Forest circuit, Bus race, 1 lap. Type !gp join to take part or drive yourself: https://e/race/ABCDEF/" and seen[-1] == ("open", {"tenant": 1, "cls": "bus", "laps": 1})
     seen = fake(monkeypatch, {"ok": True, "room": room()})
     assert chat.run("open", 1, url, cls="bus")["code"] == "ABCDEF" and seen[-1][0] == "set"
     seen = fake(monkeypatch, {"ok": True, "room": room("race")})
@@ -60,7 +68,7 @@ def test_start_close_link_and_offline(monkeypatch):
     fake(monkeypatch, {"ok": False, "error": "no room open"})
     assert all(chat.run(c, 1, url)["say"] == "No race room is open." for c in ("start", "close", "link"))
     fake(monkeypatch, {"ok": True, "room": room()}, start={"ok": False, "msg": "nobody on the grid", "room": room()})
-    assert chat.run("start", 1, url)["say"] == "Nobody is on the grid yet."
+    assert chat.run("start", 1, url)["say"] == "Nobody is on the grid yet. Type !gp join to take part."
     assert chat.run("close", 1, url)["say"] == "The race room is closed."
     fake(monkeypatch, {"ok": False, "error": "race service offline"})
     assert chat.run("link", 1, url)["offline"]
@@ -85,6 +93,7 @@ def conn():
     c = sqlite3.connect(":memory:")
     c.row_factory = sqlite3.Row
     c.executescript(results.SCHEMA)
+    race_db.init_schema(c)      # Coins liegen in den Tabellen des alten Rennens
     yield c
     c.close()
 
@@ -110,6 +119,14 @@ def check_results(conn, a, b):
 
 def test_results_and_board(conn):
     check_results(conn, 1, 2)
+
+
+def test_lap_records_are_kept_per_track(conn):
+    results.save(conn, 1, race("r1", row("1", best=100.0)), "2026-01-01T00:00:00+00:00")
+    results.save(conn, 1, dict(race("r2", row("1", best=120.0), row("2", best=121.0)), track="coast"), "2026-01-02T00:00:00+00:00")
+    assert [(r["user_id"], r["best_s"]) for r in results.board(conn, 1, "forest", "bus")["drivers"]] == [("1", 100.0)]
+    d = results.board(conn, 1, "coast", "bus", user="1")
+    assert [(r["user_id"], r["best_s"]) for r in d["drivers"]] == [("1", 120.0), ("2", 121.0)] and d["mine"]["best_s"] == 120.0
 
 
 def test_record_tries_again_when_the_database_is_away(monkeypatch):

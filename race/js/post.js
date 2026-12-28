@@ -42,5 +42,5 @@ export function createPost(R, opts) {
     out.uniforms.t.value = mb.texture; out.uniforms.hit.value = hit; R.setRenderTarget(null); qo.render(R);
   }
   const bytes = () => w * h * (8 * (opts.msaa || 1) + 4 * (opts.msaa || 1) + 8 + 4 + 8 + (bloom ? 8 * 0.7 * 2 : 0));
-  return { size, render, bytes, cut: () => { first = true; }, opts };
+  return { size, render, bytes, eye: (k) => { out.uniforms.ex.value = 0.98 * k; }, cut: () => { first = true; }, opts };
 }

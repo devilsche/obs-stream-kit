@@ -15,10 +15,10 @@ import { DATA } from './engines.js';
 import { build } from './track.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), SND = new URL('../assets/sounds/', import.meta.url).href;
 // Motorarten ohne eigenes Modell; v8h über 8800/min ist die Flachwelle (Porsche 918)
-const ALIAS = { i6: 'i6t', v6t: 'i6t', v8t: 'v8m', v10: 'v8p', v12: 'v8p', f1: 'v8p', dsl: 'd4', ev: 'i4' }, OLD = { v8h: 'v8f', v8p: 'v8f', i6t: 'i6', b4a: 'i4', b4w: 'i4', d4: 'dsl', d6: 'dsl' };
-export const engineOf = (sp) => { const t = sp.engine === 'v8h' && sp.rpm[1] > 8800 ? 'v8p' : sp.engine; return DATA[t] ? t : ALIAS[t] || 'i4'; };
+const ALIAS = { i6: 'i6t', v6t: 'i6t', v8t: 'v8m', v10: 'v8p', v12: 'v8p', f1: 'v8p', dsl: 'd4' }, OLD = { v8h: 'v8f', v8p: 'v8f', i6t: 'i6', b4a: 'i4', b4w: 'i4', d4: 'dsl', d6: 'dsl' };
+export const engineOf = (sp) => { const t = sp.engine === 'v8h' && sp.rpm[1] > 8800 ? 'v8p' : sp.engine; return DATA[t] || t === 'ev' ? t : ALIAS[t] || 'i4'; };
 // Dämmung im Cockpit: Höhen (dB ab 1,1 kHz), Tiefpass (Hz), Dröhnen (dB bei 85 Hz), Pegel von außen; Reifen: Tonlage und Schärfe
-const CABIN = { classic: [-9, 5200, 4, 0.62], muscle: [-10, 4600, 5, 0.6], sport: [-12, 4200, 3, 0.5], super: [-9, 5600, 3, 0.55], bus: [-7, 4800, 5, 0.62], truck: [-12, 3600, 6, 0.5] }, TYRE = { classic: [1.02, 1], muscle: [0.94, 1.05], sport: [1.03, 0.85], super: [1.06, 0.7], bus: [0.88, 0.95], truck: [0.7, 0.8] };
+const CABIN = { classic: [-9, 5200, 4, 0.62], muscle: [-10, 4600, 5, 0.6], sport: [-12, 4200, 3, 0.5], super: [-9, 5600, 3, 0.55], tuning: [-8, 5400, 4, 0.6], bus: [-7, 4800, 5, 0.62], truck: [-12, 3600, 6, 0.5] }, TYRE = { classic: [1.02, 1], muscle: [0.94, 1.05], sport: [1.03, 0.85], super: [1.06, 0.7], tuning: [1.05, 0.9], bus: [0.88, 0.95], truck: [0.7, 0.8] };
 
 export function createAudio(vol, o = {}) {
   const S = window.CarRaceSound && window.CarRaceSound.create({ enabled: true, volume: vol }); if (!S) return null;
@@ -74,15 +74,18 @@ export function createAudio(vol, o = {}) {
   const hush = () => { V.forEach((v) => { if (v.old) v.old.update(0.05, { on: false, speed: 0, throttle: 0 }); else mute(v); }); for (const k in L) to(L[k].g.gain, 0, 0.12); };
 
   /* ---------- je Bild ---------- */
-  let T = o.T || null, stand = null, fresh = 0, idle = true, inside = -1, airT = 0, crowd = 0, cheerT = 0, cele = 0, lastHit = 0, susp = null, stoneT = 0, bumpT = 0, meC = null, camP = [0, 0, 0], held = true; const MAXV = o.voices ?? 6;
+  // Meer: zwei Wellen je 14 s, die anrollen, brechen und zurücklaufen
+  if (o.T?.def?.sea) loops.sea = (() => { const b = gen(14, (d, n, sr) => { let a = 0, l = 0; for (let i = 0; i < n; i++) { const t = i / sr / 14 * 2, u = t - Math.floor(t), w = Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.35)), 3), x = rnd(); a += (x - a) * 0.05; l += (x - l) * 0.35; d[i] = a * (0.9 + 1.6 * w) + l * (0.1 + 0.55 * w * w); } }); return { b, ls: 0, le: b.duration }; })();
+  let T = o.T || null, tn = 0, tk = -1, stand = null, fresh = 0, idle = true, inside = -1, airT = 0, crowd = 0, cheerT = 0, cele = 0, lastHit = 0, susp = null, stoneT = 0, bumpT = 0, meC = null, camP = [0, 0, 0], held = true; const MAXV = o.voices ?? 6;
   function track() { if (T) return; try { T = build(); } catch { T = { none: true }; } }
-  function place() { if (stand) return stand; track(); if (T.none) return (stand = { x: 1e9, z: 0, tx: 0, tz: 1, y: 0 }); const p = T.point(25, -(T.rail(25, -1) + 15)); return (stand = { x: p[0], y: p[1] + 4, z: p[2], tx: T.TX[25], tz: T.TZ[25] }); }
+  function place() { if (stand) return stand; track(); if (T.none) return (stand = { x: 1e9, z: 0, tx: 0, tz: 1, y: 0 }); const sd = T.def?.stand || -1, p = T.point(25, sd * (T.rail(25, sd) + 15)); return (stand = { x: p[0], y: p[1] + 4, z: p[2], tx: T.TX[25], tz: T.TZ[25] }); }
   setInterval(() => { if (!idle && performance.now() - fresh > 400) { idle = true; hush(); } }, 150);
   function view(me, cam) {        // Kamera im Auto (2), auf der Haube (1) oder dahinter (0)
     const s = me.v && me.v.x !== undefined ? me.v : me.cur, e = me.spec.eye || [0, 1.1, 0], dx = cam.position.x - s.x, dy = cam.position.y - s.y, dz = cam.position.z - s.z, z = dx * me.fx + dy * me.fy + dz * me.fz, x = -(dx * me.rx + dy * me.ry + dz * me.rz), d = Math.hypot(dx, dy, dz), y = Math.sqrt(Math.max(0, d * d - x * x - z * z));
     return Math.hypot(x - e[0], y - e[1], z - e[2]) < 0.35 ? 2 : d < Math.max(2.8, me.dims ? me.dims.box.z1 + 0.6 : 2.8) ? 1 : 0;
   }
-  function room(me, w) { if (w === inside) return; inside = w; const c = CABIN[me.spec.cls] || CABIN.sport, k = w === 2, t = 0.04; to(oS.gain, k ? c[0] : w ? -2 : 0, t); to(oL.frequency, k ? c[1] : 20000, t); to(oB.gain, k ? c[2] : 0, t); to(xL.frequency, k ? c[1] * 0.42 : 20000, t); to(xG.gain, k ? c[3] : 1, t); to(iL.frequency, k ? 7000 : 20000, t); to(wet.gain, k ? 0.045 : w ? 0.1 : 0.16, t); }
+  // Im Tunnel kommt der Hall der Wände dazu (tn 0…1), draußen bleibt alles wie es war
+  function room(me, w) { tn += ((T?.tunnel && me.loc && T.under(me.loc.i) ? 1 : 0) - tn) * 0.12; const q = tn < 0.02 ? 0 : Math.round(tn * 8); if (w === inside && q === tk) return; inside = w; tk = q; const c = CABIN[me.spec.cls] || CABIN.sport, k = w === 2, t = 0.04; to(oS.gain, k ? c[0] : w ? -2 : 0, t); to(oL.frequency, k ? c[1] : 20000, t); to(oB.gain, k ? c[2] : 0, t); to(xL.frequency, k ? c[1] * 0.42 : 20000, t); to(xG.gain, k ? c[3] : 1, t); to(iL.frequency, k ? 7000 : 20000, t); to(wet.gain, (k ? 0.045 : w ? 0.1 : 0.16) + q / 8 * (k ? 0.16 : 0.5), t); }
   const falloff = (d, ref) => ref / (ref + Math.max(0, d - ref)) * clamp((340 - d) / 80, 0, 1);
   function motors(cars, me, cam, dt, w) {
     const e = cam.matrixWorld.elements, L2 = []; cars.forEach((c, i) => { let v = V.get(c); if (!v) { v = voice(c, c === me, i); if (!v) return; V.set(c, v); if (c === me) held = c.held; } const s = c.cur, dx = s.x - camP[0], dy = s.y - camP[1], dz = s.z - camP[2], d = Math.hypot(dx, dy, dz) || 1; v.now = { c, v, d, dx, dy, dz, pan: clamp((dx * e[0] + dy * e[1] + dz * e[2]) / d, -1, 1), a: c === me ? 9 : falloff(d, 7) * (0.55 + 0.45 * c.gas) * (v.on ? 1.15 : 1) }; L2.push(v.now); });
@@ -91,14 +94,14 @@ export function createAudio(vol, o = {}) {
       const { c, v, d } = q, mine = c === me, dead = c.dmg.wreck && c.wreckT > 0.4, act = !dead && !v.dead && (mine || (n <= MAXV && q.a > 0.012)); let load = clamp(c.gas * (c.tc ?? 1), 0, 1), rpm = c.rpm;
       const up = c.gear > v.gear && v.gear > 0, down = c.gear > 0 && c.gear < v.gear; v.gear = c.gear; if (down && load < 0.3) v.blip = 0.14; if (v.blip > 0) { v.blip -= dt; load = Math.max(load, 0.45); }
       // Gegner spielen in der Startaufstellung mit dem Gas
-      if (c.held && !mine) { v.rev = (v.rev || 0) - dt; if (v.rev < -0.35 && Math.random() < dt * 0.55) v.rev = 0.25 + 0.35 * Math.random(); const g = v.rev > 0; v.idle = (v.idle || 0) + ((g ? 0.62 : 0) - (v.idle || 0)) * (1 - Math.exp(-dt / (g ? 0.22 : 0.38))); rpm = c.spec.rpm[0] + (c.spec.rpm[1] - c.spec.rpm[0]) * v.idle; load = g ? 0.8 : 0; }
+      if (c.held && !mine && v.type !== 'ev') { v.rev = (v.rev || 0) - dt; if (v.rev < -0.35 && Math.random() < dt * 0.55) v.rev = 0.25 + 0.35 * Math.random(); const g = v.rev > 0; v.idle = (v.idle || 0) + ((g ? 0.62 : 0) - (v.idle || 0)) * (1 - Math.exp(-dt / (g ? 0.22 : 0.38))); rpm = c.spec.rpm[0] + (c.spec.rpm[1] - c.spec.rpm[0]) * v.idle; load = g ? 0.8 : 0; }
       // beschädigter Motor setzt aus
       if (c.dmg.power < 0.85 && v.n && Math.random() < dt * 14 * (1 - c.dmg.power)) v.n.port.postMessage({ shift: 0.05 + 0.05 * Math.random() });
       air(c, v, d, q.pan, mine, dt);
       if (v.old) { const o2 = { speed: Math.abs(c.fwd) / 90, throttle: load, rpm, load, on: act }; if (!mine) { o2.dist = d; o2.ref = 7; o2.pan = q.pan * 0.9; o2.radial = -((c.cur.vx - me.cur.vx) * q.dx + (c.cur.vz - me.cur.vz) * q.dz) / d; } v.old.update(dt, o2); return; }
       if (!act) { mute(v); v.d = -1; return; } wakeUp(v); const t = now() + Math.min(0.06, dt * 1.3); if (up && load > 0.3) v.n.port.postMessage({ shift: clamp(c.spec.shift || 0.1, 0.05, 0.28) });
       v.p.rpm.cancelScheduledValues(now()); v.p.rpm.setTargetAtTime(rpm * v.det, now(), 0.018); v.p.load.setTargetAtTime(load, now(), 0.02);
-      let ex, fr; const rear = c.spec.mid || c.spec.cls === 'bus'; if (mine) { ex = w === 2 ? 0.62 : w ? 0.5 : 1; fr = (w === 2 ? 0.95 : w ? 1.05 : 0.5) * (rear ? (w ? 0.75 : 1.5) : 1); to(v.gain.gain, w === 2 ? 0.8 : 0.72, 0.05); }
+      let ex, fr; const rear = c.spec.mid || c.spec.cls === 'bus' || c.spec.body === 'bus'; if (mine) { ex = w === 2 ? 0.62 : w ? 0.5 : 1; fr = (w === 2 ? 0.95 : w ? 1.05 : 0.5) * (rear ? (w ? 0.75 : 1.5) : 1); to(v.gain.gain, w === 2 ? 0.8 : 0.72, 0.05); }
       else {
         const f = -(q.dx * c.fx + q.dz * c.fz) / d; ex = 0.78 - 0.3 * f; fr = 0.62 + (rear ? -0.25 : 0.38) * f; const g = falloff(d, 7) * 0.92, jump = v.d < 0 || Math.abs(d - v.d) > 12; to(v.air.frequency, 19000 / (1 + d / 38), 0.05); to(v.pan.pan, q.pan * 0.85 * clamp(d / 6, 0.2, 1), 0.05);
         // Doppler über die Laufzeit; bei Kamerasprüngen neu ansetzen statt durchzuziehen
@@ -137,7 +140,7 @@ export function createAudio(vol, o = {}) {
     // Zieleinlauf: der Erste und das eigene Auto bringen die Tribüne zum Toben
     for (const c of cars) if (c.done && !c._cheer) { c._cheer = true; if (c === me || !cars.some((x) => x !== c && x._cheer)) { cele = 12; cheerT = 0; shot('cheer', g * 0.6, 1, out, pan, cut); } }
     if (held && !me.held && me.dmg) { cele = Math.max(cele, 4); cheerT = 0; } held = me.held && cars.every((c) => c.held);
-    const q = clamp(1 - me.speed / 45, 0.15, 1) * 0.055; set('forest', q, 1, 9000, -0.7, out, 0.4); set('forest#r', q, 0.93, 9000, 0.7, out, 0.4);
+    const q = clamp(1 - me.speed / 45, 0.15, 1) * 0.055 * (T.def?.sea ? 0.45 : 1) * (1 - tn); if (T.def?.sea) { const n = T.def.sea(camP[0], camP[2]) * (1 - tn) * clamp(1.15 - me.speed / 60, 0.3, 1); set('sea', 0.2 * n, 1, 7000, 0.35, out, 0.4); set('sea#r', 0.13 * n, 0.83, 5000, -0.3, out, 0.4); } set('forest', q, 1, 9000, -0.7, out, 0.4); set('forest#r', q, 0.93, 9000, 0.7, out, 0.4);
   }
   // Woran ist das Auto gestoßen? Reifenstapel, anderes Auto oder Leitplanke – aus der Lage des Treffers
   function material(h, c) {

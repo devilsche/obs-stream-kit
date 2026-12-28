@@ -3,7 +3,7 @@
 Seiten
   GET  /race/                    das Spiel für den angemeldeten Streamer (Dashboard, Reiter „Race“), Freischaltung „race-beta“
   GET  /race/<code>/             offener Raum: Zuschauer („Sign in with Twitch“) und Streamer
-  GET  /race/a/<datei>           Dateien des Spiels: race/, assets/textures|sounds, js/car-*, js/rubber-duck*, models/ = data/race/*.glb
+  GET  /race/a/<datei>           Dateien des Spiels: race/, assets/textures|sounds, js/car-*, js/rubber-duck*, models/ = data/race/*.glb|webp
   POST /race/a/perf              Bildraten-Meldung angemeldeter Fahrer → data/drive-logs/race-perf.jsonl
 Beide Seiten sind race/index.html mit <base href="/race/a/">: alle Räume teilen sich dadurch den Zwischenspeicher des Browsers.
 window.__RACE_NET__ sagt der Seite, was sie darf (race/js/lobby.js, records.js, host.js).
@@ -13,11 +13,15 @@ Anmeldung und Räume
   GET  /race/logout?code=…       Zuschauer-Cookie löschen
   GET  /race/<code>/net/ticket   Ticket für den WebSocket-Dienst. Der Streamer (Dashboard-Login oder Twitch-ID) ist Host und fährt alles,
                                  Zuschauer fahren, was ihre Garage hergibt (race_srv/garage.py), sonst das Leihauto der Klasse
-  GET  /race/net/room            Stand des eigenen Raums;  POST {cmd: open|start|close, cls, laps} – nur Streamer mit Freischaltung
-  GET  /s/<token>/api/race/gp?role=%role%&q=%rawInput%      Chatbefehl !gp über Streamer.bot, Antwort {ok, say, url}
+  GET  /race/net/room            Stand des eigenen Raums;  POST {cmd: open|start|close, cls, laps, track} – nur Streamer mit Freischaltung
+  GET  /s/<token>/api/race/gp?role=%role%&q=%rawInput%&id=%userId%&user=%user%&sub=%isSubscribed%&tier=%subscriptionTier%      Chatbefehl !gp über Streamer.bot, Antwort {ok, say, url}
+  GET  /s/<token>/api/race/live  Übertragung für OBS (effects/race-live.html): {ok, open}, bei offenem Raum dazu Ticket der Rolle „view“
+
+Coins und Garage (race_srv/shop.py)
+  GET  /race/<code>/shop         Guthaben und Preise des angemeldeten Zuschauers;  POST {car} kauft
 
 Bestenliste
-  GET  /race/records · /race/<code>/records?cls=&car=&track=      nur der eigene Tenant bzw. der des Raums
+  GET  /race/records · /race/<code>/records?cls=&car=&track=      nur der eigene Tenant bzw. der des Raums; ?table=month|all = Wertung nach Punkten
 """
 import json
 import os
@@ -27,19 +31,20 @@ import urllib.parse
 
 from flask import Blueprint, abort, current_app, g, jsonify, make_response, redirect, request, send_file, session
 
-from fx import drive_auth
-from race_srv import auth, chat, garage, results, track as trk
+from fx import drive_auth, race_shop
+from race_srv import auth, chat, garage, notes, results, shop, track as trk
 from webcore.middleware import require_session
 
 bp_race_net = Blueprint("race_net", __name__)
 FEATURE = "race-beta"
 _CODE = re.compile(r"^[A-Za-z2-9]{6}$")
 _IMG, _SND = (".jpg", ".png", ".webp", ".hdr"), (".mp3", ".ogg", ".json", ".m4a", ".wav", ".webm", ".opus")
-_MAP = (("models/", "data/race", (".glb",)), ("assets/textures/", "assets/textures", _IMG), ("assets/sounds/", "assets/sounds", _SND),
+_MAP = (("models/", "data/race", (".glb", ".webp")), ("assets/textures/", "assets/textures", _IMG), ("assets/sounds/", "assets/sounds", _SND),
         ("js/car-", "js", (".js",)), ("js/rubber-duck", "js", (".js",)))
 _OWN = (".js", ".css", ".wasm", ".glb", ".woff2", ".txt", ".md") + _IMG      # aus race/ selbst; index.html nur über die Seiten
-_TYPES = {".js": "text/javascript", ".wasm": "application/wasm", ".glb": "model/gltf-binary", ".css": "text/css", ".json": "application/json",
+_TYPES = {".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".glb": "model/gltf-binary", ".css": "text/css", ".json": "application/json",
           ".woff2": "font/woff2", ".hdr": "application/octet-stream", ".webp": "image/webp", ".md": "text/plain", ".opus": "audio/ogg"}
+_STAGE = "stage.html"      # 3D-Teil der OBS-Übertragung, läuft in einem Rahmen (race/js/live.js)
 _LAZY = _IMG + (".woff2",)      # hängen an nichts anderem: einen Tag ohne Nachfrage. Alles Übrige fragt nach (304), sonst passt es nach einem Deploy nicht zusammen
 
 
@@ -149,7 +154,23 @@ def solo():
     if not u or not _allowed(u["tenant_id"]):
         abort(403)
     b = _base()
-    return _page({"mode": "solo", "host": b + "net/room", "records": b + "records"})
+    cfg = {"mode": "solo", "host": b + "net/room", "records": b + "records"}
+    if u.get("is_admin"):
+        cfg["notes"] = b + "net/notes"
+    return _page(cfg)
+
+
+@bp_race_net.route("/race/net/notes", methods=["GET", "POST"])
+def car_notes():
+    """Notizen aus dem Viewer (race/js/viewer.js). Nur Admin: die Ablage gilt für alle Tenants."""
+    u = _streamer()
+    if not u or not u.get("is_admin"):
+        return _json({"ok": False, "error": "Admins only."}, 403)
+    if request.method == "GET":
+        return _json({"ok": True, "notes": notes.load(_root())})
+    b = request.get_json(silent=True) if request.is_json else None      # nur JSON: siehe control()
+    d = notes.save(_root(), b.get("car"), b.get("text")) if isinstance(b, dict) else None
+    return _json({"ok": True, "notes": d}) if d is not None else _json({"ok": False, "error": "Invalid note."}, 400)
 
 
 @bp_race_net.route("/race/<code>/")
@@ -185,7 +206,7 @@ def files(name):
     top = os.path.realpath(os.path.join(_root(), folder))
     full = os.path.realpath(os.path.join(top, rel))
     kind = os.path.splitext(full)[1].lower()
-    if not full.startswith(top + os.sep) or kind not in ext or "/." in "/" + rel or not os.path.isfile(full):
+    if not full.startswith(top + os.sep) or (kind not in ext and name != _STAGE) or "/." in "/" + rel or not os.path.isfile(full):
         abort(404)
     r = send_file(full, mimetype=_TYPES.get(kind), conditional=True)
     r.headers["Cache-Control"] = "public, max-age=86400" if kind in _LAZY else "no-cache"
@@ -239,7 +260,7 @@ def ticket(code):
     else:
         return _json({"ok": False, "signin": True, "error": "Sign in with Twitch first."}, 401)
     t = auth.make_ticket(tid, code, who, "host" if host else "viewer", None if host else garage_of(tid, who["id"]))
-    return _json({"ok": True, "ticket": t, "code": code, "ws": request.script_root + "/race-ws/" + code, "room": info["room"],
+    return _json({"ok": True, "shop": None if host else _base() + code + "/shop", "ticket": t, "code": code, "ws": request.script_root + "/race-ws/" + code, "room": info["room"],
                   "user": {"id": str(who["id"]), "name": who.get("display") or who.get("login")}})
 
 
@@ -268,6 +289,10 @@ def control():
             if type(b["laps"]) is not int or not 1 <= b["laps"] <= 20:
                 return _json({"ok": False, "say": "Laps: 1 to 20."}, 400)
             o["laps"] = b["laps"]
+        if b.get("track") is not None:
+            if not isinstance(b["track"], str) or b["track"] not in chat.TRACKS:
+                return _json({"ok": False, "say": "Unknown track. Tracks: " + ", ".join(chat.TRACKS)}, 400)
+            o["track"] = b["track"]
     out = chat.run(b["cmd"], tid, _url, **o)
     return _json(out, 503 if out.get("offline") else 200)
 
@@ -283,13 +308,84 @@ def gp(token):
     if err:
         return _json({"ok": False, "say": err})
     if not chat.may(cmd, request.args.get("role")):
-        return _json({"ok": False, "say": "Only the streamer and mods can do that. !gp link shows the room."})
+        return _json({"ok": False, "say": "Only the streamer and mods can do that. !gp join takes a seat, !gp link shows the room."})
+    tid, a = g.tenant_id, request.args
+    who = chat.user(a.get("id"), a.get("user"))
+    if cmd in ("join", "leave"):
+        sub = race_shop.tier(a["sub"], a.get("tier")) if a.get("sub") else None
+        return _json(chat.seat(cmd, tid, _url, who, lambda uid: garage_of(tid, uid), bool(who) and _owner(tid) == who["id"], o.get("q"), trk.load(), sub))
+    if cmd in chat.PURSE:
+        now = auth.call("status", tenant=tid) if cmd == "cars" and not o.get("q") else {}
+        cls = now["room"]["settings"]["cls"] if now.get("ok") else None
+        try:
+            out = _db(lambda conn: chat.purse(cmd, conn, tid, trk.load(), who, o.get("q"), chat.user(a.get("target"), a.get("targetName")), cls))
+        except Exception:
+            current_app.logger.exception("race: %s failed", cmd)
+            return _json({"ok": False, "say": "Coins and rankings are not available right now."})
+        if out.get("garage") is not None:
+            auth.call("garage", timeout=1.0, tenant=tid, id=who["id"], garage=",".join(out.pop("garage")))
+        return _json(out)
     return _json(chat.run(cmd, g.tenant_id, _url, **o))
+
+
+@bp_race_net.route("/s/<token>/api/race/live")
+def live(token):
+    """Fragt die OBS-Quelle alle paar Sekunden: ist ein Raum offen? Wenn ja, gibt es ein Ticket zum Zusehen."""
+    if g.tenant_id is None:
+        abort(404)
+    if not _allowed(g.tenant_id):
+        abort(403)
+    now = auth.call("status", tenant=g.tenant_id)
+    r = now.get("room") if now.get("ok") else None
+    if not r:
+        return _json({"ok": True, "open": False})
+    t = auth.make_ticket(g.tenant_id, r["code"], {"id": "view"}, "view", [])
+    return _json({"ok": True, "open": True, "code": r["code"], "url": _url(r["code"]), "ticket": t, "ws": request.script_root + "/race-ws/" + r["code"]})
 
 
 # ---- Bestenliste ----
 
+@bp_race_net.route("/race/<code>/shop", methods=["GET", "POST"])
+def room_shop(code):
+    """Guthaben, Preise und Kauf für angemeldete Zuschauer. Der Streamer fährt alles und braucht das nicht."""
+    info, v = auth.call("room", code=_code(code)), _viewer()
+    if not info.get("ok"):
+        return _json({"ok": False, "error": "This room is not open."}, 404)
+    if not v:
+        return _json({"ok": False, "error": "Sign in with Twitch first."}, 401)
+    tid, uid, data, status, car = info["tenant"], str(v["id"]), trk.load(), None, None
+    if request.method == "POST":
+        b = request.get_json(silent=True) if request.is_json else None      # nur JSON: ein fremdes Formular kann nichts kaufen
+        car = b.get("car") if isinstance(b, dict) else None
+        if not isinstance(car, str) or car not in data.cars:
+            return _json({"ok": False, "error": "Unknown vehicle."}, 400)
+    try:
+        if car:
+            status = _db(lambda conn: shop.buy(conn, data, tid, uid, car))[0]
+        out = _db(lambda conn: shop.view(conn, data, tid, uid))
+    except Exception:
+        current_app.logger.exception("race: shop failed")
+        return _json({"ok": False, "error": "The garage is not available right now."}, 503)
+    if status == "ok":
+        auth.call("garage", timeout=1.0, tenant=tid, id=uid, garage=",".join(c["id"] for c in out["cars"] if c["owned"]))
+    return _json(dict(out, ok=status in (None, "ok"), status=status))
+
+
+def _table(tid, user_id, scope):
+    if scope not in ("month", "all"):
+        return _json({"ok": False, "error": "Unknown table."}, 400)
+    try:
+        l = _db(lambda conn: results.ranks(conn, tid, scope, 0))
+    except Exception:
+        current_app.logger.exception("race: ranking failed")
+        return _json({"ok": False, "error": "The ranking is not available right now."}, 503)
+    rows = [{"rank": r["rank"], "name": r["display"], "points": r["points"], "races": r["races"], "wins": r["wins"], "podiums": r["podiums"], "mine": bool(user_id) and r["user_id"] == str(user_id)} for r in l]
+    return _json({"ok": True, "table": scope, "list": rows[:20], "mine": next((r for r in rows if r["mine"]), None)})
+
+
 def _records(tid, user_id):
+    if request.args.get("table"):
+        return _table(tid, user_id, request.args["table"])
     data = trk.load()
     cls, car, track = (request.args.get(k) or None for k in ("cls", "car", "track"))
     track = track or next(iter(data.tracks))

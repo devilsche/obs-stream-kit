@@ -1,4 +1,4 @@
-/* Race – prüft den Mehrspieler ohne Browser: node scripts/check_race_net.mjs [ping|contact|drop|all]
+/* Race – prüft den Mehrspieler ohne Browser: node scripts/check_race_net.mjs [ping|contact|drop|all], andere Strecke mit TRACK=coast
  * Mehrere Rechner mit je eigener Jolt-Welt, dazwischen eine Leitung wie TCP: 80 ms Ping, Streuung, 2 % Hänger (alles danach staut sich),
  * dazu falsch gehende Uhren. Gemessen wird, was ein Fahrer sieht: Abstand des Fremdautos zur Wahrheit, Rucke je Bild, Eindringtiefe,
  * Zahl und Stärke der Schläge auf beiden Seiten. */
@@ -12,7 +12,7 @@ import { pack, unpack } from '../race/js/net.js';
 const root = new URL('../race/vendor/', import.meta.url), init = (await import(new URL('jolt-physics.wasm.js', root))).default, wasmBinary = readFileSync(new URL('jolt-physics.wasm.wasm', root)); let J;
 const dims = (id) => { const b = readFileSync(new URL(`../data/race/${id}.glb`, import.meta.url)), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); return j.scenes[0].extras; }, D = {}, dim = (id) => D[id] || (D[id] = dims(id));
 const has = (id) => { try { dim(id); return true; } catch { return false; } }; let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-const T = build(), only = process.argv[2] || 'all', want = (n) => only === 'all' || only === n; let bad = 0; const ok = (n, c, t) => { if (!c) bad++; console.log((c ? 'ok    ' : 'FEHLER') + ' ' + n + ': ' + t); };
+const T = build(process.env.TRACK || 'forest'), only = process.argv[2] || 'all', want = (n) => only === 'all' || only === n; let bad = 0; const ok = (n, c, t) => { if (!c) bad++; console.log((c ? 'ok    ' : 'FEHLER') + ' ' + n + ': ' + t); };
 
 // Leitung: feste Laufzeit, Streuung, Hänger; Reihenfolge bleibt wie bei TCP erhalten
 function wire(ow, jit, loss, stall) { let last = 0; const q = []; return { put(t, f) { last = Math.max(last, t + ow + rnd() * jit + (rnd() < loss ? stall : 0)); q.push([last, f]); }, run(t) { while (q.length && q[0][0] <= t) q.shift()[1](); } }; }
