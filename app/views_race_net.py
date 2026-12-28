@@ -293,6 +293,8 @@ def control():
             if not isinstance(b["track"], str) or b["track"] not in chat.TRACKS:
                 return _json({"ok": False, "say": "Unknown track. Tracks: " + ", ".join(chat.TRACKS)}, 400)
             o["track"] = b["track"]
+        if chat.clash(o):
+            return _json({"ok": False, "say": chat.clash(o)}, 400)
     out = chat.run(b["cmd"], tid, _url, **o)
     return _json(out, 503 if out.get("offline") else 200)
 

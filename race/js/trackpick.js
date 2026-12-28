@@ -4,6 +4,7 @@
  * Die Seite lädt beim Wechsel neu: Sonne, Dunst und Tunnel stecken fest in den Shadern, und so ist der Speicher der alten Strecke sicher frei. */
 import { $, P, el, store } from './core.js';
 import { TRACKS, build } from './track.js';
+import { CLASSES } from './garage.js';
 
 export const corners = (T) => { let n = 0, on = false, s = 0; for (let i = 0; i < T.N; i++) { const k = Math.abs(T.K[i]) > 0.006 ? Math.sign(T.K[i]) : 0; if (k && (!on || k !== s)) { n++; s = k; } on = !!k; } return n; };
 export const facts = (T) => `${(T.length / 1000).toFixed(2)} km, ${corners(T)} corners`;
@@ -19,7 +20,7 @@ export function createTrackPick({ T, change }) {
   const btn = $('bTrack'), dlg = $('tracks'), list = $('trackList'); let why = null; $('trackName').textContent = T.name; $('trackInfo').textContent = facts(T);
   const go = (id) => { if (id === T.id) { dlg.close(); return; } store.set('track', id); try { sessionStorage.setItem('race.focus', 'bTrack'); } catch { /* ohne Speicher */ } if (change) change(); reload(id); };
   function fill() {
-    list.replaceChildren(...Object.values(TRACKS).map((d) => { const t = d.id === T.id ? T : build(d.id), b = el('button', { type: 'button', class: 'tcard' }, sketch(t), el('b', { text: d.name }), el('span', { text: facts(t) }), el('span', { text: d.about }), el('em', { text: d.id === T.id ? 'Selected' : '' })); b.setAttribute('aria-pressed', String(d.id === T.id)); b.onclick = () => go(d.id); return el('li', {}, b); }));
+    list.replaceChildren(...Object.values(TRACKS).map((d) => { const t = d.id === T.id ? T : build(d.id), b = el('button', { type: 'button', class: 'tcard' }, sketch(t), el('b', { text: d.name }), el('span', { text: facts(t) }), el('span', { text: d.about + (d.only ? `. ${d.only.map((c) => CLASSES[c] || c).join(', ')} class only` : '') }), el('em', { text: d.id === T.id ? 'Selected' : '' })); b.setAttribute('aria-pressed', String(d.id === T.id)); b.onclick = () => go(d.id); return el('li', {}, b); }));
   }
   btn.onclick = () => { if (!list.childElementCount) fill(); dlg.showModal(); list.querySelector('[aria-pressed=true]')?.focus(); };
   return { name: T.name, go, lock(t) { why = t; btn.hidden = !!why; if (why && dlg.open) dlg.close(); }, focus() { try { if (sessionStorage.getItem('race.focus') === 'bTrack') { sessionStorage.removeItem('race.focus'); btn.focus(); } } catch { /* ohne Speicher */ } } };

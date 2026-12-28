@@ -44,7 +44,7 @@ braucht `/race/`: `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-
 
 | Chat | Wer | Wirkung |
 |---|---|---|
-| `!gp open <class> [laps] [track]` | Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, ändern sich nur Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast` |
+| `!gp open <class> [laps] [track]` | Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, ändern sich nur Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast`, `dustline` (nur PUBG-Klasse; ohne Klassenangabe wird sie passend gesetzt) |
 | `!gp start` | Mods, Kanal | Rennen starten, ohne auf „Ready“ zu warten |
 | `!gp close` | Mods, Kanal | Raum schließen, auch mitten im Rennen |
 | `!gp link` oder `!gp` | alle | Link des offenen Raums |

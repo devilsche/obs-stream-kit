@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Race – backt Baumbilder für „Coast“: acht Ansichten je Baum (4 × 2 Felder), Farbe mit Alpha und Normalen im Kameraraum. Aufruf über scripts/build_race_coast.py;
+<!-- Race – backt Baumbilder für „Coast“ und „Dustline“: acht Ansichten je Baum (4 × 2 Felder), Farbe mit Alpha und Normalen im Kameraraum. Aufruf über scripts/build_race_coast.py;
      Palme und Zypresse werden hier gebaut, Pinie, Olive und Strauch kommen von Poly Haven (CC0). window.bake(name) → { rgb, nrm, w, h } -->
 <html lang="en"><head><meta charset="utf-8"><title>Tree bake</title>
 <script type="importmap">{ "imports": { "three": "../race/vendor/three.module.js", "three/addons/": "../race/vendor/addons/" } }</script></head><body>
@@ -32,8 +32,10 @@ async function model(name, pick, w, h, tone = 1) {
   const b = new THREE.Box3().setFromObject(root), c = b.getCenter(V(0, 0, 0)); src.position.x -= c.x; src.position.z -= c.z; src.position.y -= b.min.y; const s = b.getSize(V(0, 0, 0)); console.log(name, g.scene.children.length, s.toArray().map((x) => x.toFixed(2)).join(' ')); const d = Math.hypot(s.x, s.z) * 0.5 + Math.max(s.x, s.z) * 0.25;
   return { o: root, w: w || Math.max(d * 1.45, 0.5), h: h || s.y * 1.02 };
 }
-const LIST = { palm, cypress, pine: () => model('tree_small_02'), olive: () => model('island_tree_01'), bush: () => model('searsia_lucida', 2) };
-const CELL = { palm: [512, 768], cypress: [256, 896], pine: [512, 448], olive: [512, 448], bush: [288, 256] };
+const LIST = { palm, cypress, pine: () => model('tree_small_02'), olive: () => model('island_tree_01'), bush: () => model('searsia_lucida', 2),
+  // „Dustline“: Köcherbäume und dürres Gestrüpp
+  quiver: () => model('quiver_tree_01'), quiver2: () => model('quiver_tree_02'), scrub: () => model('searsia_burchellii', 0), broom: () => model('wild_rooibos_bush', 0) };
+const CELL = { palm: [512, 768], cypress: [256, 896], pine: [512, 448], olive: [512, 448], bush: [288, 256], quiver: [512, 512], quiver2: [512, 512], scrub: [288, 256], broom: [288, 256] };
 window.bake = async (name) => {
   const [cw, ch] = CELL[name];
   const t = await LIST[name](), S = new THREE.Scene(), far = 40; S.add(t.o); const u = V(0, t.h / 2, 0), rad = Math.hypot(t.w, t.h) * 0.6; t.o.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
@@ -43,7 +45,7 @@ window.bake = async (name) => {
   const draw = () => { R.setViewport(0, 0, W, H); R.setScissorTest(false); R.clear(); for (let k = 0; k < 8; k++) { const a = k / 8 * 6.2832; cam.position.set(Math.sin(a) * far, 0, Math.cos(a) * far); cam.lookAt(0, 0, 0); R.setViewport((k % 4) * cw, (1 - Math.floor(k / 4)) * ch, cw, ch); R.setScissor((k % 4) * cw, (1 - Math.floor(k / 4)) * ch, cw, ch); R.setScissorTest(true); R.render(S, cam); } return R.domElement.toDataURL('image/png'); };
   const rgb = draw(); t.o.traverse((o) => { if (!o.isMesh) return; const m = o.material; if (o.userData.own) { o.material = flat(new THREE.MeshNormalMaterial({ side: THREE.DoubleSide })); return; }
     // Laub gescannter Bäume: Normalen zur Hälfte aus der Kronenform, sonst rauscht das Licht
-    const n = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }), leaf = m.alphaTest > 0 || name === 'bush'; n.onBeforeCompile = (s) => { s.uniforms.mm = { value: m.map }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 qU; varying vec3 qP;').replace('#include <project_vertex>', '#include <project_vertex>\nqU = uv; qP = mvPosition.xyz - (viewMatrix * vec4(0., ' + (t.h * 0.5).toFixed(3) + ', 0., 1.)).xyz;');
+    const n = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }), leaf = m.alphaTest > 0 || ['bush', 'scrub', 'broom'].includes(name); n.onBeforeCompile = (s) => { s.uniforms.mm = { value: m.map }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 qU; varying vec3 qP;').replace('#include <project_vertex>', '#include <project_vertex>\nqU = uv; qP = mvPosition.xyz - (viewMatrix * vec4(0., ' + (t.h * 0.5).toFixed(3) + ', 0., 1.)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform sampler2D mm; varying vec2 qU; varying vec3 qP;\nvoid main() { ${leaf ? `if (texture2D(mm, qU).a < ${(m.alphaTest || 0).toFixed(2)}) discard;` : ''}`).replace('#include <normal_fragment_maps>', leaf ? 'normal = normalize(normal * .55 + normalize(qP) * .9);' : ''); }; n.customProgramCacheKey = () => 'n' + leaf; o.material = n; });
   const nrm = draw(); return { rgb, nrm, w: t.w, h: t.h };
 };

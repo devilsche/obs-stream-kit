@@ -3,14 +3,18 @@
  * Dateien anlegen, hier in TRACKS eintragen, dann scripts/build_race_net.mjs laufen lassen.
  *   Definition: { id, name, short, about, pts: [[x, z, Höhe], …] }  und, wo sie vom Üblichen abweicht:
  *     edge(T, i, side, k)  Abstand Mitte → Leitplanke;  ground(T) → f(x, z) Geländehöhe;  tube { x, z, r, a0, a1 } Tunnel auf einem Kreisbogen;  wall(T, i, side) → 0 Leitplanke, 1 Mauer, 2 Tunnelwand
+ *     dirt(T, i) → 0…1 Schotterfahrbahn (weniger Halt, Staub, keine Randsteine);  lift [[s, halbe Länge, Höhe], …] Sprungkuppen;  sand  neben der Bahn Sand statt Gras;  only [Klassen]
  * Richtung: s wächst in Fahrtrichtung; q = seitlicher Abstand zur Mitte in Metern, + = rechts.
  */
 import forest from './tracks/forest.js';
 import coast from './tracks/coast.js';
+import dustline from './tracks/dustline.js';
 export const HALF = 6.5;          // halbe Fahrbahnbreite
 export const KERB = 1.1;          // Breite der Randsteine
 export const STEP = 2;            // Abstand der Stützpunkte in Metern
-export const TRACKS = { forest, coast };
+export const TRACKS = { forest, coast, dustline };
+export const LOOSE = 0.78;        // Halt auf Schotter gegenüber Asphalt; geländegängige Autos haben in specs.js einen eigenen Wert (loose)
+export const fits = (id, cls) => !TRACKS[id]?.only || TRACKS[id].only.includes(cls);   // darf diese Klasse hier fahren?
 export const known = (id) => Object.prototype.hasOwnProperty.call(TRACKS, id);
 
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -48,6 +52,7 @@ export function build(id = 'forest') {
   }
   const blur = (A, r, times) => { for (let q = 0; q < times; q++) { const B = A.slice(); for (let i = 0; i < N; i++) { let s = 0; for (let k = -r; k <= r; k++) s += B[(i + k + N) % N]; A[i] = s / (2 * r + 1); } } };
   blur(X, 4, 3); blur(Z, 4, 3); blur(Y, 12, 3);
+  for (const [s, w, h] of D.lift || []) for (let i = 0; i < N; i++) { const d = Math.abs(i * ds - s) / w; if (d < 1) Y[i] += h * (0.5 + 0.5 * Math.cos(Math.PI * d)); }
   // Tangente, Krümmung (+ = Rechtskurve), Querneigung
   const TX = new Float64Array(N), TZ = new Float64Array(N), K = new Float64Array(N), BANK = new Float64Array(N);
   for (let i = 0; i < N; i++) { const a = (i + 1) % N, b = (i - 1 + N) % N, dx = X[a] - X[b], dz = Z[a] - Z[b], l = Math.hypot(dx, dz); TX[i] = dx / l; TZ[i] = dz / l; }
@@ -57,6 +62,9 @@ export function build(id = 'forest') {
   for (let i = 0; i < N; i++) BANK[i] = Math.max(-0.06, Math.min(0.06, K[i] * 3.2));
   blur(BANK, 8, 2);
   const T = { id: D.id, name: D.name, def: D, N, ds, length: total, X, Y, Z, TX, TZ, K, BANK, tunnel: null };
+  const LO = new Float64Array(N); if (D.dirt) for (let i = 0; i < N; i++) LO[i] = D.dirt(T, i); T.loose = (i) => LO[((i % N) + N) % N];
+  // Belag an Punkt i, Abstand q (ohne Vorzeichen), Seite: 0 Asphalt, 1 Randstein, 2 Gras oder Sand, 3 Kies, 4 Schotterfahrbahn
+  T.kind = (i, q, sd) => (LO[i] > 0.5 ? (q < HALF + 0.6 ? 4 : 2) : q < HALF ? 0 : q < HALF + KERB ? 1 : T.gravel(i, sd) > 0.4 && q > HALF + KERB + 3 ? 3 : 2);
   // Tunnel: der Teil der Strecke, der auf dem Kreisbogen D.tube liegt (Winkel über 180° laufen durch)
   if (D.tube) { const c = D.tube; for (let i = 0; i < N; i++) { let a = Math.atan2(Z[i] - c.z, X[i] - c.x); if (a < 0) a += 2 * Math.PI; if (a > c.a0 + 0.03 && a < c.a1 - 0.03 && Math.abs(Math.hypot(X[i] - c.x, Z[i] - c.z) - c.r) < 2) { T.tunnel ||= { a: i, b: i }; T.tunnel.b = i; } } }
 
@@ -101,7 +109,7 @@ export function build(id = 'forest') {
   // Oberfläche im Streckenstreifen: Fahrbahn, Randstein-Wulst, Auslauf fällt leicht ab
   T.surf = function (i, q) {
     i = ((i % N) + N) % N; const a = Math.abs(q), b = Math.max(-9, Math.min(9, q)) * BANK[i], t = (a - HALF) / KERB;
-    return Y[i] - b - 0.012 * Math.max(0, a - 9) + (t > 0 && t < 1 ? 0.05 * Math.sin(Math.PI * Math.min(1, t * 1.25)) * (t < 0.8 ? 1 : 0) : 0);
+    const lo = LO[i]; return Y[i] - b - 0.012 * Math.max(0, a - 9) + (lo ? lo * 0.05 * (noise(i * 0.37 + 3, q * 0.45) - 0.5) : 0) + (t > 0 && t < 1 ? (1 - lo) * 0.05 * Math.sin(Math.PI * Math.min(1, t * 1.25)) * (t < 0.8 ? 1 : 0) : 0);
   };
 
   // Gelände: nahe der Strecke auf Fahrbahnhöhe, außen Hügel
@@ -134,18 +142,18 @@ function path(T, M) {
   }
   by.set(M, q); return q;
 }
-export function line(T, mu, aero, amax, brake, vmax, margin = 1.7) {
+export function line(T, mu, aero, amax, brake, vmax, margin = 1.7, loose = LOOSE) {
   const N = T.N, q = path(T, HALF - margin), P = [0, 0, 0], A = [0, 0, 0], B = [0, 0, 0];
-  const v = new Float64Array(N), k = new Float64Array(N);
+  const v = new Float64Array(N), k = new Float64Array(N), hold = (i) => 1 - (1 - loose) * T.loose(i);
   for (let i = 0; i < N; i++) {
     const s = 4; T.point(i - s, q[(i - s + N) % N], A); T.point(i, q[i], P); T.point(i + s, q[(i + s) % N], B);
     const ax = P[0] - A[0], az = P[2] - A[2], bx = B[0] - P[0], bz = B[2] - P[2], la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
     k[i] = Math.asin(Math.max(-1, Math.min(1, (ax * bz - az * bx) / (la * lb)))) / ((la + lb) / 2);
-    const c = Math.abs(k[i]) - mu * aero; v[i] = c <= 1e-5 ? vmax : Math.min(vmax, Math.sqrt(mu * 9.81 / c));
+    const m = mu * hold(i), c = Math.abs(k[i]) - m * aero; v[i] = c <= 1e-5 ? vmax : Math.min(vmax, Math.sqrt(m * 9.81 / c));
   }
   for (let r = 0; r < 2; r++) {
-    for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * brake * T.ds)); }
-    for (let i = 0; i < N; i++) { const j = (i - 1 + N) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * amax(v[j]) * T.ds)); }
+    for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * brake * hold(i) * T.ds)); }
+    for (let i = 0; i < N; i++) { const j = (i - 1 + N) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * amax(v[j]) * hold(j) * T.ds)); }
   }
   return { q, v, k };
 }

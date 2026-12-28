@@ -1,5 +1,5 @@
 /* Race (Prototyp) – misst das Fahrverhalten ohne Browser: node scripts/check_race.mjs [data/race]
- * Andere Strecke: TRACK=coast node scripts/check_race.mjs [data/race] [id|hit|steer|damage|field|edge]
+ * Andere Strecke: TRACK=coast (oder dustline) node scripts/check_race.mjs [data/race] [id|hit|steer|damage|field|edge]
  * Beschleunigung, Bremsweg, Kurvengrip, Runde eines Gegners, Rempler nach Masse, Planke, Speicher. */
 import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

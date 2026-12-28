@@ -14,7 +14,7 @@
  * Aus Jolt: Federung, Stabilisatoren, Motor, Kupplung, Getriebe, Sperrdifferenzial, Reifenschlupf, Kollisionen nach Masse.
  * Von uns: Luftwiderstand/Abtrieb, Reibkreis je Reifen, Lenkhilfe, Schlupfregelung, ABS, Bremsen im Kies.
  */
-import { HALF, KERB } from './track.js';
+import { HALF, KERB, LOOSE } from './track.js';
 // Rückschaltdrehzahl: höchstens so hoch, dass der Motor im nächstkleineren Gang noch 10 % unter der Hochschaltdrehzahl bleibt – sonst hängt er
 // nach dem Zurückschalten im Begrenzer und bremst bei Vollgas (großer Sprung vom ersten zum zweiten Gang)
 export const downAt = (sp) => sp.gears.reduce((d, g, i) => (i ? Math.min(d, sp.up * 0.9 * g / sp.gears[i - 1]) : d), sp.down);
@@ -234,13 +234,13 @@ export function createWorld(J, T) {
   function drive(c) {
     const I = c.input, sp = c.spec, s = c.cur, v = Math.abs(c.fwd);
     T.locate(s.x, s.z, c.loc.i, c.loc);
-    // Untergrund je Rad: Asphalt, Randstein, Gras, Kies
+    // Untergrund je Rad: Asphalt, Randstein, Gras, Kies, Schotterfahrbahn
     let off = 0, touch = 0; const dm = c.dmg;
     for (let n = 0; n < 4; n++) {
       const w = c.wheels[n], W = c.dims.wheels[IDS[n]], wx = s.x - c.rx * W.x + c.fx * W.z, wz = s.z - c.rz * W.x + c.fz * W.z;
       const k = c.loc.i, a = (wx - T.X[k]) * -T.TZ[k] + (wz - T.Z[k]) * T.TX[k], q = Math.abs(a), sd = a < 0 ? -1 : 1;
-      const sf = q < HALF ? 0 : q < HALF + KERB ? 1 : T.gravel(k, sd) > 0.4 && q > HALF + KERB + 3 ? 3 : 2;
-      c.surf[n] = sf; c.grip[n] = [1, 0.96, 0.56, 0.5][sf] * dm.wheel[n] * (dm.lost[n] ? 0.45 : 1); const on = w.HasContact(); if (on) { touch++; if (sf > 1) off += sf === 3 ? 1.6 : 0.7; }
+      const sf = T.kind(k, q, sd);
+      c.surf[n] = sf; c.grip[n] = [1, 0.96, 0.56, 0.5, sp.loose || LOOSE][sf] * dm.wheel[n] * (dm.lost[n] ? 0.45 : 1); const on = w.HasContact(); if (on) { touch++; if (sf > 1) off += sf === 3 ? 1.6 : sf === 4 ? 0.12 : 0.7; }
       const spin = w.GetAngularVelocity() * W.r; c.slip[n] = on ? Math.max(Math.max(0, Math.abs(spin - c.fwd) / Math.max(9, v) - 0.12), Math.abs(w.mLateralSlip) * (v > 3 ? 1.6 : 0)) : 0;
       // echtes Rutschen, erst über dem normalen Schräglauf am Limit (gut 8°) bzw. beim Durchdrehen/Blockieren – daraus Qualm und Spuren
       const ex = on && v > 2 ? Math.max((Math.abs(w.mLateralSlip) - 0.15) * 3.2, Math.abs(spin - c.fwd) / Math.max(9, v) - 0.3, 0) : on && Math.abs(spin) > 6 ? 0.5 : 0; c.slide[n] += (Math.min(1, ex) - c.slide[n]) * (ex > c.slide[n] ? 0.045 : 0.12);
@@ -250,7 +250,7 @@ export function createWorld(J, T) {
 
     // Lenkung: voller Ausschlag = Reifen knapp über dem Höchstgrip, dazu Gegenlenken, wenn das Heck kommt
     // (erst ab knapp 6° Schwimmwinkel: weniger gehört zu jeder schnellen Kurve und darf nicht gegen den Fahrer arbeiten)
-    const aLat = sp.grip * (9.81 + sp.aero * v * v / sp.mass), want = v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1;
+    const aLat = sp.grip * (1 - (1 - (sp.loose || LOOSE)) * T.loose(c.loc.i)) * (9.81 + sp.aero * v * v / sp.mass), want = v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1;
     const lim = Math.min(0.6, want), slip0 = Math.sign(c.beta) * Math.max(0, Math.abs(c.beta) - 0.1), assist = v > 8 ? clamp(slip0 * 1.1, -0.42, 0.42) : 0, target = clamp(I.steer * lim + (I.pure ? 0 : assist) + dm.pull * Math.min(1, v / 8), -0.6, 0.6);
     // im Schritttempo ist der Einschlag groß, deshalb drehen die Räder dort langsamer ein
     const rate = (Math.abs(target) < Math.abs(c.steer) || target * c.steer < 0 ? 5.5 : 3.4) * (I.fast ? 2.5 : 1) * (0.42 + 0.58 * clamp((v - 4) / 14, 0, 1)); c.steer += clamp(target - c.steer, -rate * DT, rate * DT);
@@ -269,7 +269,7 @@ export function createWorld(J, T) {
     c.ctl.SetDriverInput(rev && fwd < 0 ? fwd : fwd * c.tc, c.steer / 0.62, br * c.abs, br > 0.3 && v < 2.5 ? 1 : I.hand);   // im Stand mitbremsen, sonst kriecht der Leerlauf
 
     // Luft: Widerstand gegen die Fahrtrichtung, Abtrieb nach Gewichtsverteilung; loser Boden bremst
-    const V2 = c.speed, D = sp.drag * V2 + (off / 4) * sp.mass * (V2 > 1 ? 3.2 / Math.max(3, V2) * Math.min(1, V2 / 6) : 0.4) + 0.012 * sp.mass * 9.81 / Math.max(8, V2);
+    const V2 = c.speed, D = sp.drag * (1 + 0.16 * (c.storm || 0)) * V2 + (off / 4) * sp.mass * (V2 > 1 ? 3.2 / Math.max(3, V2) * Math.min(1, V2 / 6) : 0.4) + 0.012 * sp.mass * 9.81 / Math.max(8, V2);
     F.Set(-s.vx * D, -s.vy * D * 0.3 - (touch ? sp.aero * v * v : 0), -s.vz * D); c.body.AddForce(F);
     // Drehdämpfung: hält das Auto beim Rutschen fangbar, ohne es festzunageln; in der Luft ausgerichtet bleiben
     const yaw = s.wy, calm = I.hand > 0.5 ? 1 : 1 - clamp((Math.abs(c.beta) - 0.12) * 3, 0, 0.8) * sp.stab, ref = touch ? -calm * clamp(c.fwd * Math.tan(c.steer) / c.wb, -aLat / Math.max(6, v), aLat / Math.max(6, v)) : 0, I0 = sp.mass * (sp.yaw || 1.6);

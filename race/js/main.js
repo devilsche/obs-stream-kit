@@ -47,7 +47,7 @@ canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = 
 function dead() { quiet(false); if (race) race.end(); me = null; hush(); setState('lost'); menu.closePause(); menu.open(); $('hud').hidden = $('loading').hidden = true; menu.busy(''); say('The graphics driver stopped. Reload the page to continue.'); const b = $('go'); b.type = 'button'; b.textContent = 'Reload page'; b.onclick = () => location.reload(); b.focus(); }
 
 /* ---------- Menü und Ausstellung ---------- */
-const menu = createMenu({ start: () => start(), show: () => show(), paint: (c) => { if (stage) stage.setColor(c); }, volume: (v) => { if (audio) audio.volume(v); }, blur: (v) => { if (view) view.blur(v); }, resume, restart: () => again(), leave });
+const menu = createMenu({ track: T.id, start: () => start(), show: () => show(), paint: (c) => { if (stage) stage.setColor(c); }, volume: (v) => { if (audio) audio.volume(v); }, blur: (v) => { if (view) view.blur(v); }, resume, restart: () => again(), leave });
 let stage = null, stageCar = null, shows = 0, showing = null;
 async function show() {
   if (state !== 'menu') return; const n = ++shows, o = menu.choice(), spec = SPECS[o.id]; if (viewer) viewer.choose(o.id); let tpl;
@@ -151,7 +151,7 @@ function tickFrame(dt, t, raw) {
   if (me) for (const c of cars) c.model.pose(c.v, c, cam, c === me, dt); else if (stage) stage.pose(stage.v, stageCar, cam, true, dt);
   if (me) for (const c of cars) if (c === me || c.model.root.position.distanceTo(cam.position) < 90) fx.car(c, c.v, dt, c.id + '_');
   if (eye && me) { const q = me.model.root.quaternion; cam.position.set(...eye).applyQuaternion(q).add(me.model.root.position); cam.up.set(0, 1, 0); cam.lookAt(me.v.x, me.v.y + 0.5, me.v.z); }
-  cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); cam.getWorldDirection(ahead); ahead.y = 0; tmp.copy(cam.position).addScaledVector(ahead.normalize(), 34); world.update(dt, cam, tmp); post.eye(world.eye()); R.info.reset();
+  cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); cam.getWorldDirection(ahead); ahead.y = 0; tmp.copy(cam.position).addScaledVector(ahead.normalize(), 34); world.update(dt, cam, tmp); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0' }), dt); post.eye(world.eye()); R.info.reset();
   if (!skipDraw && me && view.cockpit && !view.back) mirrors.render(me.model); else if (!skipDraw && !me && stage && viewer.inside) mirrors.render(stage);
   if (!skipDraw) post.render(world.scene, cam, me ? [me, ...cars.filter((c) => c !== me).sort((a, b) => a.model.root.position.distanceToSquared(cam.position) - b.model.root.position.distanceToSquared(cam.position))].map((c) => c.model) : stage ? [stage] : [], dt, still ? 0 : hitFx);
   if (me) { hud.update(dt, me, race); sound(() => { audio.cars(cars, me, cam, dt, view.cockpit); if (hv > 0) audio.hit(hv, slide); else audio.quiet(); }); if (racing && tail > 0 && (tail -= dt) <= 0) { if (race.net) tail = 0; else { tail = 1; table(); } } }
@@ -170,7 +170,7 @@ const game = {
 (async () => {
   try {
     const scan = GA.scan(); W = createPhysics(await initJolt({ locateFile: (f) => 'vendor/' + f }), T); game.W = W; say('Building the track');
-    world = await createWorld(R, T, ideal(T, SPECS.sf90), Q); post = createPost(R, { ...Q, blur: $('blur').value / 60 }); fx = createFx(world.scene); debris = createDebris(world.scene, T); mirrors = createMirrors(R, world.scene, Q.mirror);
+    $('stormRow').hidden = !T.def.sand; world = await createWorld(R, T, ideal(T, SPECS.sf90), Q); post = createPost(R, { ...Q, blur: $('blur').value / 60 }); fx = createFx(world.scene, T); debris = createDebris(world.scene, T); mirrors = createMirrors(R, world.scene, Q.mirror);
     race = createRace({ T, W, world, fx, debris, R }); hud = createHud(T, W); tags = createTags(T); view = createCamera({ cam, T, input, post, seat, view: clamp(+store.get('view', 0) || 0, 0, 3) });
     viewer = createViewer({ cam, post, still });
     perf = createPerf({ R, W, world, post, mirrors, Q, gfx, resize: () => { grow = true; }, info: () => ({ cars: race.cars.length, car: menu.choice().id, clock: Math.round(race.clock) }) }); size();

@@ -365,7 +365,7 @@ def test_track_change_holds_the_seats_until_the_pages_have_reloaded():
     r = make(3)
     r.configure({"track": "nowhere"}, T0)
     r.configure({"track": ["coast"]}, T0)
-    assert r.track == "forest" and r.settings()["tracks"] == ["forest", "coast"] and r.members["u1"].ready
+    assert r.track == "forest" and r.settings()["tracks"] == ["forest", "coast", "dustline"] and r.members["u1"].ready
     r.configure({"track": "coast"}, T0)
     assert r.track == "coast" and not r.members["u1"].ready
     r.exit("u1", T0 + 1)
@@ -425,3 +425,15 @@ def test_ticket_is_signed_and_bound_to_the_service():
     assert auth.read_ticket(t, "s1", max_age=-1) is None
     from fx import drive_auth
     assert auth.read_ticket(drive_auth.make_ticket({"tid": 7, "code": "ABCDEF", "id": "5"}, secret="s1"), "s1") is None
+
+
+def test_dustline_is_for_the_pubg_class_only():
+    r = rm.Room("ABCDE", 1, DATA, T0)
+    r.configure({"track": "dustline"}, T0)
+    assert (r.track, r.cls) == ("dustline", "pubg")
+    r.configure({"cls": "bus"}, T0)
+    assert r.cls == "bus" and r.track == "forest"
+    r.configure({"cls": "bus", "track": "dustline"}, T0)
+    assert (r.track, r.cls) == ("dustline", "pubg")
+    r.configure({"cls": [1], "track": "coast"}, T0)
+    assert (r.track, r.cls) == ("coast", "pubg")

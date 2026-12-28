@@ -9,8 +9,9 @@ NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": 
 _WORDS = {"classic": "classic classics oldtimer old", "muscle": "muscle", "sport": "sport sports", "super": "super supercar supercars hypercar",
           "tuning": "tuning tuner tuned stance jdm",
           "bus": "bus buses busses bulli bullis vw van vans", "truck": "truck trucks lkw lorry", "pubg": "pubg battlegrounds"}
-TRACKS = {"forest": "Forest circuit", "coast": "Coast circuit"}      # wie TRACKS in race/js/track.js
-_TRACK_WORDS = {"forest": "forest wood woods wald", "coast": "coast coastal sea seaside beach harbour harbor"}
+TRACKS = {"forest": "Forest circuit", "coast": "Coast circuit", "dustline": "Dustline"}      # wie TRACKS in race/js/track.js
+_TRACK_WORDS = {"forest": "forest wood woods wald", "coast": "coast coastal sea seaside beach harbour harbor", "dustline": "dustline desert dust canyon wüste"}
+ONLY = {"dustline": ("pubg",)}      # Strecken nur für bestimmte Klassen, wie only in race/js/tracks/<id>.js
 TRACK_OF = {w: t for t, ws in _TRACK_WORDS.items() for w in ws.split()}
 CLASS_OF = {w: c for c, ws in _WORDS.items() for w in ws.split()}
 HOST_ROLE = 3          # Streamer.bot %role%: 1 Zuschauer, 2 VIP, 3 Mod, 4 Kanal
@@ -44,7 +45,15 @@ def parse(text):
             o["laps"] = int(x)
         else:
             return None, {}, "I do not know \"%s\". Classes: %s. Tracks: %s" % (x[:20], ", ".join(NAMES), ", ".join(TRACKS))
-    return cmd, o, None
+    return cmd, o, clash(o)
+
+
+def clash(o):
+    """Klasse und Strecke zusammen verlangt, die nicht zusammen gehen → Meldung, sonst None."""
+    only = ONLY.get(o.get("track"))
+    if only and o.get("cls") and o["cls"] not in only:
+        return "%s is for the %s class only." % (TRACKS[o["track"]], ", ".join(NAMES[c] for c in only))
+    return None
 
 
 def may(cmd, role):

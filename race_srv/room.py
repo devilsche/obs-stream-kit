@@ -342,6 +342,15 @@ class Room:
         if self.phase not in ("lobby", "done"):
             return False
         self.active = now
+        # Strecke nur für bestimmte Klassen: die gewählte Strecke zieht die Klasse mit, eine andere Klasse führt zurück auf eine offene Strecke
+        want = msg.get("track") if isinstance(msg.get("track"), str) and msg["track"] in self.data.tracks else None
+        cls = msg.get("cls") if isinstance(msg.get("cls"), str) and msg["cls"] in self.data.classes() else None
+        if not self.data.fits(want or self.track, cls or self.cls):
+            msg = dict(msg)
+            if want:
+                msg["cls"] = self.data.tracks[want].only[0]
+            else:
+                msg["track"] = next(t for t in self.data.tracks if self.data.fits(t, cls))
         if msg.get("cls") in self.data.classes() and msg["cls"] != self.cls:
             self.cls = msg["cls"]
             for m in self.members.values():

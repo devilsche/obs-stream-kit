@@ -3,12 +3,13 @@
 
     python3 scripts/build_race_coast.py <Quellen> race/assets/coast
 Quellen: wasteland_clouds_puresky_4k.hdr, tx/<name>/{Diffuse,nor_gl}.jpg (1k), bk/<baum>_{rgb,nrm}.png aus scripts/race_coast_bake.html (window.bake).
+Zweiter Satz „Dustline“ (Wüste):  RACE_SET=dustline python3 scripts/build_race_coast.py <Quellen> race/assets/dustline
 Der Himmel wird so gedreht und gestreckt, dass die Sonne dort steht, wo tracks/coast-world.js sie erwartet (13° hoch).
 """
 import sys, os
 import numpy as np
 from PIL import Image, ImageFilter
-SRC, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True); SUN = (.906, .423); ELEV = 13.
+SRC, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True); DUST = os.environ.get('RACE_SET') == 'dustline'; SUN, ELEV, HDR = ((-.77, -.638), 36., 'kloofendal_43d_clear_puresky') if DUST else ((.906, .423), 13., 'wasteland_clouds_puresky')
 def read(p):
     f = open(p, 'rb')
     while f.readline().strip(): pass
@@ -40,17 +41,17 @@ def write(p, a):
                 f.write(bytes(out))
 def srgb(c): return np.where(c < .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-6) ** (1 / 2.4) - .055)
 def sky():
-    a = read(SRC + '/wasteland_clouds_puresky_4k.hdr'); h, w = a.shape[:2]; l = a.sum(2); y, x = np.unravel_index(l.argmax(), l.shape); el = 90 - (y + .5) / h * 180
+    a = read(SRC + f'/{HDR}_4k.hdr'); h, w = a.shape[:2]; l = a.sum(2); y, x = np.unravel_index(l.argmax(), l.shape); el = 90 - (y + .5) / h * 180
     a = np.roll(a, int(round((np.arctan2(SUN[1], SUN[0]) / 2 / np.pi + .5) * w)) - x, 1)
     e = 90 - (np.arange(h) + .5) / h * 180; k = el / ELEV; t = np.clip((e - ELEV) / 60, 0, 1); s = np.where(e > 0, e * (k + (1 - k) * t * t * (3 - 2 * t)), e * k); yy = np.clip((90 - s) / 180 * h - .5, 0, h - 1.001); j = yy.astype(int); f = (yy - j)[:, None, None]; a = a[j] * (1 - f) + a[j + 1] * f
     b = np.minimum(a, 60).reshape(h // 4, 4, w // 4, 4, 3).mean((1, 3)); write(OUT + '/sky.hdr', b)
     c = a[:1200] * .33; c = c / (1 + .42 * c); Image.fromarray((np.clip(srgb(c), 0, 1) * 255 + .5).astype('u1')).save(OUT + '/sky.jpg', quality=86, optimize=True)
 def tex():
-    for n, o, q in (('rock_face_03', 'rock', 84), ('rustic_stone_wall_02', 'wall', 82), ('clay_roof_tiles_02', 'roof', 82), ('withered_grass', 'dry', 82), ('dry_ground_rocks', 'dirt', 80)):
+    for n, o, q in (('sandstone_cracks', 'rock', 84), ('red_sand', 'sand', 82), ('mud_cracked_dry_03', 'mud', 80), ('gravel_road', 'track', 82), ('weathered_plank_siding', 'plank', 82), ('worn_corrugated_iron', 'iron', 82)) if DUST else (('rock_face_03', 'rock', 84), ('rustic_stone_wall_02', 'wall', 82), ('clay_roof_tiles_02', 'roof', 82), ('withered_grass', 'dry', 82), ('dry_ground_rocks', 'dirt', 80)):
         Image.open(f'{SRC}/tx/{n}/Diffuse.jpg').convert('RGB').save(f'{OUT}/{o}.webp', quality=q, method=6)
         Image.open(f'{SRC}/tx/{n}/nor_gl.jpg').convert('RGB').resize((768, 768) if o in ('roof', 'dirt') else (1024, 1024), Image.LANCZOS).save(f'{OUT}/{o}_n.webp', quality=74, method=6)
 def trees():
-    for n in ('palm', 'cypress', 'pine', 'olive', 'bush'):
+    for n in ('quiver', 'quiver2', 'scrub', 'broom') if DUST else ('palm', 'cypress', 'pine', 'olive', 'bush'):
         for k, q in (('rgb', 86), ('nrm', 80)):
             im = Image.open(f'{SRC}/bk/{n}_{k}.png').convert('RGBA'); a = np.asarray(im).astype('f4'); al = a[..., 3:] / 255; c = a[..., :3] * (al > .02)
             # Farbe in die durchsichtigen Stellen ziehen, sonst bekommen die Blätter dunkle Säume

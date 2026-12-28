@@ -1,7 +1,7 @@
 /* Race – Reifenqualm, Staub, Funken und Reifenspuren. Alles in festen Ringpuffern, es wächst nichts. */
 import * as THREE from 'three';
-export function createFx(scene) {
-  const N = 420, pos = new Float32Array(N * 3), a = new Float32Array(N * 4), col = new Float32Array(N * 3), P = []; for (let i = 0; i < N; i++) P.push({ life: 0 }); let head = 0;
+export function createFx(scene, T) {
+  const N = T?.def.dirt ? 1100 : 420, pos = new Float32Array(N * 3), a = new Float32Array(N * 4), col = new Float32Array(N * 3), P = []; for (let i = 0; i < N; i++) P.push({ life: 0 }); let head = 0;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('a', new THREE.BufferAttribute(a, 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('col', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { hh: { value: 700 } }, vertexShader: 'attribute vec4 a; attribute vec3 col; varying vec4 vA; varying vec3 vC; uniform float hh; void main(){ vA = a; vC = col; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * vec4(p.xyz * (1. - min(.6, a.x * .4 / length(p.xyz))), 1.); gl_PointSize = a.y > 0. ? min(420., a.x * hh / max(.4, -p.z)) * smoothstep(.6, 2.2, -p.z) : 0.; }',
     fragmentShader: `varying vec4 vA; varying vec3 vC; float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
@@ -22,7 +22,7 @@ export function createFx(scene) {
     const l = last.get(key); if (al < 0.03) { last.delete(key); return; } if (!l) { last.set(key, [x, y, z, rx, rz, al]); return; } const d = Math.hypot(x - l[0], z - l[2]); if (d < 0.35) return; if (d > 4) { last.set(key, [x, y, z, rx, rz, al]); return; }
     const o = kh * 12, h = w / 2; kp.set([l[0] - l[3] * h, l[1], l[2] - l[4] * h, l[0] + l[3] * h, l[1], l[2] + l[4] * h, x - rx * h, y, z - rz * h, x + rx * h, y, z + rz * h], o); ka.set([l[5], l[5], al, al], kh * 4); kpA.addUpdateRange(o, 12); kaA.addUpdateRange(kh * 4, 4); kh = (kh + 1) % K; last.set(key, [x, y, z, rx, rz, al]); dirty = true;
   }
-  const SMOKE = [0.78, 0.8, 0.84], DUST = [0.42, 0.35, 0.25], GRASS = [0.2, 0.21, 0.1]; let acc = 0;
+  const SMOKE = [0.78, 0.8, 0.84], DUST = [0.42, 0.35, 0.25], GRASS = T?.def.sand ? [0.60, 0.40, 0.25] : [0.2, 0.21, 0.1], CLOUD = [0.66, 0.45, 0.29]; let acc = 0;
   // Aufstandspunkte je Rad, einmal aus den Maßen: [z, seitlicher Versatz, Spurbreite, Kennung]. Doppelachse = zwei Räder hintereinander,
   // Zwillingsreifen (Rad deutlich breiter als das gelenkte) = zwei Spuren nebeneinander
   const feet = new WeakMap(); function spots(d) {
@@ -37,7 +37,9 @@ export function createFx(scene) {
       // Qualm erst, wenn der Reifen länger wirklich rutscht: er muss sich dabei erst aufheizen
       const sk = c.slide[n], H = c.heat || (c.heat = [0, 0, 0, 0]); H[n] = Math.max(0, Math.min(1, H[n] + (sf < 2 && sl > 0 ? sk * 3.4 : 0) * dt - dt * 0.9)); const hot = Math.max(0, H[n] - 0.35) * 1.5 * Math.min(1, sk * 3);
       if (sf < 2 && hot > 0.05 && Math.random() < dt * 60 * more * Math.min(1, hot * 1.6)) puff(x, y + 0.15, z, s.vx * 0.22 + Math.random() - 0.5, 0.5 + Math.random() * 0.6, s.vz * 0.22 + Math.random() - 0.5, 0.5 * fat, 2.6 * fat, 0.9 + Math.random() * 0.7, Math.min(0.32, hot * 0.4), SMOKE);
-      if (sf >= 2 && c.speed > 4 && !c.air && Math.random() < dt * more * Math.min(55, c.speed * (sf === 3 ? 1.8 : 0.8))) puff(x, y + 0.1, z, s.vx * 0.3 + Math.random() - 0.5, 0.6 + Math.random() * 1.4, s.vz * 0.3 + Math.random() - 0.5, 0.4 * fat, (sf === 3 ? 3 : 1.6) * fat, 0.7 + Math.random() * 0.8, sf === 3 ? 0.42 : 0.22, sf === 3 ? DUST : GRASS);
+      // Schotterfahrbahn: lange Fahne, die hinter dem Auto stehen bleibt
+      if (sf === 4) { if (c.speed > 5 && !c.air && Math.random() < dt * more * Math.min(26, c.speed * (n > 1 ? 0.75 : 0.3) * (1 + sk))) puff(x, y + 0.15, z, s.vx * 0.16 + (Math.random() - 0.5) * 1.6, 0.5 + Math.random() * 1.1, s.vz * 0.16 + (Math.random() - 0.5) * 1.6, 0.6 * fat, (2.2 + c.speed * 0.045) * fat, 1.3 + Math.random() * 1.9, Math.min(0.5, 0.16 + c.speed * 0.009), CLOUD); }
+      else if (sf >= 2 && c.speed > 4 && !c.air && Math.random() < dt * more * Math.min(55, c.speed * (sf === 3 ? 1.8 : 0.8))) puff(x, y + 0.1, z, s.vx * 0.3 + Math.random() - 0.5, 0.6 + Math.random() * 1.4, s.vz * 0.3 + Math.random() - 0.5, 0.4 * fat, (sf === 3 ? 3 : 1.6) * fat, 0.7 + Math.random() * 0.8, sf === 3 ? 0.42 : 0.22, sf === 3 ? DUST : GRASS);
     });
     // Motorschaden: erst Dampf, dann dunkler Rauch; ein abgerissenes Rad lässt die Ecke funkend schleifen
     const dm = c.dmg, e = dm.zone[c.spec.mid ? 1 : 0], bad = dm.wreck ? 1 : Math.max(0, e - 0.4) * 1.5; if (bad > 0.02 && Math.random() < dt * 60 * (0.25 + bad * 0.6)) { const b = c.dims.box, z = c.spec.mid ? b.z0 + 0.9 : b.z1 - 0.7, g = dm.wreck ? 0.12 : 0.75 - bad * 0.5; puff(v.x + c.fx * z + (Math.random() - 0.5) * 0.5, v.y + b.y0 + (b.y1 - b.y0) * 0.62, v.z + c.fz * z + (Math.random() - 0.5) * 0.5, s.vx * 0.35, 1.3 + Math.random(), s.vz * 0.35, 0.5, dm.wreck ? 2 : 1.5, 1.4 + Math.random() * 1.2, 0.2 + bad * 0.3, [g, g, g * 1.02]); }

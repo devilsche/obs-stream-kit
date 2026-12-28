@@ -79,6 +79,7 @@ export async function createWorld(renderer, T, best, opts) {
     };
     m.customProgramCacheKey = () => body.length + body.slice(0, 40); return shade(m);
   }
+  const more = look.road?.(files), moreK = look.kerb?.(files);   // Eigenes der Strecke obendrauf (Schotter, Sand auf dem Asphalt)
   const road = ground(`
     float q = vA.x, s = vA.y; vec2 u = vW.xz / 3.6; vec3 d1 = texture2D(asD, u).rgb, d2 = texture2D(asD, u * .23 + .37).rgb; col = mix(d1, d2, .35); col = mix(vec3(dot(col, vec3(.33))), col, .32) * vec3(1.86, 1.88, 1.92);
     // Bauabschnitte: jüngerer Belag dunkler, alter ausgeblichen; Fertigerbahnen quer dazu
@@ -103,14 +104,14 @@ export async function createWorld(renderer, T, best, opts) {
     float gl = inb * step(abs(q - qs), 1.55) * min(1., smoothstep(.12, .08, abs(slot - .1)) + step(slot, .75) * smoothstep(.1, .06, abs(abs(q - qs) - 1.47)));
     float pw = max(ed, gl) * wear; col = mix(col, vec3(.62), pw * .92); ro = mix(ro, .55, pw); col = mix(col, chk * .78 + .03, fin * wear);
     float dust = smoothstep(4.6, 6.5, abs(q)) * vn(vW.xz * .4); col = mix(col, vec3(.30, .27, .21), dust * .3);
-    vec3 n = texture2D(asN, u).xyz * 2. - 1.; nm = vec3(n.xy * .55 * (1. - .4 * lane) * smoothstep(90., 20., far), 0.);`, { asD: { value: asD }, asN: { value: asN }, asR: { value: asR } });
+    vec3 n = texture2D(asN, u).xyz * 2. - 1.; nm = vec3(n.xy * .55 * (1. - .4 * lane) * smoothstep(90., 20., far), 0.);${more?.body || ''}`, { asD: { value: asD }, asN: { value: asN }, asR: { value: asR }, ...more?.uni });
   const kerb = ground(`
     float s = vA.y, t = (abs(vA.x) - ${HALF}) / ${KERB}, p = s / 1.6, fw = fwidth(p) + .004; float k = clamp((abs(fract(p * .5) - .5) - .25) / fw + .5, 0., 1.); vec2 u = vW.xz / 1.4; float g = dot(texture2D(asD, u).rgb, vec3(.33)) * 3.;
     float n1 = vn(vW.xz * 2.1), n2 = vn(vec2(s * .35, t * 5.)), n3 = vn(vW.xz * 31.) * .6 + vn(vW.xz * 13.) * .4; col = mix(vec3(.56, .55, .515), vec3(.42, .04, .032), k) * (.66 + .36 * g);
     // abgeplatzte Farbe, Fugen der Betonsteine, Gummi längs überfahrener Bahnen (stärker, wo die Ideallinie nah ist), Erde außen
     col = mix(col, vec3(.27, .26, .24) * (.6 + g * .5), smoothstep(.66, .8, n3 * .6 + n1 * .5) * .6); float jt = abs(fract(p) - .5) * 1.6; col *= 1. - .45 * smoothstep(.79 - fwidth(s), .795, jt);
     float side = vA.x < 0. ? -1. : 1., use = smoothstep(4.2, 1.6, abs(vA.x - vA.z)); float rub = smoothstep(.4, .85, n2) * (1. - .7 * t) * (.35 + .65 * use); col = mix(col, vec3(.045, .043, .042), rub * .78); col = mix(col, vec3(.12, .105, .07), smoothstep(.7, 1.05, t + (n1 - .5) * .4) * .7); ro = mix(.7, .55, rub);
-    nm = vec3((texture2D(asN, u).xy - .5) * .9, 0.) * smoothstep(60., 15., far); nm.xy += vec2(sin(s * 15.7) * .10) * smoothstep(40., 10., far);`, { asD: { value: asD }, asN: { value: asN } });
+    nm = vec3((texture2D(asN, u).xy - .5) * .9, 0.) * smoothstep(60., 15., far); nm.xy += vec2(sin(s * 15.7) * .10) * smoothstep(40., 10., far);${moreK?.body || ''}`, { asD: { value: asD }, asN: { value: asN }, ...moreK?.uni });
   const R = HALF, K = KERB, prof = [0, 0.05, 0.05 * Math.sin(Math.PI * 0.75), 0];
   band(() => [[-R, 0], [-4.2, 0], [-1.6, 0], [1.6, 0], [4.2, 0], [R, 0]], road, { w: (k) => { let b = 0; for (let j = -10; j <= 10; j++) { const a = (k + j + N) % N, c = (a + 4) % N; b += Math.max(0, best.v[a] - best.v[c]) / 21; } return Math.min(1, b * 0.9); } });
   band(() => [[-R - K, -0.06], [-R - K * 0.8, 0], [-R - K * 0.4, 0], [-R, 0.004]], kerb); band(() => [[R, 0.004], [R + K * 0.4, 0], [R + K * 0.8, 0], [R + K, -0.06]], kerb);
@@ -135,13 +136,14 @@ export async function createWorld(renderer, T, best, opts) {
 
   /* ---------- Bäume: Bilder aus acht Richtungen, zur Kamera gedreht ---------- */
   const time = { value: 0 }, soft = opts.msaa > 0;
-  function trees(map, nmap, list, w, h, foot, tint) {   // list: [x, y, z, Größe, Drehung, Helligkeit]
+  function trees(map, nmap, list, w, h, foot, tint, up = 0) {   // up: Schattenprobe höher ansetzen (kleine Büsche liegen sonst in der groben Fernkarte im Boden)
+      // list: [x, y, z, Größe, Drehung, Helligkeit]
     const by = new Map(), cell = 200; for (const t of list) { const k = Math.floor(t[0] / cell) + ',' + Math.floor(t[2] / cell); if (!by.has(k)) by.set(k, []); by.get(k).push(t); }
     const VERT = (sun) => `attribute vec4 t; attribute vec2 r; varying vec2 vU, vU2, vT; varying float vL, vM, vD, vY, vS, vF; varying vec3 vV; uniform float time; ${sun ? '' : FARLIT}
       void main(){ vec3 c = t.xyz; vec3 e = ${sun ? `c + vec3(${SUN.x}, ${SUN.y}, ${SUN.z}) * 100.` : 'cameraPosition'}; vec2 d = normalize(e.xz - c.xz); vec3 side = vec3(d.y, 0., -d.x);
         // zwei benachbarte Ansichten überblenden (kein Umspringen beim Vorbeifahren), jeder zweite Baum gespiegelt
         vec2 z = fract(sin(vec2(dot(c.xz, vec2(12.9898, 78.233)), dot(c.xz, vec2(39.35, 11.13)))) * 43758.5453); vF = z.x * 7. - floor(z.x * 7.) > .5 ? -1. : 1.; float an = (atan(d.x, d.y) + r.x) / 6.2831853 * 8. * vF, k0 = floor(an); vM = smoothstep(.32, .68, an - k0); float k = mod(k0 + 16., 8.), k1 = mod(k0 + 17., 8.); vec2 cu = vec2(vF < 0. ? 1. - uv.x : uv.x, uv.y); vU = (vec2(mod(k, 4.), 1. - floor(k / 4.)) + cu) / vec2(4., 2.); vU2 = (vec2(mod(k1, 4.), 1. - floor(k1 / 4.)) + cu) / vec2(4., 2.);
-        float sway = sin(time * 1.3 + r.x * 7. + c.x * .1) * .012 * uv.y * uv.y; vec3 p = c + side * ((uv.x - .5) * ${w.toFixed(2)} + sway * 6.) * t.w * (.86 + .28 * z.x) + vec3(0., (uv.y - ${foot.toFixed(3)}) * ${h.toFixed(2)} * t.w * (.9 + .22 * z.y), 0.); vL = r.y; vY = uv.y; vT = z; ${sun ? 'vS = 1.;' : `vS = farLit(c + vec3(0., ${(h * 0.72).toFixed(2)} * t.w, 0.) + vec3(${SUN.x}, ${SUN.y}, ${SUN.z}) * ${(w * 0.75).toFixed(2)} * t.w);`}
+        float sway = sin(time * 1.3 + r.x * 7. + c.x * .1) * .012 * uv.y * uv.y; vec3 p = c + side * ((uv.x - .5) * ${w.toFixed(2)} + sway * 6.) * t.w * (.86 + .28 * z.x) + vec3(0., (uv.y - ${foot.toFixed(3)}) * ${h.toFixed(2)} * t.w * (.9 + .22 * z.y), 0.); vL = r.y; vY = uv.y; vT = z; ${sun ? 'vS = 1.;' : `vS = farLit(c + vec3(0., ${(h * 0.72).toFixed(2)} * t.w + ${up.toFixed(2)}, 0.) + vec3(${SUN.x}, ${SUN.y}, ${SUN.z}) * ${(w * 0.75).toFixed(2)} * t.w);`}
         vec4 mv = viewMatrix * vec4(p, 1.); vD = -mv.z; vV = mv.xyz; gl_Position = projectionMatrix * mv; }`;
     const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: soft, uniforms: { farMap: FAR.farMap, farM: FAR.farM, m: { value: map }, n: { value: nmap }, f: { value: FOG }, time, ts: { value: new THREE.Vector2(map.image.width, map.image.height) } }, vertexShader: VERT(false),
       fragmentShader: `uniform sampler2D m, n; uniform vec3 f; uniform vec2 ts; varying vec2 vU, vU2, vT; varying float vL, vM, vD, vY, vS, vF; varying vec3 vV; ${HAZE}
@@ -185,7 +187,7 @@ export async function createWorld(renderer, T, best, opts) {
   const own = look.build(kit);
 
   /* ---------- Tribüne; alles Übrige am Streckenrand steht in scenery.js ---------- */
-  const stand = createStand(T, own.stand.i, own.stand.q, { mt, sign, rand, title: own.stand.title }); scene.add(stand);
+  const stand = createStand(T, own.stand.i, own.stand.q, { mt, sign, rand, title: own.stand.title, tone: own.stand.tone }); scene.add(stand);
   const scenery = createScenery({ T, scene, gnd, asphalt: asD, aniso, rand, q: { people: [0.55, 0.8, 1][rich] }, plan: own.scenery, kit });
   // ein Reifenstapel an seine Lage aus der Physik (x, y, z = Schwerpunkt)
   const sM = new THREE.Matrix4(), sP = new THREE.Vector3(), sQ = new THREE.Quaternion(), sR = new THREE.Quaternion(), s1 = new THREE.Vector3(1, 1, 1), sY = new THREE.Vector3(0, 1, 0);
@@ -205,5 +207,5 @@ export async function createWorld(renderer, T, best, opts) {
   const farBytes = bake(renderer, scene, sun, new THREE.Box3(new THREE.Vector3(bx0 - 70, own.box[0], bz0 - 70), new THREE.Vector3(bx1 + 70, own.box[1], bz1 + 70)), opts.far || 4096);
   const v = new THREE.Vector3(); let nt = 0;
   function update(dt, cam, focus) { time.value += dt; follow(focus); scenery.update(dt, cam); own.update?.(dt, cam); stand.userData.lod(stand.position.distanceTo(cam.position)); if ((nt -= dt) < 0) { nt = 0.2; for (const [o, f] of small) o.visible = o.boundingSphere.center.distanceTo(cam.position) - o.boundingSphere.radius < f; for (const m of near) { const d = v.copy(m.geometry.boundingSphere.center).distanceTo(cam.position) - m.geometry.boundingSphere.radius; m.visible = d < m.userData.near; m.geometry.instanceCount = Math.ceil(m.userData.n * Math.min(1, (d < 38 ? 1 : d < 78 ? 1.12 - 0.5 * soften(20, 60, d - 18) : 0.62 - 0.32 * soften(60, 100, d - 18)))); } } }
-  return { scene, sun, SUN, update, stack, eye: own.eye || (() => 1), inside: own.inside || (() => 0), trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
+  return { scene, sun, SUN, update, stack, eye: own.eye || (() => 1), inside: own.inside || (() => 0), show: own.show, trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
 }

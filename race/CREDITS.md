@@ -67,6 +67,11 @@ Strecke „Coast circuit“ (`race/assets/coast/`, gebaut mit `scripts/build_rac
 - Bilder von Pinie, Ölbaum und Strauch aus den Modellen `tree_small_02`, `island_tree_01`, `searsia_lucida`; Felsen `namaqualand_boulder_04`, `namaqualand_boulder_02`, `namaqualand_cliff_02`, `coast_rocks_05`
 - Palme, Zypresse, Häuser, Boote, Leuchtturm, Tunnel und Meer: selbst gebaut
 
+Strecke „Dustline“ (`race/assets/dustline/`, gebaut mit `RACE_SET=dustline scripts/build_race_coast.py`, verkleinert und verändert), alles von Poly Haven, CC0 (`https://polyhaven.com/a/<Name>`):
+
+- Texturen `sandstone_cracks`, `red_sand`, `mud_cracked_dry_03`, `gravel_road`, `weathered_plank_siding`, `worn_corrugated_iron`; Himmel `kloofendal_43d_clear_puresky`
+- Bilder der Pflanzen aus den Modellen `quiver_tree_01`, `quiver_tree_02`, `searsia_burchellii`, `wild_rooibos_bush`; Felsen wie bei „Coast circuit“
+
 Klänge (`assets/sounds/race/`, geschnitten mit `scripts/build_race_sounds.py`, verändert), alle von freesound.org:
 - „Mumbling crowd - people talking background sound“ von imagefilm.berlin, CC BY: https://freesound.org/s/746444/
 - „Pre start Crowd F1 race 2022 Autódromo José Carlos Pace“ von Anzeladac, CC BY: https://freesound.org/s/704960/

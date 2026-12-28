@@ -1,21 +1,22 @@
 /* Race – Menü: Klasse → Auto → Lack und Fahrer, Rennoptionen; dazu Einstellungen, Pause und Ergebnistafel.
  *   createMenu({ start, show, paint, audio, again, leave, resume, restart }) → { open(), close(), choice(), setClass(), lock(), results(), … }
  * Jede Wahl wird je Klasse bzw. je Auto gemerkt (core.js store). */
+import { fits } from './track.js';
 import { $, P, el, fmt, nth, store, still, bus } from './core.js';
 import { SPECS } from './specs.js';
 import * as GA from './garage.js';
 const num = (x) => Math.round(x).toLocaleString('en-US');
 
-export function createMenu(on) {
+export function createMenu(on) { const { track } = on;
   const form = $('menu'), key = (k) => k + '.' + cls; let cls = store.get('cls', 'classic'), id = null, locked = null, crew = {}, listed = false;
 
   /* ---------- Klassen ---------- */
   function classes() {
-    const list = Object.keys(GA.CLASSES).filter((c) => GA.cars(c).length); if (!list.includes(cls)) cls = list[0];
-    $('classes').replaceChildren(...list.map((c) => { const n = GA.cars(c).length, i = el('input', { type: 'radio', name: 'cls', value: 'cls-' + c, checked: c === cls, disabled: !!locked && c !== locked }); i.onchange = () => setClass(c); return el('label', {}, i, el('b', { text: GA.CLASSES[c] }), el('span', { text: n === 1 ? '1 vehicle' : n + ' vehicles' })); }));
+    const list = Object.keys(GA.CLASSES).filter((c) => GA.cars(c).length); const free = list.filter((c) => fits(track, c)); if (!locked && !free.includes(cls)) cls = free[0] || list[0];
+    $('classes').replaceChildren(...list.map((c) => { const n = GA.cars(c).length, i = el('input', { type: 'radio', name: 'cls', value: 'cls-' + c, checked: c === cls, disabled: locked ? c !== locked : !fits(track, c) }); i.onchange = () => setClass(c); return el('label', {}, i, el('b', { text: GA.CLASSES[c] }), el('span', { text: locked || fits(track, c) ? (n === 1 ? '1 vehicle' : n + ' vehicles') : 'Not on this track' })); }));
   }
   function setClass(c, want) {
-    if (!(c in GA.CLASSES) || !GA.cars(c).length || (locked && c !== locked)) return; cls = c; store.set('cls', c); const l = GA.cars(c), old = want || store.get('car.' + c, l[0]); id = l.includes(old) ? old : l[0];
+    if (!(c in GA.CLASSES) || !GA.cars(c).length || (locked ? c !== locked : !fits(track, c))) return; cls = c; store.set('cls', c); const l = GA.cars(c), old = want || store.get('car.' + c, l[0]); id = l.includes(old) ? old : l[0];
     for (const i of form.querySelectorAll('[name=cls]')) i.checked = i.value === 'cls-' + c; for (const e of $('cars').children) e.hidden = e.dataset.cls !== c;
     crew = { who: store.get('who.' + c, GA.homeCrew(c)), outfit: store.get('outfit', 'knight'), stick: store.get('stick', '0') === '1', deco: store.get('deco', 'none') }; if (!(crew.deco in GA.DECOS)) crew.deco = 'none'; if (!(crew.who in GA.DRIVERS)) crew.who = 'man'; crewForm(); pick(id);
   }
@@ -48,7 +49,7 @@ export function createMenu(on) {
   $('stick').onchange = (e) => { crew.stick = e.target.checked; store.set('stick', crew.stick ? 1 : 0); crewed(); }; $('outfit').onchange = (e) => { crew.outfit = e.target.value; store.set('outfit', crew.outfit); crewed(); };
 
   /* ---------- Optionen ---------- */
-  for (const [k, d] of [['opp', '3'], ['laps', '3'], ['level', '0.6'], ['hurt', '1'], ['vol', '60'], ['blur', still ? '0' : '60'], ['names', '1']]) { const e = $(k); e.value = P.get(k) ?? store.get(k, d); if (e.value === '') e.value = d; e.addEventListener('change', () => store.set(k, e.value)); }
+  for (const [k, d] of [['opp', '3'], ['laps', '3'], ['level', '0.6'], ['hurt', '1'], ['vol', '60'], ['blur', still ? '0' : '60'], ['names', '1'], ['storm', '1']]) { const e = $(k); e.value = P.get(k) ?? store.get(k, d); if (e.value === '') e.value = d; e.addEventListener('change', () => store.set(k, e.value)); }
   $('gfx').addEventListener('change', () => { store.set('gfx', $('gfx').value); location.reload(); }); $('vol').addEventListener('input', () => on.volume($('vol').value / 100)); $('blur').addEventListener('input', () => on.blur($('blur').value / 60));
   const dialog = (d, b) => { for (const x of document.querySelectorAll(b)) x.addEventListener('click', () => $(d).showModal()); }; dialog('settings', '.bSettings'); dialog('controls', '.bControls'); for (const b of document.querySelectorAll('.shut')) b.addEventListener('click', () => b.closest('dialog').close());
   form.addEventListener('submit', (e) => { e.preventDefault(); on.start(); });

@@ -144,3 +144,10 @@ def test_record_tries_again_when_the_database_is_away(monkeypatch):
 def test_chat_numbers_that_python_cannot_read_are_answered():
     assert chat.parse("open bus \u00b2")[2] and chat.parse("open bus " + "9" * 5000)[2]
     assert not chat.may("open", "\u00b2") and not chat.may("open", "9" * 5000) and chat.may("open", " 3 ")
+
+
+def test_a_track_for_one_class_only_says_so_and_matches_the_game():
+    assert chat.parse("open dustline 2") == ("open", {"track": "dustline", "laps": 2}, None)
+    assert chat.parse("open pubg desert")[2] is None
+    assert chat.parse("open bus dustline")[2] == "Dustline is for the PUBG class only."
+    assert {t: tuple(d.only) for t, d in NEW.tracks.items() if d.only} == chat.ONLY
