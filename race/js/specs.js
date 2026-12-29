@@ -352,7 +352,7 @@ export const SPECS = {
     cls: 'small', name: 'Fiat 126 Turbo Wide Body', year: 1983, engine: 't4', drive: 'Rear-wheel drive', power: 125, mass: 690,
     torque: 150, rpm: [1100, 8600], curve: [[0, 0.42], [0.3, 0.72], [0.52, 1], [0.8, 0.98], [1, 0.84]], inertia: 0.1,
     gears: [3.2, 2.05, 1.46, 1.12, 0.9], final: 4.0, shift: 0.13, up: 8300, down: 5200, split: [0, 1], lsd: 1.35,
-    grip: 1.07, stab: 1, mid: true, hood: [1.12, 0.42], man: [-0.02, 0, 1], eye: [0.2815, 1.06, -0.23], com: 0.36, front: 0.44, spring: [2.4, 2.5], damp: 0.66, roll: [8500, 7000], brake: 1500, bias: 0.58,
+    grip: 1.07, stab: 1, mid: true, hood: [1.12, 0.42], man: [-0.02, 0, 1], eye: [0.2815, 1.048, -0.23], com: 0.36, front: 0.44, spring: [2.4, 2.5], damp: 0.66, roll: [8500, 7000], brake: 1500, bias: 0.58,
     drag: 0.44, aero: 0.5, travel: [0.03, 0.11], colors: ['#f06a0c', '#e9e8e2', '#c4121a', '#f2c400', '#1d63b8', '#1c7a4a']
   },
   mini: { // Umbau: 1,4-l-Vierventiler hochdrehend statt 76 PS, Sperre, Breitbau (1,77 m), 13-Zoll-Räder

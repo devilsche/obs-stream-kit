@@ -38,7 +38,8 @@ export async function mount(game, place) {
   enter.onsubmit = (e) => { e.preventDefault(); store.set('netName', nameIn.value.trim()); go(); };
   // Solange man in einem Raum ist, startet der große Knopf im Menü kein Einzelrennen, sondern führt zurück in die Lobby
   document.getElementById('menu').addEventListener('submit', (e) => { if (!net) return; e.preventDefault(); e.stopImmediatePropagation(); draw(); dlg.showModal(); }, true);
-  const goText = () => setTimeout(() => { const b = document.getElementById('go'); if (!b.disabled) b.textContent = net ? 'Back to lobby' : 'Start race'; });
+  // Gegner, Runden und Schaden gelten nur fürs Einzelrennen, im Raum regelt das die Lobby (Ausblenden: lobby.css)
+  const goText = () => setTimeout(() => { document.body.classList.toggle('in-room', !!net); const b = document.getElementById('go'); if (!b.disabled) b.textContent = net ? 'Back to lobby' : 'Start race'; });
 
   /* ---------- Anzeige ---------- */
   function draw() {

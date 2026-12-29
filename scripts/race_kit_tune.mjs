@@ -79,7 +79,7 @@ export function nose(S, { y, x, n = 40, end = 1, back = 0, off = 0 }) {
 }
 
 /* ---------- Verbreiterung ---------- */
-export function flare(K, m, env, S, k, { r = 0.03, h = 0.09, out, a = [8, 8], bolts = 0, role = 'part', n = 44, edge = 0.012, bulge = 0.5 }) {
+export function flare(K, m, env, S, k, { r = 0.03, h = 0.09, out, a = [8, 8], bolts = 0, role = 'part', n = 44, edge = 0.012, bulge = 0.5, back = true }) {
   const w = env.wheels[k], s = Math.sign(w.x), r0 = w.r + r, D = Math.PI / 180, a0 = -a[0] * D, a1 = Math.PI + a[1] * D, rows = 9, P = [], I = [], X = []; let last = null;
   const at = (q, t) => [w.y + Math.sin(t) * q, w.z + Math.cos(t) * q];
   for (let i = 0; i <= n; i++) { const t = lerp(a0, a1, i / n); let x = null; for (let q = r0 + h; q > r0 - 0.01 && x === null; q -= 0.012) x = S.side(...at(q, t), s); X.push(x); }
@@ -94,6 +94,10 @@ export function flare(K, m, env, S, k, { r = 0.03, h = 0.09, out, a = [8, 8], bo
   // Enden schließen
   for (const e of [0, n]) for (let j = 1; j + 1 < c; j++) { const o = e * c, f = (e === 0) === (s > 0); f ? I.push(o, o + j + 1, o + j) : I.push(o, o + j, o + j + 1); }
   let g = raw(P, I); const N = g.attributes.normal, q = (n >> 1) * c + 3; if (N.getX(q) * s < 0 && N.getY(q) < 0) { for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; g = raw(P, I); } K.add(m, crease(g, 42), undefined, undefined, role);
+  // Innenseite, 5 mm dahinter: Lack ist einseitig, ohne sie sieht man am Reifen vorbei durch den Kotflügel hindurch
+  if (back) { const B = [], Q = []; for (let i = 0; i <= n; i++) for (let j = 0; j < rows; j++) { const o = (i * c + j) * 3, y = P[o + 1] - w.y, z = P[o + 2] - w.z, d = Math.hypot(y, z), k = (d - 0.003) / d; B.push(P[o] - s * 0.005, w.y + y * k, w.z + z * k); }
+    for (let i = 0; i < n; i++) for (let j = 0; j + 1 < rows; j++) { const p = i * rows + j, q = p + rows; s > 0 ? Q.push(p, q, p + 1, p + 1, q, q + 1) : Q.push(p, p + 1, q, p + 1, q + 1, q); }
+    K.add('well', crease(raw(B, Q), 60)); }
   for (let i = 0; i < bolts; i++) { const t = lerp(a0, a1, (i + 0.5) / bolts), [y, z] = at(r0 + h * 0.86, t), x = S.side(y, z, s) ?? null; if (x !== null) K.add('titan', cyl(0.006, 0.007, 0.012, 10).rotateZ(Math.PI / 2), [s * (x + 0.012), y, z]); }
 }
 

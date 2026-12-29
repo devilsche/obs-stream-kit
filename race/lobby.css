@@ -39,3 +39,4 @@
 #shop .note[role=status] { min-height: 22px; color: #ffd04a; }
 #shop .table { max-height: 46vh; }
 #shop td .btn { min-height: 36px; padding: 4px 16px; }
+.in-room #fRace { display: none; }

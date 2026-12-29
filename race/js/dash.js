@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { auxDials } from './dash-aux.js';
 import { evDash } from './dash-ev.js';
 import { gtPanel, sidePanel } from './dash-gt.js';
+import { f126Dash } from './dash-f126.js';
 const TAU = Math.PI * 2, plane = (w, h, x, y, z, ny, nz, tex, u0 = 0, u1 = 1, round) => { const g = round ? new THREE.CircleGeometry(w / 2, 32) : new THREE.PlaneGeometry(w, h), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, u0 + (u1 - u0) * u.getX(i)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, color: 0xb8b8b8, fog: false })); m.position.set(x, y, z); m.lookAt(x, y + ny, z + nz); return m; };
 
 /* Rundinstrumente je Auto: Skalen und Lage vor den Zifferblättern des Modells. at = Mitte, n = Blickrichtung des Blatts, r = Radius (Meter);
@@ -88,8 +89,6 @@ const DIALS = {
   e34: { needle: '#ff5a1f', v: { max: 300, big: 50, small: 25, at: [0.428, 0.865, 0.5415], n: [0, 0.383, -0.924], r: 0.0465 }, t: { max: 8, red: 7, at: [0.324, 0.865, 0.5415], n: [0, 0.383, -0.924], r: 0.0465 },
     aux: { at: [0.376, 0.842, 0.532], n: [0, 0.383, -0.924], list: [{ k: 'gauge', f: 'fuel', name: 'FUEL', marks: ['0', '½', '1'], red: [0, 0.1], x: -0.13, y: 0, z: 0, r: 0.021 }, { k: 'gauge', f: 'water', name: 'WATER', unit: '°C', marks: ['40', '80', '120'], red: [0.82, 1], x: 0.13, y: 0, z: 0, r: 0.021 }] } },
   moon: { needle: '#f2efe6', v: { max: 240, big: 40, small: 10, at: [0.308, 0.926, 0.5755], n: [0, 0, -1], r: 0.0575 }, t: { max: 8, red: 6.8, at: [0.0708, 1.0354, 0.5827], n: [0.33, 0.15, -0.93], r: 0.036 } },
-  f126: { needle: '#ff5a1e', digit: true, v: { max: 220, big: 40, small: 10, at: [0.335, 0.8354, 0.4608], n: [0, 0.32, -0.947], r: 0.047 }, t: { max: 10, red: 8.5, at: [0.228, 0.8354, 0.4608], n: [0, 0.32, -0.947], r: 0.047 },
-    aux: { at: [-0.062, 0.69, 0.4645], n: [0, 0.083, -0.9965], list: [{ k: 'gauge', f: 'boost', name: 'BOOST', unit: 'bar', marks: ['0', '1', '2'], red: [0.85, 1], x: -0.067, y: 0, z: 0, r: 0.0255 }, { k: 'gauge', f: 'oil', name: 'OIL', unit: 'bar', marks: ['0', '4', '8'], red: [0, 0.14], x: 0, y: 0, z: 0, r: 0.0255 }, { k: 'gauge', f: 'water', name: 'WATER', unit: '°C', marks: ['40', '80', '120'], red: [0.82, 1], x: 0.067, y: 0, z: 0, r: 0.0255 }] } },
   mini: { needle: '#ff5a1e', digit: true, v: { max: 220, big: 40, small: 10, at: [0.306, 0.7873, 0.5708], n: [0, 0.27, -0.963], r: 0.046 }, t: { max: 10, red: 9, at: [0.202, 0.7873, 0.5708], n: [0, 0.27, -0.963], r: 0.046 },
     aux: { at: [-0.11, 0.6851, 0.6195], n: [0, 0.12, -0.993], list: [{ k: 'gauge', f: 'oil', name: 'OIL', unit: 'bar', marks: ['0', '4', '8'], red: [0, 0.14], x: -0.075, y: 0, z: 0, r: 0.0285 }, { k: 'gauge', f: 'water', name: 'WATER', unit: '°C', marks: ['40', '80', '120'], red: [0.82, 1], x: 0, y: 0, z: 0, r: 0.0285 }, { k: 'gauge', f: 'fuel', name: 'FUEL', unit: '', marks: ['E', '½', 'F'], red: [0, 0.12], x: 0.075, y: 0, z: 0, r: 0.0285 }] } },
   ibiza: { needle: '#ff5a1e', digit: true, v: { max: 240, big: 40, small: 10, at: [0.387, 0.9003, 0.4608], n: [0, 0.26, -0.966], r: 0.05 }, t: { max: 8, red: 7.2, at: [0.271, 0.9003, 0.4608], n: [0, 0.26, -0.966], r: 0.05 },
@@ -134,6 +133,7 @@ const DIALS = {
     aux: { at: [0.3775, 0.7725, 0.3905], n: [0, 0, -1], list: [{ k: 'gauge', f: 'fuel', name: 'FUEL', marks: ['0', '½', '1'], red: [0, 0.1], x: -0.1225, y: 0.0215, z: 0, r: 0.0205 }, { k: 'gauge', f: 'water', name: 'TEMP', unit: '°C', marks: ['40', '80', '120'], red: [0.82, 1], x: -0.1225, y: -0.0225, z: 0, r: 0.0205 }, { k: 'gauge', f: 'oil', name: 'OIL', unit: 'bar', marks: ['0', '4', '8'], red: [0, 0.14], x: 0.1225, y: 0.0215, z: 0, r: 0.0205 }, { k: 'gauge', f: 'boost', name: 'BOOST', unit: 'bar', marks: ['0', '1', '2'], red: [0.85, 1], x: 0.1225, y: -0.0225, z: 0, r: 0.0205 }] } }
 };
 // digitales Kombiinstrument: Breite, Höhe, Mitte x y z, Blickrichtung y z
+const F126 = { at: [-0.062, 0.69, 0.4645], n: [0, 0.083, -0.9965], list: [{ k: 'gauge', f: 'boost', name: 'BOOST', unit: 'bar', marks: ['0', '1', '2'], red: [0.85, 1], x: -0.067, y: 0, z: 0, r: 0.0255 }, { k: 'gauge', f: 'oil', name: 'OIL', unit: 'bar', marks: ['0', '4', '8'], red: [0, 0.14], x: 0, y: 0, z: 0, r: 0.0255 }, { k: 'gauge', f: 'water', name: 'WATER', unit: '°C', marks: ['40', '80', '120'], red: [0.82, 1], x: 0.067, y: 0, z: 0, r: 0.0255 }] };   // die drei kleinen Uhren des Fiat 126, sein Bildschirm: dash-f126.js
 const PANEL = {
   sf90: [0.27, 0.135, 0.343, 0.77, 0.772, 0.24, -0.97],
   f849: [0.24, 0.12, 0.3315, 0.784, 0.756, 0.17, -0.985],
@@ -154,7 +154,7 @@ function dial(x, cx, r, max, step, minor, lab, sub, red, ink = '#f2f2f2') {
   x.font = '600 17px "DM Sans", Arial, sans-serif'; x.fillStyle = '#c8c8cc'; sub.split('\n').forEach((s, i, a) => x.fillText(s, cx, 178 + (i - (a.length - 1) / 2) * 19)); return at;
 }
 export function createDash(kind, spec) {
-  if (spec.engine === 'ev') return evDash(kind, spec);
+  if (spec.engine === 'ev') return evDash(kind, spec); if (kind === 'f126') return f126Dash(spec, F126);
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const group = new THREE.Group(); let t = 0, last = ''; const more = [];
   let paint;
   const K = DIALS[kind];
