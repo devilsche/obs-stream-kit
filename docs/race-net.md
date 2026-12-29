@@ -69,7 +69,7 @@ letzte Reserve die OBS-Quelle „Race live“ (beide `mode`). Mit laufender Quel
 das Spiel öffnet. Kommt oder geht ein Browser mitten im Rennen, wechselt die Zuständigkeit nach höchstens 3 s ohne Meldung. Ist weder ein Spiel noch
 die Quelle da, lehnt `!gp start` mit einem Hinweis ab; nach `!gp open` braucht die Quelle bis zu 5 s, bis sie den Raum bemerkt.
 
-Klassen: classic, muscle, sport, super, tuning, bus (auch `bulli`), truck (auch `lkw`), pubg; Runden 1–20. `role` prüft der Server: ab 3 (Mod) darf man
+Klassen: classic, muscle, sport, super, tuning, small (auch `mini`), bus (auch `bulli`), truck (auch `lkw`), pubg; Runden 1–20. `role` prüft der Server: ab 3 (Mod) darf man
 steuern, ein nicht ersetzter Platzhalter zählt als Zuschauer. **Vor dem ersten Einsatz einmal als Zuschauer und einmal als Mod testen**, ob die
 eigene Streamer.bot-Version `%role%` füllt. Antworten kommen immer als `{ok, say, url}`.
 
@@ -88,7 +88,7 @@ ersten drei auf der Zielgeraden (9 s) → Ergebnis → Ausblenden.
 | `sound`, `volume` | `0`/`1`, `0`–`1` | Ton, Standard aus |
 
 Spiel verkleinern: Streamer.bot fragt nach `!gp open`/`!gp start` die Phase ab (`/s/<token>/api/race/phase`) und schaltet in OBS die Move-Filter
-„Race - start“ (ab `countdown`) und „Race - end“ (nach Siegerehrung und Ergebnis oder wenn der Raum zu ist).
+„Race - start“ (sobald das Rennen lädt; das Rennbild wartet mit `pip=1` gut 3 s darauf) und „Race - end“ (nach Siegerehrung und Ergebnis oder wenn der Raum zu ist).
 
 - `race/js/live.js` (Verbindung, Tafeln), `live-model.js` (Stand, Abstände), `race/stage.html` + `stage.js` (3D in einem Rahmen, der nach dem
   Schließen des Raums und nach fünf Rennen verworfen wird), `director.js` (Kamerastandorte und Schnitt).

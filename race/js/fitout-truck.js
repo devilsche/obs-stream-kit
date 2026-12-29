@@ -42,6 +42,9 @@ export function fhr(rim) {
   sw.forEach(([, u], i) => toggle(E, M, X(i), -0.034, 0.006, !!u, i === 0)); ring(E, M, -0.0475, 0.024, 0.0105, 0.0245, 0.01);
   put(E, new THREE.CylinderGeometry(0.0125, 0.0125, 0.006, 32), M.steel, 0.013, 0.025, 0.008, Math.PI / 2); put(E, new THREE.CylinderGeometry(0.0095, 0.01, 0.008, 32), M.red, 0.013, 0.025, 0.0115, Math.PI / 2); const kn = put(E, new THREE.CylinderGeometry(0.0115, 0.0135, 0.016, 10), M.black, 0.054, 0.024, 0.0135, Math.PI / 2); put(E, slab(0.002, 0.012, 0.002, 0.0005, 0.0003), M.red, 0.054, 0.029, 0.0215); kn.castShadow = false;
   put(body, new THREE.CylinderGeometry(0.009, 0.009, 0.2, 16), M.steel, 0.39, 1.55, 2.185).rotation.z = 0.5;   // Strebe zum Käfig
+  // Mittelstrebe des Käfigs: im Modell nur halb vorhanden und oben offen; ganzes Rohr darüber, mit Schelle und Platte an den oberen Holm
+  const G = mat({ color: 0x5d6167, roughness: 0.6 }), a = new THREE.Vector3(0, 0.492, 0.87).normalize(), rod = (m, r, z0, z1) => { const o = put(body, new THREE.CylinderGeometry(r, r, (z1 - z0) / a.z, 32), m, 0, 1.985 + ((z0 + z1) / 2 - 1.862) * a.y / a.z, (z0 + z1) / 2); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), a); };
+  rod(G, 0.0378, 0.72, 2.02); rod(M.satin, 0.043, 1.94, 1.975); put(body, slab(0.15, 0.052, 0.012, 0.008, 0.002), M.satin, 0, 2.098, 2.012); put(body, slab(0.05, 0.03, 0.02, 0.005, 0.002), M.satin, 0.277, 2.083, 2.02);   // dazu der Fuß des Innenspiegels
   return { body, steer };
 }
 

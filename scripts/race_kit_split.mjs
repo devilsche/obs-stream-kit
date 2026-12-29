@@ -6,7 +6,7 @@
  * Maße in Autoachsen: +x links, +y oben, +z vorn, Ursprung am Boden zwischen den Achsen, Meter. */
 import { raw } from './race_bus_parts.mjs';
 // zusammenhängende Stücke: Nummer je Dreieck und Kiste je Stück
-function pieces(g, env) {
+export function pieces(g, env) {
   const n = g.P.length / 3, id = new Int32Array(n), par = [], at = new Map(), top = (x) => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
   for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((j) => Math.round(g.P[i * 3 + j] * 2000)).join(); let j = at.get(k); if (j === undefined) { j = par.length; at.set(k, j); par.push(j); } id[i] = j; }
   for (let i = 0; i < g.I.length; i += 3) { const a = top(id[g.I[i]]); par[top(id[g.I[i + 1]])] = a; par[top(id[g.I[i + 2]])] = top(a); }

@@ -135,7 +135,7 @@ export function createWorld(J, T) {
 
     const vs = new J.VehicleConstraintSettings(); vs.mMaxPitchRollAngle = 1.1;
     vs.mWheels.clear();
-    const maxS = 0.62;
+    const maxS = 0.62, disc = [];   // disc = Bremse je Rad: { w, m }, das ABS regelt darüber jedes Rad für sich
     ids.forEach((k, n) => {
       const w = new J.WheelSettingsWV(), front = n < 2, sp = spec.travel, stat = 9.81 / Math.pow(2 * Math.PI * spec.spring[front ? 0 : 1], 2);
       // Ruhelage: Radmitte dort, wo sie im Modell sitzt
@@ -144,7 +144,7 @@ export function createWorld(J, T) {
       w.mSuspensionSpring.mFrequency = spec.spring[front ? 0 : 1]; w.mSuspensionSpring.mDamping = spec.damp;
       w.mRadius = wh[k].r; w.mWidth = wh[k].w * 0.9; w.mInertia = (spec.wheel || 26) * wh[k].r * wh[k].r;   // Rad samt Antriebsstrang; Jolt überträgt Kraft über Schlupf ~ Moment · dt / Trägheit
       w.mAngularDamping = 0.05;
-      w.mMaxSteerAngle = front ? maxS : 0; w.mMaxHandBrakeTorque = front ? 0 : spec.hand || 4500; w.mMaxBrakeTorque = spec.brake * (front ? spec.bias : 1 - spec.bias) * 2;
+      w.mMaxSteerAngle = front ? maxS : 0; w.mMaxHandBrakeTorque = front ? 0 : spec.hand || 4500; w.mMaxBrakeTorque = spec.brake * (front ? spec.bias : 1 - spec.bias) * 2; disc.push({ w, m: w.mMaxBrakeTorque, k: 1 });
       const g = Math.pow(spec.grip * (front ? 0.985 : 1.03 + 0.03 * spec.stab), 2);   // Jolt nimmt die Wurzel aus Reifen- mal Fahrbahnreibung (hier 1)
       curve(w.mLongitudinalFriction, [[0, 0], [0.07, g * 1.06], [0.2, g * 0.98], [1, g * 0.8]]);
       curve(w.mLateralFriction, [[0, 0], front ? [2, g * 0.62] : [1.4, g * 0.64], [front ? 4.5 : 3.3, g], [9, g * 0.985], [20, g * 0.88], [90, g * 0.74]]);
@@ -174,7 +174,7 @@ export function createWorld(J, T) {
 
     const S0 = () => ({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, susp: [0, 0, 0, 0], rot: [0, 0, 0, 0], steer: 0 });
     const car = {
-      spec, dims, body, con, ctl, wheels, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, grip: [1, 1, 1, 1], surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
+      spec, dims, body, con, ctl, wheels, disc, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, grip: [1, 1, 1, 1], surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
       prev: S0(), cur: S0(), loc: { i, s: 0, q: 0, y: 0 }, steer: 0, speed: 0, fwd: 0, beta: 0, rpm: spec.rpm[0], gear: 1, gas: 0, brake: 0, air: false, id: body.GetID().GetIndexAndSequenceNumber(),
       attach: ids.map((k, n) => { const st = 9.81 / Math.pow(2 * Math.PI * spec.spring[n < 2 ? 0 : 1], 2), free = spec.travel[1] + 0.02; return wh[k].y + Math.max(spec.travel[0], free - (spec.sag?.[n < 2 ? 0 : 1] ?? st)); }), held: true
     };
@@ -264,9 +264,10 @@ export function createWorld(J, T) {
     // Schlupfregelung an den angetriebenen Rädern, ABS an allen
     const dr = sp.split[0] ? Math.max(c.lon[0], c.lon[1], c.lon[2], c.lon[3]) : Math.max(c.lon[2], c.lon[3]);
     const tc = I.tc === false ? 1 : clamp(1 - (dr - 0.2) * 5, 0.15, 1); c.tc = (c.tc || 1) + (tc - (c.tc || 1)) * (tc < (c.tc || 1) ? 0.6 : 0.12);
-    const lock = Math.min((c.lon[0] + c.lon[1]) / 2, (c.lon[2] + c.lon[3]) / 2) + 0.13 + 4.2 / Math.max(9, v), ab = v > 4 ? clamp(1 + lock * 7, 0.3, 1) : 1; c.abs = (c.abs || 1) + (ab - (c.abs || 1)) * (ab < (c.abs || 1) ? 0.7 : 0.2);
+    // Je Rad: hebt die verwundene Fahrbahn eines an, blockiert nur dieses. Achsweise geregelt ließ die ganze Bremse los und der Bremsweg wurde doppelt so lang.
+    let low = 1; for (let n = 0; n < 4; n++) { const b = c.disc[n], ab = v > 4 ? clamp(1 + (c.lon[n] + 0.13 + 4.2 / Math.max(9, v)) * 7, 0.3, 1) : 1; b.k += (ab - b.k) * (ab < b.k ? 0.7 : 0.2); b.w.mMaxBrakeTorque = b.m * b.k; low = Math.min(low, b.k); } c.abs = low;
     c.gas = fwd > 0 ? fwd : 0; c.brake = br;
-    c.ctl.SetDriverInput(rev && fwd < 0 ? fwd : fwd * c.tc, c.steer / 0.62, br * c.abs, br > 0.3 && v < 2.5 ? 1 : I.hand);   // im Stand mitbremsen, sonst kriecht der Leerlauf
+    c.ctl.SetDriverInput(rev && fwd < 0 ? fwd : fwd * c.tc, c.steer / 0.62, br, br > 0.3 && v < 2.5 ? 1 : I.hand);   // im Stand mitbremsen, sonst kriecht der Leerlauf
 
     // Luft: Widerstand gegen die Fahrtrichtung, Abtrieb nach Gewichtsverteilung; loser Boden bremst
     const V2 = c.speed, D = sp.drag * (1 + 0.16 * (c.storm || 0)) * V2 + (off / 4) * sp.mass * (V2 > 1 ? 3.2 / Math.max(3, V2) * Math.min(1, V2 / 6) : 0.4) + 0.012 * sp.mass * 9.81 / Math.max(8, V2);

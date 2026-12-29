@@ -73,7 +73,6 @@ def test_waits_for_a_machine_that_can_run_it(monkeypatch):
 
 def test_chat_says_what_is_missing(r, monkeypatch):
     seat(r, 1, T0)
-    monkeypatch.setattr(chat.auth, "call", lambda cmd, **k: {"ok": cmd == "status", "msg": r.start(T0, True)[1], "room": r.info()})
     url = lambda c: "u/" + c      # noqa: E731
     monkeypatch.setattr(chat.auth, "call", lambda cmd, **k: {"ok": True, "what": "joined", "car": "BMW M3", "room": r.info()})
     who = {"id": "9", "name": "Mia"}

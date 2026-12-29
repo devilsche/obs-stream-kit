@@ -7,7 +7,8 @@ import { split } from './race_kit_split.mjs';
 import { replace } from './race_kit_wheels.mjs';
 import { RAD, mudWheel, mudDrum, tighten } from './race_kit_stollen.mjs';
 import { sheet } from './race_kit_paint.mjs';
-const { Kit, box, cyl, ball, tube, torus } = B;
+import * as THREE from '../race/vendor/three.module.js';
+const { Kit, V, box, cyl, ball, tube, torus } = B;
 function zima(K, env) {
   Object.assign(K.mats, { rohr: [null, '#17181a', 0.35, 0.5], blech: [null, '#1f2123', 0.4, 0.55], schuh: [null, '#0c0c0d', 0, 0.8], grill: [null, '#141516', 0.15, 0.5], tiefe: [null, '#070707', 0, 0.95], zier: [null, '#121213', 0.1, 0.55], sonne: [null, '#0c2621', 0, 0.45], glas: [null, '#b9b9ae', 0.35, 0.3], antenne: [null, '#6d7070', 0.6, 0.5] });
   const m = (g, n) => new RegExp(n).test(g.full);
@@ -33,12 +34,14 @@ function zima(K, env) {
   rod([W, 0.6, Q + 0.036], [-W, 0.6, Q + 0.036], 0.021); rod([W, 0.45, Q + 0.03], [-W, 0.45, Q + 0.03], 0.02);
   for (const s of [1, -1]) { bend([[s * W, 0.84, Q + 0.018], [s * 0.55, 0.85, Q + 0.016], [s * 0.68, 0.845, Q], [s * 0.755, 0.815, Q - 0.03], [s * 0.782, 0.74, Q - 0.05], [s * 0.782, 0.66, Q - 0.05], [s * 0.755, 0.59, Q - 0.03], [s * 0.68, 0.56, Q], [s * 0.55, 0.556, Q + 0.025], [s * W, 0.556, Q + 0.04]], 0.019, 50); for (const y of [0.5, 0.6]) K.add('blech', box(0.05, 0.05, 0.1, 0.01, [4, 4, 4]), [s * W, y, Q - 0.03]); }
   K.add('blech', box(0.51, 0.118, 0.012, 0.004, [6, 4, 4]), [-0.06, 0.525, 1.794]);
-  // Schnorchel rechts: aus dem Kotflügel neben der Scheibe hoch bis übers Dach, Ansaugkopf nach vorn
-  const S = [[-0.735, 0.985, 0.8], [-0.755, 1.05, 0.72], [-0.752, 1.12, 0.63], [-0.722, 1.28, 0.475], [-0.688, 1.46, 0.31], [-0.672, 1.56, 0.235], [-0.668, 1.61, 0.215], [-0.668, 1.655, 0.21]]; K.add('blech', tube(S, 0.034, 40, 16)); K.add('blech', box(0.075, 0.09, 0.17, 0.02, [8, 8, 8]), [-0.742, 0.99, 0.81]); K.add('blech', box(0.105, 0.085, 0.13, 0.022, [8, 8, 8]), [-0.668, 1.69, 0.225]); K.add('tiefe', box(0.082, 0.06, 0.008, 0.003, [4, 4, 4]), [-0.668, 1.69, 0.29]); for (let i = 0; i < 4; i++) K.add('blech', box(0.084, 0.005, 0.008, 0.002, [4, 4, 4]), [-0.668, 1.668 + i * 0.015, 0.294]);
-  for (const [i, a] of [[3, 0.05], [4, 0.05]]) K.add('schuh', box(a + 0.03, 0.03, 0.05, 0.008, [4, 4, 4]), [S[i][0] + 0.045, S[i][1], S[i][2]]);
+  // Schnorchel rechts: aus dem Kotflügel an der A-Säule anliegend hoch bis übers Dach, Ansaugkopf nach vorn
+  const S = [[-0.735, 0.985, 0.78], [-0.738, 1.022, 0.69], [-0.722, 1.07, 0.585], [-0.706, 1.13, 0.5], [-0.694, 1.3, 0.35], [-0.678, 1.42, 0.243], [-0.676, 1.5, 0.178], [-0.678, 1.565, 0.145], [-0.68, 1.62, 0.135], [-0.68, 1.665, 0.135]]; K.add('blech', tube(S, 0.034, 40, 16)); K.add('blech', box(0.075, 0.09, 0.17, 0.02, [8, 8, 8]), [-0.742, 0.99, 0.79]); K.add('blech', box(0.105, 0.085, 0.13, 0.022, [8, 8, 8]), [-0.68, 1.7, 0.15]); K.add('tiefe', box(0.082, 0.06, 0.008, 0.003, [4, 4, 4]), [-0.68, 1.7, 0.215]); for (let i = 0; i < 4; i++) K.add('blech', box(0.084, 0.005, 0.008, 0.002, [4, 4, 4]), [-0.68, 1.678 + i * 0.015, 0.219]);
+  // drei Schellen halten es an der Säule: Band ums Rohr, Fuß bis aufs Blech
+  for (const i of [3, 4, 5]) { const p = S[i], a = S[i - 1], c = S[i + 1], d = V(c[0] - a[0], c[1] - a[1], c[2] - a[2]).normalize(), q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), d); K.add('schuh', cyl(0.0385, 0.0385, 0.026, 28).rotateX(Math.PI / 2), p, q); K.add('schuh', box(0.05, 0.03, 0.05, 0.006, [4, 4, 4]), [p[0] + 0.012, p[1] - 0.022, p[2] - 0.026], [-0.86, 0, 0]); }
   // Drähte: Astabweiser rechts, lange Antenne links
   K.add('antenne', tube([[-0.6, 0.985, 1.5], [-0.58, 1.33, 0.78], [-0.5, Y + H, 0.03]], 0.0022, 20, 6)); K.add('schuh', cyl(0.01, 0.014, 0.024, 16), [-0.6, 0.98, 1.5]); K.add('schuh', cyl(0.01, 0.015, 0.03, 16), [0.735, 0.985, 0.76]); K.add('antenne', tube([[0.735, 0.99, 0.76], [0.73, 1.35, 0.5], [0.71, 1.75, 0.17], [0.69, 2.12, -0.17]], 0.003, 30, 8));
   for (const k of ['FL', 'FR', 'RL', 'RR']) replace(env, k, (R, T, p) => { for (const q of [R, T]) Object.assign(q.mats, RAD, { felge: [null, '#8c9091', 0.15, 0.8], stolle: [null, '#3b3d3e', 0, 0.95], gummi: [null, '#1f2021', 0, 0.94] }); const o = { R: env.wheels[k].r, rim: 0.222, w: 0.212, n: 20, art: 'stollen', dish: 0.045, holes: 10, nuts: 5, hub: 0.05, cap: 0.03, deep: 0.013, seg: 6, nabe: 'felge' }; mudWheel(R, p.x, p.y, p.z, p.side, o); mudDrum(T, p.x, p.y, p.z, p.side, o); });
+  K.add('black', tube([[0.004, 1.445, 0.203], [0.004, 1.485, 0.203], [0.004, 1.515, 0.175], [0.004, 1.538, 0.12]], 0.0075, 24, 12)); K.add('black', box(0.05, 0.012, 0.055, 0.005, [6, 4, 6]), [0.004, 1.529, 0.122], [0.25, 0, 0]);   // Halter des Innenspiegels am Dach
   tighten(env);
 }
 const KITS = { zima };

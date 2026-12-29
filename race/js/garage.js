@@ -8,7 +8,7 @@ import { SPECS } from './specs.js';
 import { load, unload } from './cars.js';
 import * as DR from './driver.js';
 import { DESIGNS, deal, seedOf, wrap } from './livery.js';
-export const CLASSES = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', tuning: 'Tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG' };
+export const CLASSES = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG' };
 export const DRIVERS = { man: 'Racing driver', hippie: 'Hippie', duck: 'Duck' };
 export const homeCrew = (cls) => (cls === 'bus' ? 'hippie' : 'man');   // wer in der Klasse von sich aus fährt
 

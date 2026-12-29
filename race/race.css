@@ -170,6 +170,7 @@ textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--edge); border
 
 @media (max-width: 1500px) { .head { grid-template-columns: 200px minmax(0, 1fr) auto; gap: 14px; } .classes label { padding: 10px; flex-basis: 128px; } .classes b { font-size: 16px; } .btn { padding: 0 14px; } .plate h3 { flex-basis: 210px; font-size: 20px; } .plate dl { gap: 18px; } }
 @media (max-height: 820px) { .side { gap: 12px; padding: 14px 20px; } .crew { grid-template-columns: 1fr 1fr; } .crew label { padding: 7px 12px; } .crew label:first-child { grid-column: 1 / -1; } .cars label { padding: 8px 14px; } }
+@media (max-width: 1750px) { .head { grid-template-columns: 1fr auto; } .classes { grid-column: 1 / -1; grid-row: 2; } .classes > div { min-height: 52px; } .classes label { flex: 1 1 auto; padding: 6px 12px; } }   /* neun Klassen passen erst auf breiten Schirmen neben Titel und Knöpfe */
 @media (max-width: 1100px) { .menu { grid-template-columns: 1fr 1fr; overflow: auto; align-content: start; grid-template-rows: auto auto auto; } .head { grid-template-columns: 1fr auto; } .classes { grid-column: 1 / -1; grid-row: 2; } .classes > div { overflow: auto hidden; min-height: 56px; } .right { grid-column: 2; } .foot { grid-template-columns: 1fr; } .plate dl { grid-template-columns: 1fr 1fr; gap: 10px 18px; } }
 @media (max-width: 700px) { .menu { grid-template-columns: 1fr; } .left, .right { grid-column: 1; } .plate { display: block; } }
 body:has(#results:not([hidden])) #hud { display: none; }

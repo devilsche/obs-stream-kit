@@ -30,7 +30,7 @@ ol { list-style: none; }
 .lobby > #lbWait[hidden] { display: none; }
 .lobby > .dim { padding: 10px 18px; font-size: 18px; }
 .how { padding: 12px 18px 16px; background: var(--theme-surface-2, #1f1430); display: grid; gap: 10px; }
-.how p { font-size: 22px; font-weight: 600; overflow-wrap: anywhere; } .how b { color: var(--theme-accent, #f2b705); font-weight: 750; } .how span { display: block; font-size: 17px; font-weight: 500; color: var(--theme-text-dim, #8a7d99); }
+.how p { font-size: 22px; font-weight: 600; overflow-wrap: anywhere; } .how b { color: var(--theme-accent, #f2b705); font-weight: 750; } #lbUrl { white-space: nowrap; } .how span { display: block; font-size: 17px; font-weight: 500; color: var(--theme-text-dim, #8a7d99); }
 
 /* Rangliste */
 .board { top: 48px; left: 48px; width: 372px; }

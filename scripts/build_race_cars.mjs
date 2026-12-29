@@ -21,11 +21,12 @@
  *   cabin   Innenraum-Oberflächen [[Muster, leather|plastic|check|wool|carpet|wood, Farbe], …] (race/js/cabin.js); Farbe „keep“ = Bild und Farbe
  *           des Modells bleiben, nur Körnung und Zeichnung der Oberfläche kommen dazu
  *   bake    Kachelung und zweite Koordinatensätze der Bilder einrechnen (KHR_texture_transform)
- *   move    [[Muster, [x0, y0, z0, x1, y1, z1], [dx, dy, dz], Faktor?], …] Teile in der Kiste verschieben, auf Wunsch um ihre gemeinsame Mitte vergrößern
+ *   move    [[Muster, [x0, y0, z0, x1, y1, z1], [dx, dy, dz], Faktor?, rund?], …] Teile in der Kiste verschieben, auf Wunsch um ihre gemeinsame Mitte vergrößern (rund = Rand auf einen Kreis ziehen, für eckiges Glas im runden Topf)
  *   pair    [[Muster, [x0, y0, z0, x1, y1, z1]], …] Teile in der Kiste zusätzlich auf die andere Seite spiegeln
  *   spin    [[Muster, [x, z], Grad], …] eingeschlagene Vorderräder um ihre Hochachse geradestellen (eingemittetes Modell)
  *   layers  [Muster, [Name, y von, y bis, z von, z bis], …] ein Netz nach Lage schneiden, Rest heißt „rest“ (…|Name)
- *   swatch  [[Muster, Name, [u0, v0, u1, v1], …], …] Farbfelder eines Atlas: Dreiecke, deren Bildpunkt dort liegt, heißen „…|Name“ (Rest „…|rest“);
+ *   swatch  (statt eines Feldes auch {in: [x0, y0, z0, x1, y1, z1]}: Dreiecke, deren Mitte in der Kiste liegt)
+ *           [[Muster, Name, [u0, v0, u1, v1], …], …] Farbfelder eines Atlas: Dreiecke, deren Bildpunkt dort liegt, heißen „…|Name“ (Rest „…|rest“);
  *           statt der Felder auch { rgb: [r, g, b], tol }: Dreiecke, deren Bildpunkt diese Farbe hat (Lack in einem Bild für alles); mit a: nur Punkte, deren Deckkraft darunter liegt (Glas im gemeinsamen Atlas, dann tol 0)
  *   trim    [[Muster, Achse 0–2, Wert, drunter?], …] nur behalten, was darüber (mit true: darunter) liegt (Motor hinter dem Kühler weg)
  *   finish  [[Muster, Metall, Rauheit, Farbe?, 1?], …] Material nachstellen (Chrom, Holz); eine Farbe ersetzt das Bild (1 = Bild bleibt, Schattenbild)
@@ -36,6 +37,7 @@
  *   disc    [[Muster, Name, [u, v, Radius], …], …] Kreise aus dem Bild (oder [z, y, Radius, true] von der Seite) als eigenes Teil „…|Name“ ausschneiden (Startnummernfeld)
  *   lights  Rückleuchten (tail) behalten ihr Bild
  *   squash  Länge stauchen (Faktor), Räder bleiben rund – für Modelle, die im Verhältnis zu lang geraten sind
+ *   far     [[Anteil, Fehler in m], …] für lod1 und lod2, wenn die üblichen Werte das Blech aufreißen (Lack scheint dann ab 16 bzw. 70 m zu fehlen)
  *   soft    die groben Stufen (lod1, lod2) mit gemittelten Normalen rechnen, wenn harte Kanten das Vereinfachen verhindern
  *   mask    Muster der Netze, die nach ihren Punktfarben getrennt werden (…|v0.0,0.6,0.0 = Rot, Grün, Blau auf eine Stelle)
  *   parts   Teile dazubauen, die dem Modell fehlen (Cockpit, Verkleidung …): Name des Bausatzes in scripts/race_bus_parts.mjs
@@ -167,7 +169,7 @@ function gather(doc, scale, car = {}) {
       if (car.lhd) { I = I.slice(); for (let i = 0; i < N; i++) { P[i * 3] = -P[i * 3]; Q[i * 3] = -Q[i * 3]; } for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; } }
       for (const [pat, [x, z], deg] of car.spin || []) if (new RegExp(pat).test(path.join('<') + '|' + (mat ? mat.getName() : ''))) { const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180); for (let i = 0; i < N * 3; i += 3) { const a = P[i] - x, b = P[i + 2] - z, u = Q[i], v = Q[i + 2]; P[i] = x + a * c - b * s; P[i + 2] = z + b * c + a * s; Q[i] = u * c - v * s; Q[i + 2] = v * c + u * s; } }
       for (const [pat, box, at, ax, deg] of car.swing || []) if (new RegExp(pat).test(path.join('<') + '|' + (mat ? mat.getName() : ''))) closeLid(P, Q, I, box, at, 'xyz'.indexOf(ax), deg * Math.PI / 180);
-      for (const [pat, box, by, k] of car.move || []) if (new RegExp(pat).test(path.join('<') + '|' + (mat ? mat.getName() : ''))) shift(P, I, box, by, k);
+      for (const [pat, box, by, k, disc] of car.move || []) if (new RegExp(pat).test(path.join('<') + '|' + (mat ? mat.getName() : ''))) shift(P, I, box, by, k, disc);
       for (const f of car.fat || []) if (new RegExp(f[0]).test(path.join('<') + '|' + (mat ? mat.getName() : ''))) fatten(P, I, f);
       for (const [pat, box, mx] of car.pair || []) if (new RegExp(pat).test(path.join('<') + '|' + (mat ? mat.getName() : ''))) ({ P, Q, U, I } = pair(P, Q, U, I, box, mx));
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
@@ -186,7 +188,7 @@ function gather(doc, scale, car = {}) {
       }
       for (const e of (car.disc || []).filter((d) => rx(d[0]).test(full))) { let q = { P, Q, U, I }; for (const c of e.slice(2)) { const h = punch(q, c); if (h.hit.length) { const f = full + '|' + e[1], fi = fin.findIndex(([a]) => a.test(f)); out.push({ ...part({ mat, name, ...h.g, uv: false }, h.hit), key: name + '|part|' + e[1], fin: fin[fi]?.[1], role: 'part', inn: false, full: f }); } q = h.g; } ({ P, Q, U, I } = q); }
       const sw = (car.swatch || []).filter((e) => rx(e[0]).test(full)); if (sw.length) {
-        const g = { mat, name, P, Q, U, I, uv: !!uv }, s = {}; for (let i = 0; i < I.length; i += 3) { const [u, v] = [0, 1].map((k) => { const x = (U[I[i] * 2 + k] + U[I[i + 1] * 2 + k] + U[I[i + 2] * 2 + k]) / 3; return x - Math.floor(x); }), px = car.px?.[name], near = (b) => { if (!px) return false; const o = (Math.min(px.h - 1, v * px.h | 0) * px.w + Math.min(px.w - 1, u * px.w | 0)) * 3; return (b.a === undefined || px.a[o / 3] < b.a) && (!b.tol || Math.hypot(px.d[o] - b.rgb[0], px.d[o + 1] - b.rgb[1], px.d[o + 2] - b.rgb[2]) < b.tol); }, h = sw.find((e) => e.slice(2).some((b) => b.rgb ? near(b) : u >= b[0] && v >= b[1] && u < b[2] && v < b[3])); (s[h ? h[1] : 'rest'] ??= []).push(I[i], I[i + 1], I[i + 2]); }
+        const g = { mat, name, P, Q, U, I, uv: !!uv }, s = {}; for (let i = 0; i < I.length; i += 3) { const [u, v] = [0, 1].map((k) => { const x = (U[I[i] * 2 + k] + U[I[i + 1] * 2 + k] + U[I[i + 2] * 2 + k]) / 3; return x - Math.floor(x); }), px = car.px?.[name], near = (b) => { if (!px) return false; const o = (Math.min(px.h - 1, v * px.h | 0) * px.w + Math.min(px.w - 1, u * px.w | 0)) * 3; return (b.a === undefined || px.a[o / 3] < b.a) && (!b.tol || Math.hypot(px.d[o] - b.rgb[0], px.d[o + 1] - b.rgb[1], px.d[o + 2] - b.rgb[2]) < b.tol); }, mid = (b) => [0, 1, 2].every((k) => { const m = (P[I[i] * 3 + k] + P[I[i + 1] * 3 + k] + P[I[i + 2] * 3 + k]) / 3; return m >= b[k] && m <= b[k + 3]; }), h = sw.find((e) => e.slice(2).some((b) => b.in ? mid(b.in) : b.rgb ? near(b) : u >= b[0] && v >= b[1] && u < b[2] && v < b[3])); (s[h ? h[1] : 'rest'] ??= []).push(I[i], I[i + 1], I[i + 2]); }
         for (const k in s) { const f = full + '|' + k; if (drop && drop.test(f)) continue; const own = (roles.find(([a]) => a.test(f)) || [0, 'part'])[1], c = look.findIndex(([a]) => a.test(f)), fi = fin.findIndex(([a]) => a.test(f)), inn = inner ? inner.test(f) : false; out.push({ ...part(g, s[k]), key: name + '|' + own + (inn ? '|i' : '') + (c < 0 ? '' : '|c' + c) + (fi < 0 ? '' : '|f' + fi), look: look[c]?.[1], fin: fin[fi]?.[1], role: own, inn, full: f }); } continue;
       }
       if (lay && lay.test(full)) {   // ein Netz für alles: nach Lage in Teile schneiden
@@ -253,12 +255,14 @@ function axis(g, I) {
 }
 // Dreiecke an der Ebene Achse k = v durchschneiden, damit die Grenze gerade wird
 // zusammenhängende Teile, die ganz in der Kiste liegen, verschieben (z. B. ein zu hoch stehender Sitz)
-function shift(P, I, b, by, k = 1) {
+function shift(P, I, b, by, k = 1, disc = false) {
   const n = P.length / 3, up = Int32Array.from({ length: n }, (_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, at = new Map(); let moved = 0;
   for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((j) => Math.round(P[i * 3 + j] * 5000)).join(); if (at.has(k)) up[top(i)] = top(at.get(k)); else at.set(k, i); } for (let i = 0; i < I.length; i += 3) { up[top(I[i])] = top(I[i + 1]); up[top(I[i + 2])] = top(I[i + 1]); }
   const bb = new Map(); for (let i = 0; i < n; i++) { const r = top(i); if (!bb.has(r)) bb.set(r, [9, 9, 9, -9, -9, -9]); const q = bb.get(r); for (let j = 0; j < 3; j++) { q[j] = Math.min(q[j], P[i * 3 + j]); q[j + 3] = Math.max(q[j + 3], P[i * 3 + j]); } }
   if (process.env.PARTS) for (const q of bb.values()) console.log('Teil', q.map((x) => x.toFixed(2)).join(' '));
   const c = [9, 9, 9, -9, -9, -9]; if (k !== 1) for (const q of bb.values()) if (inside(q, b)) for (let j = 0; j < 3; j++) { c[j] = Math.min(c[j], q[j]); c[j + 3] = Math.max(c[j + 3], q[j + 3]); }
+  if (disc && c[0] < 9) { const m = [0, 1, 2].map((j) => (c[j] + c[j + 3]) / 2), hit = [...Array(n).keys()].filter((i) => inside(bb.get(top(i)), b)), r = (i) => Math.hypot(...m.map((v, j) => P[i * 3 + j] - v)), R = Math.max(...hit.map(r)); { const e = (i) => m.map((v, j) => P[i * 3 + j] - v), x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], one = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], rim = hit.filter((i) => r(i) > R * 0.55), u = one(e(rim[0])), far = rim.reduce((a, i) => (Math.abs(dot(e(i), u)) / r(i) < Math.abs(dot(e(a), u)) / r(a) ? i : a)), w = one(x(x(u, e(far)), u)), by = new Map(); for (const i of rim) { const a = Math.atan2(dot(e(i), w), dot(e(i), u)).toFixed(3); by.set(a, [...(by.get(a) || []), i]); }
+    [...by.keys()].sort((a, b) => a - b).forEach((key, s, all) => { const a = s / all.length * Math.PI * 2 + +all[0]; for (const i of by.get(key)) for (let j = 0; j < 3; j++) P[i * 3 + j] = m[j] + (u[j] * Math.cos(a) + w[j] * Math.sin(a)) * R; }); console.log('rund:', by.size, 'Randpunkte'); } }
   for (let i = 0; i < n; i++) { const q = bb.get(top(i)); if (inside(q, b)) { moved++; for (let j = 0; j < 3; j++) { if (k !== 1) { const m = (c[j] + c[j + 3]) / 2; P[i * 3 + j] = m + (P[i * 3 + j] - m) * k; } P[i * 3 + j] += by[j]; } } } console.log('verschoben:', moved, 'Punkte');
 }
 const inside = (q, b) => [0, 1, 2].every((j) => q[j] >= b[j] && q[j + 3] <= b[j + 3]);
@@ -470,7 +474,7 @@ for (const car of cars) {
     const { at, n, w, h } = car.glass, l = Math.hypot(...n), f = n.map((v) => v / l), rl = Math.hypot(f[2], f[0]), r = [-f[2] / rl, 0, f[0] / rl], u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]].map((v, k, a) => (a[1] < 0 ? -v : v)), o = raw(at);
     const box = (c, a, b, d, src, only) => { const P = [], Q = [], I = []; for (const [e, s] of only ? [[f, d]] : [[f, d], [f, -d], [r, a], [r, -a], [u, b], [u, -b]]) { const p1 = e === r ? u : r, p2 = e === f ? u : f, q1 = e === r ? b : a, q2 = e === f ? b : d, sg = Math.sign(s), k = P.length / 3; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) for (let m = 0; m < 3; m++) { P.push(c[m] + e[m] * s + p1[m] * q1 * i + p2[m] * q2 * j); Q.push(e[m] * sg); } const x = [p1[1] * p2[2] - p1[2] * p2[1], p1[2] * p2[0] - p1[0] * p2[2], p1[0] * p2[1] - p1[1] * p2[0]], ok = (x[0] * e[0] + x[1] * e[1] + x[2] * e[2]) * sg > 0; I.push(...(ok ? [k, k + 1, k + 2, k, k + 2, k + 3] : [k, k + 2, k + 1, k, k + 3, k + 2])); }
       const g = parts.find((q) => new RegExp(src, 'i').test(q.full)); groups.body.push(part({ ...g, P: Float32Array.from(P), Q: Float32Array.from(Q), U: new Float32Array(P.length / 3 * 2), uv: false }, I)); };
-    box(o.map((v, k) => v - f[k] * 0.012), w / 2 + 0.006, h / 2 + 0.006, 0.01, car.glass.rim); box(o, w / 2, h / 2, 0.001, car.glass.mirror, true); box(o.map((v, k) => v - f[k] * 0.026 + (k === 1 ? 0.045 : 0)), 0.007, 0.05, 0.006, car.glass.rim);
+    box(o.map((v, k) => v - f[k] * 0.012), w / 2 + 0.006, h / 2 + 0.006, 0.01, car.glass.rim); box(o, w / 2, h / 2, 0.001, car.glass.mirror, true); box(o.map((v, k) => v - f[k] * 0.026 + (k === 1 ? (car.glass.arm || 0.09) / 2 : 0)), 0.007, (car.glass.arm || 0.09) / 2 + 0.005, 0.006, car.glass.rim);
   }
   (car.mirrors || []).forEach((m, n) => {
     if (!m) { (info.mirrors ??= []).push(null); return; } const p = raw(m); let best = null, bd = 9; if (m.length < 6) for (const g of groups.body) for (const q of islands(g)) { const sz = [0, 1, 2].map((k) => q.hi[k] - q.lo[k]); if (Math.max(...sz) > (car.reach ? 0.6 : 0.4) || Math.max(...sz) < 0.09 || q.I.length > 900 || q.I.length < 6) continue; const d = Math.hypot(...[0, 1, 2].map((k) => (q.lo[k] + q.hi[k]) / 2 - p[k])); if (d < bd) { bd = d; best = q; } }
@@ -522,9 +526,9 @@ for (const car of cars) {
       const mesh = doc.createMesh(k), o = own ? [0, 0, 0] : [c[0], c[1] - ground, c[2] - mid];
       for (const [key2, list] of by) {
         const hid = list[0].inn; if (li === 2 && hid) continue;
-        const wheel = !own && k !== 'steer', keep = k === 'steer' ? 0.7 : k.startsWith('mir') ? 1 : wheel && !li && car.round || (!li && car.keep || L.keep) * (hid ? (li ? HIDE[1] : 0.8) : wheel ? 1.4 : 1) * thin(list[0].full);
+        const wheel = !own && k !== 'steer', keep = k === 'steer' ? 0.7 : k.startsWith('mir') ? 1 : wheel && !li && car.round || (!li && car.keep || li && car.far?.[li - 1]?.[0] || L.keep) * (hid ? (li ? HIDE[1] : 0.8) : wheel ? 1.4 : 1) * thin(list[0].full);
         let g = weld(merge(list, ...c)); if (!g.I.length) continue;
-        g = keep >= 1 ? g : shrink(g, keep, L.err * (wheel ? 0.7 : k === 'steer' ? 0.3 : hid && !li ? 0.5 : 1) * (thin(list[0].full) < 0.05 ? 3 : 1), list[0].tile); if (!g.I.length) continue;
+        g = keep >= 1 ? g : shrink(g, keep, (li && car.far?.[li - 1]?.[1] || L.err) * (wheel ? 0.7 : k === 'steer' ? 0.3 : hid && !li ? 0.5 : 1) * (thin(list[0].full) < 0.05 ? 3 : 1), list[0].tile); if (!g.I.length) continue;
         if (car.soft && li && g.I.length > 600) { const h = shrink(soften(g), keep, L.err * (wheel ? 0.7 : 1)); if (h.I.length) g = h; }
         jobs.push({ g, o, k, mesh, wheel: wheel && !k.startsWith('hub'), role: list[0].role, uv: list.some((x) => x.uv), mat: use.get(key2) });
       }

@@ -6,6 +6,8 @@
 - Rasen (`turf*.webp`, berechnet mit `scripts/build_race_turf.py`), Boxen, Schilder, Bögen, Zuschauer, Zelte, Fahnen, Ballons, Hubschrauber (`race/js/scenery.js`): selbst gebaut
 - 1990 BMW M3 Sport Evolution (E30) von OUTPISTON, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/1990-bmw-m3-sport-evolution-e30-99eaf66a49764c13b80bf8145ebefb2d
 - 2023 Ferrari SF90 XX Stradale von Ddiaz Design, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-2c80c667232544649328cf3589921bcd
+- 2017 Pandem BMW E30 V1.5 bodykit von Ddiaz Design, Sketchfab, CC BY: https://sketchfab.com/3d-models/2017-pandem-bmw-e30-v15-bodykit-776628e54c494c42b730282d58d09114
+- 1995 BMW M5 E34 von OUTPISTON, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/1995-bmw-m5-e34-3a556cdf709648579e639f87779b0314
 - Mercedes 190E EVO von Betier Models, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-15e5576f4b724f2db357165caed3492b
 - 1973 BMW 2002 Turbo von DisneyCars, Sketchfab, CC BY: https://sketchfab.com/3d-models/1973-bmw-2002-turbo-72a33f305dea40f7b72da6fb1487376c
 - '67 Mustang (High poly) von Nick Broad, Sketchfab, CC BY: https://sketchfab.com/3d-models/67-mustang-high-poly-4223fcc87baa4ac58be2910a5367d7d0
@@ -16,7 +18,18 @@
 - „Volkswagen Kombi Micro Bus“ (T1) von winterborn, Sketchfab, CC BY: https://sketchfab.com/3d-models/volkswagen-kombi-micro-bus-d34fd744db1c4f84ad40c854ddbff9e9
 - „VW T1“ (tiefergelegt) von joop.hermans, Sketchfab, CC BY: https://sketchfab.com/3d-models/vw-t1-ca63758a97804d81bdcb5e15cb369b77
 - „volkswagen 1303 MOON“ von Configcars, Sketchfab, CC BY: https://sketchfab.com/3d-models/volkswagen-1303-moon-8394b4dc3a884d639c32f3db33a071e1
+- „2000 Volkswagen Passat Variant (B5 FL)“ von KrStolorz, Sketchfab, Free Standard: https://sketchfab.com/3d-models/7d552961613347118410a98ae9083a6e
+- „1984 Mercedes 190E“ von Tyler_Dave, Sketchfab, CC BY (verändert: Widebody, Räder, Flügel, Innenraum): https://sketchfab.com/3d-models/none-dc0799500bc4478296514b25a6541282
+- „Mercedes Benz 500TE (W126) Estate Wagon“ von everhard, Sketchfab, CC BY-NC (verändert: Breitbau, Räder, Anbauteile, Lenkrad): https://sketchfab.com/3d-models/none-905bc91233e44cf7a8885a4e6a99c1e3
+- „1995 Audi RS2 Avant“ von OUTPISTON, Sketchfab, CC BY-NC-SA (verändert: Breitbau, Räder, Anbauteile, Lenkrad): https://sketchfab.com/3d-models/none-a36e8d20554c4af1bea5170e43528aa3
 - „Nissan 350z Rocket Bunny“ von Black Snow, Sketchfab, CC BY: https://sketchfab.com/3d-models/nissan-350z-rocket-bunny-c881a7e4285c42c2b359abf525fa7c95
+- „Polski Fiat (Fiat 126p)“ von TinoD2, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-edc1b9d866484e048b4c54d917cca900
+- „1965 Austin Mini Cooper S“ von ddiaz-design, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/none-8b063519ced9423db1210bb2423c7d2a
+- „1999 Seat Ibiza (Mk2f) 3door“ von BloxBloger, Sketchfab, CC BY-NC: https://sketchfab.com/3d-models/none-b8edb5428dc84e5fa227316cee12d306
+- „Trabant“ von haricsiko, Sketchfab, CC BY (verändert: Lack, Radstand, Backen, Schürzen, Räder, Dachträger, kompletter Innenraum): https://sketchfab.com/3d-models/none-c39a112a1d8242e5a913141f703f2687
+- „1965 Fiat 500F“ von 007, Sketchfab, CC BY (verändert: Backen, Räder, Anbauteile, Sitze, Lenkrad, Uhren): https://sketchfab.com/3d-models/none-3d8f2b36a6734b39a9ba3c5391cdfd57
+- „Opel Corsa A 3door 1985“ von Nieve5677, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-8041289a5bd94681889a5b87d17b60a9
+- „1997 Peugeot 205 GTI“ von Maroi Mister Let Me Think Official 3D Studio, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-e1f8335a73a9442eb06ff8624718ac76
 - VOLKSWAGEN KOMBI 1973 (T2) von Batman KNIGHTs, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-58502461f5f14fb6bae7e19dd7a8e9ed
 - Volkswagen T3 - Commercial von culerdamage, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-440b67b7d22f4d6b8436196a084741b6
 - Mercedes_ Sprinter 2021 von CloudHubOmniTeam, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-15562e65c77a4d6494ea9abca8827d47
@@ -39,7 +52,9 @@
 - Koenigsegg One Pro (One:1) von Allay Design (Alister.Dsa), Sketchfab, CC BY: https://sketchfab.com/3d-models/koenigsegg-one-pro-26d50f742f3241f5a36081d93205c764
 - Lamborghini Revuelto von Anatolian Studios (AnatolianStudios), Sketchfab, CC BY: https://sketchfab.com/3d-models/lamborghini-revuelto-099b60042519463ead19ce054d479724
 - Ferrari f40 von Black Snow (BlackSnow02), Sketchfab, CC BY: https://sketchfab.com/3d-models/ferrari-f40-52a66c41cfcd4f999fb1b1c49bf24d70
-- „Volkswagen Golf mk1 [Tuning]“ von Black Snow, Sketchfab, CC BY: https://sketchfab.com/3d-models/191d4905f1274cee8539a39a0a672fd9
+- „Volkswagen Golf mk1 [Tuning]“ von Black Snow, Sketchfab, CC BY: https://sketchfab.com/3d-models/191d4905f1274cee8539a39a0a672fd9 – verändert; Breitbau, Schürzen, Räder und Käfig selbst gebaut
+- „1992 Volkswagen Golf GTI Mk2“ von ddiaz-design, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/1fb8f26b105445fbaa98ca2577f7067e – verändert; Breitbau, Schürzen, Flügel, Räder und Innenraum selbst gebaut
+- „Volkswagen Golf 3“ von romanian_guy_0069, Sketchfab, CC BY: https://sketchfab.com/3d-models/a12437e63b5240529ae8f0cdcf4337c2 – verändert; Breitbau, Schürzen, Flügel, Räder, Sitze und Käfig selbst gebaut
 - „BMW 3-Series e36 [Street]“ von Black Snow, Sketchfab, CC BY: https://sketchfab.com/3d-models/13d0a12ecda04317b96ce1e618300412
 - „Honda Civic Type R -98 (Free Asset)“ von tiedtke, Sketchfab, CC BY: https://sketchfab.com/3d-models/b9604dd71c6546ec842702682019492a
 - „Nissan 180sx [FREE]“ von autoNgraphic, Sketchfab, CC BY: https://sketchfab.com/3d-models/b37cea6e8a864a2aa602934ddb0e6ff0

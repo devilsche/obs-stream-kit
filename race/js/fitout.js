@@ -14,6 +14,7 @@ import { civic, e36 } from './fitout-civic.js';
 import { xf95 } from './fitout-xf95.js';
 import { idbuzz } from './fitout-idbuzz.js';
 import { daily } from './fitout-daily.js';
+import { sprinter } from './fitout-sprinter.js';
 import { capri } from './fitout-capri.js';
 import { t2, t3 } from './fitout-bus.js';
 import { mirado } from './fitout-mirado.js';
@@ -67,4 +68,4 @@ function mustang(rim) {
   return { body, steer };
 }
 export { mat, skin, pic, slab, gauge, brushed };
-export function fit(kind, rim) { const make = kind === 'stang' ? mustang : kind === 'vette' ? vette : kind === 'e92' ? e92 : { g81, revuelto, fhr, ural, naftal, xf95, idbuzz, daily, capri, civic, e36, t2, t3, mirado, dacia, uaz, brdm, blanc, picobus, ponyc }[kind] || SCREENS[kind]; if (!make) return null; const f = (CACHE[kind] ||= make(rim())); return { body: f.body.clone(), steer: f.steer.clone() }; }
+export function fit(kind, rim) { const make = kind === 'stang' ? mustang : kind === 'vette' ? vette : kind === 'e92' ? e92 : { g81, revuelto, fhr, ural, naftal, xf95, idbuzz, daily, sprinter, capri, civic, e36, t2, t3, mirado, dacia, uaz, brdm, blanc, picobus, ponyc }[kind] || SCREENS[kind]; if (!make) return null; const f = (CACHE[kind] ||= make(rim())); return { body: f.body.clone(), steer: f.steer.clone() }; }

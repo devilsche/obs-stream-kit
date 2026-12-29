@@ -133,6 +133,8 @@ function pubgpick(K0, env0) {
   // Lüftungsgitter vor der Scheibe, Antenne
   { const zz = 0.86, tilt = (skin(0.1, zz + 0.05) - skin(0.1, zz - 0.05)) / 0.1, a = -Math.atan(tilt), yy = (x) => skin(x, zz) + 0.004; for (const s of [1, -1]) { K.add('tiefe', box(0.44, 0.006, 0.09, 0.003, [8, 4, 4], (v) => { v.y += yy(s * 0.26 + v.x) - yy(s * 0.26); }), [s * 0.26, yy(s * 0.26), zz], [a, 0, 0]); for (let i = 0; i < 26; i++) { const x = s * (0.05 + i * 0.0165); K.add('gitter', box(0.005, 0.007, 0.086, 0.002, [4, 4, 4]), [x, yy(x) + 0.003, zz], [a, 0, 0]); } } }
   { const x = 0.905, z = 0.66, y = skin(x, z); whip(K, [[x, y, z], [x - 0.004, y + 0.4, z - 0.008], [x - 0.012, y + 0.86, z - 0.03]]); }
+  // Innenspiegel: Gehäuse mit Rand um das Glas, Arm zum Fuß an der Scheibe
+  mirror(K, [0, 1.8755 - LIFT, 0.277], [0.206, 0, -0.979], 0.286, 0.06, 'dicht', 0.02, 0.028); K.add('dicht', tube([[0, 1.885 - LIFT, 0.298], [0, 1.9 - LIFT, 0.33], [0, 1.916 - LIFT, 0.375]], 0.008, 14, 12)); K.add('dicht', ball(0.013, 20), [0, 1.885 - LIFT, 0.303]);
   // Spiegel: schmales Gehäuse mit runden Kanten am alten Halter
   for (const s of [1, -1]) { const n = [-s * 0.3, 0, -0.954], c = [s * 1.082, 1.4, 0.262]; mirror(K, c, n, 0.165, 0.262, null, 0.022); const M = Math.atan2(n[0], n[2]); K.add('chrom', box(0.185, 0.284, 0.05, 0.022, [10, 10, 8]), [c[0] - n[0] * 0.0285, c[1], c[2] - n[2] * 0.0285], [0, M, 0]); K.add('dicht', box(0.178, 0.276, 0.01, 0.0045, [8, 8, 4]), [c[0] - n[0] * 0.0062, c[1], c[2] - n[2] * 0.0062], [0, M, 0]); }
   // Fahrwerk: Starrachsen mit Blattfedern, Verteilergetriebe, Gelenkwellen

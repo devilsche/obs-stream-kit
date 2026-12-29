@@ -4,7 +4,7 @@
  * Außen wie im Spiel: kein Turm, Dach mit runder Luke, große Seitenfenster, Bügelantenne, Tarnanstrich im Bild der Lackflächen
  * (weiß = gewählte Farbe, braun und schwarz als Abtönung davon).
  * cars.json: kit = diese Datei, parts = "brdm". */
-import { Kit, V, box, cyl, ball, tube, torus, sweep, wheel, seat, gauge, mirror, raw } from './race_bus_parts.mjs';
+import { Kit, V, box, cyl, ball, tube, torus, sweep, wheel, seat, gauge, mirror, raw, opening, skinOf, frame as rahmenzug } from './race_bus_parts.mjs';
 import { split, twinned } from './race_kit_split.mjs';
 import { tighten, whip, mirrored, rund, lay, ext } from './race_kit_stollen.mjs';
 import * as THREE from '../race/vendor/three.module.js';
@@ -60,12 +60,22 @@ async function brdm(K, env) {
   });
   twinned(env, (g) => /deco_shade$/.test(g.full), [0.7, 1.55, 2.0, 1.1, 2.02, 2.13]);   // das Modell hat nur links einen Spiegel
   aussen(K, env); await tarn(env); tighten(env);
-  // Innenhaut: die Wanne gewendet, 7 mm nach innen; Boden, Radkästen und Wände je eigener Werkstoff
+  // Innenhaut: die Wanne gewendet, 7 mm nach innen; Boden, Radkästen und Wände je eigener Werkstoff. Die Laibungen der Frontscheiben bleiben weg (sie standen als helle Spitzen im Bild), ihren Rand deckt innen ein Rahmen
+  const FN = [0, 0.785, 0.617], vorn = { P: [], Q: [], I: [] };
   for (const g of env.body) if (/body_shade$/.test(g.full)) { const out = {}; for (let i = 0; i < g.I.length; i += 3) {
     const t = [g.I[i], g.I[i + 2], g.I[i + 1]], c = [0, 1, 2].map((k) => t.reduce((a, v) => a + g.P[v * 3 + k], 0) / 3 - [0, env.ground, env.mid][k]), q = [0, 1, 2].map((k) => -t.reduce((a, v) => a + g.Q[v * 3 + k], 0) / 3), ax = Math.abs(c[0]); if (c[2] < -2.6 || c[2] > 3.1) continue;
+    if (c[1] > 1.55 && c[1] < 2 && c[2] > 1.8 && c[2] < 2.4 && Math.abs(0.785 * (c[1] - 1.924) + 0.617 * (c[2] - 1.902)) < 0.09 && ax < 0.62) { const f = -(q[0] * FN[0] + q[1] * FN[1] + q[2] * FN[2]); if (f > 0.9) for (const v of t.slice().reverse()) { vorn.I.push(vorn.P.length / 3); for (let k = 0; k < 3; k++) { vorn.P.push(g.P[v * 3 + k]); vorn.Q.push(g.Q[v * 3 + k]); } } else if (f < 0.6) continue; }
     const m = q[1] > 0.75 && c[1] < 0.8 ? 'matte' : c[1] < 1.3 && ax < 1.13 && (c[1] < 0.95 || Math.abs(q[0]) < 0.9 || ax < 0.7) ? (q[1] > 0.6 ? 'kasten' : 'wanne') : 'innen', o = (out[m] ??= [[], []]);
     for (const v of t) { const n = [0, 1, 2].map((k) => -g.Q[v * 3 + k]); o[0].push(g.P[v * 3] + n[0] * 0.007, g.P[v * 3 + 1] - env.ground + n[1] * 0.007, g.P[v * 3 + 2] - env.mid + n[2] * 0.007); o[1].push(...n); } }
     for (const m in out) K.add(m, raw(out[m][0], out[m][0].map((_, i) => i).slice(0, out[m][0].length / 3), out[m][1])); }
+  { const haut = skinOf({ ...env, body: [vorn] }, () => true), L = [0.275, -0.275].map((x) => opening({ c: V(x, 1.76, 2.11), A: V(...FN).normalize() }, haut));
+    for (const p of L) { // in den oberen Ecken klafft das Blech: Ausreißer aus dem Rand nehmen und den Spalt innen schließen
+      const d = p.list.map((e) => e.p.distanceTo(p.c)), n = d.length, weit = d.map((v, i) => { const w = Array.from({ length: 41 }, (_, k) => d[(i + k - 20 + n) % n]).sort((a, b) => a - b); return v > w[14] * 1.12; }), P = []; let zahl = 0;
+      for (let i = 0; i < n; i++) if (weit[i] && !weit[(i + n - 1) % n]) { const a = p.list[(i + n - 1) % n].p, run = [a]; let k = i; while (weit[k % n] && k < i + n) run.push(p.list[k++ % n].p); run.push(p.list[k % n].p); for (let j = 1; j + 1 < run.length; j++) for (const q of [a, run[j + 1], run[j]]) P.push(q.x, q.y - FN[1] * 0.004, q.z - FN[2] * 0.004); zahl += run.length - 2; }
+      K.add('innen', new THREE.BoxGeometry(0.075, 0.095, 0.003), [Math.sign(p.c.x) * 0.538, 1.967, 1.856], [-0.927, 0, 0]);   // Spalt zwischen Dachschräge und Seitenwand
+      console.log('brdm Rand', p.c.x, n, 'Ausreißer', zahl); if (P.length) { const N = P.map((_, i) => -FN[i % 3]), I = P.slice(0, P.length / 3).map((_, i) => i); K.add('innen', raw(P, I, N)); K.add('innen', raw(P, I.map((_, i) => i - i % 3 + [0, 2, 1][i % 3]), N)); }
+      p.list = p.list.filter((_, i) => !weit[i]); }
+    for (const p of L) rahmenzug(K, { ...p, list: p.list.map((e) => ({ ...e, n: e.n.clone().negate() })) }, [[-0.014, -0.05], [-0.014, 0.014], [-0.008, 0.02], [0.024, 0.02], [0.03, 0.014], [0.03, -0.004]], 'schwarz'); }
   // Uhrentafel über die ganze Breite, darunter der Kabelkanal
   const knapp = (g) => { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const m = 0.83 - (0.57 * (P.getY(i) - 1.594) + 0.37 * (P.getZ(i) - 1.873)) / 0.73 - 0.022; if (Math.abs(P.getX(i)) > m) P.setX(i, Math.sign(P.getX(i)) * m); } return g; };   // bleibt innerhalb der schrägen Seitenwand
   K.add('tafel', knapp(sweep([[1.33, 2.36], [1.33, 2.16], [1.345, 2.153], [1.585, 2.26], [1.6, 2.272], [1.6, 2.29]], -0.66, 0.66, 24))); K.add('schwarz', knapp(box(1.32, 0.016, 0.02, 0.006, [12, 4, 4]).translate(0, 1.6, 2.268)));

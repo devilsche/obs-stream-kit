@@ -26,7 +26,8 @@ export function civic() {
   screen(body, [-0.151, 0.7222, 0.4508], [0, 0.44, -0.898], 0.03, 0.016, (x, w, h) => { x.fillStyle = '#b9bcc1'; x.fillRect(0, 0, w, h); x.strokeStyle = '#6d7076'; x.lineWidth = 12; x.strokeRect(20, 20, w - 40, h - 40); txt(x, 'TYPE R', w / 2, h * 0.4, 190, '#b3121a', 700, 'center'); txt(x, 'No. 01898', w / 2, h * 0.75, 100, '#26282c', 700, 'center'); }, { glow: 0x9a9a9a, res: 512 });
   const nn = new THREE.Vector3(0, 0.5, -0.866), e = [0, 0.8365 - 0.81727, 0.3345 - 0.35358].map((v, i) => v + nn.getComponent(i) * 0.0015);
   screen(steer, e, nn.toArray(), 0.046, 0.046, (x, w, h) => { x.fillStyle = '#b3121a'; x.fillRect(0, 0, w, h); x.strokeStyle = '#d9dbde'; x.lineWidth = 26; x.beginPath(); x.roundRect(56, 56, w - 112, h - 112, 90); x.stroke(); x.fillStyle = '#e6e8ea'; x.beginPath(); for (const s of [-1, 1]) { const X = (v) => w / 2 + s * v; x.moveTo(X(150), 118); x.lineTo(X(88), 118); x.lineTo(X(64), 250); x.lineTo(X(40), 394); x.lineTo(X(102), 394); x.lineTo(X(118), 280); } x.fill(); x.fillRect(w / 2 - 78, 226, 156, 54); }, { r: 0.012, glow: 0xa8a8a8, res: 512 });
-  return { body, steer };
+  body.position.y = -0.0488;   // Karosserie nach dem Umbau tiefer
+  const all = new THREE.Group(); all.add(body); return { body: all, steer };
 }
 export function e36() {
   const body = new THREE.Group(), cap = mat({ color: 0x141518, roughness: 0.45 });

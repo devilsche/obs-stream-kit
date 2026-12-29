@@ -57,9 +57,10 @@
           <div class="row">
             <label class="field">Opponents <select id="opp"><option value="0">None</option><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></label>
             <label class="field">Laps <select id="laps"><option>1</option><option selected>3</option><option>5</option><option>10</option></select></label>
-            <label class="field">Level <select id="level"><option value="0.2">Easy</option><option value="0.6" selected>Medium</option><option value="1">Hard</option></select></label>
+            <label class="field">Level <select id="level" aria-describedby="levelNote"><option value="0.2">Easy</option><option value="0.6" selected>Medium</option><option value="1">Hard</option></select></label>
             <label class="field">Damage <select id="hurt"><option value="1" selected>Full</option><option value="0.45">Light</option><option value="0">Off</option></select></label>
           </div>
+          <p class="note" id="levelNote">Opponents learn your best lap for each track and vehicle: Easy stays behind you, Medium keeps up, Hard is faster.</p>
         </fieldset>
       </section>
 

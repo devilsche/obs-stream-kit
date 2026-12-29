@@ -78,7 +78,7 @@ export const SPECS = {
     cls: 'muscle', name: 'Dodge Charger R/T 426 Hemi', year: 1969, engine: 'v8m', drive: 'Rear-wheel drive', power: 435, mass: 1730,
     torque: 664, rpm: [750, 6200], curve: [[0, 0.7], [0.3, 0.93], [0.6, 1], [0.82, 0.92], [1, 0.74]], inertia: 0.3,
     gears: [2.65, 1.93, 1.39, 1.0], final: 3.23, shift: 0.22, up: 5950, down: 3500, split: [0, 1], lsd: 1.4,
-    grip: 1.13, stab: 0.75, hood: [1.65, 0.64], man: [0.11, 0, 0.92], eye: [0.436, 1.06, -0.13], com: 0.43, front: 0.56, spring: [1.8, 1.9], damp: 0.6, roll: [14500, 8000], brake: 2600, bias: 0.6,
+    grip: 1.13, stab: 0.75, hood: [1.65, 0.64], man: [0.07, 0.02, 0.96], eye: [0.436, 1.17, -0.22], com: 0.43, front: 0.56, spring: [1.8, 1.9], damp: 0.6, roll: [14500, 8000], brake: 2600, bias: 0.6,
     drag: 0.52, aero: 0.3, travel: [0.05, 0.16], colors: ['#c85a14', '#22402a', '#7e1518', '#101215', '#1f4a8c', '#c9ccd0']
   },
   e92: { // Stand des M3 CRT: 450 PS, 440 Nm, 1580 kg
@@ -201,11 +201,11 @@ export const SPECS = {
     grip: 1.43, stab: 1, mid: true, hood: [1.7, 0.56], man: [0, 0, 0.94], eye: [0.317, 0.93, 0], com: 0.35, front: 0.43, spring: [2.7, 2.8], damp: 0.68, roll: [16000, 13000], brake: 3500, bias: 0.57,
     drag: 0.46, aero: 1.6, travel: [0.04, 0.13], colors: ['#c0100a', '#e8b90c', '#e8e9ea', '#101114', '#173f94', '#7f858b']
   },
-  golf1: { // 2,8-l-VR6 mit Turbolader statt 110 PS, breite Reifen: Vorderradantrieb mit Sperre
+  golf1: { // Umbau: 2,8-l-VR6 mit Turbolader statt 110 PS, Sperre, Breitbau (1,84 m) mit aufgesetzten Kotflügeln, Splitter, Diffusor, Käfig
     cls: 'tuning', name: 'VW Golf 1 VR6 Turbo', year: 1983, engine: 'i6t', drive: 'Front-wheel drive', power: 300, mass: 1040,
     torque: 395, rpm: [850, 7000], curve: [[0, 0.42], [0.28, 0.72], [0.48, 1], [0.75, 0.97], [1, 0.76]], inertia: 0.17,
     gears: [3.3, 2.05, 1.46, 1.13, 0.91], final: 3.4, shift: 0.15, up: 6800, down: 4000, split: [1, 0], lsd: 1.25,
-    grip: 1.165, stab: 0.8, hood: [1.25, 0.6], man: [0.09, 0, 0.98], eye: [0.31, 1.11, -0.22], com: 0.4, front: 0.61, spring: [2.6, 2.6], damp: 0.66, roll: [9000, 11000], brake: 2150, bias: 0.66,
+    grip: 1.18, stab: 0.8, hood: [1.25, 0.6], man: [0.09, -0.03, 0.98], eye: [0.31, 1.077, -0.22], com: 0.4, front: 0.61, spring: [2.6, 2.6], damp: 0.66, roll: [9000, 11000], brake: 2150, bias: 0.66,
     drag: 0.42, aero: 0.3, travel: [0.03, 0.12], colors: ['#c0141a', '#e9e9e4', '#111215', '#1c4f9e', '#e6b400', '#2f7a46']
   },
   e36: { // 3,2 l mit Turbolader statt 286 PS, Karosseriesatz und tiefes Fahrwerk
@@ -213,35 +213,49 @@ export const SPECS = {
     torque: 520, rpm: [850, 7000], curve: [[0, 0.44], [0.26, 0.74], [0.46, 1], [0.75, 0.97], [1, 0.78]], inertia: 0.19,
     gears: [4.2, 2.49, 1.66, 1.24, 1.0], final: 3.15, shift: 0.15, up: 6800, down: 4000, split: [0, 1], lsd: 1.45,
     grip: 1.14, stab: 0.85, hood: [1.42, 0.62], man: [0, 0.02, 0.98], eye: [0.385, 1.12, -0.25], com: 0.41, front: 0.51, spring: [2.6, 2.7], damp: 0.67, roll: [15000, 10000], brake: 2650, bias: 0.59,
-    drag: 0.44, aero: 0.5, travel: [0.03, 0.12], colors: ['#b8161c', '#e9eaeb', '#1a3f8f', '#121316', '#5a2a86', '#e0b400']
+    drag: 0.44, aero: 0.5, travel: [0.03, 0.12], colors: ['#5b2a8c', '#e9eaeb', '#b8161c', '#121316', '#1f6a45', '#e0b400']
   },
-  civic: { // B16 mit Turbolader statt 185 PS, tiefer, breitere Reifen, Sperre vorn
+  e30: { // Umbau: 2,8-l-Reihensechser (M52) mit Turbolader statt 170 PS, Getriebe und Bremsen vom M3, geschraubter Breitbau
+    cls: 'tuning', name: 'BMW E30 Wide Body', year: 1987, engine: 'i6t', drive: 'Rear-wheel drive', power: 345, mass: 1200,
+    torque: 455, rpm: [850, 7200], curve: [[0, 0.44], [0.26, 0.74], [0.46, 1], [0.75, 0.97], [1, 0.78]], inertia: 0.18,
+    gears: [4.2, 2.49, 1.66, 1.24, 1.0], final: 3.15, shift: 0.15, up: 7000, down: 4000, split: [0, 1], lsd: 1.45,
+    grip: 1.15, stab: 0.85, hood: [1.42, 0.62], man: [0.02, -0.01, 0.98], eye: [0.32, 1.045, -0.22], com: 0.4, front: 0.51, spring: [2.6, 2.7], damp: 0.67, roll: [15000, 10000], brake: 2400, bias: 0.59,
+    drag: 0.44, aero: 0.5, travel: [0.03, 0.12], colors: ['#e8b400', '#b8161c', '#e9eaeb', '#1a4f9c', '#121316', '#2f7a5a']
+  },
+  e34: { // Umbau: M5 mit 3,8-l-Reihensechser (S38), auf Turbolader umgebaut, 440 statt 340 PS, erleichtert, Fahrwerk so tief wie es geht
+    cls: 'tuning', name: 'BMW E34 M5 Stance', year: 1995, engine: 'i6t', drive: 'Rear-wheel drive', power: 440, mass: 1560,
+    torque: 580, rpm: [850, 7200], curve: [[0, 0.44], [0.26, 0.74], [0.46, 1], [0.75, 0.97], [1, 0.78]], inertia: 0.18,
+    gears: [4.2, 2.49, 1.66, 1.24, 1.0], final: 3.15, shift: 0.15, up: 7000, down: 4000, split: [0, 1], lsd: 1.45,
+    grip: 1.15, stab: 0.85, hood: [1.5, 0.62], man: [0.06, 0, 0.98], eye: [0.374, 1.13, -0.2], com: 0.42, front: 0.52, spring: [2.6, 2.7], damp: 0.67, roll: [18000, 12000], brake: 3100, bias: 0.59,
+    drag: 0.42, aero: 0.9, travel: [0.03, 0.12], colors: ['#0f6a70', '#e9eaeb', '#5a1220', '#1a2f6b', '#121316', '#8c9196']
+  },
+  civic: { // Umbau: B16 mit Turbolader statt 185 PS, Sperre vorn, geschraubter Breitbau (1,96 m), tiefer, Splitter und hoher Heckflügel
     cls: 'tuning', name: 'Honda Civic Type R Turbo', year: 1998, engine: 't4', drive: 'Front-wheel drive', power: 310, mass: 1080,
     torque: 340, rpm: [950, 8600], curve: [[0, 0.4], [0.3, 0.64], [0.52, 1], [0.8, 0.98], [1, 0.84]], inertia: 0.13,
     gears: [3.23, 2.1, 1.46, 1.11, 0.88], final: 4.2, shift: 0.13, up: 8350, down: 5200, split: [1, 0], lsd: 1.25,
-    grip: 1.135, stab: 0.8, hood: [1.45, 0.62], man: [0, -0.01, 0.99], eye: [0.33, 1.13, -0.19], com: 0.4, front: 0.61, spring: [2.6, 2.6], damp: 0.67, roll: [9500, 12500], brake: 2050, bias: 0.64,
-    drag: 0.41, aero: 0.4, travel: [0.03, 0.12], colors: ['#eeeeea', '#c4141b', '#e8bd12', '#101114', '#1d4fa8', '#7f858c']
+    grip: 1.135, stab: 0.8, hood: [1.45, 0.62], man: [0, -0.01, 0.99], eye: [0.33, 1.08, -0.19], com: 0.4, front: 0.61, spring: [2.6, 2.6], damp: 0.67, roll: [9500, 12500], brake: 2050, bias: 0.64,
+    drag: 0.41, aero: 0.4, travel: [0.03, 0.12], colors: ['#eaa800', '#eeeeea', '#c4141b', '#101114', '#1d4fa8', '#7f858c']
   },
   s180: { // SR20DET mit großem Lader statt 205 PS, Käfig, ausgeräumter Innenraum, viel Lenkeinschlag
     cls: 'tuning', name: 'Nissan 180SX Drift', year: 1994, engine: 't4', drive: 'Rear-wheel drive', power: 370, mass: 1180,
     torque: 430, rpm: [900, 7800], curve: [[0, 0.4], [0.28, 0.62], [0.5, 1], [0.78, 0.98], [1, 0.8]], inertia: 0.15,
     gears: [3.32, 1.9, 1.31, 1.0, 0.8], final: 3.9, shift: 0.13, up: 7550, down: 4500, split: [0, 1], lsd: 1.8,
-    grip: 1.14, stab: 0.75, hood: [1.5, 0.6], man: [-0.14, -0.005, 0.9], eye: [0.345, 1.005, -0.19], com: 0.39, front: 0.53, spring: [2.6, 2.6], damp: 0.67, roll: [13500, 9500], brake: 2250, bias: 0.59,
+    grip: 1.14, stab: 0.75, hood: [1.5, 0.6], man: [-0.14, -0.04, 0.9], eye: [0.345, 1.04, -0.19], com: 0.39, front: 0.53, spring: [2.6, 2.6], damp: 0.67, roll: [13500, 9500], brake: 2250, bias: 0.59,
     drag: 0.42, aero: 0.6, travel: [0.03, 0.12], colors: ['#eeeeea', '#7a1fa0', '#e2561a', '#1688a8', '#15161a', '#c21a50']
   },
   t1low: { // Umbau: 2,5-l-Boxer mit Turbolader aus dem Subaru Impreza statt 44 PS, dessen Bremsen und Getriebe, Luftfahrwerk ganz unten, Breitreifen
     cls: 'tuning', body: 'bus', name: 'VW T1 Low Turbo', year: 1965, engine: 'b4w', drive: 'Rear-wheel drive', power: 340, mass: 1190,
     torque: 430, rpm: [900, 7000], curve: [[0, 0.5], [0.22, 0.72], [0.42, 1], [0.7, 1], [0.9, 0.84], [1, 0.72]], inertia: 0.17,
     gears: [3.45, 1.95, 1.37, 1.03, 0.78], final: 3.9, shift: 0.13, up: 6700, down: 3900, split: [0, 1], lsd: 1.35,
-    grip: 1.22, stab: 1, hood: [1.0, 0.8], man: [0.07, 0.06, 0.98], eye: [0.3, 1.42, 1.0], hands: 0.6, pedal: [0.6, 1.62], com: 0.44, front: 0.46, spring: [2.2, 2.3], damp: 0.64, roll: [13000, 10000], brake: 2700, bias: 0.62,
-    drag: 0.58, aero: 0.5, travel: [0.035, 0.12], yaw: 1.6, upright: 0.4, hull: [[-2.05, 2.15, 0.2, 1.1], [-1.9, 1.85, 1.1, 1.74, 0.88]], colors: ['#2f8f86', '#c8551b', '#1c4f8a', '#8e1f26', '#e0b02c', '#5b3a78']
+    grip: 1.22, stab: 1, hood: [1.0, 0.8], man: [0.02, 0.06, 0.98], eye: [0.3, 1.32, 1.05], hands: 0.6, pedal: [0.5, 1.62], com: 0.44, front: 0.46, spring: [2.2, 2.3], damp: 0.64, roll: [13000, 10000], brake: 2700, bias: 0.62,
+    drag: 0.58, aero: 0.5, travel: [0.035, 0.12], yaw: 1.6, upright: 0.4, hull: [[-2.05, 2.15, 0.2, 1.0], [-1.9, 1.85, 1.0, 1.64, 0.88]], colors: ['#d4501a', '#2f8f86', '#e0b02c', '#1c4f8a', '#8e1f26', '#5b3a78']
   },
   moon: { // Umbau: 2,6-l-Typ-4 mit Turbolader statt 50 PS, Porsche-Getriebe und -Bremsen, Breitbau (1,93 m), hinten 40 cm breite Räder; Heckmotor
-    cls: 'tuning', name: 'VW 1303 Moon Wide Body', year: 1973, engine: 'b4a', drive: 'Rear-wheel drive', power: 265, mass: 960,
+    cls: 'tuning', name: 'VW 1303 Wide Body', year: 1973, engine: 'b4a', drive: 'Rear-wheel drive', power: 265, mass: 960,
     torque: 335, rpm: [950, 7000], curve: [[0, 0.52], [0.25, 0.78], [0.45, 1], [0.7, 1], [0.9, 0.86], [1, 0.74]], inertia: 0.16,
     gears: [3.4, 2.0, 1.4, 1.06, 0.82], final: 3.75, shift: 0.13, up: 6700, down: 4000, split: [0, 1], lsd: 1.35,
     grip: 1.22, stab: 1, mid: true, hood: [1.4, 0.5], man: [0, -0.06, 1.02], eye: [0.313, 1.155, -0.08], com: 0.4, front: 0.42, spring: [2.2, 2.4], damp: 0.64, roll: [10000, 7000], brake: 2200, bias: 0.58,
-    drag: 0.5, aero: 0.5, travel: [0.045, 0.14], colors: ['#f0d000', '#141518', '#1f7f8c', '#c23a1e', '#dfe0dc', '#6f3f8f']
+    drag: 0.5, aero: 0.5, travel: [0.045, 0.14], colors: ['#b80f16', '#f0d000', '#141518', '#1f7f8c', '#dfe0dc', '#6f3f8f']
   },
   z350: { // Umbau: 3,5-l-V6 mit zwei Turboladern statt 287 PS, Käfig, Carbonhauben, breite Kotflügel; 1560 → 1430 kg
     cls: 'tuning', name: 'Nissan 350Z Wide Body', year: 2005, engine: 'v6t', drive: 'Rear-wheel drive', power: 345, mass: 1430,
@@ -249,6 +263,97 @@ export const SPECS = {
     gears: [3.79, 2.32, 1.62, 1.27, 1.0, 0.79], final: 3.54, shift: 0.11, up: 6900, down: 4000, split: [0, 1], lsd: 1.35,
     grip: 1.2, stab: 0.9, hood: [1.45, 0.6], man: [0.04, 0, 1.02], eye: [0.355, 1.03, -0.3], com: 0.4, front: 0.52, spring: [2.6, 2.7], damp: 0.66, roll: [16000, 12000], brake: 3000, bias: 0.59,
     drag: 0.46, aero: 1.0, travel: [0.035, 0.12], colors: ['#17803a', '#c9ccd1', '#d6651a', '#1d3f9c', '#7c1420', '#101114']
+  },
+  golf2: { // Umbau: 2,0-l-16V mit Turbolader und Allrad aus dem Rallye G60 statt 129 PS, Breitbau (1,87 m), Splitter, Diffusor, großer Flügel, Käfig
+    cls: 'tuning', name: 'VW Golf 2 Wide Body', year: 1991, engine: 't4', drive: 'All-wheel drive', power: 330, mass: 1160,
+    torque: 415, rpm: [950, 7800], curve: [[0, 0.42], [0.28, 0.68], [0.48, 1], [0.76, 0.98], [1, 0.8]], inertia: 0.15,
+    gears: [3.4, 2.05, 1.45, 1.1, 0.88], final: 3.75, shift: 0.14, up: 7550, down: 4500, split: [0.55, 0.45], lsd: 1.25,
+    grip: 1.13, stab: 0.85, hood: [1.35, 0.6], man: [0.08, 0.03, 0.98], eye: [0.32, 1.09, -0.13], com: 0.4, front: 0.58, spring: [2.6, 2.6], damp: 0.66, roll: [10000, 11500], brake: 2350, bias: 0.63,
+    drag: 0.44, aero: 0.6, travel: [0.03, 0.12], colors: ['#e9e9e4', '#c0141a', '#111215', '#1b5fae', '#e6b400', '#2f7a46']
+  },
+  golf3: { // Umbau: 2,8-l-VR6 mit Turbolader statt 174 PS, Sperre, Breitbau (1,93 m), Splitter, Diffusor, Käfig; 1210 kg
+    cls: 'tuning', name: 'VW Golf 3 VR6 Wide Body', year: 1995, engine: 'i6t', drive: 'Front-wheel drive', power: 332, mass: 1210,
+    torque: 425, rpm: [900, 7400], curve: [[0, 0.46], [0.28, 0.74], [0.46, 1], [0.74, 0.98], [1, 0.8]], inertia: 0.17,
+    gears: [3.35, 2.05, 1.45, 1.1, 0.88], final: 3.6, shift: 0.14, up: 7150, down: 4300, split: [1, 0], lsd: 1.4,
+    grip: 1.18, stab: 0.85, hood: [1.35, 0.6], man: [0.08, 0.02, 0.98], eye: [0.33, 1.08, -0.12], com: 0.4, front: 0.61, spring: [2.7, 2.6], damp: 0.66, roll: [9500, 12500], brake: 2400, bias: 0.64,
+    drag: 0.42, aero: 0.6, travel: [0.03, 0.12], colors: ['#6a1fa0', '#d9b400', '#c0141a', '#15171b', '#e9e9e4', '#1b6f8c']
+  },
+  w201: { // Umbau: 2,5-l-16V mit Turbolader statt 185 PS, Breitbau (1,95 m), Käfig, DTM-Fahrwerk und Flügel; 1230 kg
+    cls: 'tuning', name: 'Mercedes 190E Wide Body', year: 1986, engine: 't4', drive: 'Rear-wheel drive', power: 342, mass: 1230,
+    torque: 412, rpm: [900, 7800], curve: [[0, 0.44], [0.28, 0.7], [0.48, 1], [0.76, 0.98], [1, 0.8]], inertia: 0.16,
+    gears: [3.6, 2.2, 1.55, 1.18, 0.94], final: 3.46, shift: 0.13, up: 7550, down: 4500, split: [0, 1], lsd: 1.4,
+    grip: 1.17, stab: 0.85, hood: [1.3, 0.62], man: [0.08, 0.02, 0.97], eye: [0.333, 1.055, -0.18], com: 0.4, front: 0.52, spring: [2.6, 2.7], damp: 0.67, roll: [14500, 10500], brake: 2450, bias: 0.59,
+    drag: 0.46, aero: 0.9, travel: [0.03, 0.12], colors: ['#8b9096', '#15171b', '#b3141a', '#1c3f86', '#e6e6e2', '#1f5a45']
+  },
+  te500: { // Umbau: V8 auf 6,0 l mit Kompressor statt 326 PS, Breitbau (2,0 m), Fahrwerk tief und straff, Splitter und Diffusor; 1580 kg
+    cls: 'tuning', name: 'Mercedes 500 TE Wide Body', year: 1989, engine: 'v8m', drive: 'Rear-wheel drive', power: 452, mass: 1580,
+    torque: 640, rpm: [750, 6600], curve: [[0, 0.6], [0.25, 0.84], [0.5, 1], [0.78, 0.96], [1, 0.78]], inertia: 0.22,
+    gears: [3.4, 2.15, 1.5, 1.14, 0.9], final: 3.05, shift: 0.15, up: 6350, down: 3600, split: [0, 1], lsd: 1.4,
+    grip: 1.18, stab: 0.85, hood: [1.35, 0.62], man: [0.03, 0, 0.98], eye: [0.357, 1.13, -0.1], com: 0.41, front: 0.53, spring: [2.6, 2.7], damp: 0.67, roll: [17000, 12500], brake: 3000, bias: 0.59,
+    drag: 0.5, aero: 0.85, travel: [0.03, 0.12], colors: ['#141a2c', '#0e0f11', '#8b9096', '#6d1420', '#e6e6e2', '#25463a']
+  },
+  rs2: { // Umbau: 2,2-l-Fünfzylinder mit größerem Lader statt 315 PS, Breitbau (1,95 m), Fahrwerk tief und straff, Splitter und Diffusor; 1440 kg
+    cls: 'tuning', name: 'Audi RS2 Avant Wide Body', year: 1995, engine: 't4', drive: 'All-wheel drive', power: 395, mass: 1440,
+    torque: 510, rpm: [900, 7600], curve: [[0, 0.42], [0.28, 0.68], [0.48, 1], [0.76, 0.98], [1, 0.8]], inertia: 0.17,
+    gears: [3.5, 2.15, 1.52, 1.16, 0.93], final: 3.3, shift: 0.14, up: 7350, down: 4300, split: [0.4, 0.6], lsd: 1.4,
+    grip: 1.13, stab: 0.85, hood: [1.3, 0.62], man: [0.06, 0, 0.98], eye: [0.305, 1.11, -0.13], com: 0.4, front: 0.55, spring: [2.6, 2.7], damp: 0.67, roll: [16000, 12000], brake: 2800, bias: 0.6,
+    drag: 0.49, aero: 0.85, travel: [0.03, 0.12], colors: ['#1748c8', '#0f1012', '#8b9096', '#b3141a', '#f0c419', '#1f5a45']
+  },
+  passat: { // Umbau: 2,7-l-V6 mit zwei Ladern (Technik vom Schwestermodell) statt 193 PS, Allrad, geschraubter Breitbau (2,0 m), Fahrwerk sehr tief, 19 Zoll; 1500 kg
+    cls: 'tuning', name: 'VW Passat Variant Wide Body', year: 2001, engine: 'v6t', drive: 'All-wheel drive', power: 395, mass: 1500,
+    torque: 495, rpm: [850, 7200], curve: [[0, 0.46], [0.26, 0.76], [0.44, 1], [0.76, 0.98], [1, 0.8]], inertia: 0.18,
+    gears: [3.5, 2.14, 1.5, 1.14, 0.91], final: 3.35, shift: 0.14, up: 6950, down: 4000, split: [0.4, 0.6], lsd: 1.4,
+    grip: 1.205, stab: 0.85, hood: [1.3, 0.62], man: [0.03, 0, 0.98], eye: [0.4, 1.12, -0.13], com: 0.4, front: 0.55, spring: [2.7, 2.7], damp: 0.67, roll: [16500, 12500], brake: 2900, bias: 0.6,
+    drag: 0.48, aero: 0.85, travel: [0.03, 0.12], colors: ['#0b4f57', '#e6e6e2', '#15171b', '#8a1420', '#b9bdc1', '#c9a227']
+  },
+  f126: { // Umbau: 1,0-l-Vierventiler mit Turbolader im Heck statt 24 PS, Sperre, Breitbau (1,77 m), 13-Zoll-Räder
+    cls: 'small', name: 'Fiat 126 Turbo Wide Body', year: 1983, engine: 't4', drive: 'Rear-wheel drive', power: 125, mass: 690,
+    torque: 150, rpm: [1100, 8600], curve: [[0, 0.42], [0.3, 0.72], [0.52, 1], [0.8, 0.98], [1, 0.84]], inertia: 0.1,
+    gears: [3.2, 2.05, 1.46, 1.12, 0.9], final: 4.0, shift: 0.13, up: 8300, down: 5200, split: [0, 1], lsd: 1.35,
+    grip: 1.07, stab: 1, mid: true, hood: [1.12, 0.42], man: [-0.02, 0, 1], eye: [0.2815, 1.06, -0.23], com: 0.36, front: 0.44, spring: [2.4, 2.5], damp: 0.66, roll: [8500, 7000], brake: 1500, bias: 0.58,
+    drag: 0.44, aero: 0.5, travel: [0.03, 0.11], colors: ['#f06a0c', '#e9e8e2', '#c4121a', '#f2c400', '#1d63b8', '#1c7a4a']
+  },
+  mini: { // Umbau: 1,4-l-Vierventiler hochdrehend statt 76 PS, Sperre, Breitbau (1,77 m), 13-Zoll-Räder
+    cls: 'small', name: 'Mini Cooper Wide Body', year: 1965, engine: 'i4', drive: 'Front-wheel drive', power: 128, mass: 700,
+    torque: 146, rpm: [1100, 9000], curve: [[0, 0.5], [0.3, 0.74], [0.55, 0.94], [0.78, 1], [1, 0.9]], inertia: 0.09,
+    gears: [3.0, 2.0, 1.48, 1.16, 0.94], final: 4.2, shift: 0.13, up: 8700, down: 5500, split: [1, 0], lsd: 1.4,
+    grip: 1.07, stab: 1, hood: [1.05, 0.5], man: [0.02, 0, 1], eye: [0.254, 1.02, -0.17], com: 0.36, front: 0.6, spring: [2.6, 2.4], damp: 0.66, roll: [7500, 9000], brake: 1500, bias: 0.62,
+    drag: 0.45, aero: 0.5, travel: [0.03, 0.11], colors: ['#0f5132', '#b3131b', '#1f4fa8', '#e2b714', '#e06a12', '#5d6670']
+  },
+  ibiza: { // Umbau: 1,8-l-Turbo mit großem Ladeluftkühler, Sperre, Breitbau (1,91 m), 15-Zoll-Räder
+    cls: 'small', name: 'Seat Ibiza Cupra Wide Body', year: 1999, engine: 't4', drive: 'Front-wheel drive', power: 185, mass: 1010,
+    torque: 235, rpm: [900, 7400], curve: [[0, 0.42], [0.28, 0.8], [0.48, 1], [0.78, 0.97], [1, 0.8]], inertia: 0.13,
+    gears: [3.1, 2.05, 1.5, 1.17, 0.94], final: 3.9, shift: 0.14, up: 7100, down: 4300, split: [1, 0], lsd: 1.4,
+    grip: 1.07, stab: 1, hood: [1.3, 0.6], man: [-0.02, 0.01, 1], eye: [0.329, 1.11, -0.22], com: 0.4, front: 0.61, spring: [2.5, 2.4], damp: 0.66, roll: [8500, 11000], brake: 2450, bias: 0.63,
+    drag: 0.55, aero: 0.65, travel: [0.03, 0.12], colors: ['#f2c200', '#c4121a', '#e9e8e2', '#1b57b8', '#16181b', '#2f9a4c']
+  },
+  trabant: { // Umbau: Zweitakter aufgebohrt mit Birne und Rennvergaser statt 26 PS, Vorderradantrieb mit Sperre, angeschraubte Backen (1,65 m); oben Koffer und Reserverad
+    cls: 'small', name: 'Trabant 601 Wide Body', year: 1974, engine: 'i4', drive: 'Front-wheel drive', power: 138, mass: 680,
+    torque: 136, rpm: [1300, 9000], curve: [[0, 0.42], [0.3, 0.66], [0.55, 0.92], [0.74, 1], [1, 0.84]], inertia: 0.09,
+    gears: [3.1, 2.1, 1.55, 1.22, 0.99], final: 4.3, shift: 0.12, up: 8700, down: 5600, split: [1, 0], lsd: 1.3,
+    grip: 1.1, stab: 1, hood: [0.98, 0.4], man: [-0.02, 0, 1], eye: [0.298, 1.05, -0.27], com: 0.38, front: 0.58, spring: [2.5, 2.4], damp: 0.66, roll: [6800, 9000], brake: 1500, bias: 0.62,
+    drag: 0.46, aero: 0.45, travel: [0.03, 0.11], colors: ['#86b9dc', '#a9c7a0', '#e8dcb8', '#c7571f', '#5d6f8c', '#b3141a']
+  },
+  f500: { // Umbau: 1,0-l-Motorrad-Vierzylinder im Heck statt 18 PS, Sperre, vernietete Backen (1,66 m), 13-Zoll-Räder
+    cls: 'small', name: 'Fiat 500 Wide Body', year: 1970, engine: 'i4', drive: 'Rear-wheel drive', power: 130, mass: 640,
+    torque: 121, rpm: [1200, 10200], curve: [[0, 0.5], [0.3, 0.78], [0.58, 0.95], [0.75, 1], [1, 0.86]], inertia: 0.09,
+    gears: [3.1, 2.1, 1.55, 1.22, 0.99], final: 4.75, shift: 0.12, up: 9900, down: 6300, split: [0, 1], lsd: 1.35,
+    grip: 1.082, stab: 1, mid: true, hood: [1.02, 0.4], man: [-0.02, 0, 1], eye: [0.2755, 1.02, -0.25], com: 0.36, front: 0.44, spring: [2.4, 2.5], damp: 0.66, roll: [8000, 6600], brake: 1450, bias: 0.58,
+    drag: 0.42, aero: 0.45, travel: [0.03, 0.11], colors: ['#efe9da', '#5d6166', '#8fc3cf', '#c4121a', '#f0c23a', '#2f6b46']
+  },
+  corsa: { // Umbau: 2,0-l-Sechzehnventiler statt 1,6-l-GSi, Sperre, Breitbau (1,84 m), 15-Zoll-Räder
+    cls: 'small', name: 'Opel Corsa A GSi Wide Body', year: 1990, engine: 'i4', drive: 'Front-wheel drive', power: 155, mass: 850,
+    torque: 200, rpm: [950, 7800], curve: [[0, 0.5], [0.3, 0.78], [0.55, 0.97], [0.76, 1], [1, 0.86]], inertia: 0.12,
+    gears: [3.05, 2.02, 1.48, 1.16, 0.94], final: 3.95, shift: 0.14, up: 7500, down: 4700, split: [1, 0], lsd: 1.4,
+    grip: 1.064, stab: 1, hood: [1.18, 0.56], man: [0, 0, 1], eye: [0.321, 1.05, -0.22], com: 0.38, front: 0.61, spring: [2.5, 2.4], damp: 0.66, roll: [8000, 10000], brake: 2000, bias: 0.63,
+    drag: 0.5, aero: 0.6, travel: [0.03, 0.11], colors: ['#0b8c94', '#eceae4', '#c4121a', '#f0c400', '#5a2a8c', '#16181b']
+  },
+  p205: { // Umbau: 1,9-l-Turbo, Sperre, Breitbau (1,93 m), 16-Zoll-Räder
+    cls: 'small', name: 'Peugeot 205 GTI Rally Wide Body', year: 1989, engine: 't4', drive: 'Front-wheel drive', power: 178, mass: 940,
+    torque: 232, rpm: [900, 7300], curve: [[0, 0.42], [0.28, 0.8], [0.48, 1], [0.78, 0.97], [1, 0.8]], inertia: 0.13,
+    gears: [3.1, 2.05, 1.5, 1.17, 0.94], final: 3.9, shift: 0.14, up: 7000, down: 4300, split: [1, 0], lsd: 1.4,
+    grip: 1.065, stab: 1, hood: [1.2, 0.5], man: [0, 0.03, 1], eye: [0.299, 1.03, -0.21], com: 0.39, front: 0.61, spring: [2.5, 2.4], damp: 0.66, roll: [8000, 10500], brake: 2250, bias: 0.63,
+    drag: 0.56, aero: 0.7, travel: [0.03, 0.12], colors: ['#eae8e1', '#2b2e35', '#1f4fa0', '#c4121a', '#f0c400', '#3b6b4a']
   },
   naftal: {
     cls: 'truck', name: 'Mercedes-Benz Actros "Naftal"', year: 2008, engine: 'd6', drive: 'Rear-wheel drive', power: 1180, mass: 7100,
@@ -317,7 +422,7 @@ export const SPECS = {
     cls: 'pubg', wear: 0.7, body: 'bus', name: 'PUBG Food Truck', year: 1992, engine: 'v8m', drive: 'Rear-wheel drive', power: 430, mass: 2600,
     torque: 710, rpm: [700, 5400], curve: [[0, 0.72], [0.3, 0.96], [0.5, 1], [0.8, 0.9], [1, 0.72]], inertia: 0.32,
     gears: [3.06, 1.85, 1.3, 1.0, 0.78], final: 4.1, shift: 0.24, up: 5000, down: 2900, split: [0, 1], lsd: 1.3,
-    grip: 1.25, stab: 0.9, hood: [2.0, 0.9], man: [0.18, 0.01, 0.98], eye: [0.5515, 1.98, 0.66], com: 0.62, front: 0.5, spring: [1.7, 1.8], damp: 0.62, roll: [5000, 5000], brake: 4300, bias: 0.6,
+    grip: 1.25, stab: 0.9, hood: [2.0, 0.9], man: [0.08, 0.01, 0.98], eye: [0.5515, 1.98, 0.76], com: 0.62, front: 0.5, spring: [1.7, 1.8], damp: 0.62, roll: [5000, 5000], brake: 4300, bias: 0.6,
     drag: 1.3, aero: 0.2, travel: [0.05, 0.16], yaw: 1.9, upright: 1, hull: [[-3.55, 3.0, 0.38, 1.25], [-3.55, 1.7, 1.2, 2.5, 0.95]], colors: ['#dcd8cd', '#d9b45c', '#cf8495', '#86a9bf', '#5d4a63', '#a63a2c']
   },
   couperb: { // PUBG Coupe RB = Volvo 1800 E von 1972, race-tuned: 2,0-l-Vierzylinder B20 mit Doppelvergasern und scharfer Nockenwelle, 205 statt 124 PS, breitere Reifen, Sperrdifferenzial
@@ -352,21 +457,21 @@ export const SPECS = {
     cls: 'pubg', wear: 0.35, name: 'PUBG Pony Coupe', year: 1974, engine: 't4', drive: 'Rear-wheel drive', power: 205, mass: 1130,
     torque: 275, rpm: [900, 6600], curve: [[0, 0.5], [0.3, 0.8], [0.5, 1], [0.8, 0.95], [1, 0.8]], inertia: 0.17,
     gears: [3.4, 2.05, 1.42, 1.05, 0.83], final: 3.8, shift: 0.18, up: 6350, down: 3700, split: [0, 1], lsd: 1.35,
-    grip: 1.1, stab: 0.8, hood: [1.5, 0.55], man: [-0.03, 0.01, 0.9], eye: [0.385, 0.96, -0.27], com: 0.4, front: 0.5, spring: [1.9, 2.0], damp: 0.62, roll: [9500, 7500], brake: 1750, bias: 0.6,
+    grip: 1.1, stab: 0.8, hood: [1.5, 0.55], man: [0, 0.035, 0.98], eye: [0.385, 1.025, -0.32], com: 0.4, front: 0.5, spring: [1.9, 2.0], damp: 0.62, roll: [9500, 7500], brake: 1750, bias: 0.6,
     drag: 0.42, aero: 0.3, travel: [0.05, 0.15], colors: ['#e9e8e2', '#b3281e', '#2c5a8a', '#d08a1e', '#2f4a3c', '#2a2c30']
   },
   porter: { // PUBG Porter = Fuso Canter T200 von 1975, race-tuned: 3,3-l-Diesel mit Turbolader auf 270 statt 90 PS, leere Pritsche, tiefer Schwerpunkt, Straßenreifen
     cls: 'pubg', wear: 0.6, body: 'bus', name: 'PUBG Porter', year: 1975, engine: 'd4', drive: 'Rear-wheel drive', power: 270, mass: 1650,
     torque: 540, rpm: [700, 4600], curve: [[0, 0.6], [0.3, 0.95], [0.5, 1], [0.8, 0.9], [1, 0.7]], inertia: 0.3,
     gears: [4.1, 2.5, 1.7, 1.25, 1.0], final: 3.6, shift: 0.22, up: 4300, down: 2500, split: [0, 1], lsd: 1.35,
-    grip: 1.21, stab: 0.9, hood: [2.2, 0.6], man: [0.14, 0.02, 0.98], eye: [0.438, 1.66, 1.04], com: 0.6, front: 0.52, spring: [1.9, 2], damp: 0.62, roll: [11000, 8000], brake: 2850, bias: 0.6,
+    grip: 1.21, stab: 0.9, hood: [2.2, 0.6], man: [0.06, 0.02, 0.98], eye: [0.438, 1.66, 1.12], com: 0.6, front: 0.52, spring: [1.9, 2], damp: 0.62, roll: [11000, 8000], brake: 2850, bias: 0.6,
     drag: 0.85, aero: 0.2, travel: [0.05, 0.16], yaw: 1.7, upright: 1, hull: [[-2.4, 2.22, 0.4, 1.1], [0.95, 2.1, 1.05, 1.92, 0.78]], colors: ['#d8d3c9', '#34557f', '#4a7b78', '#b08a35', '#8a2f27', '#505b42']
   },
   brdm: { // PUBG BRDM-2: Spähpanzer mit 5,5-l-V8 (GAZ-41); race-tuned: 850 statt 140 PS, 7000 → 6400 kg, breite Bremsen – fährt auf Augenhöhe mit den Autos der Klasse
     cls: 'pubg', wear: 0.9, matt: 1, name: 'PUBG BRDM-2', year: 1966, engine: 'v8m', drive: 'All-wheel drive', power: 850, mass: 6400,
     torque: 1750, rpm: [650, 4600], curve: [[0, 0.62], [0.28, 0.9], [0.5, 1], [0.8, 0.9], [1, 0.72]], inertia: 1.1,
     gears: [4.1, 2.6, 1.78, 1.3, 1.02], final: 4.0, shift: 0.22, up: 4350, down: 2500, split: [0.5, 0.5], lsd: 1.35,
-    loose: 0.87, grip: 1.14, stab: 1, man: [-0.02, 0.01, 0.98], eye: [0.3, 1.79, 1.53], com: 0.78, front: 0.52, spring: [1.6, 1.7], damp: 0.7, roll: [9000, 8000], brake: 11500, bias: 0.63,
+    loose: 0.87, grip: 1.14, stab: 1, man: [-0.02, -0.035, 0.98], eye: [0.3, 1.835, 1.53], com: 0.78, front: 0.52, spring: [1.6, 1.7], damp: 0.7, roll: [9000, 8000], brake: 11500, bias: 0.63,
     drag: 1.5, aero: 0.8, travel: [0.06, 0.18], clutch: 40, hand: 20000, wheel: 60, yaw: 2.4, upright: 1, hull: [[-2.55, 3.05, 0.6, 1.5], [-2.3, 2.1, 1.4, 2.05, 0.9]], colors: ['#4d553f', '#a08a5c', '#6b4a34', '#cfccbe', '#39505f', '#2c2e2d']
   },
   picobus: { // PUBG Pico Bus, race-tuned: elektrischer Kleinbus auf dem Fahrgestell des ID. Buzz, 360 PS an der Hinterachse, Begrenzer bei 185 km/h, Renndämpfer; ein Gang

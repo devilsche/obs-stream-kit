@@ -2,10 +2,10 @@
  * eigenen Werkstoff (Kunstleder, Karostoff, Teppich, Himmel, Chrom, Gummi), die Front die eckigen Scheinwerfer des 1310, dazu
  * Dachträger, Lüftungsschlitze, zweiter Außenspiegel, Gummimatten und Radkästen. cars.json: kit = diese Datei, parts = "dacia". */
 import * as B from './race_bus_parts.mjs';
-import { Kit, V, box, cyl, ball, torus, tube, skinOf, wells, seam, gauge, mirror } from './race_bus_parts.mjs';
+import { Kit, V, box, cyl, ball, torus, tube, skinOf, wells, seam, gauge, mirror, frame } from './race_bus_parts.mjs';
 import * as THREE from '../race/vendor/three.module.js';
 import { cast, occluder } from './race_ao.mjs';
-import { split, twinned } from './race_kit_split.mjs';
+import { split, twinned, pieces } from './race_kit_split.mjs';
 import * as P2 from './race_kit_paint.mjs';
 import { steelWheel, drum, replace } from './race_kit_wheels.mjs';
 const inside = (s, b) => [0, 1, 2].every((k) => s.lo[k] >= b[k] - 0.006 && s.hi[k] <= b[k + 3] + 0.006), sym = (s) => ({ lo: [Math.min(Math.abs(s.lo[0]), Math.abs(s.hi[0])), s.lo[1], s.lo[2]], hi: [Math.max(Math.abs(s.lo[0]), Math.abs(s.hi[0])), s.hi[1], s.hi[2]] });
@@ -104,6 +104,18 @@ function dacia(K, env) {
   // Außenspiegel: eckiges graues Gehäuse, Glas waagerecht darin, Halter dahinter
   for (const d of [1, -1]) { const n = V(-d * 0.33, 0.08, -0.94).normalize(), r = V(0, 1, 0).cross(n).normalize(), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(r, n.clone().cross(r), n)), M = new THREE.Matrix4().compose(V(d * 0.8015, 0.921, 0.4742), q, V(1, 1, 1)), sh = new THREE.Shape(), [w, h, c] = [0.058, 0.039, 0.012]; sh.moveTo(-w + c, -h).lineTo(w - c, -h).quadraticCurveTo(w, -h, w, -h + c).lineTo(w, h - c).quadraticCurveTo(w, h, w - c, h).lineTo(-w + c, h).quadraticCurveTo(-w, h, -w, h - c).lineTo(-w, -h + c).quadraticCurveTo(-w, -h, -w + c, -h);
     K.add('mirror', new THREE.ShapeGeometry(sh, 6), 0, M, 'mirror'); K.add('grau', box(0.14, 0.1, 0.066, 0.016, [10, 8, 8], (v) => { if (v.z < 0) { v.x *= 1 + v.z * 3; v.y *= 1 + v.z * 3; } }), 0, M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.037))); K.add('gummi', box(0.09, 0.03, 0.05, 0.01, [6, 6, 6]), [d * 0.735, 0.893, 0.538], [0, 0, d * 0.35]); }
+  // breiter Gummi hinter dem Scheibenrand: schließt den Spalt zwischen Scheibe, Säule und Dachkante
+  {
+    // die Scheibe ist ein geschlossener Körper ohne Rand: äußerste Punkte rund um die Mitte suchen
+    const c = V(), at = []; for (const g of env.body) if (g.role === 'glass') for (const s of pieces(g, env)) if (s.lo[0] < -0.45 && s.hi[0] > 0.45 && s.lo[2] > 0) for (const v of new Set(s.I)) at.push(V(g.P[v * 3], g.P[v * 3 + 1] - env.ground, g.P[v * 3 + 2] - env.mid));
+    const lo = at.reduce((a, p) => a.min(p), V(9, 9, 9)), hi = at.reduce((a, p) => a.max(p), V(-9, -9, -9)), v = V(0, hi.y - lo.y, lo.z - hi.z).normalize(), A = V(0, -v.z, v.y), L = [];
+    for (const p of at) c.addScaledVector(p, 1 / at.length);
+    // konvexe Hülle in der Scheibenebene, danach auf gleichmäßige Abstände verdichtet
+    const F = at.map((p) => ({ p, x: p.x, y: p.dot(v) })).sort((a, b) => a.x - b.x || a.y - b.y), half = (Q) => { const H = []; for (const q of Q) { while (H.length > 1 && (H.at(-1).x - H.at(-2).x) * (q.y - H.at(-2).y) - (H.at(-1).y - H.at(-2).y) * (q.x - H.at(-2).x) <= 0) H.pop(); H.push(q); } H.pop(); return H; }, H = [...half(F), ...half([...F].reverse())].map((q) => q.p);
+    H.forEach((p, i) => { const q = H[(i + 1) % H.length], m = Math.max(1, Math.round(p.distanceTo(q) / 0.025)); for (let k = 0; k < m; k++) L.push(p.clone().lerp(q, k / m)); });
+    const list = L.map((p, i) => { const b = L[(i + 1) % L.length].clone().sub(L[(i + L.length - 1) % L.length]).cross(A).normalize(); if (b.dot(p.clone().sub(c)) < 0) b.negate(); return { p, n: A, b, k: 1 }; });
+    for (const q of [1, -1]) frame(K, { c, A, list: list.map((e) => ({ ...e, n: A.clone().multiplyScalar(q) })) }, [[-0.004, -0.006 * q], [0.012, -0.01 * q], [0.022, -0.018 * q], [0.03, -0.03 * q]], 'gummi');
+  }
   mirror(K, [0.0125, 1.2432, 0.2478], [0.26, -0.18, -0.95], 0.142, 0.047, null, 0.008);
   // C-Säule: dunkler Streifen am Ende des Fensters, liegt auf dem Blech
   const lk = [...env.body.filter((g) => g.role === 'paint').map((g) => ({ P: g.P, I: g.I, o: [0, -env.ground, -env.mid] })), ...(K.parts.get('lack|paint') || []).map((g) => ({ P: g.attributes.position.array, I: g.index ? g.index.array : Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i), o: [0, 0, 0] }))], haut = occluder(lk); for (const d of [1, -1]) { const N = 22, M = 6, P = [], I = []; let last = 0.6; for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) { const t = i / N, y = 1.285 - t * 0.33, z = -0.965 - t * 0.15 - t * t * 0.045 - j / M * 0.07, e = i === 0 || i === N || j === 0 || j === M, h = 1 - cast(haut, d, y, z, -d, 1e-6, 1e-6, 0.6); if (h > 0.5) last = h; P.push(d * (last + (e ? 0.0005 : 0.005)), y, z); } for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = i * (M + 1) + j; I.push(...(d > 0 ? [a, a + M + 1, a + 1, a + 1, a + M + 1, a + M + 2] : [a, a + 1, a + M + 1, a + 1, a + M + 2, a + M + 1])); } K.add('grau2', P2raw(P, I)); 

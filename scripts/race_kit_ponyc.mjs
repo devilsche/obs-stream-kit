@@ -3,7 +3,7 @@
 // Lamellen und einen offenen Motorraum. cars.json: kit = diese Datei, parts = "ponyc". Maße in Autoachsen (+x links, +z vorn, Boden 0).
 import * as B from './race_bus_parts.mjs';
 import { cast } from './race_ao.mjs';
-import { split } from './race_kit_split.mjs';
+import { split, pieces } from './race_kit_split.mjs';
 import { replace, steelWheel, drum } from './race_kit_wheels.mjs';
 import { slash, bend, smooth, turned, letters, sheet as grid } from './race_kit_shape.mjs';
 const { Kit, raw, box, ball, lerp, skinOf } = B;
@@ -73,6 +73,10 @@ function ponyc(K, env) {
   Object.assign(K.mats, { pane: [null, '#1b2226', 0, 0.06], rand: [null, '#0b0c0d', 0, 0.35], deck: ['carpet', '#24282a'], leiste: [null, '#141617', 0.05, 0.6],
     lack: [null, '#ffffff', 0.3, 0.4], keil: [null, '#131415', 0.05, 0.5], matt: [null, '#08090a', 0, 0.85], gitter: [null, '#1a1b1c', 0.3, 0.45], ring: [null, '#6d6f70', 0.8, 0.35], schrift: [null, '#c9c9c4', 0.3, 0.4], linse: [null, '#e6ecef', 0, 0.08], orange: [null, '#b8581a', 0, 0.3], rot: [null, '#8f1512', 0, 0.22], dach: [null, '#22364f', 0.1, 0.09], schild: [null, '#d3d1c8', 0, 0.5], zeichen: [null, '#17181a', 0, 0.6] });
   bend(env, (x, y, z) => (Math.abs(x) > 0.765 && z > 0.28 && z < 0.54 && y < 0.92 ? null : [0, up(y) - y, 0]), (g) => g.role !== 'mirror' && !/\|(seat|rad|haube|hebel|spiegel|dash)/.test(g.full) && !/phong(8|15)SG1.*\|(seat|dash)/.test(g.full));
+  // Rahmen der kleinen Klappfenster (nur beim DeLorean) weg: die Seitenscheibe wirkt beim Pony wie aus einem Stück
+  split(K, env, (g) => /phong7SG1/.test(g.full), ({ lo, hi }) => (Math.min(Math.abs(lo[0]), Math.abs(hi[0])) > 0.7 && hi[1] < 1.04 && lo[1] > 0.79 && lo[2] > -0.5 && hi[2] < 0.22 ? false : null));
+  // die kleine Scheibe wächst bis an den Rand der großen, wo der Rahmen saß
+  for (const g of env.body) if (/phong10SG1/.test(g.full)) for (const s of pieces(g, env)) if (Math.min(Math.abs(s.lo[0]), Math.abs(s.hi[0])) > 0.7 && s.hi[1] < 1.02 && s.lo[2] > -0.5 && s.hi[2] < 0.2) for (const v of new Set(s.I)) { const y = g.P[v * 3 + 1] - env.ground, z = g.P[v * 3 + 2] - env.mid, y2 = 0.795 + (y - s.lo[1]) / (s.hi[1] - s.lo[1]) * 0.236, z2 = -0.483 + (z - s.lo[2]) / (s.hi[2] - s.lo[2]) * 0.685; g.P[v * 3] -= Math.sign(g.P[v * 3]) * (y2 - y) * 0.52; g.P[v * 3 + 1] = y2 + env.ground; g.P[v * 3 + 2] = z2 + env.mid; }
   K.add('leiste', box(0.01, 0.115, 0.007, 0.003, [4, 4, 4]), [0.018, 1.112, 0.158], [0.12, 0, 0]);   // Halter des Innenspiegels bis zur höheren Scheibe
   front(K, env); rear(K, env); split(K, env, (g) => /phong4SG1/.test(g.full), ({ lo, hi }) => (lo[1] > up(1.13) && hi[0] < 0.49 && lo[0] > -0.49 ? 'dach' : null));
   for (const k of ['FL', 'FR', 'RL', 'RR']) replace(env, k, (T, H, { x, y, z, side: s }) => { Object.assign(T.mats, { felge: [null, '#8f9191', 0.75, 0.36], nabe: [null, '#6f7171', 0.8, 0.34], zink: [null, '#3c3d3e', 0.6, 0.45] }); const { w, r } = env.wheels[k], o = { R: r, rim: 0.186, w: w - 0.002, dish: 0.03, holes: 12, nuts: 6, cap: 0, hub: 0.085, blocks: 0, grooves: 4 };

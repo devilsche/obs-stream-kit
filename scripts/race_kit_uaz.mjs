@@ -69,6 +69,7 @@ function uaz(K, env) {
   const ax = (t, dx = 0, dy = 0) => [0.43 + dx, 1.337 - 0.519 * t + dy, 0.308 + 0.855 * t], neig = [-Math.PI / 2 + Math.atan2(0.519, 0.855) + Math.PI, 0, 0];
   K.add('schwarz', cyl(0.03, 0.034, 0.2, 40), ax(0.15), neig); K.add('stahl', cyl(0.019, 0.019, 0.5, 28), ax(0.33), neig); K.add('stahl', torus(0.0345, 0.003, 8, 40), ax(0.235), [Math.atan2(0.519, 0.855), 0, 0]);
   K.add('stahl', tube([ax(0.09, 0.025), ax(0.085, 0.07, 0.004), ax(0.075, 0.105, 0.012)], 0.0042, 20, 10)); K.add('bakelit', ball(0.0085, 18), ax(0.075, 0.107, 0.012));
+  K.add('schwarz', tube([[0, 1.8, 0.305], [0, 1.86, 0.312], [0, 1.925, 0.312]], 0.0085, 14, 12));   // längerer Stiel: der Innenspiegel hängt tiefer (cars.json: move)
   // Sonnenblenden, hochgeklappt unter dem Verdeck
   for (const s of [1, -1]) { K.add('leder', box(0.38, 0.016, 0.12, 0.007, [8, 4, 8]), [s * 0.42, 1.895, 0.27], [0.1, 0, 0]); K.add('stahl', cyl(0.004, 0.004, 0.42, 12), [s * 0.42, 1.89, 0.335], [0, 0, Math.PI / 2]); }
   // Uhren: Tacho und Drehzahlmesser links und rechts der Säule, vier kleine daneben auf einer Platte

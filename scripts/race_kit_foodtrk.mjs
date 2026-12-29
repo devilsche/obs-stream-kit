@@ -93,7 +93,7 @@ export async function build(name, env) {
   const c = [0.5515, 1.55, 1.3135], a = [0, 0.72, -0.694], w = helm(K, c, a, 0.2, { rim: 'kranz', metal: 'schwarz', spokes: [[-0.32, 0.036], [Math.PI + 0.32, 0.036]], hub: 0.042, pad: [0.13, 0.085], horn: 'black', drop: 0.055 }), at = (d) => c.map((v, k) => v + [w.ax.x, w.ax.y, w.ax.z][k] * d);
   K.add('schwarz', tube([at(-0.065), at(-0.14), at(-0.23)], 0.03, 8, 24)); K.add('chrome', torus(0.031, 0.0025, 8, 32), 0, w.M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.085)));
   // Innenspiegel, Sonnenblenden, Innenleuchte
-  mirror(K, [0, 2.03, 1.77], [0.24, -0.16, -0.95], 0.235, 0.07, 'black', 0.02, 0.024); K.add('chrome', tube([[0, 2.04, 1.79], [0, 2.13, 1.83], [0, 2.2, 1.84]], 0.006, 10, 10));
+  mirror(K, [0, 2.03, 1.77], [0.24, -0.16, -0.95], 0.235, 0.07, 'black', 0.02, 0.024); K.add('black', tube([[0, 2.03, 1.79], [0, 2.09, 1.8], [0, 2.15, 1.815], [0, 2.2, 1.85]], 0.0085, 20, 12)); K.add('black', box(0.06, 0.085, 0.02, 0.008, [6, 6, 4]), [0, 2.2, 1.838], [-0.18, 0, 0]);   // Fuß am Mittelpfosten
   for (const sd of [-1, 1]) { K.add('blende', box(0.56, 0.17, 0.022, 0.01, [10, 6, 4]), [sd * 0.44, 2.235, 1.73], [1.05, 0, 0]); K.add('chrome', tube([[sd * 0.75, 2.285, 1.79], [sd * 0.44, 2.29, 1.795], [sd * 0.13, 2.285, 1.79]], 0.0045, 12, 8)); }
   K.add('white', box(0.2, 0.026, 0.1, 0.01, [4, 4, 4]), [0, 2.572, 1.15]);
   // Rückwand: Sicken, Feuerlöscher, Verbandkasten, Haken; Gurte an den Türsäulen

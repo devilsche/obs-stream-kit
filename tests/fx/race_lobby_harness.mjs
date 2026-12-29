@@ -1,5 +1,9 @@
 /* Prüft race/js/lobby.js ohne Browser (Aufruf durch test_race_lobby_js.py): Fantasie-DOM, Fantasie-WebSocket, leeres Rennen.
  * Ausgabe: eine JSON-Zeile je Fall. */
+import { register } from 'node:module';
+// wie die importmap in race/index.html: 'three' liegt in race/vendor (lobby.js lädt über podium.js auch cars.js)
+const vendor = new URL('../../race/vendor/', import.meta.url).href;
+register('data:text/javascript,' + encodeURIComponent(`export const resolve = (s, c, n) => s === 'three' ? { url: '${vendor}three.module.js', shortCircuit: true } : s.startsWith('three/addons/') ? { url: '${vendor}addons/' + s.slice(13), shortCircuit: true } : n(s, c)`));
 class Node { constructor(tag) { this.tag = tag; this.kids = []; this.dataset = {}; this.hidden = false; this.textContent = ''; this.value = ''; this.open = false; this.classList = { toggle() {}, add() {}, remove() {} }; }
   append(...k) { this.kids.push(...k); } replaceChildren(...k) { this.kids = k; } add(o) { this.kids.push(o); } get options() { return this.kids; } setAttribute(k, v) { this['@' + k] = v; } removeAttribute(k) { delete this['@' + k]; } addEventListener() {} querySelector() { return new Node('x'); }
   showModal() { this.open = true; } close() { this.open = false; } focus() {} }

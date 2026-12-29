@@ -9,7 +9,7 @@ import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join(ROOT, "race", "net.json")
-CLASSES = ("classic", "muscle", "sport", "super", "tuning", "bus", "truck", "pubg")
+CLASSES = ("classic", "muscle", "sport", "super", "tuning", "small", "bus", "truck", "pubg")
 CELL = 24.0
 
 
