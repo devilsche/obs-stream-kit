@@ -25,6 +25,7 @@ Testserver lässt ohne Anmeldung fahren.
 | `/s/<token>/api/race/gp` | Streamer.bot | Chatbefehl |
 | `/s/<token>/effects/race-live.html` | OBS | Übertragung „Race live“ |
 | `/s/<token>/api/race/live` | die Übertragung | offener Raum, Link und Ticket der Rolle „view“ |
+| `/s/<token>/api/race/phase` | Streamer.bot | nur die Phase: `none`, `lobby`, `load`, `countdown`, `race`, `done` |
 
 Beide Seiten tragen `<base href="/race/a/">`: alle Pfade im Spiel bleiben relativ (Importmap, Worklet, wasm, Modelle), und jeder Raum benutzt
 denselben Zwischenspeicher. Läuft die Anwendung unter einem Präfix (`SCRIPT_NAME`), wandern alle Adressen mit; nur die nginx-Pfade und das
@@ -82,7 +83,12 @@ ersten drei auf der Zielgeraden (9 s) → Ergebnis → Ausblenden.
 | `side` | `left`, `right` | Seite der Tafeln |
 | `gfx` | `low`, `mid`, `high` | Grafik; bei zu wenig Bildern sinkt die Auflösung von selbst |
 | `cam` | `auto`, `leader`, `host` | engster Zweikampf, Führender oder der Streamer |
+| `view` | `tv`, `film`, `top` | Fernsehkameras, Drohne schräg von oben oder senkrecht von oben |
+| `pip` | `0`, `1` | Loch oben links (24, 24, 640×360) für das verkleinerte Spiel, Rangliste darunter |
 | `sound`, `volume` | `0`/`1`, `0`–`1` | Ton, Standard aus |
+
+Spiel verkleinern: Streamer.bot fragt nach `!gp open`/`!gp start` die Phase ab (`/s/<token>/api/race/phase`) und schaltet in OBS die Move-Filter
+„Race - start“ (ab `countdown`) und „Race - end“ (nach Siegerehrung und Ergebnis oder wenn der Raum zu ist).
 
 - `race/js/live.js` (Verbindung, Tafeln), `live-model.js` (Stand, Abstände), `race/stage.html` + `stage.js` (3D in einem Rahmen, der nach dem
   Schließen des Raums und nach fünf Rennen verworfen wird), `director.js` (Kamerastandorte und Schnitt).

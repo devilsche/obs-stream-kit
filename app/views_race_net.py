@@ -16,6 +16,7 @@ Anmeldung und Räume
   GET  /race/net/room            Stand des eigenen Raums;  POST {cmd: open|start|close, cls, laps, track} – nur Streamer mit Freischaltung
   GET  /s/<token>/api/race/gp?role=%role%&q=%rawInput%&id=%userId%&user=%user%&sub=%isSubscribed%&tier=%subscriptionTier%      Chatbefehl !gp über Streamer.bot, Antwort {ok, say, url}
   GET  /s/<token>/api/race/live  Übertragung für OBS (effects/race-live.html): {ok, open}, bei offenem Raum dazu Ticket der Rolle „view“
+  GET  /s/<token>/api/race/phase Nur die Phase für Streamer.bot: {ok, phase} = none | lobby | load | countdown | race | done (OBS verkleinert danach das Spiel)
 
 Coins und Garage (race_srv/shop.py)
   GET  /race/<code>/shop         Guthaben und Preise des angemeldeten Zuschauers;  POST {car} kauft
@@ -343,6 +344,19 @@ def live(token):
         return _json({"ok": True, "open": False})
     t = auth.make_ticket(g.tenant_id, r["code"], {"id": "view"}, "view", [])
     return _json({"ok": True, "open": True, "code": r["code"], "url": _url(r["code"]), "ticket": t, "ws": request.script_root + "/race-ws/" + r["code"]})
+
+
+@bp_race_net.route("/s/<token>/api/race/phase")
+def phase(token):
+    """Fragt Streamer.bot im Sekundentakt, solange ein Raum offen ist; ohne Ticket und Teilnehmer."""
+    if g.tenant_id is None:
+        abort(404)
+    if not _allowed(g.tenant_id):
+        abort(403)
+    now = auth.call("status", tenant=g.tenant_id)
+    if not now.get("ok") and now.get("error") != "no room open":
+        return _json({"ok": False, "phase": ""})      # Dienst gerade nicht da: nicht mit „kein Raum“ verwechseln
+    return _json({"ok": True, "phase": now["room"]["phase"] if now.get("ok") else "none"})
 
 
 # ---- Bestenliste ----

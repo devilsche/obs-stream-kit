@@ -1,6 +1,7 @@
 /* Race – Übertragung für OBS (effects/race-live.html): fragt, ob ein Raum offen ist, sieht als „view“ zu und schaltet die Anzeigen.
  *   kein Raum → unsichtbar, nichts geladen · Raum offen → Lobby · Rennen → 3D-Bild mit Rangliste, Fahrer, Karte · Ziel → Siegerehrung → Ergebnis, danach ausgeblendet
- * Adresse: mode=full|panel (panel = ohne 3D) · side=left|right · gfx=low|mid|high · cam=auto|leader|host · view=tv|top · sound=0|1 · volume=0..1
+ * Adresse: mode=full|panel (panel = ohne 3D) · side=left|right · gfx=low|mid|high · cam=auto|leader|host · view=tv|top|film · sound=0|1 · volume=0..1
+ *          pip=1: oben links bleibt ein Loch von 640×360 für das verkleinerte Spiel (OBS schiebt es dorthin), Lobby und Rangliste rücken darunter
  *
  * Das 3D-Bild (stage.html) läuft in einem Rahmen: er entsteht, wenn ein Raum da ist, und wird danach weggeworfen. So gibt der Browser
  * Grafikspeicher, Physik und Modelle sicher frei, auch nach Stunden. Fällt das 3D aus, laufen die Anzeigen ohne Bild weiter.
@@ -12,18 +13,18 @@ import { SPECS } from './specs.js';
 import { createModel } from './live-model.js';
 import { card, winners, LENGTH } from './podium.js';
 
-const FULL = P.get('mode') !== 'panel', POLL = 4000, RESULTS = 14000, LAST = 3500, FRESH = 5, CLASS = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', tuning: 'Tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG' }, STATUS = { dnf: 'Did not finish', invalid: 'Not counted' };
-const API = (window.__SERVE_BASE__ || '/') + 'api/race/live', live = $('live'), later = new Set(); let T = build(), M = createModel(T);
+const FULL = P.get('mode') !== 'panel', POLL = 4000, RESULTS = 14000, LAST = 3500, FRESH = 5, CLASS = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG' }, STATUS = { dnf: 'Did not finish', invalid: 'Not counted' };
+const PIP = P.get('pip') === '1', API = (window.__SERVE_BASE__ || '/') + 'api/race/live', live = $('live'), later = new Set(); let T = build(), M = createModel(T);
 const after = (ms, f) => { const t = setTimeout(() => { later.delete(t); f(); }, ms); later.add(t); return t; }, quiet = () => { later.forEach(clearTimeout); later.clear(); };
 let net = null, code = '', url = '', room = null, race = null, startAt = null, view = 'off', shown = null, over = '', gone = null, linkAt = 0, dents = [];
-live.dataset.mode = FULL ? 'full' : 'panel'; live.dataset.side = P.get('side') === 'right' ? 'right' : 'left';
+live.dataset.mode = FULL ? 'full' : 'panel'; live.dataset.side = P.get('side') === 'right' ? 'right' : 'left'; live.dataset.pip = PIP ? 'on' : 'off';
 const put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; }, laps = (n) => n + (n === 1 ? ' lap' : ' laps'), carName = (id) => SPECS[id]?.name || id || '';
 const show = (v) => { if (v === view) return; view = v; live.dataset.view = v; }, pic = (on) => { live.dataset.pic = on ? 'on' : 'off'; };
 
 /* ---------- 3D-Bild ---------- */
 const stage = { fr: null, api: null, on: false, races: 0, fails: 0, want: null };
 function openStage() {
-  if (!FULL || stage.fr || stage.fails > 2) return; const q = new URLSearchParams({ gfx: P.get('gfx') || 'mid', sound: P.get('sound') || '0', volume: String((+P.get('volume') || 0.5) * (typeof window.__SOUND_LEVEL__ === 'number' ? window.__SOUND_LEVEL__ : 1)), cam: P.get('cam') || 'auto', view: P.get('view') || 'tv', track: T.id }); if (P.has('manual')) q.set('manual', '1');
+  if (!FULL || stage.fr || stage.fails > 2) return; const q = new URLSearchParams({ gfx: P.get('gfx') || 'mid', sound: P.get('sound') || '0', volume: String((+P.get('volume') || 0.5) * (typeof window.__SOUND_LEVEL__ === 'number' ? window.__SOUND_LEVEL__ : 1)), cam: P.get('cam') || 'auto', view: P.get('view') || 'tv', side: PIP ? '0.1' : '0', track: T.id }); if (P.has('manual')) q.set('manual', '1');
   const fr = stage.fr = el('iframe', { title: 'Race picture', tabIndex: -1, src: new URL('../stage.html?' + q, import.meta.url).href }); $('scene').append(fr); stage.races = 0;
   fr.onload = async () => {
     try { const api = fr.contentWindow.__stage; if (!api) throw new Error('stage did not start'); await Promise.race([api.ready, new Promise((_, no) => setTimeout(() => no(new Error('stage timed out')), 90000))]); if (stage.fr !== fr) return; stage.api = api; api.onshot((s) => { shown = s; driver(); }); if (room) api.warm(room.settings.cls); api.onlost(() => broken('graphics context lost')); startStage(); }

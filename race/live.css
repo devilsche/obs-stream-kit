@@ -1,5 +1,5 @@
 /* Race – Anzeigen der OBS-Übertragung (effects/race-live.html), 1920x1080. Farben nur über die Theme-Tokens des Tenants.
-   Zustände stehen am <main>: data-view = off | lobby | race | podium | results, data-pic = on (3D-Bild da) | off, data-mode = full | panel, data-side = left | right */
+   Zustände stehen am <main>: data-view = off | lobby | race | podium | results, data-pic = on (3D-Bild da) | off, data-mode = full | panel, data-side = left | right, data-pip = on (Loch für das verkleinerte Spiel) | off */
 @font-face { font-family: "DM Sans"; src: url("assets/dm-sans.woff2") format("woff2"); font-weight: 100 1000; font-display: swap; }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
@@ -71,5 +71,14 @@ ol { list-style: none; }
 .results thead th { font-size: 18px; font-weight: 600; color: var(--theme-text-dim, #8a7d99); } .results tbody tr { border-top: 1px solid var(--theme-border, rgba(94, 42, 121, .6)); font-size: 23px; }
 .results tbody th { font-weight: 700; max-width: 380px; overflow: hidden; text-overflow: ellipsis; } .results tbody th small { margin-left: 10px; font-size: 17px; font-weight: 550; color: var(--theme-text-dim, #8a7d99); } .results td:nth-child(3) { font-size: 20px; }
 .results tbody tr:first-child td:first-child { color: var(--theme-accent, #f2b705); font-weight: 800; }
+
+/* Spiel als kleines Bild oben links (24, 24, 640×360, wie die Move-Filter „Race - start“ in OBS): Loch im 3D-Bild, Anzeigen darunter */
+.pip { position: absolute; top: 21px; left: 21px; width: 646px; height: 366px; border: 3px solid var(--theme-accent, #f2b705); border-radius: 3px; box-shadow: 0 0 14px rgba(0, 0, 0, .5); clip-path: polygon(evenodd, -20px -20px, 666px -20px, 666px 386px, -20px 386px, -20px -20px, 3px 3px, 643px 3px, 643px 363px, 3px 363px, 3px 3px); opacity: 0; visibility: hidden; transition: opacity 1.1s ease, visibility 0s 1.1s; }
+.live[data-pip="on"][data-pic="on"]:is([data-view="race"], [data-view="podium"], [data-view="results"]) .pip { opacity: 1; visibility: visible; transition: opacity 1.1s ease; }
+.live[data-pip="on"] .scene { clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, 24px 24px, 664px 24px, 664px 384px, 24px 384px, 24px 24px); }
+.live[data-pip="on"] .board { top: 408px; left: 24px; right: auto; }
+.live[data-pip="on"] .driver { left: 420px; right: auto; min-width: 480px; } .live[data-pip="on"] .flash { left: 420px; right: auto; bottom: 150px; }
+.live[data-pip="on"] .map { left: auto; right: 48px; }
+.live[data-pip="on"] .lights { left: 1292px; } .live[data-pip="on"] .results { left: auto; right: 48px; top: 408px; min-width: 0; max-height: 640px; transform: none; }
 
 @media (prefers-reduced-motion: reduce) { .live *, .live { transition-duration: .01s !important; } }

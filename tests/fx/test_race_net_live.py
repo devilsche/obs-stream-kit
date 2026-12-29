@@ -239,6 +239,19 @@ def test_chat_answers(monkeypatch):
     assert chat.seat("leave", 1, url, me)["offline"] and not chat.seat("join", 1, url, None)["ok"]
 
 
+def test_phase_endpoint_for_streamerbot(client, monkeypatch):  # noqa: F811
+    from flask import g
+    from app import views_race_net as v
+    client.application.before_request(lambda: setattr(g, "tenant_id", 7))
+    monkeypatch.setattr(v, "_allowed", lambda tid: False)
+    assert client.get("/s/tok/api/race/phase").status_code == 403
+    monkeypatch.setattr(v, "_allowed", lambda tid: True)
+    for answer, want in (({"ok": False, "error": "no room open"}, {"ok": True, "phase": "none"}), ({"ok": False, "error": "race service offline"}, {"ok": False, "phase": ""}),
+                         ({"ok": True, "room": {"code": "ABCDEF", "phase": "race"}}, {"ok": True, "phase": "race"})):
+        monkeypatch.setattr(auth, "call", lambda cmd, **k: answer)
+        assert client.get("/s/tok/api/race/phase").json == want
+
+
 def test_live_endpoint_gives_a_view_ticket(client, monkeypatch):  # noqa: F811
     from flask import g
     from app import views_race_net as v
@@ -268,7 +281,7 @@ def test_source_is_in_the_catalogue_and_needs_the_beta():
     from overlay_app.overlay_catalog import EFFECT_META, list_dir_sources
     e = {x["key"]: x for x in list_dir_sources(".", "effects", switches_map=EFFECT_META)}["race-live"]
     assert e["domain"] == "race" and e["feature"] == "race-beta" and features.source_feature("race-live.html") == "race-beta"
-    assert {s["key"] for s in e["switches"]} == {"mode", "side", "gfx", "cam", "view", "sound", "volume"}
+    assert {s["key"] for s in e["switches"]} == {"mode", "side", "gfx", "cam", "view", "pip", "sound", "volume"}
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")

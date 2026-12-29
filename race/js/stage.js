@@ -3,7 +3,7 @@
  *   __stage.ready                     Promise, erfüllt nach dem Laden der Strecke
  *   .begin(race, { now, startAt, rows, host })   Rennen laden und zeigen; now() = Server-Uhr, startAt() = Startzeit | null, rows() = Stand (live-model.js)
  *   .states(ts, liste) · .own(liste) · .dent(m) · .lap(m) · .podium(liste) (Siegerehrung, bis end()) · .end() · .free() · .onshot(f)   f({ slot, kind }) bei jedem Schnitt · .onlost(f)
- * Adresse: gfx=low|mid|high, sound=0|1, volume=0..1, cam=auto|leader|host, view=tv|top, track=<id> (eine Bühne kennt nur ihre Strecke; live.js baut für eine andere eine neue) */
+ * Adresse: gfx=low|mid|high, sound=0|1, volume=0..1, cam=auto|leader|host, view=tv|top|film, side=0..0.3 (film: Auto rückt nach rechts), track=<id> (eine Bühne kennt nur ihre Strecke; live.js baut für eine andere eine neue) */
 import * as THREE from 'three';
 import initJolt from '../vendor/jolt-physics.wasm.js';
 import { $, P, bus } from './core.js';
@@ -41,7 +41,7 @@ const script = (src) => new Promise((ok, no) => { const s = document.createEleme
 const ready = (async () => {
   if (loud) for (const f of ['car-race-sound', 'car-engine-audio', 'car-drive-sounds']) await script(`js/${f}.js`).catch(() => console.warn('Klang fehlt:', f));
   const scan = GA.scan(); W = createPhysics(await initJolt({ locateFile: (f) => 'vendor/' + f }), T); world = await createWorld(R, T, ideal(T, SPECS.sf90), { ...Q, px: 1 });
-  post = createPost(R, { ...Q, blur: 0.55 }); fx = createFx(world.scene, T); debris = createDebris(world.scene, T); race = createRace({ T, W, world, fx, debris, R }); tags = createTags(T); D = createDirector({ T, scene: world.scene, cam, mode: P.get('cam') || 'auto', view: P.get('view') || 'tv' });
+  post = createPost(R, { ...Q, blur: 0.55 }); fx = createFx(world.scene, T); debris = createDebris(world.scene, T); race = createRace({ T, W, world, fx, debris, R }); tags = createTags(T); D = createDirector({ T, scene: world.scene, cam, mode: P.get('cam') || 'auto', view: P.get('view') || 'tv', side: Math.min(0.3, Math.max(0, +P.get('side') || 0)) });
   if (!await scan) throw new Error('no vehicles found'); size(); if (!manual) requestAnimationFrame(frame);
 })();
 ready.catch((e) => console.error('Übertragung:', e));
@@ -98,7 +98,7 @@ function tick(dt) {
   // Detailstufe nach Größe im Bild statt nach Entfernung: die Streckenkameras zoomen stark
   for (const c of cars) { const p = c.model.root.position; eye.position.copy(cam.position).sub(p).multiplyScalar(Math.min(1, o.zoom)).add(p); c.model.pose(c.v, c, eye, o.kind === 'hood' && c === o.car, dt); if (p.distanceTo(eye.position) < 90) fx.car(c, c.v, dt, c.id + '_'); }
   cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); world.update(dt, cam, o.focus); if (world.show) post.storm(world.show(dt, { cars, me: o.car, clock: race.clock, net: true, storm: !pod }), dt); post.eye(world.eye()); R.info.reset(); const by = (c) => c.model.root.position.distanceToSquared(o.car.model.root.position);
-  post.render(world.scene, cam, [...cars].sort((a, b) => by(a) - by(b)).map((c) => c.model), dt, 0); tags.draw(cars, o.car, cam, !['grid', 'lights', 'podium'].includes(o.kind), o.kind === 'top'); sound(() => { audio.cars(cars, o.car, cam, dt, false); audio.show(world.show, cam, o.car, dt); audio.quiet(); });
+  post.render(world.scene, cam, [...cars].sort((a, b) => by(a) - by(b)).map((c) => c.model), dt, 0); tags.draw(cars, o.car, cam, !['grid', 'lights', 'podium'].includes(o.kind), o.kind === 'top' || o.kind === 'film'); sound(() => { audio.cars(cars, o.car, cam, dt, false); audio.show(world.show, cam, o.car, dt); audio.quiet(); });
 }
 
 window.__stage = {

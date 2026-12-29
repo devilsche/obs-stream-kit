@@ -1,6 +1,8 @@
 /* Race – Regie der OBS-Übertragung: Kameras an der Strecke, Verfolger, Fahrt vor dem Auto, Hubschrauber, Haube; wer gezeigt wird und wie lange.
  *   const D = createDirector({ T, scene, cam, mode })     mode = auto (engster Zweikampf) | leader | host
  *   view = tv (alle Kameras) | top (immer senkrecht von oben, Karte steht fest, im Tunnel hilft der Verfolger aus)
+ *        | film (immer schräg von oben: Drohne, die langsam um das Auto schwenkt; im Tunnel ebenfalls der Verfolger)
+ *   side = Anteil der Bildbreite, um den das Auto aus der Mitte nach rechts rückt, wenn oben links das Spielfenster liegt (nur film)
  *     D.start(autos)                 neues Rennen, autos = Autos der Physik mit slot, model, v, loc
  *     D.update(dt, clock, rows, host) → { car, focus: Vector3, cut, near }     stellt cam; rows = live-model.js rows(), host = uid des Streamers
  *     D.sites                        geprüfte Streckenkameras · D.shot · D.force(art, platz) für Prüfläufe
@@ -43,11 +45,11 @@ export function findSites(T, scene) {
   }
   // Ziel: Kamera hinter der Linie, sieht das Feld die Gerade herunterkommen
   const f = Math.round(9 / T.ds), q = -(T.rail(f, -1) - 0.3); T.point(f, q, P); const finish = { i: f, sd: -1, pos: [P[0], T.surf(f, q) + 2.6, P[2]], a: 330, b: 70, s: f * T.ds, finish: true };
-  return { list: out.sort((a, b) => a.s - b.s), finish };
+  return { list: out.sort((a, b) => a.s - b.s), finish, tree };
 }
 
-export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', aspect = 16 / 9 }) {
-  const { list: sites, finish } = findSites(T, scene), wrap = (d) => d - T.length * Math.round(d / T.length), P = [0, 0, 0], L = {};
+export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', side: shift = 0, aspect = 16 / 9 }) {
+  const { list: sites, finish, tree } = findSites(T, scene), wrap = (d) => d - T.length * Math.round(d / T.length), P = [0, 0, 0], L = {};
   const at = V3(), aim = V3(), pos = V3(), dir = V3(), tmp = V3(), tmp2 = V3(), focus = V3(), Y = new THREE.Vector3(0, 1, 0); let cars = [], shot = null, age = 0, fov = 40, snap = true, last = [], lastSite = null, forced = null, pair = null, grid = 0, ended = 0, air = {};
   const roof = (s) => { if (!T.tunnel) return false; const a = T.tunnel.a * T.ds, b = T.tunnel.b * T.ds; return s > a - 130 && s < b + 60; };   // hier kann kein Hubschrauber folgen
   const bySlot = (s) => cars.find((c) => c.slot === s) || null;
@@ -95,9 +97,38 @@ export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', aspe
     cam.up.set(0, 0, 1); cam.position.set(W.x, W.y + high, W.z); cam.lookAt(W); cam.fov = fov = 40; cam.updateProjectionMatrix(); snap = false; focus.copy(W); return { c, cut, done: true };
   }
 
+  /* ---------- Film: schräg von oben ---------- */
+  // Winkel gegen die Fahrtrichtung (0 = Kamera hinter dem Auto, 180 = davor), Höhenwinkel, Abstand, Schwenk in Grad je Sekunde, Brennweite
+  const FILM = [{ az: 22, el: 20, d: 17, pan: -4, fov: 40 }, { az: 142, el: 22, d: 20, pan: 3.5, fov: 36 }, { az: -52, el: 25, d: 22, pan: 4.5, fov: 36 }, { az: -8, el: 36, d: 34, pan: 2, fov: 36 }, { az: -146, el: 19, d: 21, pan: -3.5, fov: 34 }, { az: 72, el: 28, d: 24, pan: -5, fov: 36 }], RAD = Math.PI / 180;
+  const cave = (s) => { if (!T.tunnel) return false; const a = T.tunnel.a * T.ds, b = T.tunnel.b * T.ds; return s > a - 48 && s < b + 40; };
+  let fi = -1, az = 0, el = 0, lift = 0, dist = 30, look = 0;
+  const seat = (c, a, e, d, out) => { const h = Math.atan2(dir.x, dir.z) + Math.PI + a * RAD; return out.set(at.x + Math.sin(h) * Math.cos(e * RAD) * d, at.y + Math.sin(e * RAD) * d, at.z + Math.cos(h) * Math.cos(e * RAD) * d); };
+  function hidden(p) {   // steht ein Baum oder ein Hang zwischen Kamera und Auto?
+    const n = 14; for (let k = 0; k < n; k++) { const u = k / n, x = p.x + (at.x - p.x) * u, y = p.y + (at.y + 0.8 - p.y) * u, z = p.z + (at.z - p.z) * u; if (tree(x, y, z)) return true; T.locate(x, z, -1, L); if (Math.abs(L.q) > T.rail(L.i, L.q < 0 ? -1 : 1) + 1.5 && T.ground(x, z) + 0.8 > y) return true; } return false;
+  }
+  function film(dt, clock, rows, host) {
+    let r = rows.find((x) => x.slot === shot?.slot), cut = !shot; const left = rows.some((x) => !x.done), wait = clock < 3;
+    if (!r || (!wait && age > shot.max) || (r.done && left && clock > r.done + 2.5)) { const n = left ? choose(rows, host) : rows[0]; r = n || r; cut = true; }
+    const c = r && bySlot(r.slot); if (!c) { shot = null; return null; } const kind = cave(c.loc.s) ? 'chase' : 'film'; if (shot && shot.kind !== kind) cut = true;
+    tmp.set(c.fx, 0, c.fz); if (c.speed > 5) tmp.lerp(tmp2.set(c.cur.vx, 0, c.cur.vz).normalize(), 0.5).normalize(); if (cut) { snap = true; age = 0; } glide(dir, tmp, 0.9, dt).normalize();
+    // Blickpunkt: das gezeigte Auto, dazu wer in der Nähe fährt; am Start das ganze Feld
+    let n = 1, far = 0; tmp2.set(c.v.x, c.v.y + 0.6, c.v.z); for (const o of cars) { if (o === c) continue; const d = Math.hypot(o.v.x - c.v.x, o.v.z - c.v.z), lim = wait ? 90 : 34; if (d > lim) continue; const k = wait ? 1 : (1 - d / lim) * 0.8; tmp2.x += o.v.x * k; tmp2.y += (o.v.y + 0.6) * k; tmp2.z += o.v.z * k; n += k; far = Math.max(far, d * k); } tmp2.divideScalar(n);
+    if (!cut) tmp2.addScaledVector(tmp.set(c.cur.vx || 0, 0, c.cur.vz || 0), 0.12); glide(at, tmp2, 7, dt);
+    if (cut) {   // nächste Einstellung mit freier Sicht, nie zweimal dieselbe
+      if (wait) fi = 1; else for (let k = 0, i = fi; k < FILM.length; k++) { i = (i + 1 + (k ? 0 : Math.floor(Math.random() * 2))) % FILM.length; if (i === fi) continue; const f = FILM[i]; if (k === FILM.length - 1 || !hidden(seat(c, f.az, f.el, f.d + far * 0.8, pos))) { fi = i; break; } }
+      const f = FILM[fi]; az = f.az; el = f.el; lift = 0; look = 0; shot = { kind, slot: c.slot, pair, max: 7 + Math.random() * 3 };
+    }
+    if (kind === 'chase') return { c, cut };
+    const f = FILM[fi]; if (!still) az += f.pan * dt; dist = ease(dist, f.d + far * (wait ? 0.62 : 0.8) + c.speed * 0.09, 1.2, dt);
+    look -= dt; if (look <= 0) { look = 0.2; const p = seat(c, az, el + lift, dist, tmp); lift = hidden(p) ? Math.min(74 - f.el, lift + 7) : lift > 0 && !hidden(seat(c, az, el + lift - 7, dist, tmp)) ? Math.max(0, lift - 2) : lift; if (snap) for (let k = 0; k < 8 && hidden(seat(c, az, f.el + lift, dist, tmp)); k++) lift = Math.min(74 - f.el, lift + 7); }   // verdeckt: höher steigen, danach wieder sinken
+    el = ease(el, f.el + lift, 1.6, dt); if (snap) el = f.el + lift; seat(c, az, el, dist, pos); T.locate(pos.x, pos.z, -1, L); pos.y = Math.max(pos.y, T.ground(pos.x, pos.z) + 3);
+    cam.up.set(0, 1, 0); cam.position.copy(pos); aim.copy(at); if (shift) { tmp.copy(at).sub(pos).normalize(); tmp2.crossVectors(tmp, Y).normalize(); aim.addScaledVector(tmp2, -shift * 2 * dist * Math.tan(f.fov * RAD / 2) * aspect); aim.y += dist * 0.05; } cam.lookAt(aim);
+    cam.fov = fov = f.fov; cam.updateProjectionMatrix(); snap = false; focus.set(c.v.x, c.v.y, c.v.z); return { c, cut, done: true };
+  }
+
   function update(dt, clock, rows, host) {
     age += dt; for (const k in air) air[k] *= Math.exp(-dt / 45); if (shot) air[shot.slot] = (air[shot.slot] || 0) + dt; let cut = false; const lead = rows.find((r) => !r.done), run = rows[0]; if (!cars.length || !run) return null; const total = run.goal || 0;
-    let cut2 = null; if (view === 'top' && !forced) { cut2 = above(dt, clock, rows, host); if (!cut2) return null; if (cut2.done) return { car: cut2.c, focus, cut: cut2.cut, kind: 'top', zoom: Math.tan(cam.fov * Math.PI / 360) / 0.55 }; cut = cut2.cut; }
+    let cut2 = null; if ((view === 'top' || view === 'film') && !forced) { cut2 = (view === 'top' ? above : film)(dt, clock, rows, host); if (!cut2) return null; if (cut2.done) return { car: cut2.c, focus, cut: cut2.cut, kind: view, zoom: Math.tan(cam.fov * Math.PI / 360) / 0.55 }; cut = cut2.cut; }
     // Ziel: rechtzeitig vor dem Sieger steht die Zielkamera und bleibt, bis die Verfolger durch sind
     const home = total && lead && !forced && clock > 10 ? total - lead.prog : 1e9;
     const line = home < 300 && home > 60 && bySlot(lead.slot)?.speed > 5 && (!rows.some((r) => r.done) || lead.gap < 12 || lead.human);

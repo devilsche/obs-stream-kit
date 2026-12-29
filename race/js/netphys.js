@@ -56,6 +56,13 @@ export function createSync({ W, T, now, states, send }) {
   function snap(c, r) {
     T.locate(r.x, r.z, -1, L); c.net.put(L.i, L.q); F.Set(r.vx, r.vy, r.vz); c.body.SetLinearVelocity(F); const v = Math.hypot(r.vx, r.vz); c.wheels.forEach((w, n) => w.SetAngularVelocity(v / c.dims.wheels[WHEELS[n]].r)); c.loc.i = L.i; stats.snaps++; ghost(c, true);
   }
+  // Gang und Drehzahl kommen vom Fahrer. Die Automatik hier schaltet sonst nicht hoch, sobald ein Rad rutscht: das Auto hing im ersten Gang am Begrenzer,
+  // die Motorbremse ging ganz auf das langsamere Hinterrad, und das stand bei 140 km/h still und qualmte.
+  function box(c, r) {
+    const v = Math.hypot(c.cur.vx, c.cur.vz), top = c.spec.rpm[1], E = c.ctl.GetEngine(); if (r.gear !== c.gear && r.gear) { c.ctl.GetTransmission().Set(r.gear, 1); c.gear = r.gear; E.SetCurrentRPM(clamp(r.rpm, 0, 1) * top); }
+    else if (Math.abs(c.rpm / top - r.rpm) > 0.2 && r.rpm > 0.05) E.SetCurrentRPM(Math.min(1, r.rpm) * top);
+    if (v > 6 && r.brake < 0.05 && !r.hand && c.fwd > 0) c.wheels.forEach((w, n) => { const f = c.fwd / c.dims.wheels[WHEELS[n]].r; if (w.GetAngularVelocity() < f * 0.5 && !c.dmg.lost[n]) w.SetAngularVelocity(f); });
+  }
   function guide(c, t) {
     const n = c.net, o = n.track.at(t, n.o), I = c.input; c.safe = 1; if (!o) { if (c.ai && !c.held) c.ai(DT, W.cars); return; }   // noch keine Meldung: vor dem Start steht es, sonst fährt es weiter
     const r = o.rec, s = c.cur;
@@ -65,6 +72,7 @@ export function createSync({ W, T, now, states, send }) {
     // lange nichts gehört: das Auto fährt vernünftig weiter, statt geradeaus zu fliegen
     if (o.age > EXT) { if (c.ai && !r.held) c.ai(DT, W.cars); return; }
     I.throttle = r.throttle; I.brake = r.brake; I.steer = r.steer; I.hand = r.hand; I.noReverse = !r.rev; I.fast = true; c.steer += clamp(r.wheel - c.steer, -8 * DT, 8 * DT);
+    box(c, r);
     const ex = o.x - s.x, ez = o.z - s.z, e = Math.hypot(ex, ez), m = c.spec.mass; if (e > 18) { snap(c, { ...r, x: o.x, z: o.z, vx: o.vx, vz: o.vz }); return; }
     // nach einem Schlag kennt die letzte Meldung ihn noch nicht: loslassen, bis eine jüngere da ist
     const lim = n.track.last.ts < n.hit + 0.02 && t < n.hit + HOLD ? LET : t < n.touch + 0.15 ? TOUCH : FREE, cap = 2.5 + e * 2.5, k = e > 1e-4 ? Math.min(e * 7, cap) / e : 0;
