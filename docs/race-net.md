@@ -25,7 +25,7 @@ Testserver lässt ohne Anmeldung fahren.
 | `/s/<token>/api/race/gp` | Streamer.bot | Chatbefehl |
 | `/s/<token>/effects/race-live.html` | OBS | Übertragung „Race live“ |
 | `/s/<token>/api/race/live` | die Übertragung | offener Raum, Link und Ticket der Rolle „view“ |
-| `/s/<token>/api/race/phase` | Streamer.bot | nur die Phase: `none`, `lobby`, `load`, `countdown`, `race`, `done` |
+| `/s/<token>/api/race/phase` | Streamer.bot | nur die Phase: `none`, `lobby`, `countdown` (schon ab dem Laden), `race`, `done` |
 
 Beide Seiten tragen `<base href="/race/a/">`: alle Pfade im Spiel bleiben relativ (Importmap, Worklet, wasm, Modelle), und jeder Raum benutzt
 denselben Zwischenspeicher. Läuft die Anwendung unter einem Präfix (`SCRIPT_NAME`), wandern alle Adressen mit; nur die nginx-Pfade und das

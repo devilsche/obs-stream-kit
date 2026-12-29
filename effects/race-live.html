@@ -14,6 +14,7 @@
   <main id="live" class="live" aria-label="Race broadcast">
     <h1 class="sr">Race broadcast</h1>
     <div id="scene" class="scene"></div>
+    <div class="back" aria-hidden="true"></div>
     <div class="pip" aria-hidden="true"></div>
 
     <section id="lobby" class="card lobby" aria-labelledby="lbTitle">
@@ -36,7 +37,7 @@
     <div id="lights" class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     <p id="flash" class="flash" role="status"></p>
 
-    <div id="driver" class="card driver"><b id="drPlace"></b><p><strong id="drName"></strong><span id="drCar"></span></p><p class="gap"><strong id="drGap"></strong><span id="drGapTo"></span></p></div>
+    <div id="driver" class="card driver"><b id="drPlace"></b><p><strong><span id="drName"></span> <small id="drBot" hidden>BOT</small></strong><span id="drCar"></span></p><p class="gap"><strong id="drGap"></strong><span id="drGapTo"></span></p></div>
     <canvas id="map" class="map" width="300" height="300" aria-hidden="true"></canvas>
 
     <section id="results" class="card results" aria-labelledby="rsTitle">

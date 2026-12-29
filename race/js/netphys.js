@@ -46,8 +46,8 @@ export function createSync({ W, T, now, states, send }) {
   function detach() { W.step = raw; for (const c of cars) { c.place = c.net.put; c.remote = false; } cars.length = 0; by.clear(); pairs.clear(); J.destroy(F); filter.Release(); }
 
   function owners(list, me) {
-    for (const [slot, uid] of list) {
-      const c = by.get(slot); if (!c) continue; const far = uid !== me; if (far === c.remote) continue; c.remote = far; const n = c.net;
+    for (const [slot, uid, ai] of list) {
+      const c = by.get(slot); if (!c) continue; c.bot = !!ai; const far = uid !== me; if (far === c.remote) continue; c.remote = far; const n = c.net;
       if (far) { n.track.clear(); n.seen = null; } else { if (c.held) c.wait = Math.max(c.wait || 0, 0.5); n.v = null; n.resets = n.seen ?? n.resets; c.safe = 1; c.peak = 0; Object.assign(c.input, { throttle: 0, brake: 0, steer: 0, hand: 0, noReverse: false, fast: false }); }
     }
   }

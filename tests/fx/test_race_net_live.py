@@ -247,7 +247,7 @@ def test_phase_endpoint_for_streamerbot(client, monkeypatch):  # noqa: F811
     assert client.get("/s/tok/api/race/phase").status_code == 403
     monkeypatch.setattr(v, "_allowed", lambda tid: True)
     for answer, want in (({"ok": False, "error": "no room open"}, {"ok": True, "phase": "none"}), ({"ok": False, "error": "race service offline"}, {"ok": False, "phase": ""}),
-                         ({"ok": True, "room": {"code": "ABCDEF", "phase": "race"}}, {"ok": True, "phase": "race"})):
+                         ({"ok": True, "room": {"code": "ABCDEF", "phase": "load"}}, {"ok": True, "phase": "countdown"}), ({"ok": True, "room": {"code": "ABCDEF", "phase": "race"}}, {"ok": True, "phase": "race"})):
         monkeypatch.setattr(auth, "call", lambda cmd, **k: answer)
         assert client.get("/s/tok/api/race/phase").json == want
 

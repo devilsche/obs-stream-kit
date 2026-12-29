@@ -139,6 +139,7 @@ textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--edge); border
 #hField li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 6px; padding: 3px 10px; text-shadow: none; }
 #hField li.me { background: var(--purple); font-weight: 700; }
 #hField span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#hField li.bot span:nth-child(2)::after { content: " BOT"; margin-left: 4px; font-size: .74em; font-weight: 700; opacity: .65; }
 .lap { right: 32px; display: grid; justify-items: end; }
 .lap strong { font-size: 30px; line-height: 1.1; }
 #hTime { font-size: 22px; }

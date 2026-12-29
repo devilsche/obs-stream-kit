@@ -13,7 +13,7 @@ export function createHud(T, W) {
 
   const rows = []; function field(st, me) {
     const box = $('hField'); while (rows.length < st.length) { const li = document.createElement('li'), a = document.createElement('b'), b = document.createElement('span'), c = document.createElement('span'); li.append(a, b, c); rows.push([li, a, b, c]); box.append(li); }
-    rows.forEach(([li, a, b, c], k) => { const s = st[k]; li.hidden = !s; if (!s) return; li.classList.toggle('me', s.c === me); const g = !k || !s.time && !s.c.marks?.length ? '' : s.laps ? '+' + s.laps + (s.laps > 1 ? ' laps' : ' lap') : '+' + s.gap.toFixed(1); for (const [e, t] of [[a, String(s.place)], [b, s.name], [c, g]]) if (e.textContent !== t) e.textContent = t; });
+    rows.forEach(([li, a, b, c], k) => { const s = st[k]; li.hidden = !s; if (!s) return; li.classList.toggle('me', s.c === me); li.classList.toggle('bot', !!s.c.bot); const g = !k || !s.time && !s.c.marks?.length ? '' : s.laps ? '+' + s.laps + (s.laps > 1 ? ' laps' : ' lap') : '+' + s.gap.toFixed(1); for (const [e, t] of [[a, String(s.place)], [b, s.name], [c, g]]) if (e.textContent !== t) e.textContent = t; });
   }
 
   function update(dt, me, race) {

@@ -19,7 +19,9 @@ const after = (ms, f) => { const t = setTimeout(() => { later.delete(t); f(); },
 let net = null, code = '', url = '', room = null, race = null, startAt = null, view = 'off', shown = null, over = '', gone = null, linkAt = 0, dents = [];
 live.dataset.mode = FULL ? 'full' : 'panel'; live.dataset.side = P.get('side') === 'right' ? 'right' : 'left'; live.dataset.pip = PIP ? 'on' : 'off';
 const put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; }, laps = (n) => n + (n === 1 ? ' lap' : ' laps'), carName = (id) => SPECS[id]?.name || id || '';
-const show = (v) => { if (v === view) return; view = v; live.dataset.view = v; }, pic = (on) => { live.dataset.pic = on ? 'on' : 'off'; };
+const show = (v) => { if (v === view) return; view = v; live.dataset.view = v; }, pic = (on) => { live.dataset.pic = on ? 'on' : 'off'; if (on) live.dataset.load = 'off'; };
+// pip: beim Start rutscht zuerst das Spiel in sein Fenster (Streamer.bot fragt alle 2,5 s nach), erst dann kommt das Rennbild; so lange steht eine ruhige Fläche dahinter
+const SHRINK = 3400; let shrink = 0;
 
 /* ---------- 3D-Bild ---------- */
 const stage = { fr: null, api: null, on: false, races: 0, fails: 0, want: null };
@@ -35,7 +37,7 @@ function broken(why) { console.error('Race live: 3D off –', why); stage.fails+
 function closeStage() { const { fr, api } = stage; stage.fr = stage.api = null; stage.on = false; pic(false); if (!fr) return; try { if (api) api.free(); fr.onload = null; fr.src = 'about:blank'; } catch { /* Rahmen schon weg */ } setTimeout(() => fr.remove(), 50); }
 async function startStage() {
   const api = stage.api, r = race; if (!api || !r || stage.want === r.race_id) return; stage.want = r.race_id; stage.on = false; let at = null, link = net;   // letzte Startzeit und Uhr: beim Ausblenden läuft das Bild einfach weiter
-  try { await api.begin(r, { now: () => ((link = net || link) ? link.now() : Date.now() / 1000), startAt: () => (startAt === null ? at : (at = startAt)), rows: M.rows, host: () => room?.list.find((m) => m.host)?.id }); if (stage.api !== api) return; for (const d of dents) api.dent({ ...d, old: true }); stage.on = true; stage.races++; stage.fails = 0; if (race && race.race_id === r.race_id && view !== 'off') { pic(true); if (view === 'lobby') show('race'); } }
+  const t0 = shrink; try { await api.begin(r, { now: () => ((link = net || link) ? link.now() : Date.now() / 1000), startAt: () => (startAt === null ? at : (at = startAt)), rows: M.rows, host: () => room?.list.find((m) => m.host)?.id }); if (stage.api !== api) return; if (PIP) { await new Promise((f) => setTimeout(f, Math.max(0, t0 + SHRINK - performance.now()))); if (stage.api !== api) return; } for (const d of dents) api.dent({ ...d, old: true }); stage.on = true; stage.races++; stage.fails = 0; if (race && race.race_id === r.race_id && view !== 'off') { pic(true); if (view === 'lobby') show('race'); } }
   catch (e) { if (stage.api === api && race === r) { console.error(e); broken(e.message); } } finally { if (stage.want === r.race_id && !stage.on) stage.want = null; }
 }
 function endStage() { stage.on = false; stage.want = null; if (stage.api) { try { stage.api.end(); } catch (e) { console.error(e); } if (stage.races >= FRESH) closeStage(); } }   // nach einigen Rennen ganz frisch anfangen, während nichts zu sehen ist
@@ -44,19 +46,19 @@ function endStage() { stage.on = false; stage.want = null; if (stage.api) { try 
 function course(id) { if (!id || id === T.id) return; if (!known(id)) { console.error('Race live: unknown track', id); return; } T = build(id); M = createModel(T); road = null; closeStage(); }
 
 /* ---------- Ablauf ---------- */
-function off() { quiet(); C.hide(); show('off'); pic(false); race = null; startAt = null; dents = []; shown = null; $('flash').classList.remove('show'); $('lights').classList.remove('show'); }
+function off() { live.dataset.load = 'off'; quiet(); C.hide(); show('off'); pic(false); race = null; startAt = null; dents = []; shown = null; $('flash').classList.remove('show'); $('lights').classList.remove('show'); }
 function closeRoom() { off(); helpOff(); room = null; gone = null; over = ''; code = ''; if (net) net.close(); net = null; setTimeout(() => { if (!room) { M.clear(); closeStage(); stage.fails = 0; } }, 1300); }   // erst ausblenden, dann freigeben
 // Was in der Lobby steht: ändert es sich nach einem Rennen, kommt die Tafel wieder
 const sign = (r) => JSON.stringify([r.settings.cls, r.settings.track, r.settings.laps, r.list.filter((m) => m.playing).map((m) => [m.id, m.chat])]);
 function lobby(m) {
   if (m.phase === 'lobby' || !race) course(m.settings.track);
   if (stage.api && room?.settings.cls !== m.settings.cls) stage.api.warm(m.settings.cls);
-  room = m; if (m.phase === 'lobby') { gone = null; if (race) { race = null; startAt = null; quiet(); C.hide(); pic(false); setTimeout(() => { if (!race) endStage(); }, 1300); } drawLobby(); show('lobby'); openStage(); }
+  room = m; if (m.phase === 'lobby') { gone = null; live.dataset.load = 'off'; if (race) { race = null; startAt = null; quiet(); C.hide(); pic(false); setTimeout(() => { if (!race) endStage(); }, 1300); } drawLobby(); show('lobby'); openStage(); }
   else if (m.phase === 'done' && !race) { if (gone === null) gone = sign(m); if (sign(m) !== gone) { gone = ''; drawLobby(); show('lobby'); openStage(); } } else drawLobby();
 }
 function started(m) {
   const fresh = !race || race.race_id !== m.race_id; if (m.race_id === over) return; course(m.track); race = m; startAt = m.start_at; M.begin(m); if (!fresh) { if (stage.api) stage.api.own(m.own); board(); return; }
-  quiet(); C.hide(); dents = []; gone = null; shown = null; $('bdBest').hidden = true; board(); if (FULL && !stage.api) openStage(); if (stage.api) startStage(); if (!FULL || stage.fails > 2) show('race'); else { drawLobby(); show('lobby'); }
+  quiet(); C.hide(); dents = []; gone = null; shown = null; $('bdBest').hidden = true; if (PIP) { shrink = performance.now(); live.dataset.load = 'on'; } board(); if (FULL && !stage.api) openStage(); if (stage.api) startStage(); if (!FULL || stage.fails > 2) show('race'); else { drawLobby(); show('lobby'); }
 }
 function results(m) {
   if (!race || race.race_id !== m.race_id || over === m.race_id) return; over = m.race_id; drawResults(m);
@@ -109,8 +111,8 @@ const items = new Map();
 function board() {
   if (!race) return; const rows = M.rows(), box = $('bdList'), first = rows[0]; if (!first) return; const ids = new Set(rows.map((r) => r.slot)); for (const [k, e] of items) if (!ids.has(k)) { e.li.remove(); items.delete(k); }
   box.dataset.n = String(rows.length); for (const r of rows) {
-    let e = items.get(r.slot); if (!e || e.race !== race.race_id) { if (e) e.li.remove(); const p = el('b'), n = el('span', { text: r.name }), g = el('em'), li = el('li', {}, p, el('i'), n, g); li.dataset.slot = r.slot; e = { li, p, g, race: race.race_id }; items.set(r.slot, e); box.append(li); paint(li, SPECS[r.car]?.colors[r.color] || '#888888'); }
-    const g = r.done ? (r.place === 1 ? 'Finished' : '+' + r.gap.toFixed(1)) : r.place === 1 ? 'Leader' : !r.seen || M.time(net ? net.now() : 0) < 4 ? '' : r.laps ? '+' + laps(r.laps) : '+' + r.gap.toFixed(1); if (e.li.dataset.row !== String(r.place - 1)) e.li.dataset.row = String(r.place - 1); if (e.p.textContent !== String(r.place)) e.p.textContent = r.place; if (e.g.textContent !== g) e.g.textContent = g; e.li.classList.toggle('on', pic_on() && shown?.slot === r.slot);
+    let e = items.get(r.slot); if (!e || e.race !== race.race_id) { if (e) e.li.remove(); const p = el('b'), n = el('span', { class: 'who' }, el('span', { text: r.name }), el('small', { text: 'BOT' })), g = el('em'), li = el('li', {}, p, el('i'), n, g); li.dataset.slot = r.slot; e = { li, p, g, race: race.race_id }; items.set(r.slot, e); box.append(li); paint(li, SPECS[r.car]?.colors[r.color] || '#888888'); }
+    const g = r.done ? (r.place === 1 ? 'Finished' : '+' + r.gap.toFixed(1)) : r.place === 1 ? 'Leader' : !r.seen || M.time(net ? net.now() : 0) < 4 ? '' : r.laps ? '+' + laps(r.laps) : '+' + r.gap.toFixed(1); if (e.li.dataset.row !== String(r.place - 1)) e.li.dataset.row = String(r.place - 1); if (e.p.textContent !== String(r.place)) e.p.textContent = r.place; if (e.g.textContent !== g) e.g.textContent = g; if (e.li.classList.contains('bot') !== !!r.bot) e.li.classList.toggle('bot', !!r.bot); e.li.classList.toggle('on', pic_on() && shown?.slot === r.slot);
   }
   put('bdLap', first.done ? 'Finish' : `Lap ${Math.min(race.laps, Math.max(1, first.lap + 1))} / ${race.laps}`); const f = M.fastest; $('bdBest').hidden = !f; if (f) { put('bdBestTime', fmt(f.time)); put('bdBestName', f.name); }
 }
@@ -118,7 +120,7 @@ function board() {
 const inks = new Map(), sheet = new CSSStyleSheet(); document.adoptedStyleSheets = [sheet];
 function paint(li, hex) { const h = /^#[0-9a-f]{6}$/i.test(hex) ? hex.toLowerCase() : '#888888', k = h.slice(1); if (!inks.has(k)) { inks.set(k, 1); sheet.insertRule(`.board li[data-ink="${k}"] { --paint: ${h}; }`); } li.dataset.ink = k; }
 function driver() {
-  const r = shown && M.rows().find((x) => x.slot === shown.slot); if (!r) return; put('drPlace', String(r.place)); put('drName', r.name); put('drCar', carName(r.car) + (r.bot && r.human ? ', driven by the AI' : ''));
+  const r = shown && M.rows().find((x) => x.slot === shown.slot); if (!r) return; put('drPlace', String(r.place)); put('drName', r.name); $('drBot').hidden = !r.bot; put('drCar', carName(r.car) + (r.bot && r.human ? ', driven by the AI' : ''));
   const rows = M.rows(), a = rows[r.place - 2], b = rows[r.place], ok = M.time(net ? net.now() : 0) > 4 && !r.done, t = ok && a && !a.done ? ['+' + r.ahead.toFixed(1), 'behind ' + a.name] : ok && b && r.place === 1 ? [b.ahead.toFixed(1), 'ahead of ' + b.name] : ['', '']; put('drGap', t[0]); put('drGapTo', t[1]);
 }
 let flashT = null; function flash(t) { put('flash', t); $('flash').classList.add('show'); clearTimeout(flashT); flashT = setTimeout(() => $('flash').classList.remove('show'), 5000); }
