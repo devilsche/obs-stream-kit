@@ -441,6 +441,9 @@ EFFECT_META = {
          "tooltip": "Tire smoke lightly tinted in your theme colors, like colored drift smoke"},
         {"key": "glow", "label": "Underglow", "type": "select", "default": "1", "options": [["1", "On"], ["0", "Off"]],
          "tooltip": "Soft neon light under the car in your theme's accent color"},
+        {"key": "sound", "label": "Sound", "type": "select", "default": "1", "options": [["1", "On"], ["0", "Off"]],
+         "tooltip": "Engine matching the car, squealing tires and exhaust pops. In OBS tick 'Control audio via OBS' to get a volume slider"},
+        {"key": "plate", "label": "Name", "type": "text", "default": "", "tooltip": "Stays on the ground as a rubber mark at the end, and on the license plate of cars that have one"},
     ]},
     # Race live (race/js/live.js): Übertragung des neuen Rennspiels; Befehle gehen an /api/race/gp, nicht an fx/commands.py
     "race-live.html": {"domain": "race", "size": "1920×1080", "feature": "race-beta", "switches": [

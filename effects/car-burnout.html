@@ -6,10 +6,11 @@
   <title>Car Burnout</title>
   <link rel="stylesheet" href="../widgets/_theme.css">
   <style>
-    /* Burnout (js/car-burnout.js): ein echtes 3D-Auto fährt rein, Donut mit Reifenqualm und Gummispuren,
-       aufheulen, Burnout, raus. ?model=mix (zufällig aus dem Mix) | brand:<Marke> | <Schlüssel aus der Car overview>.
+    /* Burnout (js/car-burnout.js): ein echtes 3D-Auto bremst sich rein, zwei Donuts mit Reifenqualm und
+       Gummispuren, aufheulen mit Auspuffflammen, Burnout, raus. ?model=mix (zufällig aus dem Mix) | brand:<Marke> | <Schlüssel aus der Car overview>.
        Lack und Felgen aus dem Car editor. Startet beim Laden – in OBS „Shutdown source when not visible“ an,
-       etwa 15 s einblenden. Theme: tint=0 (Rauch ohne Theme-Tönung), glow=0 (ohne Unterbodenlicht). */
+       etwa 15 s einblenden. Theme: tint=0 (Rauch ohne Theme-Tönung), glow=0 (ohne Unterbodenlicht).
+       Ton: sound=0 (aus), vol=0–100 (Lautstärke, Standard 70). plate=NAME: Kennzeichen (wo das Auto eins hat) und Schriftzug aus Gummi. */
     *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
     canvas { position: absolute; inset: 0; width: 1920px; height: 1080px; }
@@ -26,6 +27,10 @@
   <script src="../js/toy-cars.js"></script>
   <script src="../api/fx/cars/custom.js"></script>
   <script src="../js/theme-colors.js"></script>
+  <script src="../js/car-race-sound.js"></script>
+  <script src="../js/car-drive-sounds.js"></script>
+  <script src="../js/car-engine-audio.js"></script>
+  <script src="../js/burnout-smoke.js"></script>
   <script src="../js/car-burnout.js"></script>
   <script>
     (function () {
@@ -37,6 +42,8 @@
         canvas: document.getElementById('gl'),
         model: params.get('model') || 'mix',
         tint: params.get('tint') !== '0', glow: params.get('glow') !== '0',
+        sound: params.get('sound') !== '0', volume: Math.max(0, Math.min(100, params.has('vol') ? +params.get('vol') || 0 : 70)) / 100,
+        plate: (params.get('plate') || '').trim().slice(0, 18),
         reduceMotion: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)
       });
     })();

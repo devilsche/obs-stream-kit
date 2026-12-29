@@ -1,10 +1,12 @@
 /* Race – Bild zum Fahrmodus „Have a nice day“ (Regeln: guns.js): Waffen am Auto, Leuchtspur, Raketen, Minen, Öl, Abholpunkte, Einschläge.
  *   createGunView({ T, scene, fx }) → { mount(cars, arms), fit(c), on(ereignis), show(dt, arms, cars, cam, me), clear() }
+ * Die Waffe am Auto: von nah aus gun-model.js, ab FAR Metern die einfachen Körper von hier (auch als Zeichen der Abholpunkte).
  * Alles in festen Vorräten: im Rennen wird nichts angelegt, die Vorlagen stehen beim Laden unsichtbar bereit. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rod, box, tint } from './stand.js';
 import { shade } from './shade.js';
+import { gunModel } from './gun-model.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), { sin, cos, PI, random } = Math, FIRE = [3.4, 1.25, 0.28], CORE = [6, 3.4, 1.1], SMOKE = [0.62, 0.6, 0.58];
 const GLOW = { fix: [0.2, 3, 0.6], belt: [3, 1.7, 0.15], rocket: [3.2, 0.32, 0.12], mine: [2.6, 0.2, 1.7], oil: [0.4, 0.7, 3.4] };
 
@@ -13,7 +15,7 @@ const ray = new THREE.Raycaster();
 function roof(c, l, x, z) { ray.set(c.model.root.localToWorld(V(x, 5, z)), V(0, -1, 0).transformDirection(c.model.root.matrixWorld)); ray.far = 6; const h = ray.intersectObjects(l, false)[0]; return h ? 5 - h.distance : null; }
 /* Platz suchen: Das Blech muss auf Fußlänge fast eben sein. Die Mündung soll nicht über die Nase ragen, der Fuß steht also gut 0,95 m dahinter –
  * auf der Haube, bei Bussen und Lkw auf dem Dach. Ist die Haube dafür zu kurz, so weit hinten wie es auf ihr geht. Höhe immer am Blech gemessen. */
-const REACH = 0.95;
+const REACH = 0.95, FAR = 20;
 export function seat(c) {
   const own = c.model.spec?.gun; if (own) return { y: own[1], z: own[2], x: own[0], tilt: 0, bend: 0 };   // fester Halter am Auto (specs.js: gun = Fuß der Waffe)
   const b = c.dims.box, l = [], body = c.model.lods[0].parts.body, flat = []; c.model.root.updateMatrixWorld(true); body.traverse((o) => { if (o.isMesh) l.push(o); }); let any = null;
@@ -29,8 +31,8 @@ export function createGunView({ T, scene, fx }) {
   const cyl = (r0, r1, h, x, y, z, n = 20) => new THREE.CylinderGeometry(r1, r0, h, n).rotateX(PI / 2).translate(x, y, z), solid = (l) => mergeGeometries(l.map(([g, c]) => { const n = tint(g.index ? g.toNonIndexed() : g, c); for (const k of Object.keys(n.attributes)) if (!['position', 'normal', 'color'].includes(k)) n.deleteAttribute(k); return n; }));
   const STEEL = 0x8c9298, GUN = 0x2c3036, OLIVE = 0x4a4f33, RED = 0xb01b14, BRASS = 0xc79a1c;
   /* ---------- Formen (Rohr nach +z, Ursprung am Fuß) ---------- */
-  const Y = 0.17, tubes = solid([...Array.from({ length: 6 }, (_, i) => [rod(V(cos(i * PI / 3) * 0.04, sin(i * PI / 3) * 0.04, 0.1), V(cos(i * PI / 3) * 0.04, sin(i * PI / 3) * 0.04, 0.72), 0.0135, 0.0135, 10), STEEL]), ...[0.3, 0.5, 0.69].map((z) => [cyl(0.064, 0.064, 0.022, 0, 0, z, 24), STEEL])]);
-  const stand = solid([[cyl(0.075, 0.082, 0.22, 0, Y, 0, 24), GUN], [cyl(0.056, 0.056, 0.2, 0, Y, -0.2), GUN], [box(0.09, 0.13, 0.2, 0, Y - 0.1, -0.02), GUN], [box(0.22, 0.05, 0.32, 0, 0, -0.02), GUN], [cyl(0.082, 0.082, 0.17, -0.19, 0.085, -0.06, 28), OLIVE], ...[-0.1, 0.02].map((z) => [cyl(0.087, 0.087, 0.014, -0.19, 0.085, z - 0.02, 28), GUN]), ...Array.from({ length: 9 }, (_, i) => { const a = i / 8 * PI * 0.85; return [cyl(0.007, 0.007, 0.07, -0.115 + cos(PI - a) * 0.055, Y - 0.005 + sin(a) * 0.035, -0.04, 8), BRASS]; })]);
+  const near = gunModel(), Y = 0.17, tubes = solid([...Array.from({ length: 6 }, (_, i) => [rod(V(cos(i * PI / 3) * 0.04, sin(i * PI / 3) * 0.04, 0.1), V(cos(i * PI / 3) * 0.04, sin(i * PI / 3) * 0.04, 0.72), 0.0135, 0.0135, 10), STEEL]), ...[0.3, 0.5, 0.69].map((z) => [cyl(0.064, 0.064, 0.022, 0, 0, z, 24), STEEL])]);
+  const stand = solid([[cyl(0.075, 0.082, 0.22, 0, Y, 0, 24), GUN], [cyl(0.056, 0.056, 0.2, 0, Y, -0.2), GUN], [box(0.09, 0.13, 0.2, 0, Y - 0.1, -0.02), GUN], [box(0.22, 0.05, 0.32, 0, 0, -0.02), GUN], [cyl(0.047, 0.047, 0.19, -0.153, 0.066, -0.06, 20), OLIVE], ...[-0.1, 0.02].map((z) => [cyl(0.05, 0.05, 0.014, -0.153, 0.066, z - 0.02, 20), GUN]), ...Array.from({ length: 9 }, (_, i) => { const a = i / 8 * PI * 0.85; return [cyl(0.007, 0.007, 0.07, -0.115 + cos(PI - a) * 0.055, Y - 0.005 + sin(a) * 0.035, -0.04, 8), BRASS]; })]);
   const pod = solid([...[-0.08, 0.08].flatMap((x) => [[cyl(0.072, 0.072, 0.62, x, 0.115, 0, 26), OLIVE], ...[-0.31, -0.12, 0.12, 0.31].map((z) => [cyl(0.079, 0.079, 0.022, x, 0.115, z, 26), GUN]), [cyl(0.052, 0.003, 0.14, x, 0.115, 0.36), RED]]), ...[-0.16, 0.16].map((z) => [box(0.24, 0.07, 0.05, 0, 0.02, z), GUN])]);
   const fins = [0, 1, 2, 3].map((i) => [box(0.012, 0.15, 0.16, 0, 0.1, -0.34).rotateZ(i * PI / 2), GUN]), shell = solid([[cyl(0.07, 0.07, 0.8, 0, 0, 0, 18), OLIVE], [cyl(0.07, 0.002, 0.22, 0, 0, 0.51, 18), RED], ...fins]);
   const mineG = solid([[new THREE.CylinderGeometry(0.26, 0.33, 0.11, 28).translate(0, 0.055, 0), GUN], [new THREE.CylinderGeometry(0.09, 0.1, 0.05, 20).translate(0, 0.13, 0), STEEL], ...Array.from({ length: 6 }, (_, i) => [box(0.05, 0.05, 0.1, 0, 0.06, 0.33).rotateY(i * PI / 3), GUN])]);
@@ -50,7 +52,7 @@ export function createGunView({ T, scene, fx }) {
 
   // Waffe auf ein Auto setzen (auch in der Ausstellung im Menü)
   function fit(c) {
-    const s = seat(c), side = (c.model.tpl.steer?.c[0] ?? 1) > 0 ? -1 : 1, o = new THREE.Group(), base = new THREE.Mesh(stand, metal), spin = new THREE.Mesh(tubes, metal), p = new THREE.Mesh(pod, metal); spin.position.y = Y; p.position.set(0.33 * side, 0, -0.12); base.scale.x = -side; p.visible = false; for (const m of [base, spin, p]) { m.castShadow = m.receiveShadow = true; o.add(m); } o.position.set(s.x || 0, s.y - 0.012, s.z); o.rotation.x = -s.tilt * 0.5; c.model.root.add(o); c.gun = [s.y, s.z]; return { o, spin, pod: p, w: 0, muzzle: V(s.x || 0, s.y + Y, s.z + 0.78), fire: 0 };
+    const s = seat(c), side = (c.model.tpl.steer?.c[0] ?? 1) > 0 ? -1 : 1, o = new THREE.Group(), base = new THREE.Mesh(near.stand, near.mat), spin = new THREE.Mesh(near.tubes, near.mat), p = new THREE.Mesh(near.pod, near.mat); spin.position.y = Y; p.position.set(0.362 * side, 0, -0.12); base.scale.x = -side; p.visible = false; for (const m of [base, spin, p]) { m.castShadow = m.receiveShadow = true; o.add(m); } o.position.set(s.x || 0, s.y - 0.012, s.z); o.rotation.x = -s.tilt * 0.5; c.model.root.add(o); c.gun = [s.y, s.z]; return { o, base, spin, pod: p, close: true, w: 0, muzzle: V(s.x || 0, s.y + Y, s.z + 0.78), fire: 0 };
   }
   function mount(cars, arms) {
     for (const c of cars) guns.set(c, fit(c));
@@ -66,7 +68,7 @@ export function createGunView({ T, scene, fx }) {
     }
   }
   function show(dt, arms, cars, cam, me) {
-    let f = 0; for (const [c, g] of guns) { if (!c.model) continue; const a = arms.arm(c); g.w += ((a.on ? (a.belt ? 46 : 26) : 0) - g.w) * Math.min(1, dt * 7); g.spin.rotation.z += g.w * dt; g.pod.visible = a.item?.w === 'rocket'; g.fire -= dt; if (g.fire > 0 && f < flash.length) { const s = flash[f++]; s.visible = true; s.position.copy(at(c)); s.scale.setScalar(0.3 + random() * 0.35); } } for (; f < flash.length; f++) flash[f].visible = false;
+    let f = 0; for (const [c, g] of guns) { if (!c.model) continue; const a = arms.arm(c), close = cam.position.distanceTo(c.model.root.position) < (g.close ? FAR + 2 : FAR); if (close !== g.close) { g.close = close; g.base.geometry = close ? near.stand : stand; g.spin.geometry = close ? near.tubes : tubes; g.pod.geometry = close ? near.pod : pod; g.base.material = g.spin.material = g.pod.material = close ? near.mat : metal; } g.w += ((a.on ? (a.belt ? 46 : 26) : 0) - g.w) * Math.min(1, dt * 7); g.spin.rotation.z += g.w * dt; g.pod.visible = a.item?.w === 'rocket'; g.fire -= dt; if (g.fire > 0 && f < flash.length) { const s = flash[f++]; s.visible = true; s.position.copy(at(c)); s.scale.setScalar(0.3 + random() * 0.35); } } for (; f < flash.length; f++) flash[f].visible = false;
     for (let i = 0; i < N; i++) { const q = Q[i]; if (q.t >= q.l) { lines.setMatrixAt(i, NONE); continue; } q.t += q.v * dt; const a = Math.min(q.l, q.t), b = Math.max(0, Math.min(q.l - 0.1, q.t - 4.5)); lines.setMatrixAt(i, M.compose(P.set(q.x + q.ux * (a + b) / 2, q.y + q.uy * (a + b) / 2, q.z + q.uz * (a + b) / 2), QT.setFromUnitVectors(ZX, D.set(q.ux, q.uy, q.uz)), SC.set(1, 1, a - b))); if (q.t >= q.l && q.hit) fx.sparks(q.x + q.ux * q.l, q.y + q.uy * q.l, q.z + q.uz * q.l, q.hit.cur.vx, 0, q.hit.cur.vz, 3); } lines.instanceMatrix.needsUpdate = true;
     rockets.forEach((s, k) => { const r = arms.rockets[k]; s.o.visible = s.g.visible = !!r; if (!r) return; s.o.position.set(r.x, r.y, r.z); s.o.rotation.y = r.yaw; const x = r.x - sin(r.yaw) * 0.6, z = r.z - cos(r.yaw) * 0.6; s.g.position.set(x, r.y, z); if (dt > 0 && cam.position.distanceTo(s.o.position) < 180) fx.puff(x, r.y, z, random() - 0.5, 0.4, random() - 0.5, 0.35, 1.5, 0.8, 0.38, SMOKE); });
     mines.forEach((s, k) => { const m = arms.mines[k]; s.o.visible = !!m; s.g.visible = !!m && (arms.clock * 2.4) % 1 < 0.5; if (!m) return; s.o.position.set(m.x, m.y, m.z); s.g.position.set(m.x, m.y + 0.2, m.z); });
