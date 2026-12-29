@@ -101,13 +101,15 @@ def seat(cmd, tenant, url_of, who, garage=None, host=False, q=None, data=None, s
     if want and what in ("joined", "changed", "already") and r.get("id") != want and not r.get("online"):      # Platz ja, Wunschauto nein: sagen, warum
         c, cls = data.cars[want], r["room"]["settings"]["cls"]
         hint = "The %s is not in this race (%s)." % (c["name"], NAMES.get(cls, cls)) if c["cls"] != cls else "You do not own the %s yet: !gp buy %s (%d coins)." % (c["name"], want, shop.price(data, want))
-        return {"ok": bool(r.get("ok")), "say": "%s, you are on the grid in a %s%s. %s" % (n, r["car"], " (loan car)" if r.get("loan") else "", hint), "code": r["room"]["code"], "url": url, "room": r["room"]}
+        return {"ok": bool(r.get("ok")), "say": "%s, you are on the grid in a %s. %s" % (n, r["car"], hint), "code": r["room"]["code"], "url": url, "room": r["room"]}
     if cmd == "leave":
         say = {"left": "%s left the grid." % n, "running": "%s, the race is running. The AI finishes it for you." % n}.get(what, "%s, you are not on the grid." % n)
     elif what == "changed":
         say = "%s switched to a %s." % (n, r["car"])
     elif what == "joined":
-        say = "%s is on the grid in a %s%s." % (n, r["car"], " (loan car)" if r.get("loan") else "")
+        say = "%s is on the grid in a %s." % (n, r["car"])
+        more = [k for k in r["room"].get("settings", {}).get("free", ()) if k != r.get("id")] if r.get("loan") and not want else []
+        say += " Also free: !gp join %s." % " or ".join(more) if more else ""
         say += "" if r.get("online") else " The AI drives for you. Take the wheel yourself: " + url
         k = r["room"].get("need", 0) - r["room"].get("viewers", 0)
         say += " %d more %s needed." % (k, "viewer" if k == 1 else "viewers") if k > 0 else " The race starts in %d s if nobody else joins." % rm.AUTO_START if r["room"].get("auto") else ""
@@ -167,8 +169,8 @@ def purse(cmd, conn, tenant, data, who, q=None, target=None, cls=None):
         c = c or cls
         if not c:      # kein Raum offen: die eigene Garage
             mine = [x["name"] for x in v["cars"] if x["owned"]]
-            return {"ok": True, "coins": v["coins"], "say": "%s, %s You have %d coins. Prices: !gp cars <class>" % (n, "your garage: " + ", ".join(mine[:10]) + "." if mine else "your garage is empty.", v["coins"])}
-        l = [x["name"] + (" (yours)" if x["owned"] else " %d" % x["price"]) for x in v["cars"] if x["cls"] == c]
+            return {"ok": True, "coins": v["coins"], "say": "%s, %s Two cars per class are free. You have %d coins. Prices: !gp cars <class>" % (n, "your garage: " + ", ".join(mine[:10]) + "." if mine else "your garage is empty.", v["coins"])}
+        l = [x["name"] + (" (yours)" if x["owned"] else " (free)" if x["free"] else " %d" % x["price"]) for x in v["cars"] if x["cls"] == c]
         return {"ok": True, "coins": v["coins"], "say": ("%s: %s. You have %d coins." % (NAMES[c], ", ".join(l), v["coins"]))[:450]}
     if not q:
         return {"ok": False, "say": "Usage: !gp buy <car>. !gp cars shows them."}
@@ -177,7 +179,7 @@ def purse(cmd, conn, tenant, data, who, q=None, target=None, cls=None):
         return {"ok": False, "say": n + ", " + _miss(data, q, near)}
     status, left, cost = shop.buy(conn, data, tenant, uid, car)
     name = data.cars[car]["name"]
-    say = {"owned": "%s, you already own the %s." % (n, name), "poor": "%s, the %s costs %d coins, you have %d." % (n, name, cost, left),
+    say = {"owned": "%s, you already own the %s." % (n, name), "free": "%s, the %s is free for everyone: !gp join %s" % (n, name, car), "poor": "%s, the %s costs %d coins, you have %d." % (n, name, cost, left),
            "ok": "%s bought the %s for %d coins, %d left. Race it: !gp join %s" % (n, name, cost, left, car)}[status]
     return {"ok": status == "ok", "status": status, "coins": left, "car": car, "say": say, **({"garage": shop.owned(conn, tenant, uid)} if status == "ok" else {})}
 

@@ -49,7 +49,7 @@ braucht `/race/`: `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-
 | `!gp start` | Mods, Kanal | Rennen starten, ohne auf „Ready“ zu warten. Geht immer, auch allein; ist niemand gemeldet, fährt die KI unter sich. Es muss nur ein Rechner da sein, der das Rennen rechnet (offener Raum im Browser oder die OBS-Quelle „Race live“). Von selbst startet es ab einem Zuschauer mit Platz (der Streamer zählt nicht mit), wenn 60 s niemand dazukommt (`MIN_VIEWERS`, `AUTO_START` in `race_srv/room.py`, Umgebungsvariable `RACE_MIN_VIEWERS`, 0 = ohne Mindestzahl) |
 | `!gp close` | Mods, Kanal | Raum schließen, auch mitten im Rennen |
 | `!gp link` oder `!gp` | alle | Link des offenen Raums; ist keiner offen, bekommen Mods den Befehl zum Öffnen genannt |
-| `!gp join` | alle | Platz in der Startaufstellung; die KI fährt unter dem eigenen Namen (Auto aus der Garage, sonst Leihauto) |
+| `!gp join` | alle | Platz in der Startaufstellung; die KI fährt unter dem eigenen Namen (eigenes Auto, sonst eins der zwei freien der Klasse) |
 | `!gp join <car>` | alle | dasselbe mit Wunschauto (`m3`, `918`, `mustang mach`); gehört es einem nicht, sagt die Antwort den Preis |
 | `!gp leave` | alle | Platz wieder freigeben, solange das Rennen nicht läuft |
 | `!gp coins` | alle | eigenes Guthaben |
@@ -112,7 +112,7 @@ Neue Strecke: `race/js/tracks/<id>.js` (Punkte, Ränder, Gelände), `<id>-world.
 
 ## Garage
 Zuschauer behalten ihre Autos aus dem alten Spiel (`fx_race_garage`, je Kanal). `race_srv/garage.py` ordnet die alten Schlüssel den neuen
-Fahrzeugen zu. Besitzt jemand nichts Passendes in der Klasse, fährt er das Leihauto (das langsamste der Klasse). Der Streamer fährt alles.
+Fahrzeugen zu. Zwei Autos je Klasse darf jeder ohne Kauf fahren (`FREE` in `race_srv/garage.py`). Der Streamer fährt alles.
 Neue Fahrzeuge dort eintragen; der Test prüft, dass beide Seiten existieren. Ein Auto ohne altes Gegenstück braucht keinen Eintrag.
 
 ## Coins und Kauf
@@ -120,7 +120,7 @@ Guthaben, Garage und Preise sind die des alten Rennens (`fx_race_wallet`, `fx_ra
 Geldbeutel. `race_srv/shop.py` bepreist Autos mit altem Gegenstück wie dort und speichert den alten Schlüssel, das Auto steht dann in beiden Garagen.
 Alle anderen bekommen einen Preis aus Klasse und Leistung und liegen als `gp:<id>` in derselben Tabelle (das alte Spiel zeigt sie in `!garage` als „?“).
 - **Was ein Kauf bringt:** freie Wahl dieses Autos in Mehrspieler-Rennen, im Browser und mit `!gp join <car>`. Ohne eigenes Auto der Klasse gibt es
-  das Leihauto. Der Streamer fährt alles, im Einzelrennen ist nichts gesperrt.
+  die freien Autos. Der Streamer fährt alles, im Einzelrennen ist nichts gesperrt.
 - **Verdienst** je Rennen wie bisher: Start 10, Ziel 5, dazu 30/20/10 für die Plätze 1–3; Subs ×1,25/1,5/2. Plätze per Chat zählen mit, KI-Autos nicht.
   Nicht gewertete Fahrer bekommen nichts; kommt niemand ins Ziel oder bricht jemand das Rennen ab, gibt es für alle nichts.
 - Gutschrift und Ergebniszeile stehen in einer Transaktion, die `race_id` ist eindeutig: doppelt gemeldet zahlt nicht doppelt.
@@ -162,7 +162,7 @@ Erst nach ausdrücklicher Freigabe. Server `S=root@31.70.95.217`, Schlüssel `~/
    - `curl -sI https://stream-overlay.com/race/a/models/m3.glb` → 200, `model/gltf-binary`
    - `curl -s -o /dev/null -w '%{http_code}' https://stream-overlay.com/race/a/models/dev-key.pem` → 404
    - `/race/` als Admin öffnen, „Host multiplayer“, Raum betreten, 1 Runde fahren, „Records“ zeigt die Zeit
-   - den Link in einem privaten Fenster öffnen und mit einem zweiten Twitch-Konto anmelden: Rücksprung in den Raum, Leihauto
+   - den Link in einem privaten Fenster öffnen und mit einem zweiten Twitch-Konto anmelden: Rücksprung in den Raum, nur freie Autos wählbar
    - `/drive/TESTME` und `!race` des alten Spiels noch einmal antesten
 9. Streamer.bot einrichten (oben).
 

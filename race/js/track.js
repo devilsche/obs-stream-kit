@@ -151,9 +151,10 @@ export function line(T, mu, aero, amax, brake, vmax, margin = 1.7, loose = LOOSE
     k[i] = Math.asin(Math.max(-1, Math.min(1, (ax * bz - az * bx) / (la * lb)))) / ((la + lb) / 2);
     const m = mu * hold(i), c = Math.abs(k[i]) - m * aero; v[i] = c <= 1e-5 ? vmax : Math.min(vmax, Math.sqrt(m * 9.81 / c));
   }
+  const back = (v) => { for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * brake * hold(i) * T.ds)); } }, top = v.slice(); back(top); back(top);
   for (let r = 0; r < 2; r++) {
-    for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * brake * hold(i) * T.ds)); }
+    back(v);
     for (let i = 0; i < N; i++) { const j = (i - 1 + N) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * amax(v[j]) * hold(j) * T.ds)); }
   }
-  return { q, v, k };
+  return { q, v, k, top };   // top = was Kurven und Bremspunkte zulassen, ohne die gerechnete Beschleunigung
 }

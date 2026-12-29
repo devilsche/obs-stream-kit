@@ -36,7 +36,7 @@ def test_seats_get_a_car_from_the_garage_and_different_paint():
     r = make(1, cls="classic")
     assert seat(r, "1", garage=["e190"])[1].car == "e190"
     m = [seat(r, str(k), garage=[])[1] for k in (2, 3, 4)]
-    assert all(x.loan and x.car == r.data.of_class("classic")[0] for x in m) and len({x.color for x in m}) == min(3, len(r.data.cars[m[0].car]["colors"]))
+    assert all(x.loan and x.car == r.data.free("classic")[0] for x in m) and len({x.color for x in m}) == min(3, len(r.data.cars[m[0].car]["colors"]))
     r.configure({"cls": "bus"}, T0)
     assert all(x.car in r.data.of_class("bus") and x.who == "hippie" for x in m)
 
@@ -225,7 +225,7 @@ def test_chat_answers(monkeypatch):
     me = {"id": "5", "name": "Mia"}
     answer(ok=True, what="joined", car="BMW M3", loan=True, room=room)
     r = chat.seat("join", 1, url, me, lambda uid: ["m3", "e190"])
-    assert r["ok"] and r["say"].startswith("Mia is on the grid in a BMW M3 (loan car). The AI drives for you.") and seen[-1][1]["garage"] == "m3,e190"
+    assert r["ok"] and r["say"].startswith("Mia is on the grid in a BMW M3. The AI drives for you.") and seen[-1][1]["garage"] == "m3,e190"
     chat.seat("join", 1, url, me, None, True)
     assert seen[-1][1]["garage"] == "*" and seen[-1][1]["role"] == "host"
     for what, word in (("already", "already on the grid"), ("running", "Join again after"), ("full", "grid is full")):

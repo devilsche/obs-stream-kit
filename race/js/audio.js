@@ -22,6 +22,10 @@ export const engineOf = (sp) => { const t = sp.engine === 'v8h' && sp.rpm[1] > 8
 // Dämmung im Cockpit: Höhen (dB ab 1,1 kHz), Tiefpass (Hz), Dröhnen (dB bei 85 Hz), Pegel von außen; Reifen: Tonlage und Schärfe
 const CABIN = { classic: [-9, 5200, 4, 0.62], muscle: [-10, 4600, 5, 0.6], sport: [-12, 4200, 3, 0.5], super: [-9, 5600, 3, 0.55], tuning: [-8, 5400, 4, 0.6], small: [-7, 5200, 5, 0.62], bus: [-7, 4800, 5, 0.62], truck: [-12, 3600, 6, 0.5], pubg: [-7, 5000, 6, 0.66] }, TYRE = { classic: [1.02, 1], muscle: [0.94, 1.05], sport: [1.03, 0.85], super: [1.06, 0.7], tuning: [1.05, 0.9], small: [1.08, 0.85], bus: [0.88, 0.95], truck: [0.7, 0.8], pubg: [0.92, 1] };
 
+// Hupe: Töne (Hz, gerade Zahlen: die Schleife ist 0,5 s lang) und Schärfe; die Autos einer Art liegen ein paar Prozent auseinander
+const HORN = { duo: [[420, 510], 1], high: [[494, 622], 1.15], low: [[330, 415], 0.85], mini: [[466], 1.3], bus: [[294, 370], 0.8], air: [[156, 196, 234], 0.7], reed: [[262, 330], 1.5] };
+const TOOT = { classic: 'low', muscle: 'low', sport: 'duo', super: 'high', tuning: 'duo', small: 'mini', bus: 'bus', truck: 'air', pubg: 'duo' }, TOOTS = { tukshai: 'reed', foodtrk: 'air', brdm: 'air', idbuzz: 'duo', daily: 'duo', sprinter: 'duo' };
+
 export function createAudio(vol, o = {}) {
   const S = window.CarRaceSound && window.CarRaceSound.create({ enabled: true, volume: vol }); if (!S) return null;
   const ctx = S.ctx, now = () => ctx.currentTime, G = (v = 1) => { const g = ctx.createGain(); g.gain.value = v; return g; }, F = (type, f, q, db) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q) b.Q.value = q; if (db) b.gain.value = db; return b; };
@@ -62,6 +66,8 @@ export function createAudio(vol, o = {}) {
   // Sand und Schotter: dumpfes Rollen und einzelne knirschende Körner (kurze gefilterte Stöße, viele leise, wenige laute) statt gleichmäßigem Rauschen
   loops.dirt = (() => { const b = gen(6, (d, n, sr) => { let a = 0, q = 0; for (let i = 0; i < n; i++) { const t = i / sr; a += (rnd() - a) * 0.014; q += (a - q) * 0.02; d[i] = q * 4.2 * (0.8 + 0.2 * Math.sin(6.283 * t / 1.5)); }
     for (let k = 0; k < 6 * 190; k++) { const at = Math.floor(Math.random() * n), u = Math.random(), g = 0.05 + 0.5 * u ** 5, f = 320 + 1300 * Math.random() * (1 - 0.6 * u), len = Math.round(sr * (0.006 + 0.016 * u)), w = 2 * Math.sin(Math.PI * f / sr); let l = 0, v = 0; for (let i = 0; i < len * 3; i++) { const e = i < len ? Math.sin(Math.PI * i / len) : 0; l += w * v; v += w * (rnd() * e - l - 0.7 * v); d[(at + i) % n] += v * g * 2.4; } } }); return { b, ls: 0, le: b.duration }; })();
+  // Hupen: Membran mit vielen Obertönen, am stärksten um 2–3 kHz; Drucklufthörner dunkler und mit etwas Luftrauschen
+  for (const [k, [tones, edge]] of Object.entries(HORN)) loops['horn_' + k] = { b: gen(0.52, (d, n, sr) => { let a = 0; for (let i = 0; i < n; i++) { const t = i / sr; let y = 0; for (const f of tones) for (let h = 1; h * f < 7000; h++) y += Math.sin(6.283185307 * f * h * t + h * h * 0.7) / Math.pow(h, 1.25 - 0.3 * (edge - 1)) * (1 + 1.6 * edge * Math.exp(-(((h * f - 2500) / 1100) ** 2))); if (k === 'air') { a += (rnd() - a) * 0.3; y += a * 0.25; } d[i] = Math.tanh(y * 0.55); } }), ls: 0, le: 0.5 };
   // Randstein: Zähne alle 0,6 m, Puffer für 10 m/s, Abspielrate = Tempo
   loops.kerb = (() => { const T0 = 0.06, N = 20, b = gen(T0 * N, (d, n, sr) => { for (let z = 0; z < N; z++) { const at = Math.round(z * T0 * sr), g = 0.75 + 0.5 * Math.random(); let a = 0; for (let i = 0; i < sr * 0.055; i++) { const t = i / sr; a += (rnd() - a) * 0.16; d[(at + i) % n] += g * (Math.sin(6.283 * 52 * t) * Math.exp(-t * 70) + a * 1.3 * Math.exp(-t * 95)); } } }); return { b, ls: 0, le: b.duration }; })();
   function shot(kind, gain, rate = 1, bus = out, pan = 0, cut = 0) {
@@ -139,6 +145,14 @@ export function createAudio(vol, o = {}) {
     let bs = null, bv = 0, nr = null, nd = 40; const e = cam.matrixWorld.elements; for (const c of cars) { if (c === me) continue; const dx = c.cur.x - camP[0], dy = c.cur.y - camP[1], dz = c.cur.z - camP[2], d = Math.hypot(dx, dy, dz) || 1, a = (c.air ? 0 : Math.max(...c.slide.map((x, i) => c.surf[i] < 2 ? x : 0))) * falloff(d, 8), p = clamp((dx * e[0] + dy * e[1] + dz * e[2]) / d, -1, 1); if (a > bv) { bv = a; bs = { c, d, p }; } if (d < nd) { nd = d; nr = { c, d, p }; } }
     set('skid1#o', bs && bv > 0.04 ? 0.15 * bv : 0, bs ? (TYRE[bs.c.spec.cls] || TYRE.sport)[0] * 0.98 : 1, bs ? 9000 / (1 + bs.d / 40) : 6000, bs ? bs.p * 0.8 : 0); const rel = nr ? Math.hypot(nr.c.cur.vx - me.cur.vx, nr.c.cur.vz - me.cur.vz) : 0; set('road#o', nr ? 0.15 * clamp(nr.c.speed / 50, 0, 1) * (0.35 + 0.65 * clamp(rel / 15, 0, 1)) * falloff(nr.d, 4) : 0, 1.05, 6000, nr ? nr.p * 0.85 : 0);
   }
+  // Hupen: eigene von vorn, fremde aus ihrer Richtung und mit Doppler
+  function horns(cars, me, cam) {
+    const e = cam.matrixWorld.elements; cars.forEach((c, i) => {
+      const n = 'horn_' + (TOOTS[c.kind] || TOOT[c.spec.cls] || 'duo') + '#' + i, on = c.input?.horn && !c.dmg.wreck; if (!on && !L[n]) return; if (!on) { to(L[n].g.gain, 0, 0.018); return; }
+      let q = 0; for (const x of c.kind || '') q = (q * 31 + x.charCodeAt(0)) % 97; const rate = 0.97 + q / 97 * 0.06, mine = c === me && !!c.mine; if (mine) { set(n, inside === 2 ? 0.2 : 0.24, rate, inside === 2 ? 3800 : 12000, 0, out, 0.012); return; }
+      const dx = c.cur.x - camP[0], dy = c.cur.y - camP[1], dz = c.cur.z - camP[2], d = Math.hypot(dx, dy, dz) || 1, v = ((c.cur.vx - me.cur.vx) * dx + (c.cur.vz - me.cur.vz) * dz) / d; set(n, 0.34 * falloff(d, 14), rate * clamp(343 / (343 + v), 0.8, 1.25), 14000 / (1 + d / 60), clamp((dx * e[0] + dy * e[1] + dz * e[2]) / d, -1, 1) * 0.85, out, 0.012);
+    });
+  }
   function people(cars, me, cam, dt) {
     const s = place(), rel = (x, z) => { const dx = x - s.x, dz = z - s.z, a = clamp(dx * s.tx + dz * s.tz, -46, 46); return Math.hypot(dx - s.tx * a, dz - s.tz * a); }, dx = camP[0] - s.x, dz = camP[2] - s.z, a = clamp(dx * s.tx + dz * s.tz, -46, 46), qx = s.x + s.tx * a - camP[0], qz = s.z + s.tz * a - camP[2], qy = s.y - camP[1], d = Math.hypot(qx, qy, qz) || 1, e = cam.matrixWorld.elements, pan = clamp((qx * e[0] + qy * e[1] + qz * e[2]) / d, -1, 1) * clamp(d / 25, 0.3, 0.9);
     let ex = 0; for (const c of cars) { const r = rel(c.cur.x, c.cur.z); if (r < 90) ex += clamp(c.speed / 45, 0, 1.2) * (1 - r / 90); } ex = Math.min(1.3, ex); if (held) ex = Math.max(ex, 0.55); crowd += (ex - crowd) * (1 - Math.exp(-dt / (ex > crowd ? 0.7 : 3))); if (cele > 0) cele -= dt; cheerT -= dt;
@@ -165,7 +179,7 @@ export function createAudio(vol, o = {}) {
   return {
     resume: () => S.resume(), volume: (v) => { S.setVolume(v); to(master.gain, v, 0.05); }, beep: () => S.beep(), go: () => S.go(), lap: (b) => S.jingle(b),
     cars(cars, me, cam, dt, cockpit) {
-      if (!me || !cam) return; if (!me.fx && !me.fz) return; fresh = performance.now(); idle = false; meC = me; camP = [cam.position.x, cam.position.y, cam.position.z]; const w = cockpit ? 2 : view(me, cam); room(me, w); motors(cars, me, cam, dt, w); ground(me, cars, dt, w, cam); people(cars, me, cam, dt);
+      if (!me || !cam) return; if (!me.fx && !me.fz) return; fresh = performance.now(); idle = false; meC = me; camP = [cam.position.x, cam.position.y, cam.position.z]; const w = cockpit ? 2 : view(me, cam); room(me, w); motors(cars, me, cam, dt, w); ground(me, cars, dt, w, cam); horns(cars, me, cam); people(cars, me, cam, dt);
     },
     show(s, cam, me, dt) { if (showy && s && me) showy(s, cam, me, dt, inside); },
     hit(v, slide) { const t = performance.now(); if (v > 0.8 && v < 2.2 && t - lastHit > 160) { lastHit = t; bang(Math.min(0.18, v / 14), material(null, meC), true, 0, 0); } const s = clamp(slide / 30, 0, 1), sp = clamp(slide / 45, 0, 1); set('scrape1', 0.24 * Math.min(s, 1 - 0.6 * s), 0.8 + 0.35 * sp, inside === 2 ? 4200 : 16000, 0, inn, 0.03); set('scrape2', 0.28 * s * s, 0.8 + 0.3 * sp, inside === 2 ? 4200 : 16000, 0, inn, 0.03); }, quiet() { set('scrape1', 0, 1, 16000, 0, inn, 0.08); set('scrape2', 0, 1, 16000, 0, inn, 0.08); },

@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { SPECS } from './specs.js';
 import { make } from './cars.js';
-import { createDriver, level, match, lapTime } from './ai.js';
+import { createDriver, level, match, boost, lapTime } from './ai.js';
 import { bus, clamp, store } from './core.js';
 import { deal, seedOf } from './livery.js';
 import * as GA from './garage.js';
@@ -23,7 +23,7 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
   let own = null, pace = 0; const paceKey = () => `pace.${T.id || T.name}.${own}`;
   function learn(lap, flying, me) {
     const t = flying ? lap : lap * 0.95, calc = lapTime(T, SPECS[own]); if (t < calc * 0.6 || t > calc * 1.6 || (!flying && pace)) return; pace = !pace || t < pace ? t : pace * 0.85 + t * 0.15; store.set(paceKey(), pace.toFixed(2));
-    for (const c of cars) if (c !== me && !c.mine) c.skill = match(T, SPECS[own], c.level, pace).skill;
+    for (const c of cars) if (c !== me && !c.mine) c.skill = match(T, SPECS[own], c.level, pace / (c.gain || 1)).skill;
   }
   async function begin(o) {
     end(); const list = o.cars.map((e) => ({ ...e, id: SPECS[e.id] && GA.cars().includes(e.id) ? e.id : GA.loaner(o.cls || SPECS[e.id]?.cls, e.id, e.slot) })); if (list.some((e) => !e.id)) throw new Error('No vehicle available in this class');
@@ -34,9 +34,9 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
     own = ref ? list.find((e) => e.mine).id : null; pace = own ? +store.get(paceKey(), 0) || 0 : 0; const aim = (s) => match(T, ref, s, pace);
     const decos = deal(list.map((e) => ({ cls: SPECS[e.id].cls, deco: e.deco })), opt.seed ?? seedOf(list.map((e) => e.name).join('|') + (opt.net ? '' : Math.random())));   // im Mehrspieler sehen alle dieselbe Auslosung
     for (const [k, e] of list.entries()) {
-      const slot = e.slot ?? k, t = tpl[e.id], spec = e.mine || e.remote || !ref ? SPECS[e.id] : level(T, SPECS[e.id], ref, aim(e.skill ?? 0.6).k), c = W.add(spec, t, { i: Math.floor(T.N - (6.5 + slot * gap + t.box.z1) / T.ds), q: slot % 2 ? 2.6 : -2.6 });
+      const slot = e.slot ?? k, t = tpl[e.id], robot = opt.net ? /^ai-/.test(e.uid) : !e.mine, sp0 = !robot || !ref ? SPECS[e.id] : level(T, SPECS[e.id], ref, aim(e.skill ?? 0.6).k), spec = robot && !pace ? boost(sp0, e.skill ?? 0.6) : sp0, c = W.add(spec, t, { i: Math.floor(T.N - (6.5 + slot * gap + t.box.z1) / T.ds), q: slot % 2 ? 2.6 : -2.6 });
       Object.assign(c, { kind: e.id, mine: !!e.mine, remote: !!e.remote, uid: e.uid ?? k, name: e.name || 'Driver ' + (k + 1), slot, prog: c.loc.s - T.length, lastS: c.loc.s, lap: 0, done: 0, best: 0, last: 0, lapT: 0, t0: 0, marks: [], wreckT: 0, moved: 0, wait: 0, v: {}, onReset });
-      c.model = make(t, e.color || SPECS[e.id].colors[k % SPECS[e.id].colors.length], spec); c.model.spec = spec; c.level = e.skill ?? 0.6; c.skill = ref && !e.mine ? aim(c.level).skill : c.level; c.ai = createDriver(T, c, c.skill, slot + 1); cars.push(c); world.scene.add(c.model.root); W.view(c, c.v);
+      c.model = make(t, e.color || SPECS[e.id].colors[k % SPECS[e.id].colors.length], spec); c.model.spec = spec; c.level = e.skill ?? 0.6; c.gain = spec === sp0 ? 1 : lapTime(T, spec) / lapTime(T, sp0); c.skill = ref && !e.mine ? aim(c.level).skill : c.level; c.ai = createDriver(T, c, c.skill, slot + 1); cars.push(c); world.scene.add(c.model.root); W.view(c, c.v);
       await GA.board(c.model, t, spec, { who: e.who || GA.homeCrew(SPECS[e.id].cls), outfit: e.outfit, stick: e.stick, deco: decos[k], no: slot + 1, paint: e.color || SPECS[e.id].colors[0] }, e.mine ? 0 : k + 1, R, world.scene.environment);
     }
     GA.trim(ids, 0); W.hits.length = W.dents.length = 0; W.resetProps(world.stack); fx.clear(); debris.clear(); return cars.slice(0, n);

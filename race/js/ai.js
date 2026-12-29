@@ -4,17 +4,19 @@
  *   match(T, ref, skill, lap)         → Können und Stärke der Gegner nach der besten Runde des Spielers
  *   level(T, spec, ref, k)            → Fahrdaten, mit denen spec in die Nähe von ref rückt (gemischtes Feld)
  *   createDriver(T, car, skill, seed) → f(dt, cars), setzt car.input
- * skill: 0,2 Easy, 0,6 Medium, 1 Hard = 95, 101 und 107 % des gerechneten Tempos; ab etwa 110 % rutschen sie von der Bahn. */
+ * skill: 0,2 Easy, 0,6 Medium, 1 Hard = 96, 103 und 110 % des gerechneten Tempos, dazu boost(); ab etwa 110 % rutschen sie von der Bahn. */
 import { line, HALF, LOOSE } from './track.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), memo = new WeakMap(), of = (T) => { let m = memo.get(T); if (!m) memo.set(T, m = { cache: new Map(), times: new Map(), mixed: new Map() }); return m; };   // je Strecke eigene Werte
 const wide = (sp) => (sp.cls === 'truck' || sp.cls === 'bus' || sp.body === 'bus' ? 0.35 : 0);   // breite Fahrzeuge halten mehr Abstand zum Rand
 
 // Höhenverlauf: über eine Kuppe wird das Auto leicht und hält in der Kurve weniger, bergab wird der Bremsweg länger. Senkt nur, wo es nötig ist (in der Ebene bleibt alles gleich).
 function relief(T, sp, calm, L) {
-  const N = T.N, d = Math.max(2, Math.round(16 / T.ds)), h = d * T.ds, at = (i) => ((i % N) + N) % N, mu = sp.grip * 0.93 * calm, v = L.v;
+  const N = T.N, d = Math.max(2, Math.round(16 / T.ds)), h = d * T.ds, at = (i) => ((i % N) + N) % N, mu = sp.grip * 0.93 * calm;
   const slope = (i) => (T.Y[at(i + d)] - T.Y[at(i - d)]) / (2 * h), bend = (i) => (T.Y[at(i + d)] - 2 * T.Y[i] + T.Y[at(i - d)]) / (h * h);
-  for (let i = 0; i < N; i++) { const b = bend(i); if (b >= 0) continue; const m = mu * (1 - (1 - (sp.loose || LOOSE)) * T.loose(i)), k = Math.abs(L.k[i]) - m * (b + sp.aero / sp.mass); if (k > 1e-5) v[i] = Math.min(v[i], Math.sqrt(m * 9.81 / k)); }
-  for (let n = 2 * N; n > 0; n--) { const i = at(n), j = at(n + 1), a = sp.grip * 7.6 * calm * (1 - (1 - (sp.loose || LOOSE)) * T.loose(i)) + 9.81 * Math.min(0, slope(i)); v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * Math.max(2, a) * T.ds)); }
+  for (const v of [L.v, L.top]) {
+    for (let i = 0; i < N; i++) { const b = bend(i); if (b >= 0) continue; const m = mu * (1 - (1 - (sp.loose || LOOSE)) * T.loose(i)), k = Math.abs(L.k[i]) - m * (b + sp.aero / sp.mass); if (k > 1e-5) v[i] = Math.min(v[i], Math.sqrt(m * 9.81 / k)); }
+    for (let n = 2 * N; n > 0; n--) { const i = at(n), j = at(n + 1), a = sp.grip * 7.6 * calm * (1 - (1 - (sp.loose || LOOSE)) * T.loose(i)) + 9.81 * Math.min(0, slope(i)); v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * Math.max(2, a) * T.ds)); }
+  }
   return L;
 }
 export function ideal(T, sp) {
@@ -42,14 +44,20 @@ export function level(T, sp, ref, k = 1) {
   if (d0 / goal > 0.002) for (let f = 0.66; f < (k < 1 ? 1.601 : 1.201); f += 0.02) { const s = { ...sp, power: sp.power * f, torque: sp.torque * f, grip: sp.grip * (1 + (f - 1) * 0.35) }, d = Math.abs(lapTime(T, s) - goal); cache.delete(s); times.delete(s); if (d < d0) { d0 = d; best = s; } }
   by.get(key).set(k, best); return best;
 }
+// Über Medium hinaus reicht Können allein nicht: Gute Fahrer sind 4–6 % schneller, als die KI das gleiche Auto fahren kann. Hard gibt ihr deshalb etwas Leistung und Grip dazu.
+// Auf jedem Rechner im Raum gleich (nur aus Auto und Stufe gerechnet), damit die KI beim Wechsel des Rechners dasselbe Auto behält
+const boosted = new Map(), EASY = new Set(['bus', 'truck', 'small', 'pubg', 'classic']);   // gutmütige Fahrzeuge: hier holen Fahrer am meisten heraus
+export function boost(sp, skill) { const f = Math.round(clamp((skill - 0.6) / 0.4, 0, 1) * (EASY.has(sp.cls) ? 1 : 0.5) * 20) / 20; if (!f) return sp; let m = boosted.get(sp); if (!m) boosted.set(sp, m = new Map()); if (!m.has(f)) m.set(f, { ...sp, power: sp.power * (1 + 0.12 * f), torque: sp.torque * (1 + 0.12 * f), grip: sp.grip * (1 + 0.07 * f) }); return m.get(f); }
 /* Gegner nach dem Spieler richten: lap = seine beste fliegende Runde mit dem Auto ref, skill = Stufe. Easy fährt knapp 4 % langsamer, Medium gut 1 %, Hard gut 1 % schneller.
  * → { skill, k } für createDriver und level; über das Können der KI hinaus (skill 1) hilft ein stärkeres Auto (k). Ohne Runde gilt die Stufe selbst. */
 export function match(T, ref, skill, lap) {
-  if (!lap) return { skill, k: 1 }; const calc = lapTime(T, ref), want = lap * (1.012 - (skill - 0.6) * 0.065), s = 0.6 + (1 - want / calc) / 0.072; return s <= 1 ? { skill: Math.max(-0.4, s), k: 1 } : { skill: 1, k: Math.max(0.8, Math.round(want / (calc * 0.971) * 100) / 100) };
+  if (!lap) return { skill, k: 1 }; const calc = lapTime(T, ref), want = lap * (1.012 - (skill - 0.6) * 0.065), [a, b] = T.def?.sand ? [1.002, 0.969] : [0.989, 0.954], s = 0.6 + (a - want / calc) / (a - b) * 0.4;   // a, b = gemessene Runde auf Medium und Hard ohne Zugabe, geteilt durch die gerechnete
+  return s <= 1 ? { skill: Math.max(-0.4, s), k: 1 } : { skill: 1, k: Math.max(0.8, Math.round(want / (calc * b) * 100) / 100) };
 }
 
 export function createDriver(T, car, skill, seed) {
-  const L = ideal(T, car.spec), P = [0, 0, 0], box = car.dims.box, edge = 1.3 + wide(car.spec); const need = duty(T, L); let shift = 0, stuck = 0, back = 0, lane = null, was = 0; const home = (((seed * 7.31) % 1 + 1) % 1 * 2 - 1) * (HALF - edge - 1.2);   // eigene Lieblingsspur
+  const L = ideal(T, car.spec), P = [0, 0, 0], box = car.dims.box, edge = 1.3 + wide(car.spec); const need = duty(T, L); let shift = 0, stuck = 0, back = 0, cross = 0, honk = 0, lane = null, was = 0; const home = (((seed * 7.31) % 1 + 1) % 1 * 2 - 1) * (HALF - edge - 1.2);   // eigene Lieblingsspur
+  const PUSH = T.def?.sand ? 0.15 : car.spec.push || 0.18;   // auf Schotter und Sand ist die Reserve kleiner: darüber rutschen starke Autos in die Felsen
   return function (dt, cars) {
     if (car.dmg.wreck) { stuck = back = 0; return; }
     const c = car, s = c.cur, I = c.input, v = Math.max(0, c.fwd), i = c.loc.i, at = (d) => ((i + Math.round(d / T.ds)) % T.N + T.N) % T.N;
@@ -69,8 +77,11 @@ export function createDriver(T, car, skill, seed) {
     const dx = P[0] - s.x, dz = P[2] - s.z, lr = dx * c.rx + dz * c.rz, lf = dx * c.fx + dz * c.fz, ang = Math.atan2(lr, lf);
     const aLat = c.spec.grip * (1 - (1 - (c.spec.loose || LOOSE)) * T.loose(i)) * (9.81 + c.spec.aero * v * v / c.spec.mass), lim = Math.min(0.6, v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1);
     const steer = Math.atan(2 * c.wb * Math.sin(ang) / Math.hypot(dx, dz)) * 1.12; I.steer = clamp(steer / lim, -1, 1); I.fast = true;
-    const pace = (0.7 + 0.3 * Math.min(...c.dmg.wheel) - 0.25 * Math.max(...c.dmg.lost)) * (0.92 + 0.15 * (c.skill ?? skill) + 0.012 * Math.sin(c.loc.s * 0.004 + seed * 9)) * (c.done ? 0.85 : 1), target = Math.min(hold, L.v[at(3 + v * 0.12)] * pace), e = target - v;
+    // Wer in der Kurve von der Ideallinie gedrängt wird, fährt einen engeren Bogen und muss langsamer sein
+    const pace = (0.7 + 0.3 * Math.min(...c.dmg.wheel) - 0.25 * Math.max(...c.dmg.lost)) * (0.92 + PUSH * (c.skill ?? skill) + 0.012 * Math.sin(c.loc.s * 0.004 + seed * 9)) * (c.done ? 0.85 : 1) * (1 - Math.min(0.08, 0.022 * Math.max(0, Math.abs(c.loc.q - L.q[i]) - 1) * need[i])), target = Math.min(hold, L.top[at(3 + v * 0.12)] * pace), e = target - v;
     I.throttle = clamp(e * 0.6 + 0.25, 0, c.done ? 0.6 : 1) * (Math.abs(c.beta) > 0.2 ? 0.5 : 1); I.brake = e < -0.8 ? clamp(-e * 0.28, 0, 1) : 0; I.hand = 0; I.noReverse = true;
+    // hängt einer länger hinter einem Langsameren fest, hupt er kurz (danach mindestens 9 s Ruhe)
+    if (hold < target + 0.01 && hold < v + 1.5 && v > 5 && !c.done) cross += dt; else cross = cross > 0 ? Math.max(0, cross - dt) : Math.min(0, cross + dt); if (cross > 1.6) { honk = 0.25 + 0.35 * ((seed * 0.37) % 1); cross = -9; } honk -= dt; I.horn = honk > 0;
     // festgefahren: zurücksetzen
     if (!c.held && v < 1.5 && back <= 0) { stuck += dt; if (stuck > 1.8) { back = 1.5; stuck = 0; c.stuckN = (c.stuckN || 0) + 1; } } else if (v > 4) { stuck = 0; c.stuckN = 0; }
     if (back > 0) { back -= dt; I.noReverse = false; I.throttle = 0; I.brake = 1; I.steer = -I.steer; }

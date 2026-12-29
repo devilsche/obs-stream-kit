@@ -87,7 +87,7 @@ def test_wire_rejects_everything_malformed():
 
 # ---- Lobby ----
 
-def test_loan_car_garage_and_class_change():
+def test_free_cars_garage_and_class_change():
     r = rm.Room("ABCDEF", 7, DATA, T0)
     r.enter(ident("h", "host"), T0)
     r.enter(ident("a", garage=["m3", "sf90"]), T0)
@@ -96,12 +96,21 @@ def test_loan_car_garage_and_class_change():
     a, b = r.members["a"], r.members["b"]
     assert a.car == "m3" and a.color == len(DATA.cars["m3"]["colors"]) - 1 and a.who == "duck" and a.outfit == "none" and not a.loan
     ok, msg = r.join("b", {"car": "m3"}, T0)
-    assert ok and b.loan and b.car == DATA.of_class("classic")[0]
+    assert ok and msg.startswith("that car is not") and b.loan and b.car == "b2002"      # nicht gekauft: das erste freie
+    assert r.join("b", {"car": "e190"}, T0) == (True, "joined") and b.car == "e190" and b.loan
+    assert r.settings()["free"] == ["b2002", "e190"] and r.join("a", {"car": "b2002"}, T0)[1] == "joined" and a.car == "b2002" and a.loan
+    r.join("a", {"car": "m3"}, T0)
     r.ready("a", True)
     assert r.configure({"cls": "super", "laps": 999, "fill": "x", "damage": 0.4, "level": math.nan}, T0)
     assert a.car == "sf90" and not a.ready and b.loan and b.car in DATA.of_class("super") and r.laps == rm.LAPS_MAX and r.damage == 0.45
     assert r.configure({"cls": "spaceship"}, T0) and r.cls == "super"
-    assert r.join("a", {"car": "e190"}, T0)[1].startswith("that car is not") and a.car == "sf90"
+    assert r.join("a", {"car": "f849"}, T0)[1].startswith("that car is not") and a.car == "sf90"
+
+
+def test_two_free_cars_in_every_class():
+    from race_srv import garage
+    for cls in DATA.classes():
+        assert len(DATA.free(cls)) == 2 and DATA.free(cls) == list(garage.FREE[cls]) and len(DATA.of_class(cls)) >= 5
 
 
 def test_grid_full_start_needs_ready_and_ai_fills_up():

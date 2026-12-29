@@ -16,7 +16,7 @@ const i16 = (v) => clamp(Math.round(v), -32767, 32767), i8 = (v) => clamp(Math.r
 export function pack(ts, list) {
   const b = new ArrayBuffer(HEAD + REC * list.length), d = new DataView(b); d.setUint8(0, 1); d.setUint8(1, list.length); d.setFloat64(2, ts, true); let o = HEAD;
   for (const r of list) {
-    d.setUint8(o, r.slot); d.setUint8(o + 1, (r.resets & 3) | (r.held ? 4 : 0) | (r.hand ? 8 : 0) | (r.air ? 16 : 0) | (r.rev ? 32 : 0) | (r.wreck ? 64 : 0));
+    d.setUint8(o, r.slot); d.setUint8(o + 1, (r.resets & 3) | (r.held ? 4 : 0) | (r.hand ? 8 : 0) | (r.air ? 16 : 0) | (r.rev ? 32 : 0) | (r.wreck ? 64 : 0) | (r.horn ? 128 : 0));
     d.setFloat32(o + 2, r.x, true); d.setFloat32(o + 6, r.y, true); d.setFloat32(o + 10, r.z, true);
     [r.qx, r.qy, r.qz, r.qw].forEach((v, n) => d.setInt16(o + 14 + n * 2, i16(v * 32767), true)); [r.vx, r.vy, r.vz].forEach((v, n) => d.setInt16(o + 22 + n * 2, i16(v * 100), true));
     [r.wx, r.wy, r.wz].forEach((v, n) => d.setInt16(o + 28 + n * 2, i16(v * 1000), true)); d.setInt16(o + 34, i16(r.ax * 100), true); d.setInt16(o + 36, i16(r.az * 100), true);
@@ -29,7 +29,7 @@ export function unpack(buf) {
   const d = new DataView(buf), n = buf.byteLength > HEAD ? d.getUint8(1) : 0, out = []; if (!n || buf.byteLength !== HEAD + n * REC) return null; let o = HEAD;
   for (let k = 0; k < n; k++, o += REC) {
     const f = d.getUint8(o + 1), s = (p, m) => d.getInt16(o + p, true) / m; let q = [s(14, 32767), s(16, 32767), s(18, 32767), s(20, 32767)]; const l = Math.hypot(...q); q = l > 0.5 ? q.map((v) => v / l) : [0, 0, 0, 1];
-    out.push({ slot: d.getUint8(o), resets: f & 3, held: !!(f & 4), hand: f & 8 ? 1 : 0, air: !!(f & 16), rev: !!(f & 32), wreck: !!(f & 64), x: d.getFloat32(o + 2, true), y: d.getFloat32(o + 6, true), z: d.getFloat32(o + 10, true),
+    out.push({ slot: d.getUint8(o), resets: f & 3, held: !!(f & 4), hand: f & 8 ? 1 : 0, air: !!(f & 16), rev: !!(f & 32), wreck: !!(f & 64), horn: !!(f & 128), x: d.getFloat32(o + 2, true), y: d.getFloat32(o + 6, true), z: d.getFloat32(o + 10, true),
       qx: q[0], qy: q[1], qz: q[2], qw: q[3], vx: s(22, 100), vy: s(24, 100), vz: s(26, 100), wx: s(28, 1000), wy: s(30, 1000), wz: s(32, 1000), ax: s(34, 100), az: s(36, 100),
       wheel: d.getInt8(o + 38) / 204, steer: d.getInt8(o + 39) / 127, throttle: d.getUint8(o + 40) / 255, brake: d.getUint8(o + 41) / 255, rpm: d.getUint8(o + 42) / 255, gear: d.getInt8(o + 43), damage: d.getUint8(o + 44) / 255, lost: d.getUint8(o + 45) });
   }

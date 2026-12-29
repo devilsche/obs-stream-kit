@@ -48,16 +48,18 @@ def owned(conn, tenant, uid):
 
 
 def view(conn, data, tenant, uid):
-    """→ {coins, cars: [{id, name, cls, price, owned}]}, je Klasse das günstigste zuerst."""
+    """→ {coins, cars: [{id, name, cls, price, owned, free}]}, je Klasse die freien zuerst, dann nach Preis."""
     have = set(owned(conn, tenant, uid))
-    cars = [{"id": k, "name": c["name"], "cls": c["cls"], "price": price(data, k), "owned": k in have} for k, c in data.cars.items()]
+    cars = [{"id": k, "name": c["name"], "cls": c["cls"], "price": price(data, k), "owned": k in have, "free": k in data.free(c["cls"])} for k, c in data.cars.items()]
     order = data.classes()
-    return {"coins": race_db.coins(conn, tenant, str(uid)), "cars": sorted(cars, key=lambda c: (order.index(c["cls"]), c["price"], c["name"]))}
+    return {"coins": race_db.coins(conn, tenant, str(uid)), "cars": sorted(cars, key=lambda c: (order.index(c["cls"]), not c["free"], c["price"], c["name"]))}
 
 
 def buy(conn, data, tenant, uid, car):
-    """→ (ok | owned | poor, Guthaben, Preis)"""
+    """→ (ok | owned | free | poor, Guthaben, Preis)"""
     uid, cost = str(uid), price(data, car)
+    if car in data.free(data.cars[car]["cls"]):
+        return "free", race_db.coins(conn, tenant, uid), cost
     if car in owned(conn, tenant, uid):      # auch über ein anderes altes Auto derselben Baureihe
         return "owned", race_db.coins(conn, tenant, uid), cost
     status, left = race_db.buy(conn, tenant, uid, key_of(car), cost)

@@ -48,7 +48,7 @@ export function createSync({ W, T, now, states, send }) {
   function owners(list, me) {
     for (const [slot, uid, ai] of list) {
       const c = by.get(slot); if (!c) continue; c.bot = !!ai; const far = uid !== me; if (far === c.remote) continue; c.remote = far; const n = c.net;
-      if (far) { n.track.clear(); n.seen = null; } else { if (c.held) c.wait = Math.max(c.wait || 0, 0.5); n.v = null; n.resets = n.seen ?? n.resets; c.safe = 1; c.peak = 0; Object.assign(c.input, { throttle: 0, brake: 0, steer: 0, hand: 0, noReverse: false, fast: false }); }
+      if (far) { n.track.clear(); n.seen = null; } else { if (c.held) c.wait = Math.max(c.wait || 0, 0.5); n.v = null; n.resets = n.seen ?? n.resets; c.safe = 1; c.peak = 0; Object.assign(c.input, { throttle: 0, brake: 0, steer: 0, hand: 0, horn: false, noReverse: false, fast: false }); }
     }
   }
 
@@ -71,7 +71,7 @@ export function createSync({ W, T, now, states, send }) {
     if (c.dmg.wreck !== r.wreck) c.dmg.wreck = r.wreck; c.held = r.held;
     // lange nichts gehört: das Auto fährt vernünftig weiter, statt geradeaus zu fliegen
     if (o.age > EXT) { if (c.ai && !r.held) c.ai(DT, W.cars); return; }
-    I.throttle = r.throttle; I.brake = r.brake; I.steer = r.steer; I.hand = r.hand; I.noReverse = !r.rev; I.fast = true; c.steer += clamp(r.wheel - c.steer, -8 * DT, 8 * DT);
+    I.throttle = r.throttle; I.brake = r.brake; I.steer = r.steer; I.hand = r.hand; I.horn = r.horn; I.noReverse = !r.rev; I.fast = true; c.steer += clamp(r.wheel - c.steer, -8 * DT, 8 * DT);
     box(c, r);
     const ex = o.x - s.x, ez = o.z - s.z, e = Math.hypot(ex, ez), m = c.spec.mass; if (e > 18) { snap(c, { ...r, x: o.x, z: o.z, vx: o.vx, vz: o.vz }); return; }
     // nach einem Schlag kennt die letzte Meldung ihn noch nicht: loslassen, bis eine jüngere da ist
@@ -112,7 +112,7 @@ export function createSync({ W, T, now, states, send }) {
 
   /* ---------- Senden und Empfangen ---------- */
   function record(c) {
-    const s = c.cur, I = c.input, n = c.net; return { slot: c.slot, resets: n.resets, held: c.held, hand: I.hand > 0.5, air: c.air, rev: !I.noReverse, wreck: c.dmg.wreck, x: s.x, y: s.y, z: s.z, qx: s.qx, qy: s.qy, qz: s.qz, qw: s.qw, vx: s.vx, vy: s.vy, vz: s.vz, wx: s.wx, wy: s.wy, wz: s.wz,
+    const s = c.cur, I = c.input, n = c.net; return { slot: c.slot, resets: n.resets, held: c.held, hand: I.hand > 0.5, air: c.air, rev: !I.noReverse, wreck: c.dmg.wreck, horn: !!I.horn, x: s.x, y: s.y, z: s.z, qx: s.qx, qy: s.qy, qz: s.qz, qw: s.qw, vx: s.vx, vy: s.vy, vz: s.vz, wx: s.wx, wy: s.wy, wz: s.wz,
       ax: n.ax, az: n.az, wheel: c.steer, steer: I.steer, throttle: I.throttle, brake: I.brake, rpm: c.rpm / c.spec.rpm[1], gear: c.gear, damage: c.dmg.total, lost: c.dmg.lost.reduce((a, v, k) => a | (v ? 1 << k : 0), 0) };
   }
   function push(ts, list) {

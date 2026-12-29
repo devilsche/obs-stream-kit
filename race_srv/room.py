@@ -190,7 +190,7 @@ class Room:
 
     def settings(self):
         return {"cls": self.cls, "track": self.track, "laps": self.laps, "damage": self.damage, "level": self.level,
-                "fill": self.fill, "classes": self.data.classes(), "cars": self.data.of_class(self.cls),
+                "fill": self.fill, "classes": self.data.classes(), "cars": self.data.of_class(self.cls), "free": self.data.free(self.cls),
                 "tracks": list(self.data.tracks), "max": MAX_CARS}
 
     def info(self):
@@ -246,10 +246,17 @@ class Room:
             self.members.pop(m.id, None)
 
     def choices(self, m):
-        """Autos, die jemand in der Klasse des Raums fahren darf. → (Liste, Leihauto?)"""
+        """Autos, die jemand in der Klasse des Raums fahren darf, eigene zuerst (das erste ist die Vorgabe)."""
         cars = self.data.of_class(self.cls)
-        mine = cars if m.garage is None else [c for c in cars if c in m.garage]
-        return (mine, False) if mine else (cars[:1], True)
+        if m.garage is None:
+            return cars
+        mine = [c for c in cars if c in m.garage]
+        return mine + [c for c in self.data.free(self.cls) if c not in mine]
+
+    @staticmethod
+    def borrowed(m):
+        """Fährt jemand ein freies Auto, das ihm nicht gehört?"""
+        return m.garage is not None and m.car not in m.garage
 
     def join(self, uid, msg, now):
         """Platz nehmen oder Auto wechseln. → (ok, Meldung)"""
@@ -261,12 +268,13 @@ class Room:
             return False, "race running, join the next one"
         if not m.playing and sum(x.playing for x in self.members.values()) >= MAX_CARS:
             return False, "grid full"
-        cars, loan = self.choices(m)
+        cars = self.choices(m)
         want = msg.get("car")
         if want is not None and not isinstance(want, str):
             return False, "pick a car"
         car = want if want in cars else (m.car if m.car in cars else cars[0])
-        m.car, m.loan = car, loan
+        m.car = car
+        m.loan = self.borrowed(m)
         colors = self.data.cars[car]["colors"]
         m.color = int(num(msg.get("color"), 0, len(colors) - 1) or 0)
         m.who = msg.get("who") if msg.get("who") in WHO else "man"
@@ -279,7 +287,7 @@ class Room:
             self.last_join = now
         if want is not None and want != car:
             return True, "that car is not in your garage, you got " + self.data.cars[car]["name"]
-        return True, "loan car: " + self.data.cars[car]["name"] if loan else "joined"
+        return True, "joined"
 
     def leave(self, uid):
         m = self.members.get(uid)
@@ -294,7 +302,7 @@ class Room:
         m = self.members.get(uid)
         if m and m.garage is not None:
             m.garage = garage
-            m.loan = m.loan and m.car not in garage
+            m.loan = m.playing and self.borrowed(m)
         return bool(m)
 
     def seat(self, ident, now, car=None, sub=None):
@@ -369,8 +377,9 @@ class Room:
             self.cls = msg["cls"]
             for m in self.members.values():
                 if m.playing:
-                    cars, m.loan = self.choices(m)
+                    cars = self.choices(m)
                     m.car, m.color, m.ready = (m.car if m.car in cars else cars[0]), 0, False
+                    m.loan = self.borrowed(m)
                     if m.chat and not m.online:
                         m.color, m.who = self._free_color(m), "hippie" if self.cls == "bus" else "man"
         if isinstance(msg.get("track"), str) and msg["track"] in self.data.tracks and msg["track"] != self.track:
@@ -419,7 +428,7 @@ class Room:
         while len(self.cars) < min(self.fill if ms else max(self.fill, 4), MAX_CARS):
             s, car = len(self.cars), pool[k % len(pool)]
             color = self._paint(car)
-            self.cars[s] = Car(s, "ai-%d" % k, None, car, color, names[k], round(max(0.0, self.level - 0.05 * k), 2))
+            self.cars[s] = Car(s, "ai-%d" % k, None, car, color, names[k], round(max(0.0, self.level - 0.03 * k), 2))
             k += 1
         for m in self.members.values():
             m.loaded, m.away, m.hold = None, False, 0.0

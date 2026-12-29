@@ -7,6 +7,8 @@ import json
 import math
 import os
 
+from race_srv.garage import FREE
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join(ROOT, "race", "net.json")
 CLASSES = ("classic", "muscle", "sport", "super", "tuning", "small", "bus", "truck", "pubg")
@@ -84,8 +86,13 @@ class Data:
         return not only or cls in only
 
     def of_class(self, cls):
-        """Autos einer Klasse, schwächstes zuerst (das erste ist das Leihauto)."""
+        """Autos einer Klasse, schwächstes zuerst."""
         return sorted((k for k, c in self.cars.items() if c["cls"] == cls), key=lambda k: (self.cars[k]["vtop"], k))
+
+    def free(self, cls):
+        """Autos der Klasse, die jeder ohne Kauf fahren darf (garage.py FREE)."""
+        cars = self.of_class(cls)
+        return [k for k in FREE.get(cls, ()) if k in cars] or cars[:2]
 
     def classes(self):
         return [c for c in CLASSES if any(v["cls"] == c for v in self.cars.values())]

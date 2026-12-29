@@ -1,10 +1,13 @@
 """Race: gekaufte Autos aus dem alten Spiel (fx_race_garage, Schlüssel aus fx/race_shop.py) → Fahrzeuge des neuen Spiels.
 
 Es gilt dasselbe Auto oder die nächste Verwandte derselben Baureihe. Was hier nicht steht, hat noch kein Gegenstück: wer nur
-solche Autos besitzt, fährt das Leihauto der Klasse (race_srv/room.py choices). Neues Auto in race/js/specs.js → hier eine Zeile.
+solche Autos besitzt, fährt eins der freien Autos der Klasse (FREE). Neues Auto in race/js/specs.js → hier eine Zeile.
 Ohne altes Gegenstück: t1, t2, t3, fhr, naftal; solche Autos kauft man im neuen Spiel, sie stehen als „gp:<id>“ in derselben Tabelle (race_srv/shop.py).
 """
 NEW = "gp:"
+# Darf jeder ohne Kauf fahren, zwei je Klasse, das erste ist die Vorgabe. Neue Klasse → hier eine Zeile, sonst gelten ihre zwei schwächsten Autos
+FREE = {"classic": ("b2002", "e190"), "muscle": ("stang", "firebird"), "sport": ("m2", "c911"), "super": ("f40", "one1"), "tuning": ("golf1", "civic"),
+        "small": ("f126", "mini"), "bus": ("t2", "sprinter"), "truck": ("ct680", "xf95"), "pubg": ("dacia", "tukshai")}
 MAP = {
     "1990-bmw-m3-sport-evolution": "m3",
     "1990-mercedes-benz-190e-2-5": "e190", "mercedes-190e-evo-1982-3d-mo": "e190", "1984-mercedes-190e": "e190",

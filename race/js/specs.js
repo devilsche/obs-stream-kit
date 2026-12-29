@@ -1,5 +1,5 @@
 /* Race – Fahrdaten je Auto. Maße der Räder und der Karosserie kommen aus dem Modell (scene.extras).
- * up/down = Schaltdrehzahlen, aero = Abtrieb, eye = Augen im Cockpit, man = Fahrer gegenüber den Augen (vor, hoch, Größe),
+ * up/down = Schaltdrehzahlen, aero = Abtrieb, push = Mut der KI (ai.js, sonst 0.18), eye = Augen im Cockpit, man = Fahrer gegenüber den Augen (vor, hoch, Größe),
  * pedal = Fußgelenke [hoch, vor], wenn der Boden hoch liegt (Bullis), hands = Griff am Kranz, Winkel über der Waagerechten (sonst aus dem Fahrermodell),
  * body = 'bus': Bulli in einer anderen Klasse (hoher Schwerpunkt für die KI, Motorklang von hinten, Blech wie bei den Bussen),
  * cls = Klasse (classic, muscle, sport, super, tuning, bus, truck, pubg), hood = Mitte und Größe des Aufklebers auf der Haube (Meter, Autoachsen: +x links, +z vorn). */
@@ -58,7 +58,7 @@ export const SPECS = {
     torque: 490, rpm: [900, 6800], curve: [[0, 0.62], [0.3, 0.86], [0.6, 1], [0.85, 0.94], [1, 0.78]], inertia: 0.24,
     gears: [2.2, 1.64, 1.28, 1.0], final: 3.36, shift: 0.18, up: 6550, down: 4000, split: [0, 1], lsd: 1.5,
     grip: 1.05, stab: 0.85, hood: [1.2, 0.5], man: [0.01, 0.058, 0.94], eye: [0.302, 0.94, -0.645], com: 0.39, front: 0.49, spring: [2.0, 2.1], damp: 0.62, roll: [9500, 6500], brake: 1750, bias: 0.57,
-    drag: 0.44, aero: 0.3, travel: [0.05, 0.15], colors: ['#2f5f9e', '#e9e7df', '#a3141a', '#16181c', '#1f4a33', '#c9ccd0']
+    push: 0.15, drag: 0.44, aero: 0.3, travel: [0.05, 0.15], colors: ['#2f5f9e', '#e9e7df', '#a3141a', '#16181c', '#1f4a33', '#c9ccd0']
   },
   mach1: { // ab Werk mit 340 PS angegeben, der 428 Cobra Jet leistete gemessen gut 400
     cls: 'muscle', name: 'Ford Mustang Mach 1 428 Cobra Jet', year: 1969, engine: 'v8m', drive: 'Rear-wheel drive', power: 405, mass: 1580,

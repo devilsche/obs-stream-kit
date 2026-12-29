@@ -8,7 +8,7 @@ import * as GA from './garage.js';
 const num = (x) => Math.round(x).toLocaleString('en-US');
 
 export function createMenu(on) { const { track } = on;
-  const form = $('menu'), key = (k) => k + '.' + cls; let cls = store.get('cls', 'classic'), id = null, locked = null, crew = {}, listed = false;
+  const form = $('menu'), key = (k) => k + '.' + cls; let cls = store.get('cls', 'classic'), id = null, locked = null, may = null, crew = {}, listed = false;
 
   /* ---------- Klassen ---------- */
   function classes() {
@@ -16,7 +16,8 @@ export function createMenu(on) { const { track } = on;
     $('classes').replaceChildren(...list.map((c) => { const n = GA.cars(c).length, i = el('input', { type: 'radio', name: 'cls', value: 'cls-' + c, checked: c === cls, disabled: locked ? c !== locked : !fits(track, c) }); i.onchange = () => setClass(c); return el('label', {}, i, el('b', { text: GA.CLASSES[c] }), el('span', { text: locked || fits(track, c) ? (n === 1 ? '1 vehicle' : n + ' vehicles') : 'Not on this track' })); }));
   }
   function setClass(c, want) {
-    if (!(c in GA.CLASSES) || !GA.cars(c).length || (locked ? c !== locked : !fits(track, c))) return; cls = c; store.set('cls', c); const l = GA.cars(c), old = want || store.get('car.' + c, l[0]); id = l.includes(old) ? old : l[0];
+    if (!(c in GA.CLASSES) || !GA.cars(c).length || (locked ? c !== locked : !fits(track, c))) return; cls = c; store.set('cls', c); const l = GA.cars(c).filter((k) => !may || may.includes(k)); if (!l.length) l.push(...GA.cars(c)); const old = want || store.get('car.' + c, l[0]); id = l.includes(old) ? old : l[0];
+    for (const i of form.querySelectorAll('[name=car]')) { const no = !!may && SPECS[i.value].cls === c && !may.includes(i.value), t = i.parentElement.querySelector('.need'); i.disabled = no; if (no && !t) i.parentElement.append(el('span', { class: 'need', text: 'Not yours yet, see Garage in the lobby' })); else if (!no && t) t.remove(); }
     for (const i of form.querySelectorAll('[name=cls]')) i.checked = i.value === 'cls-' + c; for (const e of $('cars').children) e.hidden = e.dataset.cls !== c;
     crew = { who: store.get('who.' + c, GA.homeCrew(c)), outfit: store.get('outfit', 'knight'), stick: store.get('stick', '0') === '1', deco: store.get('deco', 'none') }; if (!(crew.deco in GA.DECOS)) crew.deco = 'none'; if (!(crew.who in GA.DRIVERS)) crew.who = 'man'; crewForm(); pick(id);
   }
@@ -70,7 +71,8 @@ export function createMenu(on) { const { track } = on;
   const choice = () => ({ cls, id, color: color(), who: crew.who, outfit: crew.outfit, stick: crew.stick, deco: crew.deco });
   return {
     ready() { list(); classes(); setClass(cls); }, choice, setClass, results, pause: openPause, closePause() { act = () => {}; if (pause.open) pause.close(); act = null; },
-    lock(c) { locked = c && c in GA.CLASSES ? c : null; classes(); if (locked && cls !== locked) setClass(locked); },
+    // l = Autos, die man in diesem Raum fahren darf (null = alle)
+    lock(c, l = null) { const was = String(may); locked = c && c in GA.CLASSES ? c : null; may = locked ? l : null; classes(); if ((locked && cls !== locked) || String(may) !== was) setClass(locked || cls); },
     options: () => ({ opp: +$('opp').value, laps: +$('laps').value, level: +$('level').value, damage: +$('hurt').value }),
     open() { form.hidden = false; $('results').hidden = true; }, close() { form.hidden = true; $('results').hidden = true; }, busy(t) { $('go').disabled = !!t; $('go').textContent = t || 'Start race'; }
   };
