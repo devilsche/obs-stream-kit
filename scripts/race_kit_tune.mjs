@@ -10,6 +10,7 @@
  *   flare(K, m, env, S, k, o)        Kotflügelverbreiterung: o = { r: Innenkante über dem Reifen, h: Höhe des Bogens, out: |x| der Kante, a: [vorn, hinten] Grad unter
  *                                    der Achse, bolts, role }
  *   wing(K, o)                       Heckflügel: { w, at: [y, z], chord, t, ang, ends: [hoch, tief], feet: [[x, y, z], …], m, gurney }
+ *                                    y der Füße immer mit sonde().top(x, z) messen, nie schätzen, sonst schwebt der Flügel (scripts/check_race_attach.mjs)
  *   diffuser(K, o)                   { w, y: [unten, oben], z: [vorn, hinten], fins, m }
  *   drape(K, m, S, P, nu, nv, off, o) Fläche P(u, v) → [x, z] von oben (o.dir = 'top') bzw. [y, z] von der Seite auf das Blech legen, off Meter darüber
  *   vent(K, S, o)                    Hauben-Einlass: { x, z, w, l, rot, slats, taper }

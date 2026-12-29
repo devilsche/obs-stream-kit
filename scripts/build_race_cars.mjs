@@ -9,6 +9,7 @@
  * Nur in lod0 zusätzlich: steer (Lenkrad, Ursprung in der Nabe) und mirL/mirC/mirR (Spiegelgläser, UV 0..1 aus Sicht des
  * Fahrers). Beides wird aus zusammenhängenden Teilen des Innenraums gelöst; cars.json: steer = Punkt in der Nabe,
  * mirrors = Punkte auf den Gläsern (Meter, Autoachsen).
+ * Nach jedem Bau prüft scripts/check_race_attach.mjs, ob ein Teil frei schwebt (Flügel, Spiegel, Lampen, Auspuff …).
  * Punktattribut _AO (zwei Bytes: Vorder-/Rückseite) = Umgebungsverschattung aus scripts/race_ao.mjs, gelesen von race/js/ao.js.
  *
  * Regeln je Auto in cars.json (ohne Angabe gelten die Namen von M3 und SF90). Alle Muster laufen über „Knoten<Eltern|Material“:
@@ -107,7 +108,8 @@
 import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { occluder, bakeAO } from './race_ao.mjs';
 const req = createRequire(join(resolve(process.env.RACE_NPM || '.'), 'x.js'));
 const load = (n) => import(pathToFileURL(req.resolve(n)).href);
@@ -559,4 +561,6 @@ for (const car of cars) {
   const file = join(OUT, car.id + '.glb'); await io.write(file, doc);
   console.log(car.id, Math.round(statSync(file).size / 1024) + ' KB', 'tris/meshes', report.join('  '));
   console.log(JSON.stringify({ wheels: wh, box }, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v));
+  // Regel: Am Auto darf nichts schweben. Gemeldete Teile anbauen, nicht die Grenze lockern
+  spawnSync(process.execPath, [fileURLToPath(new URL('./check_race_attach.mjs', import.meta.url)), OUT, car.id], { stdio: 'inherit' });
 }

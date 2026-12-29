@@ -13,9 +13,10 @@ const inside = (s, b) => [0, 1, 2].every((k) => s.lo[k] >= b[k] && s.hi[k] <= b[
 function aussen(K, env) {
   // Serienteile, die dem Umbau weichen: Blinker vorn, Schilderrahmen, alte Achsen und Auspuffkasten, Kühlergrill bleibt keiner
   split(K, env, (g) => /Metal$/.test(g.name), (s) => (Math.abs(s.lo[2] + s.hi[2]) > 2 || (s.lo[2] < -0.5 && s.hi[2] > -0.7 && s.lo[1] > 0.45 && s.hi[1] < 0.62) ? false : 'spiegel'));
-  split(K, env, (g) => g.role !== 'paint' && !/Shadow|Windows|Mirror|Metal/.test(g.name), (s) => (s.lo[2] > 1.36 && s.hi[1] < 0.42) || inside(s, [-0.3, 0.1, 1.4, 0.3, 0.3, 1.6]) || inside(s, [-0.3, 0.4, -1.7, 0.3, 0.52, -1.6]) || inside(s, [0.6, 0.48, -0.66, 0.75, 0.6, -0.53]) ? false : null);
+  split(K, env, (g) => g.role !== 'paint' && !/Shadow|Windows|Mirror|Metal/.test(g.name), (s) => (s.lo[2] > 1.36 && s.hi[1] < 0.42) || inside(s, [-0.3, 0.1, 1.4, 0.3, 0.3, 1.6]) || inside(s, [-0.3, 0.38, -1.7, 0.3, 0.54, -1.58]) || inside(s, [0.6, 0.48, -0.66, 0.75, 0.6, -0.53]) ? false : null);
   // Blech: Radausschnitte, Schürzen vorn und hinten gerade abschneiden
   S.arches(K, env, [0.302, 0.302]); for (const g of env.body) if (g.role === 'paint') { slash(g, env, (x, y, z) => (z > 1.05 ? y - 0.33 : 1)); slash(g, env, (x, y, z) => (z < -1.05 ? y - 0.285 : 1)); }
+  split(K, env, (g) => /Shadow$/.test(g.name), (s) => (Math.abs(s.lo[0] + s.hi[0]) > 1.1 && s.hi[1] < 0.3 && s.hi[2] < -0.9 && s.lo[2] > -1.1 ? false : null));   // Reste der alten Aufhängung
   split(K, env, (g) => g.role === 'paint', ({ c: [, y, z] }) => ((z > 1.05 && y < 0.33) || (z < -1.05 && y < 0.285) ? false : null));
   const Q = T.sonde(env);
   for (const k in env.wheels) { const v = k[0] === 'F'; T.flare(K, 'lack', env, Q, k, { r: v ? 0.034 : 0.034, h: v ? 0.12 : 0.112, out: v ? 0.868 : 0.885, a: v ? [16, 24] : [24, 16], role: 'paint', bulge: 0.9, edge: 0.014, n: 60 }); }
@@ -39,7 +40,7 @@ function aussen(K, env) {
   T.diffuser(K, { w: 1.12, y: [0.1, 0.225], z: [-1.34, -1.77], fins: 6 }); for (const s of [1, -1]) K.add('carbon', box(0.012, 0.13, 0.2, 0.005, [4, 6, 8]), [s * 0.72, 0.17, -1.6], [0, -s * 0.5, 0]);
   T.pipe(K, [0.3, 0.235, -1.5], [0.3, 0.25, -1.79], 0.06); T.pipe(K, [0.165, 0.235, -1.5], [0.165, 0.25, -1.77], 0.045);
   // Dachflügel hinter der Heckscheibe, Lufthutze auf dem Dach
-  T.wing(K, { w: 1.12, at: [1.33, -0.97], chord: 0.3, t: 0.11, ang: 7, drop: 0.03, sweep: 0.05, gurney: 0.014, ends: [0.035, 0.1], feet: [[0.34, 1.262, -1.0], [-0.34, 1.262, -1.0]] });
+  T.wing(K, { w: 1.12, at: [1.33, -0.97], chord: 0.3, t: 0.11, ang: 7, drop: 0.03, sweep: 0.05, gurney: 0.014, ends: [0.035, 0.1], feet: [0.34, -0.34].map((x) => [x, Q.top(x, -0.93) - 0.002, -0.9]) });   // die Dachkante fällt ab z = −0,95 steil ab
   hutze(K, Q); klappe(K, env, Q);
 }
 // Dachhutze: Schaufel mit offener Vorderkante
@@ -92,7 +93,7 @@ function innen(K, env) {
   S.feet(K, 0.28, 0.3, 0.84); S.stick(K, [0.005, fl + 0.108, 0.2], 0.25, { knob: 'keder' }); S.lever(K, [-0.055, fl + 0.108, 0.02], 0.2);
   // Käfig, Domstrebe, Feuerlöscher
   T.cage(K, [[[0.56, 0.14, -0.6], [0.57, 0.6, -0.6], [0.555, 0.85, -0.6], [0.52, 1.1, -0.6], [0.42, 1.185, -0.6], [0, 1.205, -0.6], [-0.42, 1.185, -0.6], [-0.52, 1.1, -0.6], [-0.555, 0.85, -0.6], [-0.57, 0.6, -0.6], [-0.56, 0.14, -0.6]], [[0.42, 1.175, -0.61], [0.46, 1.0, -0.92], [0.5, 0.85, -1.18]], [[-0.42, 1.175, -0.61], [-0.46, 1.0, -0.92], [-0.5, 0.85, -1.18]], [[0.555, 0.82, -0.605], [0, 0.82, -0.605], [-0.555, 0.82, -0.605]]], 0.017, 'kaefig');
-  K.add('rotk', cyl(0.045, 0.045, 0.24, 28).rotateZ(Math.PI / 2), [-0.02, 0.9, -0.95]); K.add('alu', cyl(0.018, 0.024, 0.04, 20).rotateZ(Math.PI / 2), [0.12, 0.9, -0.95]); for (const x of [-0.09, 0.05]) K.add('griff', torus(0.047, 0.004, 8, 32).rotateY(Math.PI / 2), [x, 0.9, -0.95]);
+  K.add('rotk', cyl(0.045, 0.045, 0.24, 28).rotateZ(Math.PI / 2), [-0.02, 0.9, -0.95]); K.add('alu', cyl(0.018, 0.024, 0.04, 20).rotateZ(Math.PI / 2), [0.12, 0.9, -0.95]); for (const x of [-0.09, 0.05]) K.add('griff', torus(0.047, 0.004, 8, 32).rotateY(Math.PI / 2), [x, 0.9, -0.95]); for (const x of [-0.09, 0.05]) K.add('alu', box(0.018, 0.075, 0.05, 0.004, [4, 4, 4]), [x, 0.822, -0.95]);   // Böcke auf der Ablage
   // Innenspiegel, Sonnenblenden
   B.mirror(K, [0, 1.152, 0.215], [0.24, -0.06, -0.96], 0.17, 0.05, 'black', 0.02, 0.018); K.add('griff', tube([[0, 1.165, 0.228], [0, 1.2, 0.245], [0, 1.235, 0.25]], 0.005, 12, 8)); for (const s of [1, -1]) K.add('himmel', box(0.36, 0.012, 0.11, 0.005, [8, 4, 6]), [s * 0.27, 1.2, 0.17], [0.2, 0, 0]);
 }
