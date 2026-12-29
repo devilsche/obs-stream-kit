@@ -26,6 +26,7 @@ import { createPerf } from './perf.js';
 import { createMenu } from './menu.js';
 import { createViewer } from './viewer.js';
 import { createRace } from './race.js';
+import { ZONED } from './zone.js';
 import * as GA from './garage.js';
 
 const GFX = {
@@ -75,7 +76,7 @@ async function start() {
 let halt = false;   // stop() während des Ladens
 async function begin(o) {
   if (state === 'load' || state === 'wait' || lost) throw new Error('Not ready'); halt = false; if (state !== 'menu') tidy(); setState('wait'); if (viewer) { viewer.toggle(false); viewer.off(stage); } menu.close(); $('hud').hidden = true; menu.busy('Loading'); say('Loading vehicles'); $('loading').hidden = false; shows++; unstage();
-  const vol = $('vol').value / 100; if (audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); audio.volume(vol); }
+  const vol = $('vol').value / 100; if (audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); audio.volume(vol); if (o.zone && o.cls === ZONED) sound(() => audio.airdrop()); }
   try {
     const list = await race.begin(o); me = race.cars.find((c) => c.mine) || race.cars[0]; tail = 0; view.blur($('blur').value / 60); view.set(view.view); view.follow(me, 0); seat(true); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); seat(view.cockpit); if (halt || lost) throw new Error('Cancelled');
     input.clear(); hud.fresh(); $('hud').hidden = false; $('loading').hidden = true; if (P.has('nohud')) $('hud').hidden = true; canvas.focus(); view.cut(); perf.start(); race.rewind(); setState('race'); return list;
@@ -178,7 +179,7 @@ const game = {
 (async () => {
   try {
     const scan = GA.scan(); W = createPhysics(await initJolt({ locateFile: (f) => 'vendor/' + f }), T); game.W = W; say('Building the track');
-    $('stormRow').hidden = $('zoneRow').hidden = $('itemRow').hidden = !T.def.sand; let first = null;   // das gezeigte Auto lädt neben der Strecke und bestellt seine Shader als Erstes
+    $('stormRow').hidden = !T.def.sand; let first = null;   // das gezeigte Auto lädt neben der Strecke und bestellt seine Shader als Erstes
     world = await createWorld(R, T, ideal(T, SPECS.sf90), { ...Q, early: async () => { if (!await scan) return null; menu.ready(); const o = menu.choice(), [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); first = make(tpl, o.color, SPECS[o.id]); first.spare(); await GA.board(first, tpl, SPECS[o.id], { ...o, stick: false }, 0, R, null); return first.root; } }); post = createPost(R, { ...Q, blur: $('blur').value / 60 }); fx = createFx(world.scene, T); debris = createDebris(world.scene, T); mirrors = createMirrors(R, world.scene, Q.mirror);
     race = createRace({ T, W, world, fx, debris, R }); hud = createHud(T, W, PERK); tags = createTags(T); view = createCamera({ cam, T, input, post, seat, view: clamp(+store.get('view', 0) || 0, 0, 3) });
     viewer = createViewer({ cam, post, still });

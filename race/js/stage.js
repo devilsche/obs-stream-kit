@@ -21,6 +21,7 @@ import { createRace } from './race.js';
 import { createSync } from './netphys.js';
 import { createDirector } from './director.js';
 import { lineup, shot } from './podium.js';
+import { ZONED } from './zone.js';
 import * as GA from './garage.js';
 
 const GFX = {   // wie GFX in main.js, ohne Spiegel; das Bild ist nie größer als die Quelle
@@ -52,7 +53,7 @@ async function begin(r, o) {
     cars: r.cars.map((c) => ({ id: c.car, slot: c.slot, color: SPECS[c.car]?.colors[c.color] || '#888888', mine: false, remote: true, name: c.name, skill: c.skill, uid: c.uid, who: c.who, outfit: c.outfit, stick: c.stick, deco: c.deco || undefined })) });
   if (n !== run || dead) { race.end(); throw new Error('superseded'); }
   S = createSync({ W, T, now: o.now, states() {}, send() {} }); S.attach(list); S.owners(own, '-view-'); for (const [f, ...a] of wait) S[f](...a); wait = []; D.start(list); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); if (n !== run || dead) throw new Error('superseded');
-  if (loud && audio === null) audio = createAudio(vol, { T }) || false; if (audio) audio.resume(); post.cut(); race.rewind(); slow = { t: 0, n: 0, bad: 0 }; meter = { id: r.race_id, t: 0, n: 0, low: 0, worst: 0, from: scale }; shown = null; on = true;
+  if (loud && audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); if (r.zone && r.cls === ZONED) sound(() => audio.airdrop()); } post.cut(); race.rewind(); slow = { t: 0, n: 0, bad: 0 }; meter = { id: r.race_id, t: 0, n: 0, low: 0, worst: 0, from: scale }; shown = null; on = true;
 }
 // Solange der Raum offen ist: Fahrzeuge der Klasse schon laden und einmal unsichtbar aufstellen. Das Übersetzen der Shader dauert beim ersten
 // Mal am längsten; danach steht das Bild rechtzeitig zur Startampel. begin() wartet, bis die Probe fertig ist

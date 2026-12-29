@@ -193,7 +193,7 @@ class Room:
     def settings(self):
         return {"cls": self.cls, "track": self.track, "laps": self.laps, "damage": self.damage, "level": self.level,
                 "fill": self.fill, "classes": self.data.classes(), "cars": self.data.of_class(self.cls), "free": self.data.free(self.cls),
-                "tracks": list(self.data.tracks), "max": MAX_CARS, "drops": self.drops if self.data.tracks[self.track].spots else None}
+                "tracks": list(self.data.tracks), "max": MAX_CARS, "drops": self.drops if self._zoned() else None}
 
     def info(self):
         host = next((m.name for m in self.members.values() if m.host), None)
@@ -202,6 +202,11 @@ class Room:
 
     def lobby_msg(self):
         return {"t": "lobby", "phase": self.phase, "settings": self.settings(), "viewers": self.viewers(), "need": MIN_VIEWERS, "auto_at": self.auto_at(), "list": [m.public() for m in self.members.values() if m.online or m.playing]}
+
+    def _zoned(self):
+        """Gibt es hier Redzone und Kisten? Auf jeder Strecke, aber nur in einer Klasse (ZONED in race/js/zone.js)."""
+        z = self.data.zone
+        return bool(z and self.cls == z.get("cls") and self.data.tracks[self.track].spots)
 
     def race_msg(self):
         return {"t": "race", "race_id": self.race_id, "phase": self.phase, "start_at": self.start_at, "laps": self.laps, "track": self.track,
@@ -443,7 +448,7 @@ class Room:
         self.first_finish = self.results = self.empty_at = self.last_join = None
         self.bumps = {}
         tr = self.data.tracks[self.track]
-        self.zone = zone.Zone(tr, self.data.zone, self.laps, self.rng) if self.drops and tr.spots and self.data.zone else None
+        self.zone = zone.Zone(tr, self.data.zone, self.laps, self.rng) if self.drops and self._zoned() else None
         self.active = now
         self._owners(now)
         return True, "loading"

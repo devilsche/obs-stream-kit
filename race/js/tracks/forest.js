@@ -1,6 +1,7 @@
 /* Race – Strecke „Forest“: Waldkurs, 3,8 km. Nur Daten; Breite, Auslauf und Gelände kommen unverändert aus dem Kern (track.js). */
 export default {
   id: 'forest', name: 'Forest circuit', short: 'Forest', about: 'Woodland hills, high noon',
+  over: [330, 1872, 3366, 3436],   // Schilderbrücken, Reifenbogen, Fußgängerbrücke (forest-plan.js): darunter landet keine Kiste (zone.js)
   // Stützpunkte: x, z, Höhe. Start/Ziel liegt am Anfang und mitten in der Geraden, gefahren wird in dieser Reihenfolge.
   pts: [
   [0, 0, 0], [0, 150, 0], [0, 300, 0], [0, 430, 0], [0, 560, 1], [6, 670, 3], [52, 742, 7], [128, 752, 11], [186, 704, 14], [206, 622, 15],

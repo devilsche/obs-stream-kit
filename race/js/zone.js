@@ -1,4 +1,4 @@
-/* Race – Redzone, Kisten und Powerups (Strecken mit sand, zurzeit „Dustline“). Ohne DOM und three.js, läuft auch im Worker und in Node.
+/* Race – Redzone, Kisten und Powerups (auf jeder Strecke, aber nur in der PUBG-Klasse: ZONED). Ohne DOM und three.js, läuft auch im Worker und in Node.
  *
  * Alles, was passiert, steht als Ereignis in einem Protokoll, Zeiten in Rennsekunden. Im Mehrspieler schreibt es der Server (race_srv/zone.py, gleiche
  * Regeln, Zahlen aus RULES über race/net.json), allein der Schiedsrichter hier. Wer später dazukommt, spielt das Protokoll von vorn ab.
@@ -9,7 +9,9 @@
  *   { e, k: 'oil', slot, s, q, at, end }          Ölspur
  *   createZone({ W, T, log, solo, laps, random, tell(ev, alt) }) → { on(ev), step(clock, cars), use(slot), item(slot), perk(slot), clear(), crates, reds, oils }
  *   W.haz (physics.js) = Hindernisse, an denen Physik und KI sich orientieren */
+export const ZONED = 'pubg';   // Klasse, in der das gespielt wird; race_srv/room.py bekommt sie über race/net.json
 export const RULES = {
+  cls: ZONED,
   red: { first: [0, 0.2], every: [0.6, 0.9], max: 4, lead: 9, warn: 4.5, gap: 0.55, len: 115 },            // first, every = Anteil einer Runde des Führenden; lead = s vor ihm
   drop: { first: 12, every: [30, 44], max: 10, fall: 14, pace: 36, near: 70, side: [3.3, 4.5] },                 // fall = s von der Ansage bis zum Aufsetzen
   half: 0.85, reach: 1.05, slow: 6, oil: 30, slick: 1.9,                                                        // halbe Kiste; Abstand beim Vorbeifahren (m), Mindesttempo (m/s); Ölspur: Dauer, Halbmesser
@@ -18,10 +20,10 @@ export const RULES = {
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = ([a, b], f) => a + (b - a) * f, r1 = (x, n = 2) => +x.toFixed(n), HALF = 6.5;
 const ahead = (T, a, b) => { let d = b - a; if (d > T.length / 2) d -= T.length; if (d < -T.length / 2) d += T.length; return d; };
 
-/* Mögliche Orte in Metern ab Start: Redzone nur auf fast geraden Stücken, Kisten auch in sanften Bögen; nie an Start, Brücken und Kuppen */
+/* Mögliche Orte in Metern ab Start: Redzone nur auf fast geraden Stücken, Kisten auch in sanften Bögen; nie an Start, Kuppen, auf Brücken, im Tunnel oder (Kisten) unter einem Bogen */
 export function spots(T) {
-  const no = T.def.calm || [], ok = (s, a, b, k) => { if (s + a < 150 || s + b > T.length - 110) return false; for (let d = a; d <= b; d += T.ds) if (Math.abs(T.K[Math.round((s + d) / T.ds) % T.N]) > k) return false; return no.every(([x, y]) => s + b < x || s + a > y); }, out = { red: [], crate: [] };
-  for (let s = 0; s < T.length; s += 10) { if (ok(s, -40, RULES.red.len, 0.0065)) out.red.push(s); if (ok(s, -45, 30, 0.0105)) out.crate.push(s); } return out;
+  const no = T.def.calm || [], ok = (s, a, b, k) => { if (s + a < 150 || s + b > T.length - 110) return false; for (let d = a; d <= b; d += T.ds) { const i = Math.round((s + d) / T.ds) % T.N; if (Math.abs(T.K[i]) > k || T.under(i)) return false; } return no.every(([x, y]) => s + b < x || s + a > y); }, out = { red: [], crate: [] };
+  for (let s = 0; s < T.length; s += 10) { if (ok(s, -40, RULES.red.len, 0.0065)) out.red.push(s); if (ok(s, -45, 30, 0.0105) && !(T.def.over || []).some((x) => Math.abs(s - x) < 16)) out.crate.push(s); } return out;
 }
 
 /* Schiedsrichter: wann und wo etwas passiert, wer was bekommt. cars = [{ slot, prog, s, q, v, done, ai, hurt }] – gleiche Logik wie race_srv/zone.py */

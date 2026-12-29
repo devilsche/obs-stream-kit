@@ -474,7 +474,9 @@ def drive(z, cars, seconds, v=40.0, t0=0.0):
 
 
 @pytest.mark.parametrize("seed", range(12))
-def test_zone_keeps_half_of_the_road_free_and_warns_early(seed):
+@pytest.mark.parametrize("track", list(DATA.tracks))
+def test_zone_keeps_half_of_the_road_free_and_warns_early(seed, track, monkeypatch):
+    monkeypatch.setitem(globals(), "DUST", DATA.tracks[track])
     z, cars = field(seed=seed)
     ev = drive(z, cars, 3 * DUST.length / 40)
     reds, drops = [e for e in ev if e["k"] == "red"], [e for e in ev if e["k"] == "drop"]
@@ -529,7 +531,7 @@ def test_leader_gets_oil_and_the_pursuer_a_weaker_boost():
     assert ev[0]["dur"] == 8 and ev[0]["gain"] in (0.25, 0.05)
 
 
-def test_room_runs_the_zone_only_where_allowed():
+def test_room_runs_the_zone_on_every_track_but_only_for_pubg():
     def start(track, drops=True, cls="pubg"):
         r = make(2, cls=cls)
         r.configure({"track": track, "cls": cls, "drops": drops}, T0)
@@ -540,6 +542,8 @@ def test_room_runs_the_zone_only_where_allowed():
         return r
     r = start("dustline")
     assert r.settings()["drops"] is True and r.race_msg()["zone"] == [] and r.use("u0", T0 + 3) == []
+    for t in ("forest", "coast"):
+        assert start(t).race_msg()["zone"] == []
     assert start("dustline", False).race_msg()["zone"] is None
     r = start("forest", cls="classic")
     assert r.settings()["drops"] is None and r.race_msg()["zone"] is None

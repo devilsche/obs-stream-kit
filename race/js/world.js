@@ -212,5 +212,10 @@ export async function createWorld(renderer, T, best, opts) {
   const farBytes = bake(renderer, scene, sun, new THREE.Box3(new THREE.Vector3(bx0 - 70, own.box[0], bz0 - 70), new THREE.Vector3(bx1 + 70, own.box[1], bz1 + 70)), opts.far || 4096);
   const v = new THREE.Vector3(); let nt = 0;
   function update(dt, cam, focus) { time.value += dt; follow(focus); scenery.update(dt, cam); own.update?.(dt, cam); stand.userData.lod(stand.position.distanceTo(cam.position)); if ((nt -= dt) < 0) { nt = 0.2; for (const [o, f] of small) o.visible = o.boundingSphere.center.distanceTo(cam.position) - o.boundingSphere.radius < f; for (const m of near) { const d = v.copy(m.geometry.boundingSphere.center).distanceTo(cam.position) - m.geometry.boundingSphere.radius; m.visible = d < m.userData.near; m.geometry.instanceCount = Math.ceil(m.userData.n * Math.min(1, (d < 38 ? 1 : d < 78 ? 1.12 - 0.5 * soften(20, 60, d - 18) : 0.62 - 0.32 * soften(60, 100, d - 18)))); } } }
-  return { scene, sun, SUN, update, stack, eye: own.eye || (() => 1), inside: own.inside || (() => 0), show: own.show, trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
+  // Flugzeug, Kisten und Redzone der PUBG-Klasse: „Dustline“ hat sie schon in ihrer Schau, sonst entstehen sie beim ersten solchen Rennen
+  let show = own.show; async function airdrop() {
+    if (show) return; const [{ createShow }, { mergeGeometries }] = await Promise.all([import('./tracks/dustline-show.js'), import('three/addons/utils/BufferGeometryUtils.js')]); if (show) return;
+    show = createShow({ T, scene, gnd, merge: mergeGeometries, SUN, plain: true, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })), flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })) });
+  }
+  return { scene, sun, SUN, update, stack, airdrop, eye: own.eye || (() => 1), inside: own.inside || (() => 0), get show() { return show; }, trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
 }

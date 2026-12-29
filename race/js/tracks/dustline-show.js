@@ -1,7 +1,7 @@
 /* Race – Schau auf „Dustline“: Frachtflugzeug wirft Kisten an Fallschirmen ab, Leuchtraketen schlagen neben der Strecke ein, von hinten kommt ein Sandsturm.
  *   createShow({ T, scene, gnd, merge, mat, flat, SUN }) → (dt, { cars, me, clock, net, storm, zone }) => Sturm fürs Bild | null
  * Nur Wirkung: diese Kisten und Raketen treffen nie die Fahrbahn und nie ein Auto. Mit zone (Redzone und Kisten auf der Straße: zone.js, dustline-zone.js)
- * wirft das Flugzeug nur ab, was dort steht. Der Sturm bremst Nachzügler etwas (c.storm, physics.js), aber nur allein –
+ * wirft das Flugzeug nur ab, was dort steht. plain (andere Strecken, world.js): nur das, ohne Raketen und Sturm. Der Sturm bremst Nachzügler etwas (c.storm, physics.js), aber nur allein –
  * im Mehrspieler rechnet jeder Rechner sein eigenes Auto, da wäre das ungerecht. */
 import * as THREE from 'three';
 import { createZoneView } from './dustline-zone.js';
@@ -9,7 +9,7 @@ const { sin, cos, min, max, abs, PI, sqrt, random, hypot } = Math, V = (x, y, z)
 /* Sturm: Front beginnt BACK Meter hinter dem Führenden, ab FROM Sekunden; Halbachsen des Staubkörpers */
 export const STORM = { from: 40, back: 330, len: 210, wide: 230, high: 95 };
 
-export function createShow({ T, scene, gnd, merge, mat, flat, SUN }) {
+export function createShow({ T, scene, gnd, merge, mat, flat, SUN, plain = false }) {
   const N = T.N, L = {}, paint = (g, hex) => { const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(hex), a = new Float32Array(q.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set([c.r, c.g, c.b], i); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; }, box = (c, w, h, d, x, y, z) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c), mesh = (l) => { const m = new THREE.Mesh(merge(l), mat); m.castShadow = true; m.visible = false; scene.add(m); return m; };
 
   /* ---------- Rauch, Staub und Feuer: ein Vorrat aus Punkten ---------- */
@@ -66,7 +66,7 @@ export function createShow({ T, scene, gnd, merge, mat, flat, SUN }) {
   }
   const show = function (dt, o) {
     const { cars, me } = o; if (!me || o.clock < last - 1 || !cars.length) reset(); last = me ? o.clock : 0; wind = 1.6 + sin(o.clock * 0.13);
-    let s = null; if (me && dt > 0) { if (o.clock > 0) { if (o.zone) carry(dt, o.zone, o.clock); else planes(dt, me); flares(dt, me); } s = dust(dt, cars, o); } if (!s) storm.k = 0; if (dt > 0 || !me) over.show(dt, me ? o.zone : null, o.clock, cars);
+    let s = null; if (me && dt > 0) { if (o.clock > 0) { if (o.zone) carry(dt, o.zone, o.clock); else if (!plain) planes(dt, me); if (!plain) flares(dt, me); } s = plain ? null : dust(dt, cars, o); } if (!s) storm.k = 0; if (dt > 0 || !me) over.show(dt, me ? o.zone : null, o.clock, cars);
     if (busy > 0 && dt > 0) { busy -= dt; for (let k = 0; k < M; k++) { const p = puffs[k]; if (p.t >= p.life) { A[k * 4] = 0; C[k * 4 + 3] = 0; continue; } p.t += dt; const u = min(1, p.t / p.life), d = Math.exp(-dt * 1.1); p.vx *= d; p.vy *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; P.set([p.x, p.y, p.z], k * 3); A.set([p.s0 + (p.s1 - p.s0) * sqrt(u), p.r, p.glow, 0], k * 4); C.set([...p.col, p.a * min(1, p.t * 12) * (1 - u) ** 1.2], k * 4); } for (const n of ['position', 's', 'c']) pg.attributes[n].needsUpdate = true; } smoke.visible = busy > 0; void SUN;
     return s;
   };

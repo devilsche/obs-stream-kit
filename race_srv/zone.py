@@ -1,4 +1,4 @@
-"""Race Mehrspieler: Redzone, Kisten und Powerups auf Strecken mit "spots" in race/net.json (zurzeit „Dustline“).
+"""Race Mehrspieler: Redzone, Kisten und Powerups der PUBG-Klasse, auf jeder Strecke (mögliche Orte: "spots" in race/net.json).
 
 Der Server entscheidet, wann und wo etwas fällt, wer eine Kiste plündert und was darin ist; alle Rechner spielen dasselbe Protokoll (log) ab.
 Ereignisse und Regeln stehen in race/js/zone.js (createReferee dort = Zone hier, für das Einzelrennen), die Zahlen kommen von dort über

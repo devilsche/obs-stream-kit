@@ -3,9 +3,10 @@
  *   plane: Überflug, der gerade fällig ist, als [x, y, z, dx, dz, s bis zum Abwurf] | null */
 import * as THREE from 'three';
 const { sin, cos, min, max, abs, PI, random } = Math, HIGH = 105, OVER = 10.6;   // OVER = s vor dem Aufsetzen, zu denen das Flugzeug darüber ist
-const DUST = [0.62, 0.40, 0.24], GREY = [0.36, 0.33, 0.31], FIRE = [9, 3.6, 0.9], BLUE = [1.6, 4.2, 9];
+const GREY = [0.36, 0.33, 0.31], FIRE = [9, 3.6, 0.9], BLUE = [1.6, 4.2, 9];
 
 export function createZoneView({ T, scene, merge, mat, flat, paint, box, crate, canopy, puff, say }) {
+  const DUST = T.def.sand ? [0.62, 0.40, 0.24] : [0.40, 0.33, 0.25], RIM = T.def.sand ? [1, 1, 1] : [0.8, 0.95, 1.15];   // Erde statt Wüstensand
   const all = new Map(), L = {}, add = (g, m) => { const o = new THREE.Mesh(g, m); o.receiveShadow = true; scene.add(o); return o; };
   const tar = flat.clone(), band = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.16, 0.08), transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 4, 1.4) });
   tar.onBeforeCompile = flat.onBeforeCompile; tar.customProgramCacheKey = flat.customProgramCacheKey; tar.roughness = 0.42; tar.envMapIntensity = 0.3;
@@ -23,7 +24,7 @@ export function createZoneView({ T, scene, merge, mat, flat, paint, box, crate, 
   }
   const drop = (m, own = true) => { scene.remove(m); if (own) m.geometry.dispose(); };
   function hole(h) {
-    const a = [0.006, 0.005, 0.004], b = [0.10, 0.068, 0.045], c = [0.21, 0.14, 0.088], m = [spot(h, [[0, 0, [...a, 1]], [0.62, 0, [...a, 1]], [0.76, 0.01, [0.035, 0.026, 0.02, 1]], [0.84, 0.05, [...b, 1]], [1, 0.1, [...c, 1]], [1.16, 0.06, [...b, 1]], [1.42, 0, [...c, 0.75]], [2.3, 0, [0.05, 0.04, 0.032, 0]]], flat)], l = [];
+    const a = [0.006, 0.005, 0.004], b = [0.10, 0.068, 0.045].map((v, k) => v * RIM[k]), c = [0.21, 0.14, 0.088].map((v, k) => v * RIM[k]), m = [spot(h, [[0, 0, [...a, 1]], [0.62, 0, [...a, 1]], [0.76, 0.01, [0.035, 0.026, 0.02, 1]], [0.84, 0.05, [...b, 1]], [1, 0.1, [...c, 1]], [1.16, 0.06, [...b, 1]], [1.42, 0, [...c, 0.75]], [2.3, 0, [0.05, 0.04, 0.032, 0]]], flat)], l = [];
     for (let k = 0; k < 16; k++) { const s = sin(h.x * 7 + k * 12.9898) * 43758.5453, u = s - Math.floor(s), t = (u * 57) % 1, a = k * 0.393 + u * 0.3, r = h.r * (0.95 + t * 0.75), x = h.x + cos(a) * r, z = h.z + sin(a) * r, w = 0.12 + 0.2 * t; T.locate(x, z, h.i, L); l.push(paint(new THREE.BoxGeometry(w * 1.6, w * 0.6, w).rotateY(u * 6).rotateX(t - 0.5).translate(x, L.y + 0.06, z), k % 3 ? 0x34322f : 0x6d5138)); }   // Asphaltbrocken, ohne Wirkung aufs Auto
     const o = add(merge(l), mat); o.castShadow = true; m.push(o); return m;
   }

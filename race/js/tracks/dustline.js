@@ -24,6 +24,7 @@ export default {
   ground,
   lift: [[2862, 26, 1.7]],   // hier heben die Autos kurz ab
   sand: 1, stand: 1,
+  over: [392],   // Schilderbrücke: darunter landet keine Kiste (zone.js)
   calm: [[BRIDGE - 60, BRIDGE + 60], [FORD - 55, FORD + 55], [2790, 2960]]   // Brücken und Sprungkuppe: hier fällt nichts auf die Straße (zone.js)
 };
 export function barrier(T, i) {

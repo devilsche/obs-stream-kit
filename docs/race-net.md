@@ -110,7 +110,7 @@ Neue Strecke: `race/js/tracks/<id>.js` (Punkte, Ränder, Gelände), `<id>-world.
 - Die OBS-Quelle baut Karte, Stand und 3D-Rahmen für die Strecke des Raums neu auf; die Reserve (`carrier.js`) rechnet auf derselben.
 - `race_gp_result.track` gibt es seit Anfang an, alte Zeilen stehen auf `forest`: keine Migration. `/race/records?track=<id>`, ohne Angabe `forest`.
 
-### Redzone, Kisten und Powerups („Dustline“)
+### Redzone, Kisten und Powerups (PUBG-Klasse, jede Strecke)
 
 `race_srv/zone.py` führt je Rennen ein Protokoll aus Ereignissen (`red`, `drop`, `loot`, `use`, `oil`, fortlaufend nummeriert, Zeiten in Rennsekunden). Jedes geht als `{"t": "zone", "ev": …}` an alle; wer später dazukommt, bekommt das ganze Protokoll in `race.zone` und spielt es von vorn ab. Fahrer schicken nur `{"t": "use"}`. Ob eine Kiste geplündert ist, rechnet der Server aus den Positionsmeldungen; ein laufendes „+10 % Höchsttempo“ hebt seine Tempogrenze entsprechend an. Der Host schaltet das Ganze mit `set drops` ab. Zahlen und Orte kommen aus `race/js/zone.js` über `race/net.json` (`zone`, `tracks.*.spots`): nach Änderungen `node scripts/build_race_net.mjs` ausführen und `obs-race` neu starten.
 

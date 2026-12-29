@@ -11,7 +11,7 @@ const out = new URL('../race/net.json', import.meta.url), r = (v, n = 2) => +v.t
 const ids = TR.TRACKS ? Object.keys(TR.TRACKS) : ['forest'], tracks = {}, cars = {}, built = {};
 for (const id of ids) {
   const T = built[id] = TR.build(TR.TRACKS ? id : undefined), all = (f) => Array.from({ length: T.N }, (_, i) => r(f(i)));
-  tracks[id] = { n: T.N, ds: T.ds, length: T.length, x: all((i) => T.X[i]), y: all((i) => T.Y[i]), z: all((i) => T.Z[i]), left: all((i) => T.rail(i, -1)), right: all((i) => T.rail(i, 1)), ...(T.def.only ? { only: T.def.only } : {}), ...(T.def.sand ? { spots: spots(T) } : {}) };
+  tracks[id] = { n: T.N, ds: T.ds, length: T.length, x: all((i) => T.X[i]), y: all((i) => T.Y[i]), z: all((i) => T.Z[i]), left: all((i) => T.rail(i, -1)), right: all((i) => T.rail(i, 1)), ...(T.def.only ? { only: T.def.only } : {}), spots: spots(T) };
 }
 for (const [id, s] of Object.entries(SPECS)) {
   // Höchsttempo: volle Leistung gegen Luft und Rollen in der Ebene

@@ -9,7 +9,7 @@ export const shoreX = (z) => {   // Uferlinie: im Hafen gerade Kaimauer, drauße
   return 27 * h + (1 - h) * (34 + 46 * k + 26 * (noise(z * 0.011 + 3, 5) - 0.5) + 13 * (noise(z * 0.035, 9) - 0.5) + 60 * smooth(950, 1150, z) - 40 * smooth(-620, -900, z));
 };
 export default {
-  id: 'coast', name: 'Coast circuit', short: 'Coast', about: 'Seaside road, evening sun',
+  id: 'coast', name: 'Coast circuit', short: 'Coast', about: 'Seaside road, evening sun', over: [356, 3751],   // over = Schilderbrücken: darunter landet keine Kiste (zone.js)
   pts: [
     [0, 0, 2.6], [0, 150, 2.6], [0, 300, 2.7], [4, 380, 3.1], [30, 456, 4.2], [64, 532, 5.8], [76, 612, 7.4], [52, 688, 9.2], [26, 752, 11], [28, 818, 13],
     [16, 880, 15], [-20, 932, 17.4], [-72, 946, 19.8], [-112, 914, 22.2], [-122, 850, 25], [-120, 780, 29], [-118, 706, 33],

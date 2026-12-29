@@ -11,7 +11,7 @@ import { make } from './cars.js';
 import { createDriver, level, match, boost, lapTime } from './ai.js';
 import { bus, clamp, store } from './core.js';
 import { deal, seedOf } from './livery.js';
-import { createZone } from './zone.js';
+import { createZone, ZONED } from './zone.js';
 import * as GA from './garage.js';
 const MARK = 40;   // alle 40 m eine Zeitmarke für die Abstände
 
@@ -41,7 +41,8 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
       c.model = make(t, e.color || SPECS[e.id].colors[k % SPECS[e.id].colors.length], spec); c.model.spec = spec; c.level = e.skill ?? 0.6; c.gain = spec === sp0 ? 1 : lapTime(T, spec) / lapTime(T, sp0); c.skill = ref && !e.mine ? aim(c.level).skill : c.level; c.ai = createDriver(T, c, c.skill, slot + 1); cars.push(c); world.scene.add(c.model.root); W.view(c, c.v);
       await GA.board(c.model, t, spec, { who: e.who || GA.homeCrew(SPECS[e.id].cls), outfit: e.outfit, stick: e.stick, deco: decos[k], no: slot + 1, paint: e.color || SPECS[e.id].colors[0] }, e.mine ? 0 : k + 1, R, world.scene.environment);
     }
-    if (opt.zone && T.def.sand) zone = createZone({ W, T, log: Array.isArray(opt.zone) ? opt.zone : [], solo: opt.zone === true, laps: opt.laps, tell: (e, old) => bus.emit('zone', e, old) });
+    if (opt.zone && opt.cls === ZONED) zone = createZone({ W, T, log: Array.isArray(opt.zone) ? opt.zone : [], solo: opt.zone === true, laps: opt.laps, tell: (e, old) => bus.emit('zone', e, old) });
+    if (opt.cls === ZONED && world.airdrop) await world.airdrop();   // vor dem Vorwärmen der Shader
     GA.trim(ids, 0); W.hits.length = W.dents.length = 0; W.resetProps(world.stack); fx.clear(); debris.clear(); return cars.slice(0, n);
   }
   // Modell und Vorlage loslassen: wer das Auto noch kennt (Ton, Netz), hielte sonst je Rennen rund 17 MB fest; Maße bleiben lesbar

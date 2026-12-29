@@ -5,6 +5,7 @@
  *   A.cars(cars, me, cam, dt[, cockpit])  je Bild; ohne Aufruf (Menü, Pause) wird nach 0,4 s alles leise
  *   A.crash(h, abstand, mine)      Treffer mit Schaden; h.mat = 'rail' | 'tyre' | 'car' (sonst aus der Lage erraten)
  *   A.hit(v, rutsch), A.quiet()    Streifen und Schrammen des eigenen Autos
+ *   A.airdrop()                     Klänge der Redzone und des Flugzeugs für andere Strecken bereitlegen (PUBG-Klasse)
  *   A.show(schau, cam, me, dt)      Flugzeug, Raketen und Sandsturm der Wüstenstrecke (audio-show.js), nach A.cars aufrufen
  *   A.stats()                      Promise { voices, shots, min (Begrenzer), peak, bad }
  *
@@ -87,7 +88,7 @@ export function createAudio(vol, o = {}) {
   /* ---------- je Bild ---------- */
   // Meer: zwei Wellen je 14 s, die anrollen, brechen und zurücklaufen
   if (o.T?.def?.sea) loops.sea = (() => { const b = gen(14, (d, n, sr) => { let a = 0, l = 0; for (let i = 0; i < n; i++) { const t = i / sr / 14 * 2, u = t - Math.floor(t), w = Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.35)), 3), x = rnd(); a += (x - a) * 0.05; l += (x - l) * 0.35; d[i] = a * (0.9 + 1.6 * w) + l * (0.1 + 0.55 * w * w); } }); return { b, ls: 0, le: b.duration }; })();
-  const showy = o.T?.def?.sand ? createShowSound({ gen, loops, shots, set, shot, out, inn }) : null;
+  const sandy = !!o.T?.def?.sand; let showy = null; const airdrop = () => { showy ||= createShowSound({ gen, loops, shots, set, shot, out, inn, plain: !sandy }); }; if (sandy) airdrop();
   let T = o.T || null, tn = 0, tk = -1, stand = null, fresh = 0, idle = true, inside = -1, airT = 0, crowd = 0, cheerT = 0, cele = 0, lastHit = 0, susp = null, stoneT = 0, bumpT = 0, meC = null, camP = [0, 0, 0], held = true; const MAXV = o.voices ?? 6;
   function track() { if (T) return; try { T = build(); } catch { T = { none: true }; } }
   function place() { if (stand) return stand; track(); if (T.none) return (stand = { x: 1e9, z: 0, tx: 0, tz: 1, y: 0 }); const sd = T.def?.stand || -1, p = T.point(25, sd * (T.rail(25, sd) + 15)); return (stand = { x: p[0], y: p[1] + 4, z: p[2], tx: T.TX[25], tz: T.TZ[25] }); }
@@ -162,7 +163,7 @@ export function createAudio(vol, o = {}) {
     // Zieleinlauf: der Erste und das eigene Auto bringen die Tribüne zum Toben
     for (const c of cars) if (c.done && !c._cheer) { c._cheer = true; if (c === me || !cars.some((x) => x !== c && x._cheer)) { cele = 12; cheerT = 0; shot('cheer', g * 0.6, 1, out, pan, cut); } }
     if (held && !me.held && me.dmg) { cele = Math.max(cele, 4); cheerT = 0; } held = me.held && cars.every((c) => c.held);
-    const q = clamp(1 - me.speed / 45, 0.15, 1) * 0.055 * (T.def?.sea ? 0.45 : 1) * (1 - tn); if (T.def?.sea) { const n = T.def.sea(camP[0], camP[2]) * (1 - tn) * clamp(1.15 - me.speed / 60, 0.3, 1); set('sea', 0.2 * n, 1, 7000, 0.35, out, 0.4); set('sea#r', 0.13 * n, 0.83, 5000, -0.3, out, 0.4); } if (!showy) { set('forest', q, 1, 9000, -0.7, out, 0.4); set('forest#r', q, 0.93, 9000, 0.7, out, 0.4); }
+    const q = clamp(1 - me.speed / 45, 0.15, 1) * 0.055 * (T.def?.sea ? 0.45 : 1) * (1 - tn); if (T.def?.sea) { const n = T.def.sea(camP[0], camP[2]) * (1 - tn) * clamp(1.15 - me.speed / 60, 0.3, 1); set('sea', 0.2 * n, 1, 7000, 0.35, out, 0.4); set('sea#r', 0.13 * n, 0.83, 5000, -0.3, out, 0.4); } if (!sandy) { set('forest', q, 1, 9000, -0.7, out, 0.4); set('forest#r', q, 0.93, 9000, 0.7, out, 0.4); }
   }
   // Woran ist das Auto gestoßen? Reifenstapel, anderes Auto oder Leitplanke – aus der Lage des Treffers
   function material(h, c) {
@@ -181,6 +182,7 @@ export function createAudio(vol, o = {}) {
     cars(cars, me, cam, dt, cockpit) {
       if (!me || !cam) return; if (!me.fx && !me.fz) return; fresh = performance.now(); idle = false; meC = me; camP = [cam.position.x, cam.position.y, cam.position.z]; const w = cockpit ? 2 : view(me, cam); room(me, w); motors(cars, me, cam, dt, w); ground(me, cars, dt, w, cam); horns(cars, me, cam); people(cars, me, cam, dt);
     },
+    airdrop,
     show(s, cam, me, dt) { if (showy && s && me) showy(s, cam, me, dt, inside); },
     hit(v, slide) { const t = performance.now(); if (v > 0.8 && v < 2.2 && t - lastHit > 160) { lastHit = t; bang(Math.min(0.18, v / 14), material(null, meC), true, 0, 0); } const s = clamp(slide / 30, 0, 1), sp = clamp(slide / 45, 0, 1); set('scrape1', 0.24 * Math.min(s, 1 - 0.6 * s), 0.8 + 0.35 * sp, inside === 2 ? 4200 : 16000, 0, inn, 0.03); set('scrape2', 0.28 * s * s, 0.8 + 0.3 * sp, inside === 2 ? 4200 : 16000, 0, inn, 0.03); }, quiet() { set('scrape1', 0, 1, 16000, 0, inn, 0.08); set('scrape2', 0, 1, 16000, 0, inn, 0.08); },
     crash(h, d, mine) { const t = performance.now(), k = clamp(h.dv / 13, 0.03, 1); if ((!mine && (k * falloff(d, 8) < 0.03 || t - lastHit < 90))) return; lastHit = t; const q = V.get(h.car); bang(k, material(h, h.car), mine, d, mine ? clamp(-(h.x || 0) * 0.5, -0.6, 0.6) : q && q.now ? q.now.pan : 0); },
