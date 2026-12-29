@@ -19,6 +19,9 @@ import { HALF, KERB, LOOSE } from './track.js';
 // nach dem Zurückschalten im Begrenzer und bremst bei Vollgas (großer Sprung vom ersten zum zweiten Gang)
 export const downAt = (sp) => sp.gears.reduce((d, g, i) => (i ? Math.min(d, sp.up * 0.9 * g / sp.gears[i - 1]) : d), sp.down);
 export const DT = 1 / 120;
+// Windschatten: Reichweite hinter dem Vordermann (m, Stoßstange zu Stoßstange), halbe Breite und größter Anteil, um den der Luftwiderstand sinkt.
+// 0.42 bringt höchstens 20 % mehr Endtempo; der Raumserver muss das zulassen (SPEED_MARGIN in race_srv/room.py)
+const TOW = { far: 45, wide: 2.2, drag: 0.42 };
 const IDS = ['FL', 'FR', 'RL', 'RR'], clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const RPS = 2 * Math.PI / 60;
 
@@ -174,7 +177,7 @@ export function createWorld(J, T) {
 
     const S0 = () => ({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, susp: [0, 0, 0, 0], rot: [0, 0, 0, 0], steer: 0 });
     const car = {
-      spec, dims, body, con, ctl, wheels, disc, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, grip: [1, 1, 1, 1], surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
+      spec, dims, body, con, ctl, wheels, disc, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, tow: 0, grip: [1, 1, 1, 1], surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
       prev: S0(), cur: S0(), loc: { i, s: 0, q: 0, y: 0 }, steer: 0, speed: 0, fwd: 0, beta: 0, rpm: spec.rpm[0], gear: 1, gas: 0, brake: 0, air: false, id: body.GetID().GetIndexAndSequenceNumber(),
       attach: ids.map((k, n) => { const st = 9.81 / Math.pow(2 * Math.PI * spec.spring[n < 2 ? 0 : 1], 2), free = spec.travel[1] + 0.02; return wh[k].y + Math.max(spec.travel[0], free - (spec.sag?.[n < 2 ? 0 : 1] ?? st)); }), held: true
     };
@@ -231,6 +234,16 @@ export function createWorld(J, T) {
     if (g0 > 1 && c.gear > 0 && c.gear < g0) { const sp = c.spec, r = c.fwd / c.dims.wheels.RL.r * sp.gears[c.gear - 1] * sp.final * 9.549; if (r > c.rpm) c.ctl.GetEngine().SetCurrentRPM(Math.min(sp.rpm[1], r)); }
   }
 
+  // Wie tief c im Windschatten eines anderen fährt (0–1): nah und genau dahinter am stärksten, hinter Großen mehr, erst ab etwa 70 km/h
+  function lee(c) {
+    const s = c.cur; if (c.fwd < 14) return 0; let best = 0;
+    for (const o of cars) {
+      if (o === c || o.fwd < 10 || o.fx * c.fx + o.fz * c.fz < 0.8) continue; const dx = o.cur.x - s.x, dz = o.cur.z - s.z, a = dx * c.fx + dz * c.fz, gap = a - c.dims.box.z1 + o.dims.box.z0; if (a < 2 || gap > TOW.far || Math.abs(o.cur.y - s.y) > 4) continue;
+      const q = Math.abs(dx * c.rx + dz * c.rz), w = TOW.wide * (o.dims.box.x / 0.95); if (q >= w) continue;
+      best = Math.max(best, (1 - Math.max(0, gap - 4) / (TOW.far - 4)) * Math.min(1, 1.6 * (1 - q / w)) * clamp(o.dims.box.x / c.dims.box.x, 0.75, 1.3));
+    }
+    return Math.min(1, best) * clamp((c.fwd - 14) / 14, 0, 1);
+  }
   function drive(c) {
     const I = c.input, sp = c.spec, s = c.cur, v = Math.abs(c.fwd);
     T.locate(s.x, s.z, c.loc.i, c.loc);
@@ -270,7 +283,8 @@ export function createWorld(J, T) {
     c.ctl.SetDriverInput(rev && fwd < 0 ? fwd : fwd * c.tc, c.steer / 0.62, br, br > 0.3 && v < 2.5 ? 1 : I.hand);   // im Stand mitbremsen, sonst kriecht der Leerlauf
 
     // Luft: Widerstand gegen die Fahrtrichtung, Abtrieb nach Gewichtsverteilung; loser Boden bremst
-    const V2 = c.speed, D = sp.drag * (1 + 0.16 * (c.storm || 0)) * V2 + (off / 4) * sp.mass * (V2 > 1 ? 3.2 / Math.max(3, V2) * Math.min(1, V2 / 6) : 0.4) + 0.012 * sp.mass * 9.81 / Math.max(8, V2);
+    c.tow += (lee(c) - c.tow) * 0.02;   // baut sich in gut einer halben Sekunde auf und ab
+    const V2 = c.speed, D = sp.drag * (1 - TOW.drag * c.tow) * (1 + 0.16 * (c.storm || 0)) * V2 + (off / 4) * sp.mass * (V2 > 1 ? 3.2 / Math.max(3, V2) * Math.min(1, V2 / 6) : 0.4) + 0.012 * sp.mass * 9.81 / Math.max(8, V2);
     F.Set(-s.vx * D, -s.vy * D * 0.3 - (touch ? sp.aero * v * v : 0), -s.vz * D); c.body.AddForce(F);
     // Drehdämpfung: hält das Auto beim Rutschen fangbar, ohne es festzunageln; in der Luft ausgerichtet bleiben
     const yaw = s.wy, calm = I.hand > 0.5 ? 1 : 1 - clamp((Math.abs(c.beta) - 0.12) * 3, 0, 0.8) * sp.stab, ref = touch ? -calm * clamp(c.fwd * Math.tan(c.steer) / c.wb, -aLat / Math.max(6, v), aLat / Math.max(6, v)) : 0, I0 = sp.mass * (sp.yaw || 1.6);

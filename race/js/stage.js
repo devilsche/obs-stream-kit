@@ -31,7 +31,7 @@ const GFX = {   // wie GFX in main.js, ohne Spiegel; das Bild ist nie größer a
 const canvas = $('view'), R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = false; R.toneMapping = THREE.NoToneMapping;
 const T = build(P.get('track') || undefined), cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.3, 5000), tmp = new THREE.Vector3(), cw = new THREE.Vector3(), eye = { position: new THREE.Vector3() };
-let W, world, post, fx, debris, tags, race, D, S = null, audio = null, on = false, dead = false, link = null, own = [], wait = [], run = 0, scale = Q.scale, onshot = null, onlost = null, shown = null, pod = null, manual = P.has('manual'), slow = { t: 0, n: 0, bad: 0 };
+let W, world, post, fx, debris, tags, race, D, S = null, audio = null, on = false, dead = false, link = null, own = [], wait = [], run = 0, scale = Q.scale, onshot = null, onlost = null, shown = null, pod = null, manual = P.has('manual'), slow = { t: 0, n: 0, bad: 0 }, meter = null;
 
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (dead) return; on = false; dead = true; if (onlost) onlost(); });
 function size() { if (!innerWidth || !innerHeight || !post) return; const w = Math.max(320, Math.round(innerWidth * scale)), h = Math.max(180, Math.round(innerHeight * scale)); if (canvas.width !== w || canvas.height !== h) R.setSize(w, h, false); post.size(w, h); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); tags.size(); D.resize(cam.aspect); }
@@ -52,7 +52,7 @@ async function begin(r, o) {
     cars: r.cars.map((c) => ({ id: c.car, slot: c.slot, color: SPECS[c.car]?.colors[c.color] || '#888888', mine: false, remote: true, name: c.name, skill: c.skill, uid: c.uid, who: c.who, outfit: c.outfit, stick: c.stick, deco: c.deco || undefined })) });
   if (n !== run || dead) { race.end(); throw new Error('superseded'); }
   S = createSync({ W, T, now: o.now, states() {}, send() {} }); S.attach(list); S.owners(own, '-view-'); for (const [f, ...a] of wait) S[f](...a); wait = []; D.start(list); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); if (n !== run || dead) throw new Error('superseded');
-  if (loud && audio === null) audio = createAudio(vol, { T }) || false; if (audio) audio.resume(); post.cut(); race.rewind(); slow = { t: 0, n: 0, bad: 0 }; shown = null; on = true;
+  if (loud && audio === null) audio = createAudio(vol, { T }) || false; if (audio) audio.resume(); post.cut(); race.rewind(); slow = { t: 0, n: 0, bad: 0 }; meter = { id: r.race_id, t: 0, n: 0, low: 0, worst: 0, from: scale }; shown = null; on = true;
 }
 // Solange der Raum offen ist: Fahrzeuge der Klasse schon laden und einmal unsichtbar aufstellen. Das Übersetzen der Shader dauert beim ersten
 // Mal am längsten; danach steht das Bild rechtzeitig zur Startampel. begin() wartet, bis die Probe fertig ist
@@ -88,8 +88,14 @@ function podium(top) {
 }
 function honour(dt) { const cut = pod.cut; pod.cut = false; if (!cut) pod.t += dt; shot({ T, cam, spot: pod.spot, t: pod.t }); return { cut, car: pod.car, kind: 'podium', zoom: 0.6, focus: pod.focus.set(pod.car.v.x, pod.car.v.y, pod.car.v.z) }; }
 let lastT = 0; function frame(now) { if (dead) return; requestAnimationFrame(frame); const raw = Math.min(0.25, (now - lastT) / 1000) || 0.016; lastT = now; if (!on) return; tick(Math.min(raw, 0.1)); watch(raw); }
-// Zu langsam für die Grafik: lieber weicher als ruckelnd. Nur nach unten, zurück geht es mit der nächsten Übertragung
-function watch(dt) { slow.t += dt; slow.n++; if (slow.t < 2) return; slow.bad = slow.n / slow.t < 24 ? slow.bad + 1 : 0; slow.t = slow.n = 0; if (slow.bad >= 3 && scale > 0.55) { slow.bad = 0; scale = Math.max(0.5, scale - 0.15); size(); } }
+// Zu langsam für die Grafik: lieber weicher als ruckelnd. OBS zeigt 60 Bilder, schon 45 sieht man; das Spiel nebenan rechnet auf derselben Karte.
+// Die Bildrate springt oft erst nach der zweiten Stufe (60 oder 30, dazwischen nichts). Bringen beide nichts (Quelle in OBS auf 30 Bilder gestellt, Prozessor am Anschlag), gehen sie zurück und es bleibt dabei.
+function watch(dt) {
+  if (race.clock > 0 && !pod) { meter.t += dt; meter.n++; if (dt > 1 / 40) meter.low++; meter.worst = Math.max(meter.worst, dt); }
+  slow.t += dt; slow.n++; if (slow.t < 2) return; const fps = slow.n / slow.t; slow.t = slow.n = 0; if (slow.stop && fps >= 24) return;
+  const w = slow.was; if (w && fps > w.fps * 1.04) slow.was = null; else if (w && w.n > 1 && w.fps >= 24) { scale = w.scale; slow.was = null; slow.stop = true; size(); return; }
+  slow.bad = fps < 50 ? slow.bad + 1 : 0; if (slow.bad >= (slow.was ? 1 : 2) && scale > 0.5) { slow.bad = 0; slow.was ||= { fps, scale, n: 0 }; slow.was.n++; scale = Math.max(0.5, scale - 0.15); size(); }
+}
 function tick(dt) {
   const cars = race.cars; race.before(dt); W.step(dt, (d) => { if (!pod) race.step(d); }); race.after();
   for (const h of W.hits) if (!h.soft && (h.v > 1.6 || h.slide > 9) && Math.random() < 0.5) { const o = h.a || h.b; fx.sparks(h.x, h.y, h.z, o.cur.vx, 0, o.cur.vz, Math.min(10, 1 + h.v)); } W.hits.length = 0; crashes(); W.eachProp(world.stack);
@@ -103,7 +109,9 @@ function tick(dt) {
 
 window.__stage = {
   ready, begin, warm, podium, free, end: () => { run++; if (!dead && post) stop(); }, states: (ts, l) => feed('push', ts, l), dent: (m) => feed('dent', m), own: (l) => { own = l; if (S) S.owners(l, '-view-'); },
-  lap: (m) => { const c = S && S.car(m.slot); if (c && m.finish) c.done = m.finish; }, onshot: (f) => { onshot = f; }, onlost: (f) => { onlost = f; }, get on() { return on; }, get scale() { return scale; }, get info() { return { geo: R.info.memory.geometries, tex: R.info.memory.textures, calls: R.info.render.calls }; },
+  lap: (m) => { const c = S && S.car(m.slot); if (c && m.finish) c.done = m.finish; }, onshot: (f) => { onshot = f; }, onlost: (f) => { onlost = f; }, get on() { return on; }, get scale() { return scale; },
+  // Bildrate der letzten Übertragung: Mittel, Anteil der Bilder über 25 ms (%), längstes Bild (ms)
+  get perf() { return meter && meter.t > 5 ? { avg: +(meter.n / meter.t).toFixed(1), slow: +(100 * meter.low / meter.n).toFixed(1), worst: Math.round(meter.worst * 1000), w: canvas.width, h: canvas.height, from: meter.from, scale: +scale.toFixed(2), cars: race.cars.length } : null; }, get meterId() { return meter && meter.id; }, get info() { return { geo: R.info.memory.geometries, tex: R.info.memory.textures, calls: R.info.render.calls }; },
   // Zugriff für Prüfläufe
   test: { get D() { return D; }, get race() { return race; }, get S() { return S; }, get world() { return world; }, get post() { return post; }, get W() { return W; }, cam, R, T, THREE, tick, stop: (v) => { on = !v; } }
 };

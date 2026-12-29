@@ -131,7 +131,7 @@ export function createAudio(vol, o = {}) {
     const roll = clamp(v / 16, 0, 1), dig = on ? clamp(num(sd) * 0.8, 0, 1) : 0, dry = T?.def?.sand; set('dirt', (0.2 + 0.14 * dig) * gv * roll, 0.8 + 0.35 * sp + 0.08 * dig, (k ? 900 : 2200) + 1500 * dig + 900 * sp, 0, k ? inn : out, 0.1); set('dirt#g', (dry ? 0.17 : 0.13) * gr * roll, 0.66 + 0.25 * sp, k ? 420 : 800, 0, k ? inn : out, 0.1); set('forest#g', dry ? 0 : 0.09 * gr * clamp(v / 16, 0, 1), 1.5, 5000, 0, out);
     if (gv > 0 && v > 6) { stoneT -= dt; if (stoneT < 0) { stoneT = 0.12 + Math.random() * 0.9 / (gv * clamp(v / 15, 0.3, 2)); shot('stone', 0.03 + 0.11 * Math.random() ** 2, 0.8 + 0.5 * Math.random(), inn, Math.random() - 0.5, k ? 900 : 2200); } }
     // Wind: wächst mit dem Quadrat, im Windschatten weniger
-    let lee = 0; for (const c of cars) if (c !== me) { const dx = c.cur.x - me.cur.x, dz = c.cur.z - me.cur.z, a = dx * me.fx + dz * me.fz, q = Math.abs(dx * me.rx + dz * me.rz); if (a > 2 && a < 28 && q < 1.6) lee = Math.max(lee, (1 - a / 28) * (1 - q / 1.6)); }
+    const lee = me.tow || 0;
     const wd = 0.2 * Math.pow(sp, 2.1) * (1 - 0.35 * lee) * (k ? 0.85 : w ? 1.15 : 0.9); set('wind', wd, 0.85 + 0.3 * sp, (k ? 500 : 900) + (k ? 2300 : 6000) * sp * sp, 0, inn, 0.12);
     // Fahrwerk: Landung und harte Stöße
     if (me.air) airT += dt; else { if (airT > 0.22) shot('boom', clamp(0.15 + airT * 0.6, 0, 0.8), 1.1, inn, 0, k ? 900 : 0); airT = 0; } const u = me.cur.susp; bumpT -= dt; if (susp && u && !me.air && dt > 0) { let m = 0; for (let i = 0; i < 4; i++) m = Math.max(m, (susp[i] - u[i]) / dt); if (m > 0.75 && bumpT < 0) { bumpT = 0.09; shot('bump', clamp((m - 0.55) * 0.22, 0.03, 0.4), 0.9 + 0.2 * Math.random(), inn, 0, k ? 1100 : 0); } } susp = u ? [...u] : null;

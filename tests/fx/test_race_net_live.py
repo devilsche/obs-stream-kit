@@ -303,3 +303,17 @@ console.log(JSON.stringify({ a, order: r.map((x) => x.slot), prog: r.map((x) => 
     assert d["a"] == [0, 1] and d["order"] == [1, 0] and abs(d["prog"][0] - 2622) < 5 and abs(d["prog"][1] - 2392) < 5
     assert 5 < d["gap"] < 6.5 and d["bot"] and d["same"] and d["rec"] == [None, None, None] and d["fast"] == 90
     assert d["done"] == 0 and abs(d["wrap"] - 5592) < 6 and d["late"] == [[0, 501], [1, 491]] and d["lf"] == 91
+
+
+def test_overlay_reports_its_frame_rate(client, monkeypatch, tmp_path):  # noqa: F811
+    from flask import g
+    from app import views_race_net as v
+    client.application.before_request(lambda: setattr(g, "tenant_id", 7))
+    monkeypatch.setattr(v, "_root", lambda: str(tmp_path))
+    monkeypatch.setattr(v, "_allowed", lambda tid: False)
+    assert client.post("/s/tok/api/race/perf", json={"kind": "overlay"}).status_code == 403
+    monkeypatch.setattr(v, "_allowed", lambda tid: True)
+    assert client.post("/s/tok/api/race/perf", json={"kind": "overlay", "avg": 41}).status_code == 204
+    assert client.post("/s/tok/api/race/perf", data="x" * 3000).status_code == 204
+    lines = [p.read_text() for p in tmp_path.rglob("race-perf*")]
+    assert len(lines) == 1 and lines[0].count("\n") == 1 and '"avg":41' in lines[0]

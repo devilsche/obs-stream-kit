@@ -20,7 +20,7 @@ export function createHud(T, W) {
     if (bigT > 0 && (bigT -= dt) <= 0) big('');
     const r = clamp((me.rpm - 500) / (me.spec.rpm[1] - 500), 0, 1), rv = $('hRev'); rv.value = r; rv.classList.toggle('red', me.rpm > me.spec.up * 0.95); if ((quick -= dt) > 0) return; quick = 0.066;
     const { clock, opt } = race; put('hSpeed', String(Math.round(Math.abs(me.fwd) * 3.6))); put('hGear', me.held ? 'N' : me.gear < 0 ? 'R' : me.gear === 0 ? 'N' : String(me.gear)); put('hTime', fmt(me.done ? me.last : Math.max(0.001, clock - me.t0)));
-    $('hTc').classList.toggle('on', me.tc < 0.8 && me.gas > 0.2); $('hAbs').classList.toggle('on', me.abs < 0.8 && me.brake > 0.2);
+    $('hTow').classList.toggle('on', me.tow > ($('hTow').classList.contains('on') ? 0.15 : 0.25)); $('hTc').classList.toggle('on', me.tc < 0.8 && me.gas > 0.2); $('hAbs').classList.toggle('on', me.abs < 0.8 && me.brake > 0.2);
     if (W.damage) { put('hDmg', Math.round(me.dmg.total * 100) + ' %'); me.dmg.zone.forEach((z, n) => { const l = z > 0.6 ? '3' : z > 0.25 ? '2' : z > 0.02 ? '1' : '0', e = $('z' + n); if (e.dataset.l !== l) e.dataset.l = l; }); } $('hCar').toggleAttribute('hidden', !W.damage); minimap(race.cars, me);
     if ((slow -= 0.066) > 0) return; slow = 0.25; const st = race.standings(); put('hPos', String(st.findIndex((s) => s.c === me) + 1)); put('hOf', '/ ' + st.length); put('hLap', `${clamp(me.lap, 1, opt.laps)} / ${opt.laps}`); put('hBest', fmt(me.best)); field(st, me);
   }

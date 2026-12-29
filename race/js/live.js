@@ -34,13 +34,15 @@ function openStage() {
   };
 }
 function broken(why) { console.error('Race live: 3D off –', why); stage.fails++; closeStage(); after(8000, () => { if (room) openStage(); }); }
-function closeStage() { const { fr, api } = stage; stage.fr = stage.api = null; stage.on = false; pic(false); if (!fr) return; try { if (api) api.free(); fr.onload = null; fr.src = 'about:blank'; } catch { /* Rahmen schon weg */ } setTimeout(() => fr.remove(), 50); }
+function closeStage() { try { tell(); } catch { /* Rahmen schon weg */ } const { fr, api } = stage; stage.fr = stage.api = null; stage.on = false; pic(false); if (!fr) return; try { if (api) api.free(); fr.onload = null; fr.src = 'about:blank'; } catch { /* Rahmen schon weg */ } setTimeout(() => fr.remove(), 50); }
 async function startStage() {
   const api = stage.api, r = race; if (!api || !r || stage.want === r.race_id) return; stage.want = r.race_id; stage.on = false; let at = null, link = net;   // letzte Startzeit und Uhr: beim Ausblenden läuft das Bild einfach weiter
   const t0 = shrink; try { await api.begin(r, { now: () => ((link = net || link) ? link.now() : Date.now() / 1000), startAt: () => (startAt === null ? at : (at = startAt)), rows: M.rows, host: () => room?.list.find((m) => m.host)?.id }); if (stage.api !== api) return; if (PIP) { await new Promise((f) => setTimeout(f, Math.max(0, t0 + SHRINK - performance.now()))); if (stage.api !== api) return; } for (const d of dents) api.dent({ ...d, old: true }); stage.on = true; stage.races++; stage.fails = 0; if (race && race.race_id === r.race_id && view !== 'off') { pic(true); if (view === 'lobby') show('race'); } }
   catch (e) { if (stage.api === api && race === r) { console.error(e); broken(e.message); } } finally { if (stage.want === r.race_id && !stage.on) stage.want = null; }
 }
-function endStage() { stage.on = false; stage.want = null; if (stage.api) { try { stage.api.end(); } catch (e) { console.error(e); } if (stage.races >= FRESH) closeStage(); } }   // nach einigen Rennen ganz frisch anfangen, während nichts zu sehen ist
+// Wie flüssig das Bild in OBS lief: data/drive-logs/race-perf.jsonl, wie bei den Fahrern
+function tell() { const a = stage.api, d = a && a.perf; if (!d || stage.told === a.meterId) return; stage.told = a.meterId; fetch(API.replace(/live$/, 'perf'), { method: 'POST', body: JSON.stringify({ kind: 'overlay', ...d }) }).catch(() => {}); }
+function endStage() { stage.on = false; stage.want = null; if (stage.api) { try { tell(); stage.api.end(); } catch (e) { console.error(e); } if (stage.races >= FRESH) closeStage(); } }   // nach einigen Rennen ganz frisch anfangen, während nichts zu sehen ist
 
 // Andere Strecke: neue Linie für Stand und Karte; das Bild entsteht mit ihr neu, so bleibt von der alten nichts im Speicher
 function course(id) { if (!id || id === T.id) return; if (!known(id)) { console.error('Race live: unknown track', id); return; } T = build(id); M = createModel(T); road = null; closeStage(); }

@@ -346,6 +346,21 @@ def live(token):
     return _json({"ok": True, "open": True, "code": r["code"], "url": _url(r["code"]), "ticket": t, "ws": request.script_root + "/race-ws/" + r["code"]})
 
 
+@bp_race_net.route("/s/<token>/api/race/perf", methods=["POST"])
+def live_perf(token):
+    """Bildrate der Übertragung in OBS, am Ende jedes Rennens; gleiche Datei wie bei den Fahrern (perf)."""
+    if g.tenant_id is None:
+        abort(404)
+    if not _allowed(g.tenant_id):
+        abort(403)
+    from fx import drive_log
+    if (request.content_length or 0) <= 2048:
+        ev = drive_log.clean_events([request.get_json(silent=True, force=True)])
+        if ev:
+            drive_log.write(_root(), "race-perf", {"d": ev})
+    return _no_store(make_response(""), 204)
+
+
 @bp_race_net.route("/s/<token>/api/race/phase")
 def phase(token):
     """Fragt Streamer.bot im Sekundentakt, solange ein Raum offen ist; ohne Ticket und Teilnehmer."""
