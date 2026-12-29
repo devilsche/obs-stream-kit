@@ -1,6 +1,6 @@
 /* Race – Übertragung für OBS (effects/race-live.html): fragt, ob ein Raum offen ist, sieht als „view“ zu und schaltet die Anzeigen.
  *   kein Raum → unsichtbar, nichts geladen · Raum offen → Lobby · Rennen → 3D-Bild mit Rangliste, Fahrer, Karte · Ziel → Siegerehrung → Ergebnis, danach ausgeblendet
- * Adresse: mode=full|panel (panel = ohne 3D) · side=left|right · gfx=low|mid|high · cam=auto|leader|host · sound=0|1 · volume=0..1
+ * Adresse: mode=full|panel (panel = ohne 3D) · side=left|right · gfx=low|mid|high · cam=auto|leader|host · view=tv|top · sound=0|1 · volume=0..1
  *
  * Das 3D-Bild (stage.html) läuft in einem Rahmen: er entsteht, wenn ein Raum da ist, und wird danach weggeworfen. So gibt der Browser
  * Grafikspeicher, Physik und Modelle sicher frei, auch nach Stunden. Fällt das 3D aus, laufen die Anzeigen ohne Bild weiter.
@@ -23,7 +23,7 @@ const show = (v) => { if (v === view) return; view = v; live.dataset.view = v; }
 /* ---------- 3D-Bild ---------- */
 const stage = { fr: null, api: null, on: false, races: 0, fails: 0, want: null };
 function openStage() {
-  if (!FULL || stage.fr || stage.fails > 2) return; const q = new URLSearchParams({ gfx: P.get('gfx') || 'mid', sound: P.get('sound') || '0', volume: String((+P.get('volume') || 0.5) * (typeof window.__SOUND_LEVEL__ === 'number' ? window.__SOUND_LEVEL__ : 1)), cam: P.get('cam') || 'auto', track: T.id }); if (P.has('manual')) q.set('manual', '1');
+  if (!FULL || stage.fr || stage.fails > 2) return; const q = new URLSearchParams({ gfx: P.get('gfx') || 'mid', sound: P.get('sound') || '0', volume: String((+P.get('volume') || 0.5) * (typeof window.__SOUND_LEVEL__ === 'number' ? window.__SOUND_LEVEL__ : 1)), cam: P.get('cam') || 'auto', view: P.get('view') || 'tv', track: T.id }); if (P.has('manual')) q.set('manual', '1');
   const fr = stage.fr = el('iframe', { title: 'Race picture', tabIndex: -1, src: new URL('../stage.html?' + q, import.meta.url).href }); $('scene').append(fr); stage.races = 0;
   fr.onload = async () => {
     try { const api = fr.contentWindow.__stage; if (!api) throw new Error('stage did not start'); await Promise.race([api.ready, new Promise((_, no) => setTimeout(() => no(new Error('stage timed out')), 90000))]); if (stage.fr !== fr) return; stage.api = api; api.onshot((s) => { shown = s; driver(); }); if (room) api.warm(room.settings.cls); api.onlost(() => broken('graphics context lost')); startStage(); }

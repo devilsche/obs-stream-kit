@@ -268,7 +268,7 @@ def test_source_is_in_the_catalogue_and_needs_the_beta():
     from overlay_app.overlay_catalog import EFFECT_META, list_dir_sources
     e = {x["key"]: x for x in list_dir_sources(".", "effects", switches_map=EFFECT_META)}["race-live"]
     assert e["domain"] == "race" and e["feature"] == "race-beta" and features.source_feature("race-live.html") == "race-beta"
-    assert {s["key"] for s in e["switches"]} == {"mode", "side", "gfx", "cam", "sound", "volume"}
+    assert {s["key"] for s in e["switches"]} == {"mode", "side", "gfx", "cam", "view", "sound", "volume"}
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")

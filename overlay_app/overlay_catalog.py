@@ -453,6 +453,8 @@ EFFECT_META = {
          "tooltip": "Only for the TV broadcast. The race runs on the streaming PC, choose Low if OBS drops frames"},
         {"key": "cam", "label": "Camera follows", "type": "select", "default": "auto", "options": [["auto", "Closest battle"], ["leader", "Leader"], ["host", "Streamer"]],
          "tooltip": "Which car the broadcast shows"},
+        {"key": "view", "label": "View", "type": "select", "default": "tv", "options": [["tv", "TV cameras"], ["top", "Always from above"]],
+         "tooltip": "Always from above: one calm bird's-eye camera for the whole race. Only the tunnel and the podium use other cameras"},
         {"key": "sound", "label": "Sound", "type": "select", "default": "0", "options": [["0", "Off"], ["1", "On"]],
          "tooltip": "Engine and crash sounds of the broadcast"},
         {"key": "volume", "label": "Volume", "type": "select", "default": "0.5", "options": [["0.2", "20 %"], ["0.35", "35 %"], ["0.5", "50 %"], ["0.7", "70 %"], ["1", "100 %"]],

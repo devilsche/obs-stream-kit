@@ -7,13 +7,13 @@ export function createTags(T) {
   const cv = $('tags'), x = cv.getContext('2d'), wide = new Map(); let dirty = false, w = 0, h = 0, px = 1;
   const clear = () => { if (dirty) x.clearRect(0, 0, cv.width, cv.height); dirty = false; };
   function size() { px = Math.min(2, devicePixelRatio || 1); w = innerWidth; h = innerHeight; cv.width = Math.round(w * px); cv.height = Math.round(h * px); wide.clear(); dirty = false; }
-  function draw(cars, me, cam, on) {
+  function draw(cars, me, cam, on, all) {
     clear(); if (!on || !me) return; const list = [];
     for (const c of cars) {
-      if (c === me || !c.model) continue; const d = cam.position.distanceTo(c.model.root.position); if (d > FAR || d < GONE) continue;
+      if ((c === me && !all) || !c.model) continue; const d = cam.position.distanceTo(c.model.root.position); if (d > FAR || d < GONE) continue;
       let s = Math.abs(c.loc.s - me.loc.s); if (s > T.length / 2) s = T.length - s; if (s > FAR * 1.4) continue;      // nur auf demselben Streckenstück, nicht durch den Wald
       P.copy(c.model.root.position); P.y += c.dims.box.y1 + 0.4; P.project(cam); if (P.z > 1 || Math.abs(P.x) > 1.1 || Math.abs(P.y) > 1.1) continue;
-      list.push([d, (P.x + 1) / 2 * w, (1 - P.y) / 2 * h, clamp((FAR - d) / (FAR - FULL), 0, 1) * clamp((d - GONE) / (NEAR - GONE), 0, 1), c]);
+      list.push([d, (P.x + 1) / 2 * w, (1 - P.y) / 2 * h - (all ? h * 0.045 : 0), clamp((FAR - d) / (FAR - FULL), 0, 1) * clamp((d - GONE) / (NEAR - GONE), 0, 1), c]);
     }
     if (!list.length) return; dirty = true; list.sort((a, b) => a[0] - b[0]); const put = []; x.setTransform(px, 0, 0, px, 0, 0); x.textBaseline = 'middle';
     for (const [d, sx, sy, a, c] of list) {

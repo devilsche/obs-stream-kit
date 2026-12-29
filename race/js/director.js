@@ -1,5 +1,6 @@
 /* Race – Regie der OBS-Übertragung: Kameras an der Strecke, Verfolger, Fahrt vor dem Auto, Hubschrauber, Haube; wer gezeigt wird und wie lange.
  *   const D = createDirector({ T, scene, cam, mode })     mode = auto (engster Zweikampf) | leader | host
+ *   view = tv (alle Kameras) | top (immer senkrecht von oben, Karte steht fest, im Tunnel hilft der Verfolger aus)
  *     D.start(autos)                 neues Rennen, autos = Autos der Physik mit slot, model, v, loc
  *     D.update(dt, clock, rows, host) → { car, focus: Vector3, cut, near }     stellt cam; rows = live-model.js rows(), host = uid des Streamers
  *     D.sites                        geprüfte Streckenkameras · D.shot · D.force(art, platz) für Prüfläufe
@@ -45,7 +46,7 @@ export function findSites(T, scene) {
   return { list: out.sort((a, b) => a.s - b.s), finish };
 }
 
-export function createDirector({ T, scene, cam, mode = 'auto', aspect = 16 / 9 }) {
+export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', aspect = 16 / 9 }) {
   const { list: sites, finish } = findSites(T, scene), wrap = (d) => d - T.length * Math.round(d / T.length), P = [0, 0, 0], L = {};
   const at = V3(), aim = V3(), pos = V3(), dir = V3(), tmp = V3(), tmp2 = V3(), focus = V3(), Y = new THREE.Vector3(0, 1, 0); let cars = [], shot = null, age = 0, fov = 40, snap = true, last = [], lastSite = null, forced = null, pair = null, grid = 0, ended = 0, air = {};
   const roof = (s) => { if (!T.tunnel) return false; const a = T.tunnel.a * T.ds, b = T.tunnel.b * T.ds; return s > a - 130 && s < b + 60; };   // hier kann kein Hubschrauber folgen
@@ -81,15 +82,29 @@ export function createDirector({ T, scene, cam, mode = 'auto', aspect = 16 / 9 }
   const ease = (a, b, k, dt) => a + (b - a) * (snap ? 1 : 1 - Math.exp(-dt * k)), glide = (a, b, k, dt) => { if (snap) a.copy(b); else a.lerp(b, 1 - Math.exp(-dt * k)); return a; };
   const spot = (c, up, out) => out.set(c.v.x, c.v.y + up, c.v.z), tall = (c) => c.dims.box.y1, vfov = (wide, d) => 2 * Math.atan(Math.tan(Math.atan(wide / 2 / Math.max(1, d))) / aspect) * 180 / Math.PI;
 
+  /* ---------- Immer von oben ---------- */
+  // Das Bild dreht sich nie mit und liegt wie die Streckenkarte in der Ecke (+z oben), sonst wird einem in jeder Kurve schwindlig. Höhe nach dem Abstand des Feldes ringsum
+  const dark = (s) => { if (!T.tunnel) return false; const a = T.tunnel.a * T.ds, b = T.tunnel.b * T.ds; return s > a - 6 && s < b + 6; }, W = V3(); let high = 60;
+  function above(dt, clock, rows, host) {
+    let r = rows.find((x) => x.slot === shot?.slot), cut = !shot; const left = rows.some((x) => !x.done);
+    if (!r || age > 7 || (r.done && left && clock > r.done + 2.5)) { const n = left ? choose(rows, host) : rows[0]; if (n && n.slot !== r?.slot) { const a = r && bySlot(r.slot), b = bySlot(n.slot); if (!b) return null; if (!a || Math.hypot(a.v.x - b.v.x, a.v.z - b.v.z) > 90) cut = true; r = n; } age = 0; }   // Nachbarn: hinübergleiten statt schneiden
+    const c = r && bySlot(r.slot); if (!c) { shot = null; return null; } const kind = dark(c.loc.s) ? 'chase' : 'top'; if (shot && shot.kind !== kind) cut = true; if (!shot || cut || shot.slot !== c.slot) shot = { kind, slot: c.slot, pair };
+    if (cut) snap = true; if (kind === 'chase') return { c, cut };
+    const v = c.v, wait = clock < 3; let n = 1, far = 0; at.set(v.x, v.y, v.z); for (const o of cars) { if (o === c) continue; const d = Math.hypot(o.v.x - v.x, o.v.z - v.z); if (d > (wait ? 90 : 45)) continue; const k = wait ? 1 : 1 - d / 45; at.x += o.v.x * k; at.z += o.v.z * k; n += k; far = Math.max(far, d * k); } at.x /= n; at.z /= n;
+    at.x += (c.cur.vx || 0) * 0.35; at.z += (c.cur.vz || 0) * 0.35; glide(W, at, 4, dt); high = ease(high, clamp(46 + far * 0.9 + c.speed * 0.3, 50, 84), 0.9, dt);
+    cam.up.set(0, 0, 1); cam.position.set(W.x, W.y + high, W.z); cam.lookAt(W); cam.fov = fov = 40; cam.updateProjectionMatrix(); snap = false; focus.copy(W); return { c, cut, done: true };
+  }
+
   function update(dt, clock, rows, host) {
     age += dt; for (const k in air) air[k] *= Math.exp(-dt / 45); if (shot) air[shot.slot] = (air[shot.slot] || 0) + dt; let cut = false; const lead = rows.find((r) => !r.done), run = rows[0]; if (!cars.length || !run) return null; const total = run.goal || 0;
+    let cut2 = null; if (view === 'top' && !forced) { cut2 = above(dt, clock, rows, host); if (!cut2) return null; if (cut2.done) return { car: cut2.c, focus, cut: cut2.cut, kind: 'top', zoom: Math.tan(cam.fov * Math.PI / 360) / 0.55 }; cut = cut2.cut; }
     // Ziel: rechtzeitig vor dem Sieger steht die Zielkamera und bleibt, bis die Verfolger durch sind
     const home = total && lead && !forced && clock > 10 ? total - lead.prog : 1e9;
     const line = home < 300 && home > 60 && bySlot(lead.slot)?.speed > 5 && (!rows.some((r) => r.done) || lead.gap < 12 || lead.human);
-    let want = null; if (forced) { if (!shot || !shot.forced) want = 'force'; } else if (clock < -2.2) { if (shot?.kind !== 'grid') want = { kind: 'grid', slot: run.slot, until: -2.2 }; } else if (clock < 3.2) { if (shot?.kind !== 'lights') want = { kind: 'lights', slot: run.slot, until: 3.2 }; } else if (line && shot?.kind !== 'finish') want = { kind: 'finish', site: finish, slot: lead.slot, until: 1e9 };
+    let want = null; if (cut2) { /* Tunnel: der Verfolger ist schon gewählt */ } else if (forced) { if (!shot || !shot.forced) want = 'force'; } else if (clock < -2.2) { if (shot?.kind !== 'grid') want = { kind: 'grid', slot: run.slot, until: -2.2 }; } else if (clock < 3.2) { if (shot?.kind !== 'lights') want = { kind: 'lights', slot: run.slot, until: 3.2 }; } else if (line && shot?.kind !== 'finish') want = { kind: 'finish', site: finish, slot: lead.slot, until: 1e9 };
     if (!want && shot?.kind === 'finish') { const c = bySlot(shot.slot), n = lead && total - lead.prog < 260 ? lead : null; if (n && n.slot !== shot.slot && wrap(finish.s - c.loc.s) < -12) { shot.slot = n.slot; } else if (wrap(finish.s - c.loc.s) < -finish.b && wrap(finish.s - c.loc.s) > -400) shot = null; }
-    if (want === 'force') { shot = { ...next(rows, host, clock), forced: true }; cut = true; } else if (want) { shot = want; cut = true; } else if (over(rows, clock)) { const n = next(rows, host, clock); if (n) { if (shot) { last.unshift(shot.kind === 'finish' ? 'track' : shot.kind); last.length = Math.min(last.length, 3); } if (n.kind === 'track') lastSite = n.site; shot = n; cut = true; } }
-    if (!shot) return null; if (cut) { snap = true; age = 0; } const c = bySlot(shot.slot); if (!c) { shot = null; return null; } const v = c.v, sp = c.speed, box = c.dims.box, len = box.z1 - box.z0; let f = 40; cam.up.set(0, 1, 0);
+    if (want === 'force') { shot = { ...next(rows, host, clock), forced: true }; cut = true; } else if (want) { shot = want; cut = true; } else if (!cut2 && over(rows, clock)) { const n = next(rows, host, clock); if (n) { if (shot) { last.unshift(shot.kind === 'finish' ? 'track' : shot.kind); last.length = Math.min(last.length, 3); } if (n.kind === 'track') lastSite = n.site; shot = n; cut = true; } }
+    if (!shot) return null; if (cut) { snap = true; if (!cut2) age = 0; } const c = bySlot(shot.slot); if (!c) { shot = null; return null; } const v = c.v, sp = c.speed, box = c.dims.box, len = box.z1 - box.z0; let f = 40; cam.up.set(0, 1, 0);
 
     // Zweiter im Bild: der Gegner des Duells, wenn er nah genug ist
     const mate = shot.pair ? bySlot(shot.pair[0] === shot.slot ? shot.pair[1] : shot.pair[0]) : null, gap = mate ? Math.hypot(mate.v.x - v.x, mate.v.z - v.z) : 1e9;
