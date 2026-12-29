@@ -24,6 +24,7 @@ export const DT = 1 / 120;
 // Windschatten: Reichweite hinter dem Vordermann (m, Stoßstange zu Stoßstange), halbe Breite und größter Anteil, um den der Luftwiderstand sinkt.
 // 0.42 bringt höchstens 20 % mehr Endtempo; der Raumserver muss das zulassen (SPEED_MARGIN in race_srv/room.py)
 const TOW = { far: 45, wide: 2.2, drag: 0.42 };
+const OIL = { hold: 1.8, loss: [0.5, 0.7], swing: 0.6, angle: 0.3 };   // Ölfilm am Reifen: Dauer (s), Gripverlust vorn/hinten; so lange (s) und so weit (rad) bricht das Heck aus
 const IDS = ['FL', 'FR', 'RL', 'RR'], clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const RPS = 2 * Math.PI / 60;
 
@@ -195,11 +196,11 @@ export function createWorld(J, T) {
 
     const S0 = () => ({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, susp: [0, 0, 0, 0], rot: [0, 0, 0, 0], steer: 0 });
     const car = {
-      spec, dims, body, con, ctl, wheels, disc, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, tow: 0, haz, boost: 0, fleet: 0, grip: [1, 1, 1, 1], surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
+      spec, dims, body, con, ctl, wheels, disc, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, tow: 0, haz, boost: 0, fleet: 0, grip: [1, 1, 1, 1], film: [0, 0, 0, 0], oily: 0, swing: 0, lean: 0, surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
       prev: S0(), cur: S0(), loc: { i, s: 0, q: 0, y: 0 }, steer: 0, speed: 0, fwd: 0, beta: 0, rpm: spec.rpm[0], gear: 1, gas: 0, brake: 0, air: false, id: body.GetID().GetIndexAndSequenceNumber(),
       attach: ids.map((k, n) => { const st = 9.81 / Math.pow(2 * Math.PI * spec.spring[n < 2 ? 0 : 1], 2), free = spec.travel[1] + 0.02; return wh[k].y + Math.max(spec.travel[0], free - (spec.sag?.[n < 2 ? 0 : 1] ?? st)); }), held: true
     };
-    car.place = (i2, q2) => {
+    car.place = (i2, q2) => { car.film.fill(0); car.oily = car.swing = 0;
       for (const h of haz) if (h.k === 'crate' && h.on && Math.abs(((i2 - h.i + T.N * 1.5) % T.N) - T.N / 2) * T.ds < 5 && Math.abs(h.q - q2) < 2.2) q2 = h.q > 0 ? h.q - 2.9 : h.q + 2.9;   // nicht in eine Kiste setzen
       const p = T.point(i2, q2), k = ((i2 % T.N) + T.N) % T.N, a = Math.atan2(T.TX[k], T.TZ[k]) / 2, r = new J.RVec3(p[0], T.surf(k, q2) + 0.12, p[2]), q = new J.Quat(0, Math.sin(a), 0, Math.cos(a));
       bodies.SetPositionRotationAndVelocity(body.GetID(), r, q, F.Set(0, 0, 0) || F, F2.Set(0, 0, 0) || F2); J.destroy(r); J.destroy(q);
@@ -213,11 +214,12 @@ export function createWorld(J, T) {
   /* ---------- Schäden ---------- */
   function fresh() { return { total: 0, zone: [0, 0, 0, 0], power: 1, pull: 0, wheel: [1, 1, 1, 1], lost: [0, 0, 0, 0], wreck: false }; }   // zone: vorn, hinten, links, rechts
   function rim(c, n, r) { c.wheels[n].GetSettings().mRadius = r; }
-  // dv = Tempo, das der Aufprall diesem Auto nimmt (m/s); bis 2,5 nur Kratzer, eine Wand mit gut 60 km/h ist das Ende
-  function hurt(c, h, sign, dv) {
+  // dv = Tempo, das der Aufprall diesem Auto nimmt (m/s). Unter Autos und bei Bomben bis 2,5 nur Kratzer, ab gut 60 km/h ist Schluss. Wände, Planken und Kisten
+  // verzeihen mehr (wall: bis 4 nur Kratzer, Schluss ab 90 km/h quer zur Wand): Anlehnen und Abrutschen gehören zum Rennen
+  function hurt(c, h, sign, dv, wall = false) {
     const s = c.cur, dx = h.x - s.x, dy = h.y - s.y, dz = h.z - s.z, ux = [-c.rx, -c.ry, -c.rz], f = [c.fx, c.fy, c.fz], uy = [f[1] * ux[2] - f[2] * ux[1], f[2] * ux[0] - f[0] * ux[2], f[0] * ux[1] - f[1] * ux[0]];
     const dot = (a, x, y, z) => a[0] * x + a[1] * y + a[2] * z, lx = dot(ux, dx, dy, dz), ly = dot(uy, dx, dy, dz), lz = dot(f, dx, dy, dz), nx = dot(ux, h.nx, h.ny, h.nz) * sign, ny = dot(uy, h.nx, h.ny, h.nz) * sign, nz = dot(f, h.nx, h.ny, h.nz) * sign;
-    const d = c.dmg, sv = Math.pow(Math.max(0, dv - 2.5) / 14.5, 2) * W.damage, b = c.dims.box, front = Math.abs(nz) > 0.6 ? nz < 0 : lz > 0, z = Math.abs(nz) > 0.6 ? (front ? 0 : 1) : lx > 0 ? 2 : 3; let lost = -1;
+    const d = c.dmg, sv = Math.pow(Math.max(0, dv - (wall ? 4 : 2.5)) / (wall ? 21 : 14.5), 2) * W.damage, b = c.dims.box, front = Math.abs(nz) > 0.6 ? nz < 0 : lz > 0, z = Math.abs(nz) > 0.6 ? (front ? 0 : 1) : lx > 0 ? 2 : 3; let lost = -1;
     if (W.damage) {
       d.total = Math.min(1, d.total + sv); d.zone[z] = Math.min(1, d.zone[z] + sv * 1.5 + 0.03); const eng = d.zone[c.spec.mid ? 1 : 0]; d.power = 1 - 0.6 * Math.max(0, eng - 0.15);
       // Treffer an einer Ecke verzieht das Fahrwerk, ein sehr harter reißt das Rad ab
@@ -231,7 +233,7 @@ export function createWorld(J, T) {
     for (const c of cars) c.peak = Math.max(0, c.peak - 40 * DT);
     for (const c of cars) {
       let best = null, dv = 0, sg = 1; for (let i = from; i < hits.length; i++) { const h = hits[i]; if (h.a !== c && h.b !== c) continue; const o = h.a === c ? h.b : h.a, v = h.v * (o ? o.spec.mass / (o.spec.mass + c.spec.mass) : 1); if (v > dv) { dv = v; best = h; sg = h.a === c ? -1 : 1; } }
-      if (best && dv > 1.2 && dv > c.peak + 0.6 && !(c.safe > 0)) { hurt(c, best, sg, dv); c.peak = dv + 3; } if (c.safe > 0) c.safe -= DT;
+      if (best && dv > 1.2 && dv > c.peak + 0.6 && !(c.safe > 0)) { hurt(c, best, sg, dv, !(best.a && best.b)); c.peak = dv + 3; } if (c.safe > 0) c.safe -= DT;
     }
   }
   function copy(a, b) { for (const k in b) if (typeof b[k] === 'number') a[k] = b[k]; for (let n = 0; n < 4; n++) { a.susp[n] = b.susp[n]; a.rot[n] = b.rot[n]; } }
@@ -263,6 +265,13 @@ export function createWorld(J, T) {
     }
     return Math.min(1, best) * clamp((c.fwd - 14) / 14, 0, 1);
   }
+  // Ein Hinterrad im Öl: das Heck bricht aus, zu der Seite, auf der der Fleck liegt (in der Mitte: in Lenkrichtung). Ein einzelner Stoß wäre
+  // Glückssache (sofort gefangen oder gedreht), deshalb zieht das Öl das Auto eine gute halbe Sekunde lang auf einen festen Winkel und lässt dann los.
+  function slip(c, h) {
+    const side = (h.x - c.cur.x) * c.rx + (h.z - c.cur.z) * c.rz, way = Math.abs(side) > 0.25 ? Math.sign(side) : Math.sign(c.steer) || 1;
+    c.swing = OIL.swing; c.lean = -way * OIL.angle * clamp((Math.abs(c.fwd) - 8) / 18, 0, 1);
+  }
+  function swing(c) { c.swing -= DT; if (c.air || c.fwd < 8) return; push(c, 0, 0, 0, clamp((c.lean - c.beta) * 5 - c.cur.wy, -2, 2) * 0.08); }
   function drive(c) {
     const I = c.input, sp = c.spec, s = c.cur, v = Math.abs(c.fwd);
     T.locate(s.x, s.z, c.loc.i, c.loc);
@@ -273,13 +282,15 @@ export function createWorld(J, T) {
       const k = c.loc.i, a = (wx - T.X[k]) * -T.TZ[k] + (wz - T.Z[k]) * T.TX[k], q = Math.abs(a), sd = a < 0 ? -1 : 1;
       const sf = T.kind(k, q, sd);
       c.surf[n] = sf; c.grip[n] = [1, 0.96, 0.56, 0.5, sp.loose || LOOSE][sf] * dm.wheel[n] * (dm.lost[n] ? 0.45 : 1); const on = w.HasContact(); if (on) { touch++; if (sf > 1) off += sf === 3 ? 1.6 : sf === 4 ? 0.12 : 0.7; }
-      for (const h of near) if ((wx - h.x) ** 2 + (wz - h.z) ** 2 < h.r * h.r) { c.grip[n] *= h.k === 'oil' ? 0.38 : 0.7; if (h.k === 'hole' && on) off += 12; }
+      for (const h of near) if ((wx - h.x) ** 2 + (wz - h.z) ** 2 < h.r * h.r) { if (h.k === 'oil') { if (on) { if (n > 1 && !(c.film[2] || c.film[3])) slip(c, h); c.oily = OIL.hold; c.film[n] = 1; } } else { c.grip[n] *= 0.7; if (on) off += 12; } }
+      // Der Fleck ist bei Tempo in 0,1 s überfahren – der Film bleibt am Reifen und lässt erst nach und nach los
+      if (c.film[n] > 0) { c.grip[n] *= 1 - OIL.loss[n >> 1] * Math.min(1, c.film[n] * 1.6); c.film[n] = Math.max(0, c.film[n] - DT / OIL.hold); }
       const spin = w.GetAngularVelocity() * W.r; c.slip[n] = on ? Math.max(Math.max(0, Math.abs(spin - c.fwd) / Math.max(9, v) - 0.12), Math.abs(w.mLateralSlip) * (v > 3 ? 1.6 : 0)) : 0;
       // echtes Rutschen, erst über dem normalen Schräglauf am Limit (gut 8°) bzw. beim Durchdrehen/Blockieren – daraus Qualm und Spuren
       const ex = on && v > 2 ? Math.max((Math.abs(w.mLateralSlip) - 0.15) * 3.2, Math.abs(spin - c.fwd) / Math.max(9, v) - 0.3, 0) : on && Math.abs(spin) > 6 ? 0.5 : 0; c.slide[n] += (Math.min(1, ex) - c.slide[n]) * (ex > c.slide[n] ? 0.045 : 0.12);
       c.lon = c.lon || [0, 0, 0, 0]; c.lon[n] = (spin - c.fwd) / Math.max(9, v);
     }
-    c.air = !touch;
+    c.air = !touch; if (c.oily > 0) c.oily = Math.max(0, c.oily - DT); if (c.swing > 0) swing(c);
 
     // Lenkung: voller Ausschlag = Reifen knapp über dem Höchstgrip, dazu Gegenlenken, wenn das Heck kommt
     // (erst ab knapp 6° Schwimmwinkel: weniger gehört zu jeder schnellen Kurve und darf nicht gegen den Fahrer arbeiten)

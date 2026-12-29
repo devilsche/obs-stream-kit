@@ -41,7 +41,7 @@ $('gfx').value = gfx;
 const canvas = $('view'), R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = false; R.toneMapping = THREE.NoToneMapping;
 const cam = new THREE.PerspectiveCamera(60, 1, 0.12, 5000), trackId = [P.get('track'), store.get('track', 'forest')].find((x) => x && known(x)) || 'forest', T = build(trackId), picker = createTrackPick({ T });
-let viewer = null, world, post, fx, debris, mirrors, W, view, race, hud, tags, perf, audio = null, lost = false, state = 'load', me = null, tail = 0;
+let oiled = false, viewer = null, world, post, fx, debris, mirrors, W, view, race, hud, tags, perf, audio = null, lost = false, state = 'load', me = null, tail = 0;
 const say = (t) => { $('state').textContent = t; }, setState = (s) => { if (s === state) return; state = s; bus.emit('state', s); };
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (perf) perf.report('context-lost', {}); if (state !== 'load' && state !== 'wait') dead(); });
 // Grafik weg: alles anhalten, der große Knopf lädt die Seite neu
@@ -162,6 +162,7 @@ function tickFrame(dt, t, raw) {
   cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); cam.getWorldDirection(ahead); ahead.y = 0; tmp.copy(cam.position).addScaledVector(ahead.normalize(), 34); world.update(dt, cam, tmp); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0', zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
   if (!skipDraw && me && view.cockpit && !view.back) mirrors.render(me.model); else if (!skipDraw && !me && stage && viewer.inside) mirrors.render(stage);
   if (!skipDraw) post.render(world.scene, cam, me ? [me, ...cars.filter((c) => c !== me).sort((a, b) => a.model.root.position.distanceToSquared(cam.position) - b.model.root.position.distanceToSquared(cam.position))].map((c) => c.model) : stage ? [stage] : [], dt, still ? 0 : hitFx);
+  if (me && racing) { if (me.oily > 0 && !oiled) hud.big('Oil on the tyres', true, 1.4); oiled = me.oily > 0; }
   if (me) { hud.update(dt, me, race); sound(() => { audio.cars(cars, me, cam, dt, view.cockpit); audio.show(world.show, cam, me, dt); if (hv > 0) audio.hit(hv, slide); else audio.quiet(); }); if (racing && tail > 0 && (tail -= dt) <= 0) { if (race.net) tail = 0; else { tail = 1; table(); } } }
   tags.draw(cars, me, cam, state !== 'menu' && !$('hud').hidden && $('names').value !== '0'); perf.show(dt, me); perf.watch(raw || dt, performance.now() - t0, racing && race.clock > 0);
 }
