@@ -537,9 +537,9 @@ export const SPECS = {
     grip: 1.11, stab: 1, hood: [1.95, 0.6], man: [0, -0.02, 0.98], eye: [0.4, 1.6, 0.19], com: 0.58, front: 0.49, spring: [1.7, 1.75], damp: 0.62, roll: [12000, 9000], brake: 3500, bias: 0.62,
     drag: 0.7, aero: 0.3, travel: [0.05, 0.16], vmax: 52, yaw: 1.7, upright: 1, hull: [[-2.05, 2.05, 0.3, 1.2], [-2.0, 1.98, 1.15, 1.92, 0.86]], colors: ['#7fa8d6', '#e6e7e3', '#d9a01e', '#3d6b4f', '#b83a22', '#3a3e44']
   },
-  tukshai: { // PUBG Tukshai = Auto-Rikscha mit einem Vorderrad, race-tuned: Motorrad-Vierzylinder mit 1,0 l im Heck, 105 PS statt 10, tiefer Schwerpunkt; die Physik rechnet vorn mit zwei eng stehenden Rädern (extras.wheels.FL.vx)
-    cls: 'pubg', wear: 0.9, name: 'PUBG Tukshai', year: 2010, engine: 'i4', drive: 'Rear-wheel drive', power: 105, mass: 520,
-    torque: 110, rpm: [1200, 9500], curve: [[0, 0.5], [0.35, 0.82], [0.65, 1], [0.85, 0.96], [1, 0.84]], inertia: 0.08,
+  tukshai: { // PUBG Tukshai = Auto-Rikscha mit einem Vorderrad, race-tuned: Motorrad-Vierzylinder mit 1,0 l im Heck, 90 PS statt 10 (bewusst etwas langsamer als die Klasse), tiefer Schwerpunkt; die Physik rechnet vorn mit zwei eng stehenden Rädern (extras.wheels.FL.vx)
+    cls: 'pubg', wear: 0.9, name: 'PUBG Tukshai', year: 2010, engine: 'i4', drive: 'Rear-wheel drive', power: 90, mass: 520,
+    torque: 94, rpm: [1200, 9500], curve: [[0, 0.5], [0.35, 0.82], [0.65, 1], [0.85, 0.96], [1, 0.84]], inertia: 0.08,
     gears: [2.9, 2.0, 1.5, 1.2, 1.0], final: 4.4, shift: 0.14, up: 9100, down: 5600, split: [0, 1], lsd: 1.3, wheel: 14,
     grip: 1.13, stab: 1, hood: [0.95, 0.4], man: [0.02, -0.02, 0.98], eye: [0, 1.47, 0.07], duck: [0.13, -0.17], pedal: [0.46, 0.6], com: 0.24, front: 0.42, spring: [2.1, 2.2], damp: 0.7, roll: [0, 3000], brake: 900, bias: 0.5,
     drag: 0.55, aero: 0.1, travel: [0.04, 0.13], yaw: 1.9, upright: 1, hull: [[-1.35, 1.15, 0.3, 0.98], [-1.3, 0.85, 0.95, 1.72, 0.92]], colors: ['#cc741a', '#b8952c', '#3f7350', '#33587f', '#94291f', '#c9c2b0']
