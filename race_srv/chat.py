@@ -109,6 +109,8 @@ def seat(cmd, tenant, url_of, who, garage=None, host=False, q=None, data=None, s
     elif what == "joined":
         say = "%s is on the grid in a %s%s." % (n, r["car"], " (loan car)" if r.get("loan") else "")
         say += "" if r.get("online") else " The AI drives for you. Take the wheel yourself: " + url
+        k = r["room"].get("need", 0) - r["room"].get("viewers", 0)
+        say += " %d more %s needed." % (k, "viewer" if k == 1 else "viewers") if k > 0 else " The race starts in %d s if nobody else joins." % rm.AUTO_START if r["room"].get("auto") else ""
     else:
         say = {"already": "%s, you are already on the grid%s. Drive yourself: %s" % (n, " in a " + r["car"] if r.get("car") else "", url),
                "running": "%s, a race is running. Join again after the finish." % n, "full": "%s, the grid is full. Watch here: %s" % (n, url)}.get(what, "That did not work.")
@@ -208,6 +210,9 @@ def run(cmd, tenant, url_of, host=None, **o):
         return {"ok": bool(r.get("ok")), "say": "The race room is closed." if r.get("ok") else "The room could not be closed."}
     r = auth.call("start", tenant=tenant)
     why = r.get("msg") or r.get("error") or ""
+    if why.startswith("waiting for viewers"):
+        now = r.get("room") or room
+        return out(False, "Not enough viewers yet, %d of %d. Type !gp join to take part." % (now["viewers"], now["need"]), now)
     say = "Drivers, take your seats. The race starts in a few seconds." if r.get("ok") else \
         {"nobody on the grid": "Nobody is on the grid yet. Type !gp join to take part.", "nobody to run the race": "Nobody can run the race yet. Show the \"Race live\" source in OBS or open the room in a browser: " + url_of(room["code"]), "race already running": "The race is already running.", "drivers are loading the track": "The drivers are still loading the new track. Try again in a few seconds."}.get(why, "The race could not be started.")
     return out(bool(r.get("ok")), say, r.get("room") or room)

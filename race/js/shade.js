@@ -43,6 +43,13 @@ export function patch(S, warm, tube) {
   #endif
 #endif`;
 }
+// Fehlende Bilder durch neutrale 1×1-Bilder ersetzen: sieht gleich aus, aber die Materialien der Autos teilen sich dann wenige Shader statt je
+// Kombination einen eigenen. Shader bauen ist der größte Teil der Ladezeit.
+let plain; const dot = (r, g, b, srgb) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.userData.plain = true; t.needsUpdate = true; return t; };
+export function fill(m, all = true) {
+  plain ||= { map: dot(255, 255, 255, true), normalMap: dot(128, 128, 255), metalnessMap: dot(255, 255, 255), roughnessMap: dot(255, 255, 255) };
+  for (const k of all ? ['map', 'normalMap', 'metalnessMap', 'roughnessMap'] : ['map', 'normalMap']) m[k] ||= plain[k]; return m;
+}
 export function shade(m) {
   if (m.userData.far) return m; m.userData.far = true; m.defines = { ...(m.defines || {}), FAR_SHADOW: '' }; const f = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile'), k = own ? m.customProgramCacheKey.bind(m) : () => '';
   m.onBeforeCompile = (s, r) => { if (own) f.call(m, s, r); s.uniforms.farMap = FAR.farMap; s.uniforms.farN = FAR.farN;
@@ -54,7 +61,8 @@ export function bake(R, scene, sun, box, size) {
   sun.target.position.copy(mid); sun.position.copy(mid).addScaledVector(dir, 900); sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); c.position.copy(sun.position); c.lookAt(mid); c.updateMatrixWorld();
   const inv = c.matrixWorld.clone().invert(), p = new THREE.Vector3(), b = new THREE.Box3(); for (let i = 0; i < 8; i++) b.expandByPoint(p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(inv));
   Object.assign(c, { left: b.min.x, right: b.max.x, bottom: b.min.y, top: b.max.y, near: Math.max(1, -b.max.z - 60), far: -b.min.z + 60 }); c.updateProjectionMatrix(); sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.depthTexture?.dispose(); sun.shadow.map.dispose(); sun.shadow.map = null; }
-  const t = new THREE.WebGLRenderTarget(4, 4), e = new THREE.PerspectiveCamera(1, 1, 0.1, 0.2), prev = R.getRenderTarget(); FAR.farMap.value = blank(); R.setRenderTarget(t); R.render(scene, e); R.setRenderTarget(prev); t.dispose();
+  const t = new THREE.WebGLRenderTarget(4, 4), e = new THREE.PerspectiveCamera(1, 1, 0.1, 0.2), prev = R.getRenderTarget(); FAR.farMap.value = blank(); const flat = new THREE.MeshBasicMaterial(); scene.overrideMaterial = flat;   // gebraucht wird nur der Schatten: das Bild selbst darf keine Shader bauen
+  R.setRenderTarget(t); R.render(scene, e); R.setRenderTarget(prev); scene.overrideMaterial = null; flat.dispose(); t.dispose();
   // nur die Tiefe behalten: der Farbpuffer der Schattenkarte belegt sonst bei 4096² weitere 64 MB
   const sm = sun.shadow.map; FAR.farMap.value = sm.depthTexture; sm.depthTexture = null; sm.dispose(); FAR.farM.value.copy(sun.shadow.matrix); sun.shadow.map = null;
   Object.assign(c, { left: old.l, right: old.r, top: old.t, bottom: old.b, near: old.n, far: old.f }); c.updateProjectionMatrix(); sun.shadow.mapSize.set(old.s, old.s); return size * size * 4;

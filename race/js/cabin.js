@@ -14,15 +14,15 @@ export const ready = () => (job ||= Promise.all(Object.keys(KIND).filter((k) => 
 export function cabin(m, still) {
   const s = m.userData.cabin?.s; if (!KIND[s]) return m; const [size, bump, tone] = KIND[s], f = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile'), k = own ? m.customProgramCacheKey.bind(m) : () => '';
   m.onBeforeCompile = (p, r) => {
-    if (own) f.call(m, p, r); p.uniforms.cbT = { value: T[s] }; p.uniforms.cbS = { value: new THREE.Vector3(1 / size, bump, tone) };
+    if (own) f.call(m, p, r); p.uniforms.cbT = { value: T[s] }; p.uniforms.cbF = { value: still ? 0 : 1 }; p.uniforms.cbS = { value: new THREE.Vector3(1 / size, bump, tone) };
     p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 cbP, cbN;').replace('#include <begin_vertex>', '#include <begin_vertex>\ncbP = position; cbN = normal;');
-    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cbT; uniform vec3 cbS; uniform mat3 normalMatrix; varying vec3 cbP, cbN; vec3 cbD; float cbL;')
+    p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cbT; uniform vec3 cbS; uniform float cbF; uniform mat3 normalMatrix; varying vec3 cbP, cbN; vec3 cbD; float cbL;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         { vec3 w = pow(abs(normalize(cbN)), vec3(5.)); w /= w.x + w.y + w.z; vec3 q = cbP * cbS.x, a = texture2D(cbT, q.zy).rgb, b = texture2D(cbT, q.xz).rgb, c = texture2D(cbT, q.xy).rgb;
           cbD = vec3(0., a.y - .5, a.x - .5) * w.x + vec3(b.x - .5, 0., b.y - .5) * w.y + vec3(c.x - .5, c.y - .5, 0.) * w.z; cbL = a.z * w.x + b.z * w.y + c.z * w.z;
-          diffuseColor.rgb *= mix(1., cbL * 2., cbS.z)${still ? '' : ' * mix(.7, 1., smoothstep(.2, .85, cbP.y))'}; }`)   // Fußraum liegt im Dunkeln (den Rest macht ao.js)
+          diffuseColor.rgb *= mix(1., cbL * 2., cbS.z) * mix(1., mix(.7, 1., smoothstep(.2, .85, cbP.y)), cbF); }`)   // Fußraum liegt im Dunkeln (den Rest macht ao.js)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (.5 - cbL) * .35, .08, 1.);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (normalMatrix * cbD) * cbS.y * 2.);');
   };
-  m.customProgramCacheKey = () => 'cabin' + (still ? 1 : 0) + k(); return m;
+  m.customProgramCacheKey = () => 'cabin' + k(); return m;
 }

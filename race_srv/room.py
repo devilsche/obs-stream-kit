@@ -28,6 +28,7 @@ Treffer (bump) zwischen zwei Rechnern: nur wenn beide Autos wirklich beieinander
 Tempounterschied hergibt, und mit begrenzter Rate; nur der Rechner des Getroffenen erfährt davon.
 """
 import math
+import os
 import random
 import re
 import secrets
@@ -43,6 +44,8 @@ LAPS_MIN, LAPS_MAX = 1, 20
 LOAD_MAX = 40.0          # so lange wird auf langsame Rechner gewartet
 LOAD_END = 120.0         # hat bis dahin niemand fertig geladen, geht es zurück in die Lobby
 COUNTDOWN = 5.0
+MIN_VIEWERS = int(os.environ.get("RACE_MIN_VIEWERS", "3"))      # so viele Zuschauer (ohne den Streamer) braucht ein Rennen
+AUTO_START = 60.0        # sind genug da und kommt so lange niemand dazu, startet es von selbst
 TAKEOVER_GAP = 3.0       # so lange ohne Meldung → KI übernimmt
 FINISH_WINDOW = 60.0     # so lange dürfen die anderen nach dem Sieger noch ins Ziel
 HELPER_REST = 15.0       # Übertragung, die nichts mehr meldet, wird so lange übergangen
@@ -171,10 +174,20 @@ class Room:
         self.cls = "classic" if "classic" in cl else cl[0]
         self.created = self.active = now
         self.empty_at = None
+        self.last_join = None       # letzter neuer Platz seit dem vorigen Rennen; ohne ihn startet nichts von selbst
         self.bumps = {}
         self.helpers = {}           # Übertragungen, die KI-Autos rechnen können: ID → {loaded, bad}
 
     # ---- Auskunft ----
+    def viewers(self):
+        """Zuschauer mit Platz, am Steuer oder per Chat; der Streamer zählt nicht mit."""
+        return sum(m.playing and not m.host and (m.online or m.chat) for m in self.members.values())
+
+    def auto_at(self):
+        """Zeitpunkt, an dem das Rennen von selbst startet, oder None."""
+        ok = self.phase in ("lobby", "done") and self.last_join is not None and self.viewers() >= max(1, MIN_VIEWERS)
+        return self.last_join + AUTO_START if ok else None
+
     def settings(self):
         return {"cls": self.cls, "track": self.track, "laps": self.laps, "damage": self.damage, "level": self.level,
                 "fill": self.fill, "classes": self.data.classes(), "cars": self.data.of_class(self.cls),
@@ -182,11 +195,11 @@ class Room:
 
     def info(self):
         host = next((m.name for m in self.members.values() if m.host), None)
-        return {"code": self.code, "phase": self.phase, "settings": self.settings(), "host": host, "race_id": self.race_id,
+        return {"code": self.code, "phase": self.phase, "settings": self.settings(), "viewers": self.viewers(), "need": MIN_VIEWERS, "auto": self.auto_at() is not None, "host": host, "race_id": self.race_id,
                 "players": sum(m.playing for m in self.members.values()), "watching": sum(m.online and not m.playing for m in self.members.values())}
 
     def lobby_msg(self):
-        return {"t": "lobby", "phase": self.phase, "settings": self.settings(), "list": [m.public() for m in self.members.values() if m.online or m.playing]}
+        return {"t": "lobby", "phase": self.phase, "settings": self.settings(), "viewers": self.viewers(), "need": MIN_VIEWERS, "auto_at": self.auto_at(), "list": [m.public() for m in self.members.values() if m.online or m.playing]}
 
     def race_msg(self):
         return {"t": "race", "race_id": self.race_id, "phase": self.phase, "start_at": self.start_at, "laps": self.laps, "track": self.track,
@@ -263,6 +276,7 @@ class Room:
         m.deco = msg.get("deco") if msg.get("deco") in DECOS else "none"
         if not m.playing:
             m.playing, m.ready, m.joined = True, False, now
+            self.last_join = now
         if want is not None and want != car:
             return True, "that car is not in your garage, you got " + self.data.cars[car]["name"]
         return True, "loan car: " + self.data.cars[car]["name"] if loan else "joined"
@@ -386,6 +400,8 @@ class Room:
         ms = sorted((m for m in self.members.values() if m.playing and (m.online or m.chat)), key=lambda m: m.joined)
         if not ms:
             return False, "nobody on the grid"
+        if self.viewers() < MIN_VIEWERS:
+            return False, "waiting for viewers, %d of %d are here" % (self.viewers(), MIN_VIEWERS)
         if not any(m.online for m in ms) and not any(m.host and m.online for m in self.members.values()) and not self.helpers:
             return False, "nobody to run the race"      # alle nur im Chat: es fehlt ein Rechner, der die Autos fährt
         wait = [m.name for m in ms if m.online and not m.ready and not m.host] + [m.name for m in self.members.values() if m.hold > now and m.playing and not m.online]
@@ -414,7 +430,7 @@ class Room:
             h.update(loaded=None, bad=0.0)
         self.race_id = "race-%s-%s" % (self.code, secrets.token_hex(5))
         self.phase, self.phase_at, self.start_at = "load", now, None
-        self.first_finish = self.results = self.empty_at = None
+        self.first_finish = self.results = self.empty_at = self.last_join = None
         self.bumps = {}
         self.active = now
         self._owners(now)
@@ -549,6 +565,9 @@ class Room:
             if not m.online and self.phase in ("lobby", "done"):
                 self._gone(m)
                 out = [self.lobby_msg()]
+        at = self.auto_at()
+        if at is not None and now >= at and self.start(now, True)[0]:      # klappt es noch nicht (Strecke lädt, kein Rechner da), wieder beim nächsten Takt
+            return out + [self.race_msg(), self.lobby_msg()]
         if self.phase == "load":
             ds = [self.members.get(c.uid) for c in self.cars.values() if c.human and not c.bot]
             ds = [m for m in ds if m and m.online and not m.away] or [m for m in [self._spare()] if m]

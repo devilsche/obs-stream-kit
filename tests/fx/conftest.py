@@ -19,3 +19,10 @@ def _all_extras(monkeypatch):
     from fx import endpoints
     monkeypatch.setattr(endpoints, "_feats", lambda: sorted(features.FEATURES))
     yield
+
+
+@pytest.fixture(autouse=True)
+def _race_without_viewer_limit(monkeypatch):
+    """Die meisten Renntests fahren zu zweit oder allein; die Mindestzahl prüft test_race_net_viewers.py."""
+    from race_srv import room
+    monkeypatch.setattr(room, "MIN_VIEWERS", 0)

@@ -170,12 +170,13 @@ const game = {
 (async () => {
   try {
     const scan = GA.scan(); W = createPhysics(await initJolt({ locateFile: (f) => 'vendor/' + f }), T); game.W = W; say('Building the track');
-    $('stormRow').hidden = !T.def.sand; world = await createWorld(R, T, ideal(T, SPECS.sf90), Q); post = createPost(R, { ...Q, blur: $('blur').value / 60 }); fx = createFx(world.scene, T); debris = createDebris(world.scene, T); mirrors = createMirrors(R, world.scene, Q.mirror);
+    $('stormRow').hidden = !T.def.sand; let first = null;   // das gezeigte Auto lädt neben der Strecke und bestellt seine Shader als Erstes
+    world = await createWorld(R, T, ideal(T, SPECS.sf90), { ...Q, early: async () => { if (!await scan) return null; menu.ready(); const o = menu.choice(), [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); first = make(tpl, o.color, SPECS[o.id]); first.spare(); await GA.board(first, tpl, SPECS[o.id], { ...o, stick: false }, 0, R, null); return first.root; } }); post = createPost(R, { ...Q, blur: $('blur').value / 60 }); fx = createFx(world.scene, T); debris = createDebris(world.scene, T); mirrors = createMirrors(R, world.scene, Q.mirror);
     race = createRace({ T, W, world, fx, debris, R }); hud = createHud(T, W); tags = createTags(T); view = createCamera({ cam, T, input, post, seat, view: clamp(+store.get('view', 0) || 0, 0, 3) });
     viewer = createViewer({ cam, post, still });
     perf = createPerf({ R, W, world, post, mirrors, Q, gfx, resize: () => { grow = true; }, info: () => ({ cars: race.cars.length, car: menu.choice().id, clock: Math.round(race.clock) }) }); size();
     say('Loading vehicles'); if (!await scan) throw new Error('no vehicles found'); state = 'menu'; menu.ready(); const o = menu.choice(); await Promise.all([GA.take(o.id), GA.crewReady(o)]); await show();
-    say('Preparing graphics'); if (stage) view.show(stage, stageCar.cur, 0); await post.warm(world.scene, cam); if (lost) { dead(); return; } menu.busy(''); say('Ready'); cleanSay = true; bus.emit('state', 'menu'); picker.focus(); lobby(); extras(); if (!P.has('manual')) requestAnimationFrame(frame); if (P.has('go')) start(); else if (viewer.wanted) viewer.toggle(true);
+    say('Preparing graphics'); if (stage) view.show(stage, stageCar.cur, 0); await post.warm(world.scene, cam); if (first) first.free(); first = null; if (lost) { dead(); return; } menu.busy(''); say('Ready'); cleanSay = true; bus.emit('state', 'menu'); picker.focus(); lobby(); extras(); if (!P.has('manual')) requestAnimationFrame(frame); if (P.has('go')) start(); else if (viewer.wanted) viewer.toggle(true);
   } catch (e) { console.error(e); say('Could not start: ' + e.message); }
 })();
 // Nur in der Webanwendung (app/views_race_net.py): Bestenliste, Raum öffnen und teilen

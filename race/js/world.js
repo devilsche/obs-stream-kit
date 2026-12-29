@@ -23,7 +23,7 @@ export async function createWorld(renderer, T, best, opts) {
   const scene = new THREE.Scene(), tl = new THREE.TextureLoader(), aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const tex = async (u, srgb, rep = true) => { const t = await tl.loadAsync(u); t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const glb = (u) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(u);
-  const [asD, asN, asR, sky, hdr, files] = await Promise.all([
+  const [guest, asD, asN, asR, sky, hdr, files] = await Promise.all([opts.early ? opts.early().catch((e) => { console.warn('Vorab-Auto:', e.message); return null; }) : null,
     tex('assets/textures/track/asphalt_track_diff_1k.jpg', 1), tex('assets/textures/track/asphalt_track_nor_gl_1k.jpg'), tex('assets/textures/track/asphalt_track_rough_1k.jpg'),
     tex(S.dome, 1), new HDRLoader().loadAsync(S.hdr), look.load({ tex, glb, aniso, rich })]);
 
@@ -40,6 +40,10 @@ export async function createWorld(renderer, T, best, opts) {
     const u = 2 * SR / opts.shadow, a = Math.round(p.dot(sx) / u) * u, b = Math.round(p.dot(sy) / u) * u, c = p.dot(SUN);
     sun.target.position.set(0, 0, 0).addScaledVector(sx, a).addScaledVector(sy, b).addScaledVector(SUN, c); sun.position.copy(sun.target.position).addScaledVector(SUN, 200); link(sun); dome.position.copy(p);
   }
+  // Shader schon jetzt in Auftrag geben: der Treiber baut sie nebenher, während hier noch gerechnet wird. Ziel und Licht müssen dabei stimmen, sonst
+  // entstehen andere Fassungen als später im Bild (post.js rendert linear in einen Puffer). Jeder Aufruf nimmt nur, was neu dazugekommen ist
+  const kt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), kc = new THREE.PerspectiveCamera(), kick = (o) => { renderer.setRenderTarget(kt); try { renderer.compile(o, kc, scene); } finally { renderer.setRenderTarget(null); } };
+  if (guest) kick(guest);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(2400, 48, 24, 0, Math.PI * 2, 0, Math.PI * 1200 / 2048), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { m: { value: sky }, f: { value: FOG } },
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z = gl_Position.w * .999999; }',
@@ -184,7 +188,7 @@ export async function createWorld(renderer, T, best, opts) {
   function sign(text, w, h, bg, fg) { const c = document.createElement('canvas'); c.width = w > h * 2 ? 1024 : 256; c.height = Math.round(c.width * h / w); const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height); x.fillStyle = fg; x.font = `800 ${c.height * 0.62}px "DM Sans", Arial, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, c.width / 2, c.height * 0.53, c.width * 0.94); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return shade(new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.12 })); }
   const near = [], home = (i) => i < T.after + 14 || i > N - T.before - 8;   // die ganze Zielgerade bekommt Banden und Fangzaun
   const kit = { THREE, renderer, T, N, CH, rows, scene, opts, rich, soft, time, best, files, tex, aniso, sky, SUN, FOG, HAZE, WARM, NOISE, FAR, FARLIT, asD, asN, asR, steel, post, loc, gnd, home, rand, soften, shade, band, ground, inst, trees, cards, mt, sign, near, small };
-  const own = look.build(kit);
+  kick(scene); const own = look.build(kit); kick(scene);
 
   /* ---------- Tribüne; alles Übrige am Streckenrand steht in scenery.js ---------- */
   const stand = createStand(T, own.stand.i, own.stand.q, { mt, sign, rand, title: own.stand.title, tone: own.stand.tone }); scene.add(stand);
@@ -203,6 +207,7 @@ export async function createWorld(renderer, T, best, opts) {
   }
 
   T.nearest = nearest;
+  kick(scene); kt.dispose();
   /* ---------- Fernschatten einmal rechnen ---------- */
   const farBytes = bake(renderer, scene, sun, new THREE.Box3(new THREE.Vector3(bx0 - 70, own.box[0], bz0 - 70), new THREE.Vector3(bx1 + 70, own.box[1], bz1 + 70)), opts.far || 4096);
   const v = new THREE.Vector3(); let nt = 0;

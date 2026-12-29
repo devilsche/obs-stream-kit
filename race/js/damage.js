@@ -9,14 +9,14 @@ const NOISE = 'float dh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7
 // side = +1 Rumpf (abgerissene Teile fehlen), −1/−2 nur die vordere/hintere Stoßstange
 export function hurtable(m, D, kind, side = 1) {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { dtN: D.n, dtA: D.a, dtB: D.b, dtC: D.cut, dtO: D.off, dtG: D.glass });
+    Object.assign(s.uniforms, { dtN: D.n, dtA: D.a, dtB: D.b, dtC: D.cut, dtO: D.off, dtG: D.glass, dtS: { value: side } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform int dtN; uniform vec4 dtA[${MAXD}], dtB[${MAXD}]; varying float vDm; varying vec3 vOp; ${NOISE}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vOp = position; vDm = 0.; vec3 dsum = vec3(0.); for (int i = 0; i < ${MAXD}; i++) { if (i >= dtN) break; vec3 r = (position - dtA[i].xyz) / dtA[i].w; float q = dot(r, r); if (q < 1.) { float f = (1. - q) * (1. - q), wr = dn3(position * 7. + float(i)) + .6 * dn3(position * 17.) - .8; dsum += dtB[i].xyz * f * (1. + .9 * wr); vDm = max(vDm, f * dtB[i].w); } }
         float dl = length(dsum); transformed += dsum * min(1., .42 / max(dl, 1e-4));`);
-    let f = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vDm; varying vec3 vOp; uniform vec4 dtC; uniform vec2 dtO; uniform float dtG; ${NOISE}`)
+    let f = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vDm; varying vec3 vOp; uniform vec4 dtC; uniform vec2 dtO; uniform float dtG, dtS; ${NOISE}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        { float jag = (dn3(vOp * 14.) - .5) * .09; bool fr = vOp.z > dtC.x + jag && vOp.y < dtC.y + jag, re = vOp.z < dtC.z + jag && vOp.y < dtC.w + jag; ${side > 0 ? 'if ((fr && dtO.x > .5) || (re && dtO.y > .5)) discard;' : side === -1 ? 'if (!fr) discard;' : 'if (!re) discard;'} }`)
+        { float jag = (dn3(vOp * 14.) - .5) * .09; bool fr = vOp.z > dtC.x + jag && vOp.y < dtC.y + jag, re = vOp.z < dtC.z + jag && vOp.y < dtC.w + jag; if (dtS > 0. ? (fr && dtO.x > .5) || (re && dtO.y > .5) : dtS > -1.5 ? !fr : !re) discard; }`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n if (vDm > .02) { vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); normal = normalize(mix(normal, fn, min(.8, vDm * 1.4))); nonPerturbedNormal = normal; }');
     if (kind === 'paint') f = f.replace('#include <map_fragment>', '#include <map_fragment>\n float scr = vDm * (.55 + .9 * dn3(vec3(vOp.x * 9., vOp.y * 60., vOp.z * 9.))); float bareM = smoothstep(.42, .6, scr); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09, .09, .10) + .12 * dn3(vOp * 40.), bareM); diffuseColor.rgb *= 1. - .35 * vDm;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .75, bareM);').replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat *= 1. - bareM;\n#endif');
     if (kind === 'glass') f = f.replace('#include <map_fragment>', `#include <map_fragment>
@@ -24,7 +24,7 @@ export function hurtable(m, D, kind, side = 1) {
           float here = smoothstep(1. - dtG * 1.25, 1.05 - dtG * .9, dn3(vOp * 1.6) * .8 + .2), ln = (1. - smoothstep(.0, .022 + length(fwidth(g)) * .35, c2 - c1)) * here; if (dtG > .7 && id < (dtG - .7) * 2.6) discard; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .88), ln * .6); diffuseColor.a = max(diffuseColor.a, ln * .6); }`);
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'dent' + kind + side; return m;
+  m.customProgramCacheKey = () => 'dent' + kind; return m;
 }
 
 const G = 9.81, V = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), S = new THREE.Vector3();

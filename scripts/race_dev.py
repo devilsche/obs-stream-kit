@@ -119,7 +119,7 @@ class Net:
         if cmd in ("join", "leave"):
             u = q.get("id", "")
             who = {"id": u, "name": q.get("user") or u} if u.startswith("dev-") else chat.user(u, q.get("user"))
-            return chat.seat(cmd, 0, url, who, self._garage if self.locked else None, not self.locked, o.get("q"), track.load())
+            return chat.seat(cmd, 0, url, who, self._garage if self.locked else lambda uid: list(track.load().cars), False, o.get("q"), track.load())      # niemand ist hier Streamer: sonst zählte keiner als Zuschauer
         if cmd in chat.PURSE:
             who = chat.user(self._num(q["id"]) if q.get("id") else None, q.get("user"))
             now = auth.call("status", tenant=0)

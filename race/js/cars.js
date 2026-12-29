@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { ease } from './core.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { shade } from './shade.js';
+import { shade, fill } from './shade.js';
 import { ao } from './ao.js';
 import { cabin, KIND, ready } from './cabin.js';
 import { dents, hurtable, MAXD } from './damage.js';
@@ -35,7 +35,7 @@ export async function load(id) {
 // Modell samt Bildern aus dem Grafikspeicher nehmen; nur aufrufen, wenn kein Auto davon mehr steht (garage.js trim)
 export async function unload(id) {
   const p = TPL.get(id); if (!p) return; TPL.delete(id); let t; try { t = await p; } catch { return; }
-  t.scene.traverse((o) => { if (!o.isMesh) return; o.geometry.dispose(); for (const m of [o.material].flat()) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); } });
+  t.scene.traverse((o) => { if (!o.isMesh) return; o.geometry.dispose(); for (const m of [o.material].flat()) { for (const k in m) if (m[k] && m[k].isTexture && !m[k].userData.plain) m[k].dispose(); m.dispose(); } });
 }
 // Teil, zu dem ein Netz gehört (mehrere Materialien = eigene Netze unter dem Knoten)
 const part = (o) => (/^lod/.test(o.parent.name) ? o.name : o.parent.name);
@@ -61,6 +61,7 @@ function tune(m, role) {
     if (/Wheel/.test(m.name)) { n.metalness = Math.min(n.metalness, 0.75); n.roughness = Math.max(0.38, m.roughness); }
   }
   const cb = m.userData.cabin; if (cb) { if (cb.c !== 'keep') { n.map = n.normalMap = n.metalnessMap = n.roughnessMap = null; if (cb.c) n.color.set(cb.c); } n.metalness = 0; n.roughness = KIND[cb.s][3]; n.userData.cabin = cb; }
+  if (role === 'paint' || role === 'accent') fill(n, false); else if (n.isMeshStandardMaterial && !/^(glass|clear|red|orange|mirror|tail)$/.test(role)) fill(n);
   n.name = m.name; n.userData.role = role; n.userData.inner = m.userData.inner || /Interior|SeatBelt|Engine/i.test(m.name); return n;
 }
 // hohe, schmale Außenspiegel (Lastwagen) zeigen einen schmalen Streifen neben dem Aufbau, damit nichts gestaucht wird

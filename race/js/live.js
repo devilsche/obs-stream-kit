@@ -94,9 +94,14 @@ function enter(d) {
 }
 
 /* ---------- Anzeigen ---------- */
+// Start erst mit genug Zuschauern, dann von selbst, wenn niemand mehr dazukommt (race_srv/room.py auto_at)
+function waiting(busy) {
+  const v = room.viewers || 0, need = room.need || 0, left = room.auto_at && net ? Math.ceil(room.auto_at - net.now()) : null, late = !busy && need ? (v < need ? `Waiting for viewers, ${v} of ${need} are here` : left > 0 ? `Starts in ${left} s if nobody else joins` : left === null ? `${v} viewers are here` : 'Starting soon') : ''; put('lbWait', late); $('lbWait').hidden = !late;
+}
 function drawLobby() {
   const s = room.settings, busy = !['lobby', 'done'].includes(room.phase), on = room.list.filter((m) => m.playing); put('lbTitle', busy ? 'Race is about to start' : 'Race room open'); put('lbRace', `${TRACKS[s.track]?.name || T.name}, ${CLASS[s.cls] || s.cls}, ${laps(s.laps)}`); put('lbUrl', url.replace(/^https?:\/\//, '').replace(/\/$/, ''));
   const key = JSON.stringify([on, busy]); if ($('lbList').dataset.k !== key) { $('lbList').dataset.k = key; $('lbList').replaceChildren(...on.map((m) => { const st = m.chat && !m.online ? 'AI drives' : busy || m.ready || m.host ? 'Ready' : 'Choosing'; return el('li', {}, el('b', { text: m.name }), el('span', { text: carName(m.car) + (m.loan ? ' (loan car)' : '') }), el('i', { class: st === 'Choosing' ? 'dim' : 'ok', text: st })); })); }
+  waiting(busy);
   put('lbFill', !on.length ? 'No drivers yet' : s.fill > on.length ? `AI fills the grid up to ${s.fill} vehicles` : `${on.length} of ${s.max} seats taken`);
 }
 const items = new Map();
@@ -133,6 +138,7 @@ function drawResults(m) {
 setInterval(() => {
   // länger ohne Verbindung: ausblenden statt ein stehendes Rennen zu zeigen; kommt sie wieder, schaltet die nächste Nachricht zurück
   if (linkAt && performance.now() - linkAt > 12000 && view !== 'off') { show('off'); pic(false); } else if (!linkAt && view === 'off' && race && race.race_id !== over && (stage.on || !FULL || stage.fails > 2)) { show('race'); pic(stage.on); }
+  if (view === 'lobby' && room) waiting(!['lobby', 'done'].includes(room.phase));
   if (view !== 'race' || !race) { lamps(-9); return; } const t = M.time(net ? net.now() : 0); lamps(t); put('bdTime', t > 0 ? fmt(t).slice(0, -2) : '0:00.0'); board(); if (pic_on()) { driver(); map(); }
 }, 200);
 show('off'); live.dataset.view = 'off'; pic(false); poll();
