@@ -23,7 +23,8 @@ export default {
   wall: (T, i) => (barrier(T, i) ? 1 : 0),
   ground,
   lift: [[2862, 26, 1.7]],   // hier heben die Autos kurz ab
-  sand: 1, stand: 1
+  sand: 1, stand: 1,
+  calm: [[BRIDGE - 60, BRIDGE + 60], [FORD - 55, FORD + 55], [2790, 2960]]   // Brücken und Sprungkuppe: hier fällt nichts auf die Straße (zone.js)
 };
 export function barrier(T, i) {
   const s = i * T.ds, t = s > T.length / 2 ? s - T.length : s; if (t > TOWN[0] + 20 && t < TOWN[1] - 10) return 'block'; if (s > DIRT[0] - 14 && s < DIRT[1] + 14) return 'berm';

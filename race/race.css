@@ -158,6 +158,11 @@ textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--edge); border
 #hGear { font-size: 40px; line-height: 1; font-weight: 700; color: var(--gold); min-width: 30px; }
 .tc { visibility: hidden; justify-self: end; font-size: 14px; font-weight: 700; padding: 0 5px; background: var(--gold); color: var(--ink); text-shadow: none; grid-row: 3; }
 .tc.on { visibility: visible; }
+.perk { position: absolute; left: 50%; bottom: 34px; margin: 0; padding: 8px 14px; transform: translateX(-50%); background: rgba(16, 18, 22, .78); border-left: 4px solid var(--gold); font-size: 20px; font-weight: 700; white-space: nowrap; }
+.perk[hidden] { display: none; }
+.perk.on { background: var(--gold); color: var(--ink); text-shadow: none; }
+.perk kbd { display: inline-block; min-width: 28px; margin-right: 6px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 4px; font: inherit; text-align: center; }
+.perk kbd[hidden] { display: none; }
 #hCar { position: absolute; left: 192px; bottom: 34px; display: flex; align-items: flex-end; gap: 10px; }
 #hCar svg { width: 46px; height: 80px; }
 #hCar path { fill: rgba(255, 255, 255, .28); stroke: rgba(0, 0, 0, .7); stroke-width: 1.5; }

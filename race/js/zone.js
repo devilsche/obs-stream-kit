@@ -1,0 +1,92 @@
+/* Race – Redzone, Kisten und Powerups (Strecken mit sand, zurzeit „Dustline“). Ohne DOM und three.js, läuft auch im Worker und in Node.
+ *
+ * Alles, was passiert, steht als Ereignis in einem Protokoll, Zeiten in Rennsekunden. Im Mehrspieler schreibt es der Server (race_srv/zone.py, gleiche
+ * Regeln, Zahlen aus RULES über race/net.json), allein der Schiedsrichter hier. Wer später dazukommt, spielt das Protokoll von vorn ab.
+ *   { e, k: 'red', n, s, len, at, end, hits: [[s, q, r, at], …] }   Bombardement: danach bleiben die Krater; nie über die halbe Fahrbahn hinaus
+ *   { e, k: 'drop', n, s, q, at }                 Kiste landet um at und bleibt als Hindernis liegen
+ *   { e, k: 'loot', n, slot, w, dur, gain, at }   im Vorbeifahren geplündert; w = power | speed | oil | fix
+ *   { e, k: 'use', slot, w, dur, gain, at }       eingesetzt
+ *   { e, k: 'oil', slot, s, q, at, end }          Ölspur
+ *   createZone({ W, T, log, solo, laps, random, tell(ev, alt) }) → { on(ev), step(clock, cars), use(slot), item(slot), perk(slot), clear(), crates, reds, oils }
+ *   W.haz (physics.js) = Hindernisse, an denen Physik und KI sich orientieren */
+export const RULES = {
+  red: { first: [0, 0.2], every: [0.6, 0.9], max: 4, lead: 9, warn: 4.5, gap: 0.55, len: 115 },            // first, every = Anteil einer Runde des Führenden; lead = s vor ihm
+  drop: { first: 12, every: [30, 44], max: 10, fall: 14, pace: 36, near: 70, side: [3.3, 4.5] },                 // fall = s von der Ansage bis zum Aufsetzen
+  half: 0.85, reach: 1.05, slow: 6, oil: 30, slick: 1.9,                                                        // halbe Kiste; Abstand beim Vorbeifahren (m), Mindesttempo (m/s); Ölspur: Dauer, Halbmesser
+  power: [0.25, 0.5], speed: [0.05, 0.1], dur: [8, 15]                                                          // vom Zweiten bis zum Letzten
+};
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = ([a, b], f) => a + (b - a) * f, r1 = (x, n = 2) => +x.toFixed(n), HALF = 6.5;
+const ahead = (T, a, b) => { let d = b - a; if (d > T.length / 2) d -= T.length; if (d < -T.length / 2) d += T.length; return d; };
+
+/* Mögliche Orte in Metern ab Start: Redzone nur auf fast geraden Stücken, Kisten auch in sanften Bögen; nie an Start, Brücken und Kuppen */
+export function spots(T) {
+  const no = T.def.calm || [], ok = (s, a, b, k) => { if (s + a < 150 || s + b > T.length - 110) return false; for (let d = a; d <= b; d += T.ds) if (Math.abs(T.K[Math.round((s + d) / T.ds) % T.N]) > k) return false; return no.every(([x, y]) => s + b < x || s + a > y); }, out = { red: [], crate: [] };
+  for (let s = 0; s < T.length; s += 10) { if (ok(s, -40, RULES.red.len, 0.0065)) out.red.push(s); if (ok(s, -45, 30, 0.0105)) out.crate.push(s); } return out;
+}
+
+/* Schiedsrichter: wann und wo etwas passiert, wer was bekommt. cars = [{ slot, prog, s, q, v, done, ai, hurt }] – gleiche Logik wie race_srv/zone.py */
+export function createReferee({ T, laps, random = Math.random }) {
+  const L = T.length, at = spots(T), R = RULES.red, D = RULES.drop, reds = [], drops = [], item = new Map(), plan = new Map(), pick = (r) => mix(r, random()); let red = L * pick(R.first), drop = D.first, n = 0;
+  function bombs(s, t) {
+    const hits = [], two = random() < 0.4; let side = random() < 0.5 ? -1 : 1, x = s; for (let g = 0; g < (two ? 2 : 1); g++) { for (let k = 0; k < (two ? 3 : 4); k++) { const r = pick([1.6, 2.3]); hits.push([r1(x), r1(side * (k % 2 ? 6.1 - r * 0.7 : 0.9 + r)), r1(r)]); x += pick([9, 14]); } side = -side; x = s + 78; }
+    const o = hits.map((_, k) => k).sort(() => random() - 0.5); return hits.map((h, k) => [...h, r1(t + R.warn + o[k] * R.gap)]);
+  }
+  function tick(t, cars) {
+    const out = [], run = cars.filter((c) => !c.done).sort((a, b) => b.prog - a.prog), lead = run[0]; if (!lead) return out;
+    if (reds.length < R.max && lead.prog > red) {
+      const from = lead.s + Math.max(25, lead.v) * R.lead, s = lead.prog + (from - lead.s) + 200 < laps * L ? at.red.map((s) => [s, ((s - from) % L + L) % L]).filter(([s, d]) => d < 450 && lead.prog + d + from - lead.s + 150 < laps * L && !drops.some((x) => { const a = ahead(T, s, x.s); return a > -40 && a < R.len + 40; }) && !reds.some((x) => Math.abs(ahead(T, s, x.s)) < 260)).sort((a, b) => a[1] - b[1])[0]?.[0] : undefined;
+      if (s === undefined) red = lead.prog + 120; else { const hits = bombs(s, t), e = { k: 'red', n: n++, s, len: R.len, at: r1(t), end: Math.max(...hits.map((h) => h[3])), hits }; reds.push(e); out.push(e); red = lead.prog + L * pick(R.every); }
+    }
+    if (t >= drop) {
+      drop = t + pick(D.every); const who = [run[Math.min(run.length - 1, Math.floor(run.length / 2 + random() * run.length / 2))]]; if (run.length > 4) who.push(run[Math.floor(random() * run.length)]);   // eher für die hintere Hälfte
+      for (const c of who) {
+        if (drops.length >= D.max) break; const go = D.fall * D.pace + 30, from = c.s + go, s = at.crate.map((s) => [s, ((s - from) % L + L) % L]).filter(([s, d]) => d < 500 && c.prog + go + d + 150 < laps * L && !drops.some((x) => Math.abs(ahead(T, s, x.s)) < D.near) && !reds.some((x) => { const a = ahead(T, x.s, s); return a > -40 && a < R.len + 40; })).sort((a, b) => a[1] - b[1])[0]?.[0];
+        if (s === undefined) continue; const e = { k: 'drop', n: n++, s, q: r1((random() < 0.5 ? -1 : 1) * pick(D.side)), at: r1(t + D.fall) }; drops.push(e); out.push(e);
+      }
+    }
+    for (const [slot, when] of plan) if (t >= when) { plan.delete(slot); const c = cars.find((x) => x.slot === slot); if (c && c.ai) out.push(...use(t, c)); } return out;
+  }
+  // Ein Auto ist von s0 nach c.s gefahren: im richtigen Abstand an einer Kiste vorbei?
+  function pass(t, c, s0, half, cars) {
+    if (c.done || c.v < RULES.slow) return []; const out = [];
+    for (const d of drops) { if (d.open || t < d.at) continue; const a = ahead(T, d.s, s0), b = ahead(T, d.s, c.s); if (!(a < 0 && b >= 0 && b - a < 20)) continue; const gap = Math.abs(c.q - d.q) - RULES.half - half; if (gap < -0.15 || gap > RULES.reach) continue;
+      d.open = true; const run = cars.filter((x) => x !== c && (x.done || x.prog > c.prog)).length, f = cars.length > 1 ? run / (cars.length - 1) : 0.5, g = cars.length > 2 ? clamp((run - 1) / (cars.length - 2), 0, 1) : f; let w = f > 0 ? (random() < 0.5 ? 'power' : 'speed') : c.hurt && random() < 0.5 ? 'fix' : 'oil';
+      const e = { k: 'loot', n: d.n, slot: c.slot, w, dur: w === 'oil' || w === 'fix' ? 0 : r1(mix(RULES.dur, g), 1), gain: w === 'oil' || w === 'fix' ? 0 : r1(mix(RULES[w], g), 3), at: r1(t) }; item.set(c.slot, e); if (c.ai) plan.set(c.slot, t + 1.5 + random() * 4); out.push(e); } return out;
+  }
+  function use(t, c) {
+    const i = item.get(c.slot); if (!i || c.done) return []; item.delete(c.slot); plan.delete(c.slot); const out = [{ k: 'use', slot: c.slot, w: i.w, dur: i.dur, gain: i.gain, at: r1(t) }];
+    if (i.w === 'oil') out.push({ k: 'oil', slot: c.slot, s: r1(((c.s - 5.5) % L + L) % L), q: r1(clamp(c.q, -5.4, 5.4)), at: r1(t), end: r1(t + RULES.oil) }); return out;
+  }
+  return { tick, pass, use };
+}
+
+export function createZone({ W, T, log = [], solo = false, laps = 3, random, tell = () => {} }) {
+  const crates = new Map(), reds = [], oils = [], items = new Map(), perks = new Map(), ref = solo ? createReferee({ T, laps, random }) : null, L = {}; let last = -1, clock = -9, seq = 0, cars = []; W.haz.length = 0;
+  const spot = (s, q) => { const i = Math.floor(s / T.ds) % T.N, f = s / T.ds - Math.floor(s / T.ds), j = (i + 1) % T.N, m = (A) => A[i] + (A[j] - A[i]) * f, x = m(T.X) - T.TZ[i] * q, z = m(T.Z) + T.TX[i] * q; T.locate(x, z, i, L); return { s, q, i, x, y: L.y, z }; };
+  function on(ev) {
+    if (ev.e !== undefined) { if (ev.e <= last) return; last = ev.e; }
+    if (ev.k === 'red') { const o = { ...ev, hits: ev.hits.map(([s, q, r, at]) => { const h = { ...spot(s, q), r, at, k: 'hole', w: r * 1.1, on: false }; W.haz.push(h); return h; }) }; reds.push(o); }
+    else if (ev.k === 'drop') { const c = { ...ev, ...spot(ev.s, ev.q), k: 'crate', w: RULES.half, r: 1.2, on: false, open: false, body: null }; crates.set(ev.n, c); W.haz.push(c); }
+    else if (ev.k === 'loot') { const c = crates.get(ev.n); if (c) { c.open = true; c.by = ev.slot; c.openAt = ev.at; } items.set(ev.slot, ev); }
+    else if (ev.k === 'use') { items.delete(ev.slot); if (ev.dur) perks.set(ev.slot, { ...ev, end: ev.at + ev.dur }); const c = cars.find((x) => x.slot === ev.slot); if (c) { c.perked = true; if (ev.w === 'fix' && !c.dmg.wreck) { c.repair(); if (c.model) c.model.heal(); } } }
+    else if (ev.k === 'oil') { const o = { ...ev, ...spot(ev.s, ev.q), k: 'oil', r: RULES.slick, w: RULES.slick, on: true }; oils.push(o); W.haz.push(o); }
+    tell(ev, clock > (ev.at ?? 0) + 2);
+  }
+  // Druckwelle auf die eigenen Autos: hebt, schiebt weg, verbeult, macht aber nie den Garaus
+  function blast(h) {
+    for (const c of cars) { if (c.remote || c.dmg.wreck) continue; const dx = c.cur.x - h.x, dz = c.cur.z - h.z, d = Math.hypot(dx, dz), f = 1 - (d - 1.5) / 6.5; if (f <= 0) continue; const k = Math.min(1, f), l = d || 1; W.push(c, dx / l * 4.5 * k, 3.8 * k, dz / l * 4.5 * k, (random || Math.random)() < 0.5 ? -1.1 * k : 1.1 * k);
+      if (c.dmg.total < 0.85) W.hurt(c, { x: c.cur.x - dx / l * 1.2, y: c.cur.y + 0.4, z: c.cur.z - dz / l * 1.2, nx: dx / l, ny: 0, nz: dz / l }, 1, 3 + 6 * k); }
+  }
+  const view = (c) => ({ slot: c.slot, prog: c.prog, s: c.loc.s, q: c.loc.q, v: c.fwd, done: !!c.done, ai: !c.mine, hurt: c.dmg.total > 0.05 }), half = (c) => c.dims.wheels.FL.x + c.dims.wheels.FL.w / 2;
+  function put(l) { for (const e of l) on({ e: seq++, ...e }); }
+  function step(t, list) {
+    cars = list; clock = t; if (ref && t > 0) { const v = cars.map(view); put(ref.tick(t, v)); cars.forEach((c, k) => { const s0 = c.zs; c.zs = c.loc.s; if (s0 !== undefined && !c.held) put(ref.pass(t, v[k], s0, half(c), v)); }); }
+    for (const c of crates.values()) if (!c.on && t >= c.at && cars.every((o) => Math.hypot(o.cur.x - c.x, o.cur.z - c.z) > 4.6)) { c.on = true; c.body = W.crate(c); }
+    for (const r of reds) for (const h of r.hits) if (!h.on && t >= h.at) { h.on = true; h.body = W.mound(h); if (t < h.at + 0.4) { blast(h); tell({ k: 'boom', x: h.x, y: h.y, z: h.z, r: h.r }, false); } }
+    for (let k = oils.length - 1; k >= 0; k--) if (t > oils[k].end) { W.haz.splice(W.haz.indexOf(oils[k]), 1); oils.splice(k, 1); }
+    for (const c of cars) { const p = perks.get(c.slot), a = p && t < p.end && !c.done; c.boost = a && p.w === 'power' ? p.gain : 0; c.fleet = a && p.w === 'speed' ? p.gain : 0; if (p && !a) perks.delete(c.slot); }
+  }
+  function clear() { for (const c of [...crates.values(), ...reds.flatMap((r) => r.hits)]) if (c.body) c.body(); W.haz.length = 0; for (const c of cars) c.boost = c.fleet = 0; crates.clear(); reds.length = oils.length = 0; }
+  for (const e of log) on(e);
+  return { on, step, clear, crates, reds, oils, item: (slot) => items.get(slot) || null, perk: (slot) => perks.get(slot) || null, use: (slot) => { const c = cars.find((x) => x.slot === slot); if (ref && c && !c.dmg.wreck) put(ref.use(clock, view(c))); }, get clock() { return clock; } };
+}

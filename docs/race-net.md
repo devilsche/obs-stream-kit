@@ -110,6 +110,10 @@ Neue Strecke: `race/js/tracks/<id>.js` (Punkte, Ränder, Gelände), `<id>-world.
 - Die OBS-Quelle baut Karte, Stand und 3D-Rahmen für die Strecke des Raums neu auf; die Reserve (`carrier.js`) rechnet auf derselben.
 - `race_gp_result.track` gibt es seit Anfang an, alte Zeilen stehen auf `forest`: keine Migration. `/race/records?track=<id>`, ohne Angabe `forest`.
 
+### Redzone, Kisten und Powerups („Dustline“)
+
+`race_srv/zone.py` führt je Rennen ein Protokoll aus Ereignissen (`red`, `drop`, `loot`, `use`, `oil`, fortlaufend nummeriert, Zeiten in Rennsekunden). Jedes geht als `{"t": "zone", "ev": …}` an alle; wer später dazukommt, bekommt das ganze Protokoll in `race.zone` und spielt es von vorn ab. Fahrer schicken nur `{"t": "use"}`. Ob eine Kiste geplündert ist, rechnet der Server aus den Positionsmeldungen; ein laufendes „+10 % Höchsttempo“ hebt seine Tempogrenze entsprechend an. Der Host schaltet das Ganze mit `set drops` ab. Zahlen und Orte kommen aus `race/js/zone.js` über `race/net.json` (`zone`, `tracks.*.spots`): nach Änderungen `node scripts/build_race_net.mjs` ausführen und `obs-race` neu starten.
+
 ## Garage
 Zuschauer behalten ihre Autos aus dem alten Spiel (`fx_race_garage`, je Kanal). `race_srv/garage.py` ordnet die alten Schlüssel den neuen
 Fahrzeugen zu. Zwei Autos je Klasse darf jeder ohne Kauf fahren (`FREE` in `race_srv/garage.py`). Der Streamer fährt alles.
@@ -138,6 +142,7 @@ niemand sie prüft.
 ## Prüfen
 - `python3 -m pytest tests/fx/test_race_net_room.py tests/fx/test_race_net_server.py tests/fx/test_race_net_views.py tests/fx/test_race_net_live.py tests/fx/test_race_net_reserve.py tests/fx/test_race_gp.py tests/fx/test_race_gp_shop.py tests/app/test_race_gp.py`
   (die letzte Datei braucht `OBS_KIT_PG_DSN_TEST`, sonst wird sie übersprungen)
+- `node scripts/check_race_zone.mjs [Modellordner] [Zufallsstart]` – Redzone, Kisten und Powerups: Krater, Einschlag, Schub und ein Feld aus sechs KI-Autos.
 - `node scripts/check_race_net.mjs [ping|contact|drop]` – mehrere Rechner mit eigener Physik, dazwischen 80 ms Ping, Streuung und Hänger.
 
 ## Deploy Schritt für Schritt

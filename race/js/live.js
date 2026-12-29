@@ -71,6 +71,7 @@ const C = card(live, carName), pic_on = () => live.dataset.pic === 'on';
 
 function text(m) {
   if (m.t === 'lobby') lobby(m); else if (m.t === 'race') started(m); else if (m.t === 'go') startAt = m.start_at;
+  else if (m.t === 'zone') { if (race?.zone) race.zone.push(m.ev); if (stage.api) stage.api.zone(m.ev); if (m.ev.k === 'red') flash('Red zone ahead'); }
   else if (m.t === 'own') { M.owners(m.list); if (stage.api) stage.api.own(m.list); } else if (m.t === 'dent') { dents.push(m); if (dents.length > 60) dents.shift(); if (stage.on) stage.api.dent(m); }
   else if (m.t === 'lap') { const rec = M.lap(m); if (stage.api) stage.api.lap(m); if (rec) flash(`Fastest lap ${fmt(rec.time)}  ${rec.name}`); board(); } else if (m.t === 'results') results(m); else if (m.t === 'closed') closeRoom();
 }
@@ -105,7 +106,7 @@ function waiting(busy) {
 }
 function drawLobby() {
   const s = room.settings, busy = !['lobby', 'done'].includes(room.phase), on = room.list.filter((m) => m.playing); put('lbTitle', busy ? 'Race is about to start' : 'Race room open'); put('lbRace', `${TRACKS[s.track]?.name || T.name}, ${CLASS[s.cls] || s.cls}, ${laps(s.laps)}`); put('lbUrl', url.replace(/^https?:\/\//, '').replace(/\/$/, ''));
-  const key = JSON.stringify([on, busy]); if ($('lbList').dataset.k !== key) { $('lbList').dataset.k = key; $('lbList').replaceChildren(...on.map((m) => { const st = m.chat && !m.online ? 'AI drives' : busy || m.ready || m.host ? 'Ready' : 'Choosing'; return el('li', {}, el('b', { text: m.name }), el('span', { text: carName(m.car) + (m.loan ? ' (loan car)' : '') }), el('i', { class: st === 'Choosing' ? 'dim' : 'ok', text: st })); })); }
+  const key = JSON.stringify([on, busy]); if ($('lbList').dataset.k !== key) { $('lbList').dataset.k = key; $('lbList').replaceChildren(...on.map((m) => { const st = m.chat && !m.online ? 'AI drives' : busy || m.ready || m.host ? 'Ready' : 'Choosing'; return el('li', {}, el('b', { text: m.name }), el('span', { text: carName(m.car) + (m.loan ? ' (free car)' : '') }), el('i', { class: st === 'Choosing' ? 'dim' : 'ok', text: st })); })); }
   waiting(busy);
   put('lbFill', !on.length ? 'No drivers yet' : s.fill > on.length ? `AI fills the grid up to ${s.fill} vehicles` : `${on.length} of ${s.max} seats taken`);
 }

@@ -126,6 +126,7 @@ export function build(kit) {
   const plan = PLAN(mats), extra = plan.extra; plan.extra = (k) => { k.placed = taken; const f = extra(k); place(); rocks(); grass();
     const green = shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); cact.forEach((l, n) => { if (l.length) inst(cactus(n), green, l, true, 180, n === 2 ? 160 : 520); });
     for (const [n, w, h, ft, t] of [['quiver', 1.54, 2.77, 0.01, '1.9, 1.65, 1.35'], ['quiver2', 1.22, 1.5, 0.01, '1.8, 1.7, 1.45'], ['scrub', 6.57, 3.3, 0.02, '12.5, 11.2, 9.0'], ['broom', 1.1, 0.55, 0.03, '25., 23., 20.']]) trees(F[n], F[n + 'N'], list[n], w, h, ft, t, n === 'scrub' || n === 'broom' ? 2.4 : 0.6); return f; };
-  const show = createShow({ T, scene, gnd, merge: mergeGeometries, SUN: kit.SUN, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })) });
+  const show = createShow({ T, scene, gnd, merge: mergeGeometries, SUN: kit.SUN, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })),
+    flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })) });
   return { show, get trees() { return Object.values(list).reduce((a, l) => a + l.length, 0) + cact.reduce((a, l) => a + l.length, 0); }, box: [6, 110], stand: { i: 26, q: T.rail(26, 1) + 15, title: 'DUSTLINE GP', tone: ['#5b2412', '#ffc46b'] }, scenery: plan };
 }

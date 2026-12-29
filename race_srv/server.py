@@ -351,6 +351,9 @@ class RaceServer:
             d = r.dent(uid, m)
             if d:
                 self.all(r.code, d, skip=cl)
+        elif t == "use":
+            for ev in r.use(uid, now):
+                self.all(r.code, {"t": "zone", "ev": ev})
         elif t == "join":
             ok, msg = r.join(uid, m, now)
             self._send([cl], dumps({"t": "joined", "ok": ok, "msg": msg}))

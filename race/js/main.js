@@ -70,7 +70,7 @@ let lastRun = null;
 async function start() {
   if (state !== 'menu') return; const o = menu.choice(), p = menu.options(), slot = Math.min(p.opp, Math.ceil(p.opp * 0.7)), foes = rivals(o, p.opp);
   const cars = Array.from({ length: p.opp + 1 }, (_, k) => { const mine = k === slot, e = mine ? { id: o.id, color: o.color, name: 'You', who: o.who, outfit: o.outfit, stick: o.stick, deco: o.deco } : foes.pop(); return { ...e, slot: k, mine, skill: p.level - k * 0.05 }; });
-  lastRun = { cars, cls: o.cls, laps: p.laps, damage: p.damage }; await begin(lastRun).catch(() => {});
+  lastRun = { cars, cls: o.cls, laps: p.laps, damage: p.damage, zone: $('zone').value !== '0' }; await begin(lastRun).catch(() => {});
 }
 let halt = false;   // stop() während des Ladens
 async function begin(o) {
@@ -102,12 +102,20 @@ bus.on('lap', (c, n, t, rec) => { if (c !== me) return; if (n < race.opt.laps) h
 bus.on('wreck', (c) => { if (c === me && !c.done) hud.big('Wrecked\nVehicle is being recovered', true, 0); });
 bus.on('reset', (c) => { if (c !== me) return; hud.big(''); view.cut(); });
 bus.on('finish', (c) => { if (c !== me || !c.mine) return; hud.big(nth(race.order().indexOf(c) + 1) + ' place', false, 3); tail = 3; perf.report('finish'); });
+// Redzone, Kisten, Powerups (zone.js); old = schon länger her (später dazugekommen): nicht mehr melden
+const PERK = { power: (e) => `+${Math.round(e.gain * 100)} % acceleration`, speed: (e) => `+${Math.round(e.gain * 100)} % top speed`, oil: () => 'Oil spill', fix: () => 'Repair' };
+bus.on('zone', (e, old) => {
+  if (old || !me || state !== 'race') return; const mine = me.mine && e.slot === me.slot;
+  if (e.k === 'boom') { const d = Math.hypot(e.x - me.cur.x, e.z - me.cur.z); if (d < 90) view.jolt(1.6 * (1 - d / 90) ** 2); if (d < 11) hitFx = Math.max(hitFx, 0.7); }
+  else if (e.k === 'red') { let d = e.s - me.loc.s; if (d < 0) d += T.length; if (d < 900) { hud.big('Red zone ahead', true, 3); sound(() => audio.beep()); } }
+  else if (e.k === 'loot' && mine) { hud.big(PERK[e.w](e) + '\nPress F or LB', true, 2.6); sound(() => audio.lap(true)); }
+});
 function table() {   // Ergebnis allein; wird nachgeführt, bis alle im Ziel sind
   const st = race.standings(), o = race.opt; menu.results(st.map((s) => ({ place: s.place, name: s.name, car: s.car, time: s.time, gap: s.time ? s.gap : 0, best: s.best, mine: s.mine, status: s.c.dmg.wreck ? 'Wrecked' : 'On track' })), { sub: `${T.name}, ${o.laps} ${o.laps === 1 ? 'lap' : 'laps'}, ${GA.CLASSES[o.cls] || ''}` });
 }
 
 /* ---------- Eingaben ---------- */
-const input = createInput({ driving: () => state === 'race' && !document.querySelector('dialog[open]') && $('results').hidden, action(a) { if (a === 'info') $('debug').hidden = !$('debug').hidden; else if (state !== 'race') return; else if (a === 'view') { view.next(); store.set('view', view.view); } else if (a === 'reset') { if (me?.mine) race.reset(me); } else if (a === 'pause') pause(); } });
+const input = createInput({ driving: () => state === 'race' && !document.querySelector('dialog[open]') && $('results').hidden, action(a) { if (a === 'info') $('debug').hidden = !$('debug').hidden; else if (state !== 'race') return; else if (a === 'view') { view.next(); store.set('view', view.view); } else if (a === 'reset') { if (me?.mine) race.reset(me); } else if (a === 'item') { if (me?.mine && !me.dmg.wreck) { if (race.opt.net) bus.emit('item'); else race.use(me); } } else if (a === 'pause') pause(); } });
 
 /* ---------- Bildschleife ---------- */
 function size() { if (!innerWidth || !innerHeight) return; const p = Math.min(devicePixelRatio || 1, Q.px) * (perf ? perf.scale : Q.scale), w = Math.max(320, Math.round(innerWidth * p)), h = Math.max(200, Math.round(innerHeight * p)); if (canvas.width !== w || canvas.height !== h) R.setSize(w, h, false); post.size(w, h); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); if (tags) tags.size(); redraw = true; }
@@ -151,7 +159,7 @@ function tickFrame(dt, t, raw) {
   if (me) for (const c of cars) c.model.pose(c.v, c, cam, c === me, dt); else if (stage) stage.pose(stage.v, stageCar, cam, true, dt);
   if (me) for (const c of cars) if (c === me || c.model.root.position.distanceTo(cam.position) < 90) fx.car(c, c.v, dt, c.id + '_');
   if (eye && me) { const q = me.model.root.quaternion; cam.position.set(...eye).applyQuaternion(q).add(me.model.root.position); cam.up.set(0, 1, 0); cam.lookAt(me.v.x, me.v.y + 0.5, me.v.z); }
-  cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); cam.getWorldDirection(ahead); ahead.y = 0; tmp.copy(cam.position).addScaledVector(ahead.normalize(), 34); world.update(dt, cam, tmp); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0' }), dt); post.eye(world.eye()); R.info.reset();
+  cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); cam.getWorldDirection(ahead); ahead.y = 0; tmp.copy(cam.position).addScaledVector(ahead.normalize(), 34); world.update(dt, cam, tmp); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0', zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
   if (!skipDraw && me && view.cockpit && !view.back) mirrors.render(me.model); else if (!skipDraw && !me && stage && viewer.inside) mirrors.render(stage);
   if (!skipDraw) post.render(world.scene, cam, me ? [me, ...cars.filter((c) => c !== me).sort((a, b) => a.model.root.position.distanceToSquared(cam.position) - b.model.root.position.distanceToSquared(cam.position))].map((c) => c.model) : stage ? [stage] : [], dt, still ? 0 : hitFx);
   if (me) { hud.update(dt, me, race); sound(() => { audio.cars(cars, me, cam, dt, view.cockpit); audio.show(world.show, cam, me, dt); if (hv > 0) audio.hit(hv, slide); else audio.quiet(); }); if (racing && tail > 0 && (tail -= dt) <= 0) { if (race.net) tail = 0; else { tail = 1; table(); } } }
@@ -163,16 +171,16 @@ function seat(on) { if (me) me.model.cockpit(!!on, mirrors.tex); }
 const game = {
   begin, stop, on: bus.on, get state() { return state; }, get clock() { return race.clock; }, get racers() { return race.cars; }, get me() { return me; }, drop: (c) => { if (c === me) me = null; race.drop(c); },
   setNet: (n) => race.setNet(n), finish: (rows) => { if (state === 'race') menu.results(rows.map((r) => ({ ...r, car: r.car || race.cars.find((c) => c.uid === r.uid)?.kind, mine: r.mine ?? race.cars.some((c) => c.uid === r.uid && c.mine), gap: r.gap ?? (r.time && rows[0].time ? r.time - rows[0].time : 0) })), { net: true, sub: `${T.name}, ${race.opt.laps} ${race.opt.laps === 1 ? 'lap' : 'laps'}` }); },
-  choice: menu.choice, setClass: menu.setClass, lockClass: menu.lock, CLASSES: GA.CLASSES, cars: GA.cars, loaner: GA.loaner, SPECS, message: (t, s = 2) => hud.big(t, true, s), W, T, lockTrack: picker.lock
+  zone: (ev) => race.zone && race.zone.on(ev), choice: menu.choice, setClass: menu.setClass, lockClass: menu.lock, CLASSES: GA.CLASSES, cars: GA.cars, loaner: GA.loaner, SPECS, message: (t, s = 2) => hud.big(t, true, s), W, T, lockTrack: picker.lock
 };
 
 /* ---------- Laden ---------- */
 (async () => {
   try {
     const scan = GA.scan(); W = createPhysics(await initJolt({ locateFile: (f) => 'vendor/' + f }), T); game.W = W; say('Building the track');
-    $('stormRow').hidden = !T.def.sand; let first = null;   // das gezeigte Auto lädt neben der Strecke und bestellt seine Shader als Erstes
+    $('stormRow').hidden = $('zoneRow').hidden = $('itemRow').hidden = !T.def.sand; let first = null;   // das gezeigte Auto lädt neben der Strecke und bestellt seine Shader als Erstes
     world = await createWorld(R, T, ideal(T, SPECS.sf90), { ...Q, early: async () => { if (!await scan) return null; menu.ready(); const o = menu.choice(), [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); first = make(tpl, o.color, SPECS[o.id]); first.spare(); await GA.board(first, tpl, SPECS[o.id], { ...o, stick: false }, 0, R, null); return first.root; } }); post = createPost(R, { ...Q, blur: $('blur').value / 60 }); fx = createFx(world.scene, T); debris = createDebris(world.scene, T); mirrors = createMirrors(R, world.scene, Q.mirror);
-    race = createRace({ T, W, world, fx, debris, R }); hud = createHud(T, W); tags = createTags(T); view = createCamera({ cam, T, input, post, seat, view: clamp(+store.get('view', 0) || 0, 0, 3) });
+    race = createRace({ T, W, world, fx, debris, R }); hud = createHud(T, W, PERK); tags = createTags(T); view = createCamera({ cam, T, input, post, seat, view: clamp(+store.get('view', 0) || 0, 0, 3) });
     viewer = createViewer({ cam, post, still });
     perf = createPerf({ R, W, world, post, mirrors, Q, gfx, resize: () => { grow = true; }, info: () => ({ cars: race.cars.length, car: menu.choice().id, clock: Math.round(race.clock) }) }); size();
     say('Loading vehicles'); if (!await scan) throw new Error('no vehicles found'); state = 'menu'; menu.ready(); const o = menu.choice(); await Promise.all([GA.take(o.id), GA.crewReady(o)]); await show();

@@ -1,10 +1,12 @@
 """Race Mehrspieler (race_srv/): Lobby, Ablauf, Prüfung der Zustände, Runden, Treffer, Übernahme, Wertung, Tickets, Binärformat."""
 import math
+import random
 import struct
+from types import SimpleNamespace
 
 import pytest
 
-from race_srv import auth, room as rm, track as trk, wire
+from race_srv import auth, room as rm, track as trk, wire, zone
 
 T0 = 1_000_000.0
 DATA = trk.load()
@@ -446,3 +448,98 @@ def test_dustline_is_for_the_pubg_class_only():
     assert (r.track, r.cls) == ("dustline", "pubg")
     r.configure({"cls": [1], "track": "coast"}, T0)
     assert (r.track, r.cls) == ("coast", "pubg")
+
+
+# ---- Redzone, Kisten, Powerups (race_srv/zone.py) ----
+
+DUST = DATA.tracks["dustline"]
+
+
+def field(n=4, laps=3, seed=3):
+    """Zone mit n Autos auf „Dustline“; Auto 0 führt, dahinter je 40 m."""
+    z = zone.Zone(DUST, DATA.zone, laps, random.Random(seed))
+    cars = [SimpleNamespace(slot=k, finish=None, prog=400.0 - 40 * k, last=(0.0, 0.0, 0.0, 400.0 - 40 * k, 0), vel=(40.0, 0.0), q=0.0, ai=False, dmg=None, dents=[]) for k in range(n)]
+    return z, cars
+
+
+def drive(z, cars, seconds, v=40.0, t0=0.0):
+    """Lässt alle gleich schnell fahren (kein Vorbeifahren gemeldet). → Ereignisse"""
+    out = []
+    for k in range(int(seconds * 5)):
+        for c in cars:
+            c.prog += v / 5
+            c.last = (0.0, 0.0, 0.0, c.prog % DUST.length, 0)
+        out += z.tick(t0 + (k + 1) / 5, cars)
+    return out
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_zone_keeps_half_of_the_road_free_and_warns_early(seed):
+    z, cars = field(seed=seed)
+    ev = drive(z, cars, 3 * DUST.length / 40)
+    reds, drops = [e for e in ev if e["k"] == "red"], [e for e in ev if e["k"] == "drop"]
+    assert 1 <= len(reds) <= 4 and 4 <= len(drops) <= 10
+    assert [e["e"] for e in ev] == list(range(len(ev))) and ev == z.log
+    for e in reds:
+        for s, q, r, at in e["hits"]:
+            assert at >= e["at"] + 4 and abs(q) - r > 0.8 and abs(q) + r < 8
+            near = [h for h in e["hits"] if abs(h[0] - s) < 40]
+            assert len({h[1] > 0 for h in near}) == 1       # im selben Abschnitt nur eine Fahrbahnhälfte
+        assert not any(-40 < DUST.step(e["s"], d["s"]) < 155 for d in drops)
+    for d in drops:
+        assert 150 < d["s"] < DUST.length - 110 and abs(d["q"]) > 3
+        assert all(d is o or abs(DUST.step(d["s"], o["s"])) >= 69 for o in drops)
+
+
+def crate(z, s=600.0, q=4.0):
+    z.drops.append(z._put({"k": "drop", "n": 0, "s": s, "q": q, "at": 5.0}))
+
+
+def go_by(z, cars, k, q, t=10.0, v=40.0):
+    c = cars[k]
+    c.prog, c.last = 602.0, (0.0, 0.0, 0.0, 602.0, 0)
+    return z.passed(t, c, cars, 598.0, q, q, v)
+
+
+def test_crate_is_looted_once_and_only_when_passed_closely():
+    z, cars = field()
+    crate(z)
+    assert go_by(z, cars, 3, 0.0) == []                 # zu weit weg
+    assert go_by(z, cars, 3, 1.7, t=4.0) == []          # noch in der Luft
+    assert go_by(z, cars, 3, 1.7, v=3.0) == []          # im Schritttempo
+    for c in cars[:3]:
+        c.prog = 900.0
+    ev = go_by(z, cars, 3, 1.7)
+    assert len(ev) == 1 and ev[0]["k"] == "loot" and ev[0]["w"] in ("power", "speed") and ev[0]["dur"] == 15
+    assert ev[0]["gain"] == (0.5 if ev[0]["w"] == "power" else 0.1)
+    assert go_by(z, cars, 2, 1.7) == []
+
+
+def test_leader_gets_oil_and_the_pursuer_a_weaker_boost():
+    z, cars = field()
+    crate(z)
+    ev = go_by(z, cars, 0, 1.7)
+    assert ev[0]["w"] == "oil" and ev[0]["gain"] == 0
+    use = z.use(11.0, cars[0])
+    assert [e["k"] for e in use] == ["use", "oil"] and use[1]["end"] == 41 and z.use(12.0, cars[0]) == []
+    z, cars = field()
+    crate(z)
+    cars[0].prog = 900.0
+    ev = go_by(z, cars, 1, 1.7)
+    assert ev[0]["dur"] == 8 and ev[0]["gain"] in (0.25, 0.05)
+
+
+def test_room_runs_the_zone_only_where_allowed():
+    def start(track, drops=True, cls="pubg"):
+        r = make(2, cls=cls)
+        r.configure({"track": track, "cls": cls, "drops": drops}, T0)
+        for k in range(2):
+            r.join("u%d" % k, {}, T0 + 1)
+            r.ready("u%d" % k, True)
+        assert r.start(T0 + 2)[0]
+        return r
+    r = start("dustline")
+    assert r.settings()["drops"] is True and r.race_msg()["zone"] == [] and r.use("u0", T0 + 3) == []
+    assert start("dustline", False).race_msg()["zone"] is None
+    r = start("forest", cls="classic")
+    assert r.settings()["drops"] is None and r.race_msg()["zone"] is None

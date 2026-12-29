@@ -34,7 +34,7 @@ import re
 import secrets
 import time
 
-from race_srv import shop, track as trk
+from race_srv import shop, track as trk, zone
 
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LEN = 6
@@ -141,6 +141,7 @@ class Car:
         self.last = None            # (t, x, z, s, i)
         self.vel = (0.0, 0.0)
         self.raw = None
+        self.q = 0.0                # seitlicher Abstand zur Mitte bei der letzten Meldung
         self.resets = None
         self.base = None            # Weg auf dem Startplatz
         self.prog = None            # Weg seit der Startlinie (m), auf dem Startplatz negativ
@@ -176,6 +177,7 @@ class Room:
         self.empty_at = None
         self.last_join = None       # letzter neuer Platz seit dem vorigen Rennen; ohne ihn startet nichts von selbst
         self.bumps = {}
+        self.drops, self.zone = True, None      # Redzone und Kisten erlaubt? · laufendes Rennen (zone.py)
         self.helpers = {}           # Übertragungen, die KI-Autos rechnen können: ID → {loaded, bad}
 
     # ---- Auskunft ----
@@ -191,7 +193,7 @@ class Room:
     def settings(self):
         return {"cls": self.cls, "track": self.track, "laps": self.laps, "damage": self.damage, "level": self.level,
                 "fill": self.fill, "classes": self.data.classes(), "cars": self.data.of_class(self.cls), "free": self.data.free(self.cls),
-                "tracks": list(self.data.tracks), "max": MAX_CARS}
+                "tracks": list(self.data.tracks), "max": MAX_CARS, "drops": self.drops if self.data.tracks[self.track].spots else None}
 
     def info(self):
         host = next((m.name for m in self.members.values() if m.host), None)
@@ -203,7 +205,7 @@ class Room:
 
     def race_msg(self):
         return {"t": "race", "race_id": self.race_id, "phase": self.phase, "start_at": self.start_at, "laps": self.laps, "track": self.track,
-                "damage": self.damage, "cls": self.cls, "cars": [c.spec() for c in self.cars.values()], "own": self.own_list(),
+                "damage": self.damage, "cls": self.cls, "zone": self.zone.log if self.zone else None, "cars": [c.spec() for c in self.cars.values()], "own": self.own_list(),
                 "at": [[c.slot, round(c.prog, 1), c.lap, c.finish, min((t for t, ok, _ in c.laps if ok), default=None)] for c in self.cars.values() if c.prog is not None]}
 
     def own_list(self):
@@ -394,6 +396,8 @@ class Room:
         self.fill = int(v) if v is not None else self.fill
         self.damage = near_value(msg.get("damage"), DAMAGE, self.damage)
         self.level = near_value(msg.get("level"), LEVELS, self.level)
+        if isinstance(msg.get("drops"), bool):
+            self.drops = msg["drops"]
         return True
 
     def _paint(self, car, used=None):
@@ -438,6 +442,8 @@ class Room:
         self.phase, self.phase_at, self.start_at = "load", now, None
         self.first_finish = self.results = self.empty_at = self.last_join = None
         self.bumps = {}
+        tr = self.data.tracks[self.track]
+        self.zone = zone.Zone(tr, self.data.zone, self.laps, self.rng) if self.drops and tr.spots and self.data.zone else None
         self.active = now
         self._owners(now)
         return True, "loading"
@@ -456,7 +462,7 @@ class Room:
 
     def back_to_lobby(self, now):
         self.phase, self.phase_at, self.start_at = "lobby", now, None
-        self.cars = {}
+        self.cars, self.zone = {}, None
         self._tidy()
 
     def _tidy(self, over=False):
@@ -594,6 +600,8 @@ class Room:
                     c.helped = c.lap_ai = True
             out.append({"t": "go", "race_id": self.race_id, "start_at": self.start_at})
         if self.phase == "race":
+            if self.zone:
+                out += [{"t": "zone", "ev": e} for e in self.zone.tick(now - self.start_at, self.cars.values())]
             if self._owners(now):
                 out.append({"t": "own", "list": self.own_list()})
             live = any(m and m.online and not m.away for m in (self.members.get(c.uid) for c in self.cars.values() if c.human))
@@ -625,7 +633,7 @@ class Room:
         if ts <= c.ts:
             return False, []
         tr = self.data.tracks[self.track]
-        cap = self.data.vtop(c.car) * SPEED_MARGIN + SPEED_SLACK
+        cap = self.data.vtop(c.car) * SPEED_MARGIN * (1 + (self.zone.faster(c.slot, ts - self.start_at) if self.zone else 0.0)) + SPEED_SLACK
         i, sp, q, y = tr.locate(s.x, s.z, c.last[4] if c.last else None)
         if abs(q) > tr.rail(i, q) + OFF_MAX or not -30 < s.y - y < 60 or s.speed > cap * 1.5:
             c.flag("off the map" if s.speed <= cap * 1.5 else "speed")
@@ -637,6 +645,7 @@ class Room:
         if reset:
             c.dents, c.dmg = [], None
         t = ts - self.start_at
+        q0, c.q = c.q, q
         prev, c.ts, c.last, c.raw, c.vel = c.last, ts, (ts, s.x, s.z, sp, i), s.raw, (s.vx, s.vz)
         if prev is None:
             c.prog = c.base = tr.step(0.0, sp)
@@ -658,6 +667,8 @@ class Room:
         if dist > cap * dt + (RESET_MAX if reset else JUMP_MAX) or abs(d) > cap * dt * 1.6 + (RESET_MAX if reset else 12.0):
             c.flag("jump")
         out = []
+        if self.zone and not reset:
+            out = [{"t": "zone", "ev": e} for e in self.zone.passed(t, c, list(self.cars.values()), prev[3], q0, q, s.speed, self.data.cars[c.car].get("half", zone.HALF_CAR))]
         while c.finish is None:
             # erst die Startlinie (ab dort läuft Runde 1), dann jede volle Runde; Zeit genau auf der Linie
             goal = 0.0 if c.lap_t0 is None else (c.lap + 1) * tr.length
@@ -683,6 +694,11 @@ class Room:
                     self.first_finish = now
             out.append(ev)
         return True, out
+
+    def use(self, uid, now):
+        """Ein Fahrer setzt sein Powerup ein. → Ereignisse"""
+        c = next((c for c in self.cars.values() if c.uid == uid and c.owner == uid and not c.ai), None)
+        return self.zone.use(now - self.start_at, c) if c and self.zone and self.phase == "race" else []
 
     def bump(self, uid, msg, now):
         """Treffer prüfen. → (uid des Empfängers, Nachricht) oder None."""

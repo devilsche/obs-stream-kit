@@ -1,0 +1,58 @@
+/* Race – Bild zu Redzone, Kisten auf der Straße, Ölspuren und Powerups (Regeln: zone.js). Zeichnet nur, was dort steht; alle sehen dasselbe zur selben Zeit.
+ *   createZoneView({ T, scene, merge, mat, flat, paint, box, crate, canopy, puff, say }) → { show(dt, zone, clock, cars) , reset(), plane(zone, clock) }
+ *   plane: Überflug, der gerade fällig ist, als [x, y, z, dx, dz, s bis zum Abwurf] | null */
+import * as THREE from 'three';
+const { sin, cos, min, max, abs, PI, random } = Math, HIGH = 105, OVER = 10.6;   // OVER = s vor dem Aufsetzen, zu denen das Flugzeug darüber ist
+const DUST = [0.62, 0.40, 0.24], GREY = [0.36, 0.33, 0.31], FIRE = [9, 3.6, 0.9], BLUE = [1.6, 4.2, 9];
+
+export function createZoneView({ T, scene, merge, mat, flat, paint, box, crate, canopy, puff, say }) {
+  const all = new Map(), L = {}, add = (g, m) => { const o = new THREE.Mesh(g, m); o.receiveShadow = true; scene.add(o); return o; };
+  const tar = flat.clone(), band = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.16, 0.08), transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 4, 1.4) });
+  tar.onBeforeCompile = flat.onBeforeCompile; tar.customProgramCacheKey = flat.customProgramCacheKey; tar.roughness = 0.42; tar.envMapIntensity = 0.3;
+  // Vorlagen stehen unsichtbar in der Szene, damit ihre Shader schon beim Laden übersetzt werden
+  const dot = new THREE.PlaneGeometry(0.1, 0.1); dot.setAttribute('color', new THREE.BufferAttribute(new Float32Array(16).fill(1), 4)); for (const m of [flat, tar, band, glow]) add(dot, m).visible = false;
+  const open = () => { const w = 0x4a3a28, l = [box(0x2a2118, 1.5, 0.06, 1.5, 0, 0.1, 0)]; for (const s of [-1, 1]) l.push(box(0x6b5334, 1.7, 1.0, 0.09, 0, 0.55, s * 0.8), box(0x6b5334, 0.09, 1.0, 1.7, s * 0.8, 0.55, 0), box(w, 1.8, 0.1, 0.12, 0, 1.03, s * 0.86), box(w, 0.12, 0.1, 1.8, s * 0.86, 1.03, 0), box(w, 1.8, 0.1, 0.12, 0, 0.08, s * 0.86), box(w, 0.12, 0.1, 1.8, s * 0.86, 0.08, 0)); l.push(paint(new THREE.BoxGeometry(1.7, 0.1, 1.7).rotateX(1.15).translate(0, 0.75, -1.25), 0x7c6340)); return l; };
+  const boxes = Array.from({ length: 10 }, () => ({ full: crate(), open: null, sail: null, n: -1 })), sails = Array.from({ length: 3 }, () => ({ m: canopy(), n: -1 })), husk = merge(open()); for (const b of boxes) { b.open = add(husk, mat); b.open.castShadow = true; b.open.visible = false; }
+  const shell = merge([paint(new THREE.CylinderGeometry(0.22, 0.22, 1.5, 10), 0x3c4034), paint(new THREE.SphereGeometry(0.22, 10, 6).translate(0, -0.75, 0), 0x8c2a18), box(0x2a2c28, 0.8, 0.4, 0.05, 0, 0.8, 0), box(0x2a2c28, 0.05, 0.4, 0.8, 0, 0.8, 0)]), bombs = Array.from({ length: 5 }, () => { const m = add(shell, mat); m.visible = false; return m; });
+
+  // Fleck auf der Fahrbahn: Ringe aus [Halbmesser, Höhe, [r, g, b, Deckkraft]], der Rand leicht gezackt
+  const noise = (h, k) => 1 + 0.09 * sin(k * 2.1 + h.x) + 0.07 * sin(k * 3.7 + h.z * 1.3);
+  function spot(h, rings, m, K = 28) {
+    const P = [], C = [], I = []; rings.forEach(([f, y, c]) => { for (let k = 0; k < K; k++) { const a = k / K * 2 * PI, r = h.r * f * noise(h, a), x = h.x + cos(a) * r, z = h.z + sin(a) * r; T.locate(x, z, h.i, L); P.push(x, L.y + y + 0.02, z); C.push(...c); } }); for (let r = 0; r + 1 < rings.length; r++) for (let k = 0; k < K; k++) { const n = (k + 1) % K, a = r * K + k, b = r * K + n, c = a + K, d = b + K; I.push(a, b, c, b, d, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); g.computeVertexNormals(); return add(g, m);
+  }
+  const drop = (m, own = true) => { scene.remove(m); if (own) m.geometry.dispose(); };
+  function hole(h) {
+    const a = [0.006, 0.005, 0.004], b = [0.10, 0.068, 0.045], c = [0.21, 0.14, 0.088], m = [spot(h, [[0, 0, [...a, 1]], [0.62, 0, [...a, 1]], [0.76, 0.01, [0.035, 0.026, 0.02, 1]], [0.84, 0.05, [...b, 1]], [1, 0.1, [...c, 1]], [1.16, 0.06, [...b, 1]], [1.42, 0, [...c, 0.75]], [2.3, 0, [0.05, 0.04, 0.032, 0]]], flat)], l = [];
+    for (let k = 0; k < 16; k++) { const s = sin(h.x * 7 + k * 12.9898) * 43758.5453, u = s - Math.floor(s), t = (u * 57) % 1, a = k * 0.393 + u * 0.3, r = h.r * (0.95 + t * 0.75), x = h.x + cos(a) * r, z = h.z + sin(a) * r, w = 0.12 + 0.2 * t; T.locate(x, z, h.i, L); l.push(paint(new THREE.BoxGeometry(w * 1.6, w * 0.6, w).rotateY(u * 6).rotateX(t - 0.5).translate(x, L.y + 0.06, z), k % 3 ? 0x34322f : 0x6d5138)); }   // Asphaltbrocken, ohne Wirkung aufs Auto
+    const o = add(merge(l), mat); o.castShadow = true; m.push(o); return m;
+  }
+  function strip(r) { const P = [], I = [], n = Math.round(r.len / T.ds) + 4, i0 = Math.round(r.s / T.ds) - 4; for (let k = 0; k <= n; k++) for (let j = 0; j < 5; j++) { const p = T.point((i0 + k + T.N) % T.N, -6.4 + j * 3.2); P.push(p[0], p[1] + 0.03, p[2]); if (k < n && j < 4) { const a = k * 5 + j; I.push(a, a + 1, a + 5, a + 1, a + 6, a + 5); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const m = add(g, band); m.renderOrder = 2; return m; }
+  const once = (k, f) => { if (!all.has(k)) all.set(k, f()); return all.get(k); }, gone = (k) => { const m = all.get(k); if (m) { [m].flat().forEach((x) => drop(x)); all.delete(k); } };
+
+  function burst(h) {
+    say('boom', h.x, h.y, h.z); for (let n = 0; n < 34; n++) { const a = random() * 6.28, s = 2 + random() * 10; if (n % 3) puff(h.x, h.y + 0.5, h.z, cos(a) * s, 5 + random() * 13, sin(a) * s, 1.8, 8.5, 1.9 + random(), n % 3 > 1 ? DUST : GREY, 0.7); else puff(h.x, h.y + 1, h.z, cos(a) * s * 0.5, 4 + random() * 6, sin(a) * s * 0.5, 2.2, 6.5, 0.35 + random() * 0.35, FIRE, 0.9, 1); }
+  }
+  function reset() { for (const k of [...all.keys()]) gone(k); for (const b of boxes) { b.n = -1; b.full.visible = b.open.visible = false; } for (const s of sails) { s.n = -1; s.m.visible = false; } for (const b of bombs) b.visible = false; band.opacity = 0; }
+
+  let used = null;
+  function show(dt, zone, clock, cars) {
+    if (zone !== used) { reset(); used = zone; } if (!zone) return;
+    let b = 0, red = false; for (const r of zone.reds) {
+      const live = clock < r.end + 1.2; if (live) { once('r' + r.n, () => strip(r)); red = true; } else gone('r' + r.n);
+      for (const [k, h] of r.hits.entries()) { const u = h.at - clock; if (u > 0 && u < 1.5 && b < bombs.length) { const m = bombs[b++]; m.visible = true; m.position.set(h.x + u * 22, h.y + u * 78 + 0.4, h.z + u * 9); m.rotation.set(0.12, 0, -0.27); } if (u <= 0) once(`h${r.n}.${k}`, () => { if (u > -1) burst(h); return hole(h); }); }
+    }
+    for (; b < bombs.length; b++) bombs[b].visible = false; band.opacity = red ? 0.2 + 0.16 * sin(clock * 7) : 0;
+    let n = 0; for (const c of zone.crates.values()) {
+      const o = boxes[n++], u = c.at - clock; if (!o) break; const turn = Math.atan2(T.TX[c.i], T.TZ[c.i]); let s = sails.find((x) => x.n === c.n); if (o.n !== c.n) { o.n = c.n; o.full.visible = o.open.visible = false; o.smoke = 0; o.said = u <= 0; }
+      if (u > OVER) continue; const h = u <= 0 ? 0 : u < 8.8 ? 9.6 * u : min(HIGH - 3, 84.5 + (u - 8.8) * 11), sw = u > 0 ? 0.12 * sin(clock * 1.7 + c.n) * min(1, u) : 0; o.full.visible = !c.open; o.open.visible = c.open; const m = c.open ? o.open : o.full; m.position.set(c.x, c.y + h, c.z); m.rotation.set(sw, turn, sw * 0.6);
+      if (u > -5 && !s && (s = sails.find((x) => x.n < 0))) s.n = c.n; if (s) { const f = min(1, max(0, -u / 2.4)), op = min(1, max(0, (OVER - 0.8 - u) / 1.1)); s.m.visible = u > -5 && op > 0.02; s.m.position.set(c.x, c.y + h + (u < 0 ? 0.35 : 0), c.z); s.m.rotation.set(sw + f * 1.5, turn + (c.q > 0 ? -1.57 : 1.57), sw * 0.6); s.m.scale.set(0.15 + 0.85 * op, (0.4 + 0.6 * op) * (1 - 0.55 * f), 0.15 + 0.85 * op); if (u <= -5) { s.n = -1; s.m.visible = false; } }
+      if (u <= 0 && !o.said) { o.said = true; say('land', c.x, c.y, c.z); for (let k = 0; k < 12; k++) { const a = k / 12 * 2 * PI; puff(c.x + cos(a), c.y + 0.4, c.z + sin(a), cos(a) * 4.5, 1, sin(a) * 4.5, 1.6, 6, 1.8, DUST, 0.5); } }
+      const near = cars.some((x) => abs(x.v.x - c.x) + abs(x.v.z - c.z) < 420); if (!c.open && u < 8 && near && (o.smoke -= dt) < 0) { o.smoke = 0.24; puff(c.x, c.y + h + 1.6, c.z, 1 + random() - 0.5, 3.4, random() - 0.5, 1, 7, 5, [0.62, 0.12, 0.07], 0.5); }
+    }
+    for (const o of zone.oils) once('o' + o.e, () => spot(o, [[0, 0, [0.012, 0.011, 0.016, 0.96]], [0.7, 0, [0.012, 0.011, 0.016, 0.95]], [1, 0, [0.03, 0.025, 0.04, 0.6]], [1.2, 0, [0.03, 0.025, 0.04, 0]]], tar)); for (const k of all.keys()) if (k[0] === 'o' && !zone.oils.some((o) => 'o' + o.e === k)) gone(k);
+    for (const c of cars) { if (!(c.boost || c.fleet) || (c.flame = (c.flame || 0) - dt) > 0) continue; c.flame = 0.03; const v = c.v, l = c.dims.box.z0 - 0.15; const e = (c.side = -(c.side || 1)) * 0.45; puff(v.x + c.fx * l + c.rx * e, v.y + 0.36, v.z + c.fz * l + c.rz * e, c.cur.vx * 0.9, 0.2, c.cur.vz * 0.9, 0.22, 0.6, 0.12, c.boost ? FIRE : BLUE, 0.5, 1); }
+  }
+  function plane(zone, clock) { if (!zone) return null; for (const c of zone.crates.values()) { const u = c.at - OVER - clock; if (u < 9 && u > -9) { const a = Math.atan2(T.TX[c.i], T.TZ[c.i]) + (c.n % 2 ? 0.4 : -0.4); return [c.x, c.y + HIGH, c.z, sin(a), cos(a), -u]; } } return null; }
+  return { show, reset, plane, get list() { return all; } };
+}

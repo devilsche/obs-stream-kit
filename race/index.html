@@ -20,6 +20,7 @@
       <canvas id="map" width="260" height="260" aria-hidden="true"></canvas>
       <div class="dash"><progress class="rev" id="hRev" max="1" value="0" aria-hidden="true"></progress><strong id="hSpeed">0</strong><span class="unit">km/h</span><span id="hGear" aria-label="Gear">N</span><span id="hTc" class="tc">TC</span><span id="hAbs" class="tc">ABS</span><span id="hTow" class="tc">Slipstream</span></div>
       <div class="hurt" id="hCar"><svg viewBox="0 0 60 104" aria-hidden="true"><path id="z0" data-l="0" d="M14 20Q15 4 30 4T46 20L42 26H18Z"/><path id="z1" data-l="0" d="M14 86 18 78H42L46 86Q45 100 30 100T14 86Z"/><path id="z2" data-l="0" d="M13 24 18 30V74L13 82Z"/><path id="z3" data-l="0" d="M47 24 42 30V74L47 82Z"/><path class="roof" d="M21 36H39V68H21Z"/></svg><span class="lab">Damage<b id="hDmg">0 %</b></span></div>
+      <p class="perk" id="hPerk" hidden><kbd id="hKey">F</kbd> <span id="hItem"></span></p>
       <p id="hBig" role="status" aria-live="assertive"></p>
     </div>
     <pre id="debug" hidden></pre>
@@ -98,6 +99,7 @@
       <label class="field">Motion blur <input id="blur" type="range" min="0" max="100" value="60"></label>
       <label class="field">Driver names above vehicles <select id="names"><option value="1" selected>On</option><option value="0">Off</option></select></label>
       <label class="field" id="stormRow" hidden>Sandstorm <select id="storm"><option value="1" selected>On</option><option value="0">Off</option></select></label>
+      <label class="field" id="zoneRow" hidden>Red zone and supply drops <select id="zone"><option value="1" selected>On</option><option value="0">Off</option></select></label>
       <label class="field">Graphics <select id="gfx" aria-describedby="gfxNote"><option value="low">Low</option><option value="mid">Medium</option><option value="high" selected>High</option></select></label>
       <p class="note" id="gfxNote">Changing graphics reloads the page and ends a running race.</p>
       <div class="acts"><button type="button" class="btn gold shut">Done</button></div>
@@ -112,6 +114,7 @@
         <tr><th scope="row">Look left, right</th><td>Q, E or hold right mouse button</td><td>Right stick</td></tr>
         <tr><th scope="row">Look back</th><td>B</td><td>Press right stick</td></tr>
         <tr><th scope="row">Horn</th><td>H</td><td>X</td></tr>
+        <tr id="itemRow" hidden><th scope="row">Use power-up</th><td>F</td><td>Left bumper</td></tr>
         <tr><th scope="row">Change camera</th><td>C</td><td>Y</td></tr>
         <tr><th scope="row">Recover and repair</th><td>R</td><td>B</td></tr>
         <tr><th scope="row">Pause</th><td>Esc or P</td><td>Start</td></tr>

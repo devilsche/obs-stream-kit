@@ -5,12 +5,13 @@
  * (scripts/race_dev.py macht das beim Start selbst); --check meldet nur, ob die Datei noch stimmt. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as TR from '../race/js/track.js';
+import { RULES, spots } from '../race/js/zone.js';
 import { SPECS } from '../race/js/specs.js';
 const out = new URL('../race/net.json', import.meta.url), r = (v, n = 2) => +v.toFixed(n);
 const ids = TR.TRACKS ? Object.keys(TR.TRACKS) : ['forest'], tracks = {}, cars = {}, built = {};
 for (const id of ids) {
   const T = built[id] = TR.build(TR.TRACKS ? id : undefined), all = (f) => Array.from({ length: T.N }, (_, i) => r(f(i)));
-  tracks[id] = { n: T.N, ds: T.ds, length: T.length, x: all((i) => T.X[i]), y: all((i) => T.Y[i]), z: all((i) => T.Z[i]), left: all((i) => T.rail(i, -1)), right: all((i) => T.rail(i, 1)), ...(T.def.only ? { only: T.def.only } : {}) };
+  tracks[id] = { n: T.N, ds: T.ds, length: T.length, x: all((i) => T.X[i]), y: all((i) => T.Y[i]), z: all((i) => T.Z[i]), left: all((i) => T.rail(i, -1)), right: all((i) => T.rail(i, 1)), ...(T.def.only ? { only: T.def.only } : {}), ...(T.def.sand ? { spots: spots(T) } : {}) };
 }
 for (const [id, s] of Object.entries(SPECS)) {
   // Höchsttempo: volle Leistung gegen Luft und Rollen in der Ebene
@@ -19,6 +20,6 @@ for (const [id, s] of Object.entries(SPECS)) {
   for (const t of ids) { const T = built[t], L = TR.line(T, s.grip * 1.04, s.aero / s.mass / 9.81, (u) => Math.max(0.3, Math.min(s.grip * 8, P / (s.mass * Math.max(8, u))) - s.drag * u * u / s.mass), s.grip * 10, v, 1.7, Math.min(1, (s.loose || TR.LOOSE) * 1.05)); let sum = 0; for (const u of L.v) sum += T.ds / u; lap[t] = r(sum * 0.92); }
   cars[id] = { cls: s.cls, name: s.name, mass: s.mass, power: s.power, colors: s.colors, vtop: r(v, 1), lap };
 }
-const txt = JSON.stringify({ tracks, cars }) + '\n';
+const txt = JSON.stringify({ zone: RULES, tracks, cars }) + '\n';
 if (process.argv.includes('--check')) { let old = ''; try { old = readFileSync(out, 'utf8'); } catch { /* fehlt */ } console.log(old === txt ? 'race/net.json stimmt' : 'race/net.json ist veraltet – node scripts/build_race_net.mjs'); process.exit(old === txt ? 0 : 1); }
 writeFileSync(out, txt); for (const [id, c] of Object.entries(cars)) console.log(id.padEnd(8), c.cls.padEnd(8), (c.vtop * 3.6).toFixed(0).padStart(4) + ' km/h', JSON.stringify(c.lap));

@@ -6,6 +6,8 @@
  *   W.step(dt)                              feste Schritte zu 1/120 s; c.view(out) liefert die Lage dazwischen fürs Bild
  *   W.hits                                  Berührungen seit dem letzten Leeren: { a, b, x, y, z, nx, ny, nz, v, slide }
  *   W.dents                                 Treffer mit Schaden: { car, x, y, z, nx, ny, nz (Autoachsen, n zeigt ins Auto), dv, s, lost }
+ *   W.haz                                   Kisten, Krater, Ölspuren (zone.js): { k: 'crate'|'hole'|'oil', on, s, q, x, y, z, r, w }; W.crate(h), W.mound(h) → Entfernen; W.push(c, vx, vy, vz, Drehung)
+ *   c.boost, c.fleet = Powerups: Anteil mehr Schub bzw. Höchsttempo
  *   Lastwagen (specs.js): hull = Kästen [z0, z1, y0, y1, Breite] statt der Pkw-Form, vmax = Begrenzer in m/s, 
  *   sag = Einfederung im Stand [vorn, hinten], dual = Zwillingsreifen: Aufstand so weit außen neben der Mitte, upright = Kippschutz,
  *   wheel/clutch/hand/yaw = Trägheit der Räder, Kraft von Kupplung und Handbremse, Drehträgheit. Doppelachsen rechnen mit einem Rad in ihrer Mitte.
@@ -35,23 +37,26 @@ export function createWorld(J, T) {
   const jolt = new J.JoltInterface(set); J.destroy(set);
   const sys = jolt.GetPhysicsSystem(), bodies = sys.GetBodyInterface();
   const V = (x, y, z) => new J.Vec3(x, y, z), F = V(0, 0, 0), F2 = V(0, 0, 0), FP = new J.RVec3(0, 0, 0);
-  const cars = [], byId = new Map(), hits = [], dents = [];
+  const cars = [], byId = new Map(), hits = [], dents = [], haz = [], boxes = new Set(), rims = new Set(), near = [];
 
   /* ---------- Strecke ---------- */
   function strip(qa, friction) {     // qa(i) = Liste seitlicher Abstände an Punkt i
-    const list = new J.TriangleList(), a = new J.Float3(0, 0, 0), b = new J.Float3(0, 0, 0), c = new J.Float3(0, 0, 0), n = T.N, tri = [];
+    const n = T.N, tri = [];
     const pt = (i, q) => [T.X[i % n] - T.TZ[i % n] * q, T.surf(i, q), T.Z[i % n] + T.TX[i % n] * q];
     for (let i = 0; i < n; i++) {
       const A = qa(i), B = qa((i + 1) % n);
       for (let k = 0; k + 1 < A.length; k++) { const p = pt(i, A[k]), r = pt(i, A[k + 1]), s = pt(i + 1, B[k]), t = pt(i + 1, B[k + 1]); tri.push(p, r, s, r, t, s); }
     }
-    list.resize(tri.length / 3);
+    fixed(mesh(tri), friction);
+  }
+  function mesh(tri) {      // Dreiecke [[x, y, z], …], je drei gegen den Uhrzeiger von oben gesehen
+    const list = new J.TriangleList(), a = new J.Float3(0, 0, 0), b = new J.Float3(0, 0, 0), c = new J.Float3(0, 0, 0); list.resize(tri.length / 3);
     for (let i = 0; i < tri.length; i += 3) {
       const t = list.at(i / 3); [[a, 0], [b, 1], [c, 2]].forEach(([f, k]) => { f.x = tri[i + k][0]; f.y = tri[i + k][1]; f.z = tri[i + k][2]; t.set_mV(k, f); });
     }
     const s = new J.MeshShapeSettings(list), res = s.Create();
     if (res.HasError()) throw new Error('Streckennetz: ' + res.GetError().c_str());
-    fixed(res.Get(), friction); [list, a, b, c].forEach(J.destroy);
+    [list, a, b, c].forEach(J.destroy); return res.Get();
   }
   function fixed(shape, friction) {
     const p = new J.RVec3(0, 0, 0), q = new J.Quat(0, 0, 0, 1), s = new J.BodyCreationSettings(shape, p, q, J.EMotionType_Static, 0);
@@ -89,17 +94,30 @@ export function createWorld(J, T) {
   function eachProp(f) { for (const o of awake) { const p = o.body.GetPosition(), x = p.GetX(), y = p.GetY(), z = p.GetZ(), q = o.body.GetRotation(); f(o, x, y, z, q.GetX(), q.GetY(), q.GetZ(), q.GetW()); if (!o.body.IsActive()) { o.awake = false; awake.delete(o); } } }
   function resetProps(f) { for (const o of props) if (o.moved) { const p = new J.RVec3(o.s.x, o.s.y + PH, o.s.z); F.Set(0, 0, 0); F2.Set(0, 0, 0); bodies.SetPositionRotationAndVelocity(o.body.GetID(), p, UP, F, F2); bodies.DeactivateBody(o.body.GetID()); J.destroy(p); o.moved = o.awake = false; if (f) f(o, o.s.x, o.s.y + PH, o.s.z, 0, 0, 0, 1); } awake.clear(); }
 
+  /* ---------- Redzone und Kisten ---------- */
+  const drop = (b, id) => () => { boxes.delete(id); rims.delete(id); bodies.RemoveBody(b.GetID()); bodies.DestroyBody(b.GetID()); };
+  function crate(h) {
+    const a = Math.atan2(T.TX[h.i], T.TZ[h.i]) / 2, hf = V(h.w, 0.75, h.w), sh = new J.BoxShape(hf, 0.03), p = new J.RVec3(h.x, h.y + 0.72, h.z), q = new J.Quat(0, Math.sin(a), 0, Math.cos(a)), s = new J.BodyCreationSettings(sh, p, q, J.EMotionType_Static, 0);
+    s.mFriction = 0.5; const b = bodies.CreateBody(s), id = b.GetID().GetIndexAndSequenceNumber(); bodies.AddBody(b.GetID(), J.EActivation_DontActivate); boxes.add(id); [hf, p, q, s].forEach(J.destroy); return drop(b, id);
+  }
+  // Aufgeworfener Kraterrand: flacher Ring auf der Fahrbahn, außen und innen sanft auslaufend (im Loch selbst bremst der lose Boden, drive())
+  function mound(h) {
+    const K = 18, R = [[0.62, -0.03], [0.84, 0.05], [1, 0.1], [1.16, 0.06], [1.42, -0.03]], L = {}, P = R.map(([f, y]) => Array.from({ length: K }, (_, k) => { const a = k / K * 2 * Math.PI, x = h.x + Math.cos(a) * h.r * f, z = h.z + Math.sin(a) * h.r * f; T.locate(x, z, h.i, L); return [x, T.surf(L.i, L.q) * 0.5 + L.y * 0.5 + y, z]; })), tri = [], up = (a, b, c) => ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0 ? tri.push(a, b, c) : tri.push(a, c, b));
+    for (let r = 0; r + 1 < R.length; r++) for (let k = 0; k < K; k++) { const n = (k + 1) % K; up(P[r][k], P[r + 1][k], P[r][n]); up(P[r][n], P[r + 1][k], P[r + 1][n]); } const b = fixed(mesh(tri), 1), id = b.GetID().GetIndexAndSequenceNumber(); rims.add(id); return drop(b, id);
+  }
+  function push(c, x, y, z, turn) { const m = c.spec.mass; F.Set(x * m, y * m, z * m); c.body.AddImpulse(F); F.Set(0, turn * m * (c.spec.yaw || 1.6), 0); c.body.AddAngularImpulse(F); }
+
   /* ---------- Berührungen ---------- */
   const listen = new J.ContactListenerJS();
   function contact(b1p, b2p, mp, sp) {
     const A = J.wrapPointer(b1p, J.Body), B = J.wrapPointer(b2p, J.Body), M = J.wrapPointer(mp, J.ContactManifold), S = J.wrapPointer(sp, J.ContactSettings);
     const ca = byId.get(A.GetID().GetIndexAndSequenceNumber()), cb = byId.get(B.GetID().GetIndexAndSequenceNumber());
-    const pa = byProp.get(A.GetID().GetIndexAndSequenceNumber()), pb = byProp.get(B.GetID().GetIndexAndSequenceNumber()), soft = pa || pb; if (soft) { if (ca || cb || (pa && pb)) { wake(pa); wake(pb); } if (!ca && !cb) return; }
+    const pa = byProp.get(A.GetID().GetIndexAndSequenceNumber()), pb = byProp.get(B.GetID().GetIndexAndSequenceNumber()), soft = pa || pb, ia = A.GetID().GetIndexAndSequenceNumber(), ib = B.GetID().GetIndexAndSequenceNumber(), wood = boxes.has(ia) || boxes.has(ib), rim2 = rims.has(ia) || rims.has(ib); if (soft) { if (ca || cb || (pa && pb)) { wake(pa); wake(pb); } if (!ca && !cb) return; }
     S.mCombinedFriction = soft ? 0.5 : ca && cb ? 0.22 : 0.12; S.mCombinedRestitution = ca && cb ? 0.12 : 0.08;
     const n = M.mWorldSpaceNormal, nx = n.GetX(), ny = n.GetY(), nz = n.GetZ(), p = M.GetWorldSpaceContactPointOn1(0), x = p.GetX(), y = p.GetY(), z = p.GetZ();
     const va = vel(ca, x, y, z, [0, 0, 0]), vb = vel(cb, x, y, z, [0, 0, 0]), dx = va[0] - vb[0], dy = va[1] - vb[1], dz = va[2] - vb[2];
     const vn = dx * nx + dy * ny + dz * nz, sl = Math.hypot(dx - vn * nx, dy - vn * ny, dz - vn * nz);
-    if (hits.length < 160) hits.push({ a: ca || null, b: cb || null, x, y, z, nx, ny, nz, v: Math.max(0, vn) * (soft ? 0.16 : 1), slide: soft ? 0 : sl, soft: !!soft });
+    if (hits.length < 160) hits.push({ a: ca || null, b: cb || null, x, y, z, nx, ny, nz, v: Math.max(0, vn) * (soft ? 0.16 : wood ? 0.6 : rim2 ? 0.2 : 1), slide: soft ? 0 : sl, soft: !!soft });
   }
   function vel(c, x, y, z, o) {
     if (!c) return o; const s = c.cur, rx = x - s.x, ry = y - s.y, rz = z - s.z;
@@ -177,11 +195,12 @@ export function createWorld(J, T) {
 
     const S0 = () => ({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, susp: [0, 0, 0, 0], rot: [0, 0, 0, 0], steer: 0 });
     const car = {
-      spec, dims, body, con, ctl, wheels, disc, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, tow: 0, grip: [1, 1, 1, 1], surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
+      spec, dims, body, con, ctl, wheels, disc, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, tow: 0, haz, boost: 0, fleet: 0, grip: [1, 1, 1, 1], surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
       prev: S0(), cur: S0(), loc: { i, s: 0, q: 0, y: 0 }, steer: 0, speed: 0, fwd: 0, beta: 0, rpm: spec.rpm[0], gear: 1, gas: 0, brake: 0, air: false, id: body.GetID().GetIndexAndSequenceNumber(),
       attach: ids.map((k, n) => { const st = 9.81 / Math.pow(2 * Math.PI * spec.spring[n < 2 ? 0 : 1], 2), free = spec.travel[1] + 0.02; return wh[k].y + Math.max(spec.travel[0], free - (spec.sag?.[n < 2 ? 0 : 1] ?? st)); }), held: true
     };
     car.place = (i2, q2) => {
+      for (const h of haz) if (h.k === 'crate' && h.on && Math.abs(((i2 - h.i + T.N * 1.5) % T.N) - T.N / 2) * T.ds < 5 && Math.abs(h.q - q2) < 2.2) q2 = h.q > 0 ? h.q - 2.9 : h.q + 2.9;   // nicht in eine Kiste setzen
       const p = T.point(i2, q2), k = ((i2 % T.N) + T.N) % T.N, a = Math.atan2(T.TX[k], T.TZ[k]) / 2, r = new J.RVec3(p[0], T.surf(k, q2) + 0.12, p[2]), q = new J.Quat(0, Math.sin(a), 0, Math.cos(a));
       bodies.SetPositionRotationAndVelocity(body.GetID(), r, q, F.Set(0, 0, 0) || F, F2.Set(0, 0, 0) || F2); J.destroy(r); J.destroy(q);
       wheels.forEach((w) => w.SetAngularVelocity(0)); ctl.GetEngine().SetCurrentRPM(spec.rpm[0]); ctl.GetTransmission().Set(1, 1); car.steer = 0; read(car); copy(car.prev, car.cur); car.loc.i = -1; T.locate(car.cur.x, car.cur.z, -1, car.loc);
@@ -248,12 +267,13 @@ export function createWorld(J, T) {
     const I = c.input, sp = c.spec, s = c.cur, v = Math.abs(c.fwd);
     T.locate(s.x, s.z, c.loc.i, c.loc);
     // Untergrund je Rad: Asphalt, Randstein, Gras, Kies, Schotterfahrbahn
-    let off = 0, touch = 0; const dm = c.dmg;
+    let off = 0, touch = 0; const dm = c.dmg; near.length = 0; for (const h of haz) if (h.on && h.k !== 'crate' && Math.abs(h.x - s.x) < 9 && Math.abs(h.z - s.z) < 9) near.push(h);
     for (let n = 0; n < 4; n++) {
       const w = c.wheels[n], W = c.dims.wheels[IDS[n]], wx = s.x - c.rx * W.x + c.fx * W.z, wz = s.z - c.rz * W.x + c.fz * W.z;
       const k = c.loc.i, a = (wx - T.X[k]) * -T.TZ[k] + (wz - T.Z[k]) * T.TX[k], q = Math.abs(a), sd = a < 0 ? -1 : 1;
       const sf = T.kind(k, q, sd);
       c.surf[n] = sf; c.grip[n] = [1, 0.96, 0.56, 0.5, sp.loose || LOOSE][sf] * dm.wheel[n] * (dm.lost[n] ? 0.45 : 1); const on = w.HasContact(); if (on) { touch++; if (sf > 1) off += sf === 3 ? 1.6 : sf === 4 ? 0.12 : 0.7; }
+      for (const h of near) if ((wx - h.x) ** 2 + (wz - h.z) ** 2 < h.r * h.r) { c.grip[n] *= h.k === 'oil' ? 0.38 : 0.7; if (h.k === 'hole' && on) off += 9; }
       const spin = w.GetAngularVelocity() * W.r; c.slip[n] = on ? Math.max(Math.max(0, Math.abs(spin - c.fwd) / Math.max(9, v) - 0.12), Math.abs(w.mLateralSlip) * (v > 3 ? 1.6 : 0)) : 0;
       // echtes Rutschen, erst über dem normalen Schräglauf am Limit (gut 8°) bzw. beim Durchdrehen/Blockieren – daraus Qualm und Spuren
       const ex = on && v > 2 ? Math.max((Math.abs(w.mLateralSlip) - 0.15) * 3.2, Math.abs(spin - c.fwd) / Math.max(9, v) - 0.3, 0) : on && Math.abs(spin) > 6 ? 0.5 : 0; c.slide[n] += (Math.min(1, ex) - c.slide[n]) * (ex > c.slide[n] ? 0.045 : 0.12);
@@ -272,7 +292,7 @@ export function createWorld(J, T) {
     let fwd = 0, br = 0; const rev = c.gear < 0 || c.fwd < -0.6;
     if (I.brake > 0.05 && c.fwd < 1.2 && I.throttle < 0.05 && !I.noReverse) fwd = -I.brake * 0.6; else if (I.throttle > 0.02 && c.fwd < -1.2) br = I.throttle; else { fwd = I.throttle; br = I.brake; }
     if (dm.wreck) { fwd = 0; br = 0.35; } fwd *= dm.power; for (let n = 0; n < 4; n++) if (dm.lost[n]) off += 1.4;
-    if (sp.vmax && c.fwd > sp.vmax - 1) fwd = fwd > 0 ? fwd * clamp(sp.vmax - c.fwd, 0, 1) : fwd;   // Begrenzer (Lastwagen: 160 km/h)
+    const vm = sp.vmax && sp.vmax * (1 + (c.fleet || 0)); if (vm && c.fwd > vm - 1) fwd = fwd > 0 ? fwd * clamp(vm - c.fwd, 0, 1) : fwd;   // Begrenzer (Lastwagen: 160 km/h)
     if (c.held) { fwd = 0; br = 1; }
     // Schlupfregelung an den angetriebenen Rädern, ABS an allen
     const dr = sp.split[0] ? Math.max(c.lon[0], c.lon[1], c.lon[2], c.lon[3]) : Math.max(c.lon[2], c.lon[3]);
@@ -284,8 +304,10 @@ export function createWorld(J, T) {
 
     // Luft: Widerstand gegen die Fahrtrichtung, Abtrieb nach Gewichtsverteilung; loser Boden bremst
     c.tow += (lee(c) - c.tow) * 0.02;   // baut sich in gut einer halben Sekunde auf und ab
-    const V2 = c.speed, D = sp.drag * (1 - TOW.drag * c.tow) * (1 + 0.16 * (c.storm || 0)) * V2 + (off / 4) * sp.mass * (V2 > 1 ? 3.2 / Math.max(3, V2) * Math.min(1, V2 / 6) : 0.4) + 0.012 * sp.mass * 9.81 / Math.max(8, V2);
+    const V2 = c.speed, D = sp.drag * (1 - TOW.drag * c.tow) * (1 + 0.16 * (c.storm || 0)) / (1 + (c.fleet || 0)) ** 3 * V2 + (off / 4) * sp.mass * (V2 > 1 ? 3.2 / Math.max(3, V2) * Math.min(1, V2 / 6) : 0.4) + 0.012 * sp.mass * 9.81 / Math.max(8, V2);
     F.Set(-s.vx * D, -s.vy * D * 0.3 - (touch ? sp.aero * v * v : 0), -s.vz * D); c.body.AddForce(F);
+    // Powerups schieben am Schwerpunkt, damit die Reifen es nicht verqualmen; mehr Schub endet am normalen Höchsttempo
+    if ((c.boost || c.fleet) && touch > 2 && c.gas > 0 && c.fwd > -1) { const P = sp.power * 735.5, top = (sp.vmax || Math.cbrt(P * 0.93 / sp.drag)) * (1 + (c.fleet || 0)), k = sp.mass * (c.boost || 0.2) * Math.min(P / (sp.mass * Math.max(8, v)), 6) * c.gas * clamp((top - v) / 6, 0, 1); F.Set(c.fx * k, c.fy * k, c.fz * k); c.body.AddForce(F); }
     // Drehdämpfung: hält das Auto beim Rutschen fangbar, ohne es festzunageln; in der Luft ausgerichtet bleiben
     const yaw = s.wy, calm = I.hand > 0.5 ? 1 : 1 - clamp((Math.abs(c.beta) - 0.12) * 3, 0, 0.8) * sp.stab, ref = touch ? -calm * clamp(c.fwd * Math.tan(c.steer) / c.wb, -aLat / Math.max(6, v), aLat / Math.max(6, v)) : 0, I0 = sp.mass * (sp.yaw || 1.6);
     const k = touch ? (I.hand > 0.5 ? 0.3 : 1.7 + clamp((Math.abs(c.beta) - 0.09) * 16, 0, 3.4) * sp.stab) + (I.hand < 0.5 && yaw * ref >= 0 && Math.abs(yaw) > Math.abs(ref) ? 26 * sp.stab * clamp((Math.abs(yaw) - Math.abs(ref)) * 12, 0, 1) + 6 : 0) : 0.6; let M = clamp((ref - yaw) * k * I0, -I0 * 5, I0 * 5);
@@ -316,6 +338,6 @@ export function createWorld(J, T) {
     o.gy = l0.y - 0.012 * Math.max(0, Math.abs(l0.q) - 9) + (o.x - b.x) * gx + (o.z - b.z) * gz; o.gx = gx; o.gz = gz;
     return o;
   }
-  const W = { J, hurt, rim, props, eachProp, resetProps, add, step, tick, view, cars, hits, dents, damage: 1, alpha: 0, jolt, sys, free: () => jolt.sGetFreeMemory(), RPS };
+  const W = { J, haz, crate, mound, push, hurt, rim, props, eachProp, resetProps, add, step, tick, view, cars, hits, dents, damage: 1, alpha: 0, jolt, sys, free: () => jolt.sGetFreeMemory(), RPS };
   return W;
 }

@@ -30,6 +30,7 @@ class Track:
             self.tx.append(dx / m)
             self.tz.append(dz / m)
         self.only = d.get("only")          # Klassen, die hier fahren dürfen; None = alle
+        self.spots = d.get("spots")        # Orte für Redzone und Kisten (zone.py); None = gibt es hier nicht
         self.cells = {}
         for i in range(n):
             self.cells.setdefault((math.floor(self.x[i] / CELL), math.floor(self.z[i] / CELL)), []).append(i)
@@ -79,6 +80,7 @@ class Data:
     def __init__(self, raw):
         self.tracks = {k: Track(v) for k, v in raw["tracks"].items()}
         self.cars = raw["cars"]
+        self.zone = raw.get("zone")
 
     def fits(self, track, cls):
         """Darf diese Klasse auf dieser Strecke fahren? (only in race/js/tracks/<id>.js)"""

@@ -1,13 +1,15 @@
 /* Race – Schau auf „Dustline“: Frachtflugzeug wirft Kisten an Fallschirmen ab, Leuchtraketen schlagen neben der Strecke ein, von hinten kommt ein Sandsturm.
- *   createShow({ T, scene, gnd, merge, mat, SUN }) → (dt, { cars, me, clock, net, storm }) => Sturm fürs Bild | null
- * Nur Wirkung: Kisten und Raketen treffen nie die Fahrbahn und nie ein Auto. Der Sturm bremst Nachzügler etwas (c.storm, physics.js), aber nur allein –
+ *   createShow({ T, scene, gnd, merge, mat, flat, SUN }) → (dt, { cars, me, clock, net, storm, zone }) => Sturm fürs Bild | null
+ * Nur Wirkung: diese Kisten und Raketen treffen nie die Fahrbahn und nie ein Auto. Mit zone (Redzone und Kisten auf der Straße: zone.js, dustline-zone.js)
+ * wirft das Flugzeug nur ab, was dort steht. Der Sturm bremst Nachzügler etwas (c.storm, physics.js), aber nur allein –
  * im Mehrspieler rechnet jeder Rechner sein eigenes Auto, da wäre das ungerecht. */
 import * as THREE from 'three';
+import { createZoneView } from './dustline-zone.js';
 const { sin, cos, min, max, abs, PI, sqrt, random, hypot } = Math, V = (x, y, z) => new THREE.Vector3(x, y, z), step = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /* Sturm: Front beginnt BACK Meter hinter dem Führenden, ab FROM Sekunden; Halbachsen des Staubkörpers */
 export const STORM = { from: 40, back: 330, len: 210, wide: 230, high: 95 };
 
-export function createShow({ T, scene, gnd, merge, mat, SUN }) {
+export function createShow({ T, scene, gnd, merge, mat, flat, SUN }) {
   const N = T.N, L = {}, paint = (g, hex) => { const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(hex), a = new Float32Array(q.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set([c.r, c.g, c.b], i); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; }, box = (c, w, h, d, x, y, z) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c), mesh = (l) => { const m = new THREE.Mesh(merge(l), mat); m.castShadow = true; m.visible = false; scene.add(m); return m; };
 
   /* ---------- Rauch, Staub und Feuer: ein Vorrat aus Punkten ---------- */
@@ -30,6 +32,7 @@ export function createShow({ T, scene, gnd, merge, mat, SUN }) {
   function site(s, lo, hi) { for (let n = 0; n < 12; n++) { const i = ((Math.round(s / T.ds) + Math.floor(random() * 20)) % N + N) % N, sd = random() < 0.5 ? -1 : 1, q = sd * (T.rail(i, sd) + lo + random() * (hi - lo)), x = T.X[i] - T.TZ[i] * q, z = T.Z[i] + T.TX[i] * q; T.locate(x, z, -1, L); if (Math.hypot(x - T.X[L.i], z - T.Z[L.i]) < T.rail(L.i, L.q < 0 ? -1 : 1) + lo * 0.8) continue; const y = gnd(x, z); if (abs(y - T.Y[i]) > 9 || abs(gnd(x + 3, z) - gnd(x - 3, z)) + abs(gnd(x, z + 3) - gnd(x, z - 3)) > 3.5) continue; return [x, y, z, i]; } return null; }
 
   const ev = [], say = (k, x, y, z) => { if (ev.length < 12) ev.push({ k, p: [x, y, z] }); };   // für den Ton (audio-show.js)
+  const over = createZoneView({ T, scene, merge, mat, flat, paint, box, crate, canopy, puff, say });
   let planeT = 24, plane = null, rocketT = 12, front = null, on = 0, last = 0, wind = 0; const storm = { c: V(0, 0, 0), t: V(0, 0, 1), k: 0, wind: 0 };
   function reset() { planeT = 22; rocketT = 11; plane = null; fly.visible = false; front = null; on = 0; ev.length = 0; for (const d of drops) { d.on = 0; d.box.visible = d.sail.visible = false; } for (const r of rockets) { r.on = 0; r.m.visible = false; } for (const p of puffs) p.t = p.life = 0; }
 
@@ -41,6 +44,10 @@ export function createShow({ T, scene, gnd, merge, mat, SUN }) {
         if (c.y <= c.g + 0.05) { c.on = 2; c.t = 0; say('land', c.x, c.g, c.z); c.y = c.g - 0.06; c.x = c.box.position.x; c.z = c.box.position.z; c.box.position.y = gnd(c.x, c.z) - 0.05; c.box.rotation.set(0.03, c.spin, -0.04); for (let n = 0; n < 12; n++) { const a = n / 12 * 2 * PI; puff(c.x + cos(a), c.y + 0.4, c.z + sin(a), cos(a) * 4.5, 1, sin(a) * 4.5, 1.6, 6, 1.8, DUST, 0.5); } } void h0; }
       else { const f = min(1, c.t / 2.4); c.sail.rotation.set(f * 1.5, c.spin, 0); c.sail.position.set(c.x, c.box.position.y + 0.3 * (1 - f), c.z); c.sail.scale.set(1, 1 - 0.55 * f, 1 - 0.3 * f); if (c.t < 38 && (c.p = (c.p || 0) - dt) < 0) { c.p = 0.22; puff(c.x, c.box.position.y + 1.6, c.z, wind * 0.6 + random() - 0.5, 3.4, random() - 0.5, 1.2, 9, 6.5, [0.62, 0.12, 0.07], 0.55); } if (c.t > 60) { c.on = 0; c.box.visible = c.sail.visible = false; } } }
     void spin;
+  }
+  // Mit Redzone und Kisten: Flugbahn aus dem Protokoll, damit alle dasselbe Flugzeug sehen
+  function carry(dt, zone, clock) {
+    const p = over.plane(zone, clock); fly.visible = !!p; plane = p && { dx: p[3], dz: p[4] }; if (!p) return; const d = p[5] * 62; fly.position.set(p[0] + p[3] * d, p[1] + max(0, abs(p[5]) - 6) * 3.5, p[2] + p[4] * d); fly.rotation.set(0, Math.atan2(p[3], p[4]), 0.03 * sin(clock * 0.9), 'YXZ'); for (const q of props) q.rotation.z += dt * 40;
   }
   function flares(dt, me) {
     if ((rocketT -= dt) < 0) { rocketT = 9 + random() * 14; const r = rockets.find((x) => !x.on), v = max(20, me.speed || 0), at = r && site(me.loc.s + v * 3.4 + 90, 26, 75); if (at) { const a = random() * 6.28, d = 90 + random() * 50; Object.assign(r, { on: 1, t: 0, big: random() < 0.45, b: at, a: [at[0] + cos(a) * d, at[1] + 150, at[2] + sin(a) * d], p: 0 }); r.m.visible = true; } }
@@ -59,7 +66,7 @@ export function createShow({ T, scene, gnd, merge, mat, SUN }) {
   }
   const show = function (dt, o) {
     const { cars, me } = o; if (!me || o.clock < last - 1 || !cars.length) reset(); last = me ? o.clock : 0; wind = 1.6 + sin(o.clock * 0.13);
-    let s = null; if (me && dt > 0) { if (o.clock > 0) { planes(dt, me); flares(dt, me); } s = dust(dt, cars, o); } if (!s) storm.k = 0;
+    let s = null; if (me && dt > 0) { if (o.clock > 0) { if (o.zone) carry(dt, o.zone, o.clock); else planes(dt, me); flares(dt, me); } s = dust(dt, cars, o); } if (!s) storm.k = 0; if (dt > 0 || !me) over.show(dt, me ? o.zone : null, o.clock, cars);
     if (busy > 0 && dt > 0) { busy -= dt; for (let k = 0; k < M; k++) { const p = puffs[k]; if (p.t >= p.life) { A[k * 4] = 0; C[k * 4 + 3] = 0; continue; } p.t += dt; const u = min(1, p.t / p.life), d = Math.exp(-dt * 1.1); p.vx *= d; p.vy *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; P.set([p.x, p.y, p.z], k * 3); A.set([p.s0 + (p.s1 - p.s0) * sqrt(u), p.r, p.glow, 0], k * 4); C.set([...p.col, p.a * min(1, p.t * 12) * (1 - u) ** 1.2], k * 4); } for (const n of ['position', 's', 'c']) pg.attributes[n].needsUpdate = true; } smoke.visible = busy > 0; void SUN;
     return s;
   };
