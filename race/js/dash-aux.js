@@ -14,17 +14,17 @@ function senses() {
     to('oil', w ? 0 : (0.3 + 0.42 * r) * (1 - hurt * 0.6), 0.25); to('water', 0.46 + g * r * 0.1 + hurt * 0.45, 14); to('boost', g * Math.min(1, r * 1.5) * 0.86, 0.35); to('air', (car.brake || 0) > 0.1 ? 0.6 : 0.88, (car.brake || 0) > 0.1 ? 5 : 7); to('fuel', 0.82, 9); return s;
   };
 }
-function face(x, d) { // Zifferblatt
+function face(x, d, ink = '#f0f0ec') { // Zifferblatt
   const c = C / 2; x.save(); x.translate(c, c); x.fillStyle = '#08090b'; x.beginPath(); x.arc(0, 0, c, 0, TAU); x.fill(); x.strokeStyle = '#33353a'; x.lineWidth = 3; x.beginPath(); x.arc(0, 0, c - 2, 0, TAU); x.stroke();
   if (d.red) { x.strokeStyle = '#d2241c'; x.lineWidth = 6; x.beginPath(); x.arc(0, 0, 55, ang(d.red[0]), ang(d.red[1])); x.stroke(); }
-  x.strokeStyle = '#f0f0ec'; for (let i = 0; i <= 8; i++) { const a = ang(i / 8), l = i % 4 ? 49 : 43; x.lineWidth = i % 4 ? 2 : 4; x.beginPath(); x.moveTo(Math.cos(a) * 58, Math.sin(a) * 58); x.lineTo(Math.cos(a) * l, Math.sin(a) * l); x.stroke(); }
-  x.fillStyle = '#f0f0ec'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 17px ' + F; d.marks.forEach((m, i) => { const a = ang(i / (d.marks.length - 1)); x.fillText(m, Math.cos(a) * 31, Math.sin(a) * 31 + (i === 1 && d.marks.length === 3 ? 2 : 0)); }); x.font = '700 16px ' + F; x.fillText(d.name, 0, 42); if (d.unit) { x.font = '600 11px ' + F; x.fillStyle = '#b9bbc0'; x.fillText(d.unit, 0, 55); } x.restore();
+  x.strokeStyle = ink; for (let i = 0; i <= 8; i++) { const a = ang(i / 8), l = i % 4 ? 49 : 43; x.lineWidth = i % 4 ? 2 : 4; x.beginPath(); x.moveTo(Math.cos(a) * 58, Math.sin(a) * 58); x.lineTo(Math.cos(a) * l, Math.sin(a) * l); x.stroke(); }
+  x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 17px ' + F; d.marks.forEach((m, i) => { const a = ang(i / (d.marks.length - 1)); x.fillText(m, Math.cos(a) * 31, Math.sin(a) * 31 + (i === 1 && d.marks.length === 3 ? 2 : 0)); }); x.font = '700 16px ' + F; x.fillText(d.name, 0, 42); if (d.unit) { x.font = '600 11px ' + F; x.fillStyle = '#b9bbc0'; x.fillText(d.unit, 0, 55); } x.restore();
 }
-export function auxDials(aux, spec, needle = '#ff7a1e') {
+export function auxDials(aux, spec, needle = '#ff7a1e', ink) {
   const list = aux.list.map((d) => ({ ...d })), group = frame(aux.at, aux.n); let cx = 0, cy = 0; for (const d of list) { d.s = d.k === 'gauge' ? 1 : 2; if (cx + d.s > 4) { cx = 0; cy++; } d.u = cx * C; d.v = cy * C; cx += d.s; }
   const W = 4 * C, H = (cy + 1) * C, cv = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }, c = cv(), bg = cv(), x = c.getContext('2d'), b = bg.getContext('2d'), tex = new THREE.CanvasTexture(c), sense = senses(); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   for (const d of list) {
-    if (d.k === 'gauge') { b.save(); b.translate(d.u, d.v); face(b, d); b.restore(); }
+    if (d.k === 'gauge') { b.save(); b.translate(d.u, d.v); face(b, d, ink); b.restore(); }
     const w = d.k === 'gauge' ? d.r * 2 : d.w, h = d.k === 'gauge' ? d.r * 2 : d.h, g = d.k === 'gauge' ? new THREE.CircleGeometry(d.r, 40) : new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, ph = d.k === 'gauge' ? C : Math.min(C, Math.round(2 * C * h / w)); d.ph = ph;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (d.u + uv.getX(i) * d.s * C) / W, 1 - (d.v + (1 - uv.getY(i)) * ph) / H);
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, color: d.k === 'gauge' ? 0xb8b8b8 : 0xffffff, fog: false })); m.position.set(d.x, d.y, d.z); group.add(m);

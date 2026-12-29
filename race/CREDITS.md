@@ -43,11 +43,19 @@
 - Caterpillar CT680 von geyges, Sketchfab, Free Standard: https://sketchfab.com/3d-models/caterpillar-ct680-67cba8df57094b34ab83d4c67680f926
 - URAL-4320 (soviet-army truck) von zhe_kan, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/ural-4320-soviet-army-truck-e3aadc206ef2413c90f350a3f4e8a5cd
 - DAF XF 95 (Zugmaschine) von Kabourek Roman (sketchfab.com/Krakatit), Sketchfab, CC BY: https://sketchfab.com/3d-models/1e61dfadf7114ad38076f1a6a871ccf1
+- Scania Truck+Interior (Scania R 440, Zugmaschine) von r34maxpro, Sketchfab, CC BY: https://sketchfab.com/3d-models/scania-truckinterior-61fb8e301ea34f92a0b7e8bfc38ed7b4
+- Volvo vnl (Zugmaschine; Bilder und Schriften des Originals entfernt) von yarifmx, Sketchfab, CC BY: https://sketchfab.com/3d-models/volvo-vnl-0dcb4cc22f954e8595586b469c692140
 - Nissan Fairlady Z S30 (240Z) 1978 von Lexyc16, Sketchfab, CC BY-NC: https://sketchfab.com/3d-models/nissan-fairlady-z-s30240z-1978-0d9286ebb8cc426e993e1d398b874a34
 - Ford Capri Group B von Tiaan.Pretorius, Sketchfab, CC BY: https://sketchfab.com/3d-models/ford-capri-group-b-a8821371a98a4ccbad0beee12fd4f3e9
+- Lancia Delta HF Integrale Evo 2 von Ddiaz Design, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/1994-lancia-delta-hf-integrale-evo-2-227eb681355d468d96726b419adaf519
+- Alfa Romeo GTV6 von OUTPISTON, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/1986-alfa-romeo-gtv-6-b34de8434a7d469d930da0d01bb78c8a
 - 1970 Pontiac Firebird Trans Am von everhard, Sketchfab, CC BY: https://sketchfab.com/3d-models/1970-pontiac-firebird-trans-am-192ee303d279425b974ccfe4eb3edfff
 - Dodge Charger 1969 von Ilya_1392, Sketchfab, CC BY: https://sketchfab.com/3d-models/dodge-charger-1969-5d0a26841d5145289b72b7198469d872
+- 1969 Chevrolet Camaro Z28 von OUTPISTON, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/1969-chevrolet-camaro-z28-7472e519cbf14310b62a72578fa78989 – verändert; rechter Spiegel, Bezüge und Instrumente ergänzt
+- 1971 Plymouth Hemi 'Cuda von Ddiaz Design (ddiaz-design), Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/1971-plymouth-hemi-cuda-81317d9265e04125bbe132d954c7aedc – verändert; Länge und Höhe ans Original angeglichen, rechter Spiegel, Bezüge und Instrumente ergänzt
 - BMW m3 Competition Tourning [g81] von Black Snow (BlackSnow02), Sketchfab, CC BY: https://sketchfab.com/3d-models/bmw-m3-competition-tourning-g81-e2a4d608b2034e639c7eb6a2ef8dbfa1
+- „2020 Porsche 718 Cayman GT4“ von Ddiaz Design, Sketchfab, CC BY-NC-SA (verändert: Oberflächen im Innenraum, Instrumente, Bildschirm): https://sketchfab.com/3d-models/2020-porsche-718-cayman-gt4-15b425f889c74b53922b7559677cdc06
+- „2023 Nissan Z“ von Ddiaz Design, Sketchfab, CC BY-NC-SA (verändert: Oberflächen im Innenraum, Instrumente, Bildschirme): https://sketchfab.com/3d-models/2023-nissan-z-f8959b9b44bb46908a506ac4218f4489
 - Nissan_skyline_r35_gtr_nismo._free von Jean Wally's™ (JeanWallace10), Sketchfab, CC BY: https://sketchfab.com/3d-models/nissan-skyline-r35-gtr-nismo-free-b2f9f4aa2c7b4cd9a71471641a2dcace
 - Koenigsegg One Pro (One:1) von Allay Design (Alister.Dsa), Sketchfab, CC BY: https://sketchfab.com/3d-models/koenigsegg-one-pro-26d50f742f3241f5a36081d93205c764
 - Lamborghini Revuelto von Anatolian Studios (AnatolianStudios), Sketchfab, CC BY: https://sketchfab.com/3d-models/lamborghini-revuelto-099b60042519463ead19ce054d479724

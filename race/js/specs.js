@@ -46,6 +46,20 @@ export const SPECS = {
     grip: 1.11, stab: 0.7, hood: [1.35, 0.6], man: [0.02, 0, 0.98], eye: [0.345, 1.0, -0.37], com: 0.38, front: 0.52, spring: [2.2, 2.3], damp: 0.64, roll: [11000, 8000], brake: 1900, bias: 0.6,
     drag: 0.56, aero: 0.8, travel: [0.04, 0.13], colors: ['#e9eaeb', '#1c4f9c', '#c4161c', '#e8b90c', '#1f6b3a', '#26282c']
   },
+  delta: { // Serie 215 PS bei 1340 kg; Renntrimm nach Gruppe A: 220 PS, 45 kg leichter ausgeräumt, Sportreifen
+    cls: 'classic', name: 'Lancia Delta HF Integrale Evo 2', year: 1993, engine: 't4', drive: 'All-wheel drive', power: 220, mass: 1295,
+    torque: 314, rpm: [950, 6900], curve: [[0, 0.42], [0.33, 0.78], [0.5, 1], [0.8, 0.95], [1, 0.76]], inertia: 0.17,
+    gears: [3.5, 2.176, 1.523, 1.156, 0.916], final: 3.11, shift: 0.18, up: 6600, down: 4000, split: [0.47, 0.53], lsd: 1.3,
+    grip: 1.13, stab: 0.7, hood: [1.4, 0.6], man: [0, 0.01, 0.98], eye: [0.32, 1.11, -0.09], com: 0.43, front: 0.56, spring: [2.1, 2.1], damp: 0.63, roll: [9500, 7500], brake: 2050, bias: 0.6,
+    drag: 0.43, aero: 0.45, travel: [0.05, 0.17], colors: ['#e2bd16', '#a90f17', '#eceae4', '#16294f', '#17402f', '#15171a']
+  },
+  gtv6: { // Vorbild Gruppe A mit dem Dreiliter der Homologationsserie: 225 statt 160 PS, 110 kg leichter, Sperre, eng gestuftes Getriebe an der Hinterachse
+    cls: 'classic', name: 'Alfa Romeo GTV6', year: 1986, engine: 'f6', drive: 'Rear-wheel drive', power: 225, mass: 1120,
+    torque: 262, rpm: [900, 7200], curve: [[0, 0.52], [0.35, 0.85], [0.62, 1], [0.84, 0.95], [1, 0.8]], inertia: 0.17,
+    gears: [2.88, 1.96, 1.42, 1.1, 0.88], final: 4.1, shift: 0.18, up: 6950, down: 4200, split: [0, 1], lsd: 1.4,
+    grip: 1.14, stab: 0.6, hood: [1.35, 0.5], man: [0.03, 0.02, 0.98], eye: [0.323, 1.05, -0.17], com: 0.41, front: 0.51, spring: [2.0, 2.1], damp: 0.62, roll: [9000, 6200], brake: 1850, bias: 0.6,
+    drag: 0.4, aero: 0.35, travel: [0.05, 0.16], colors: ['#9b0a0e', '#c9ccce', '#16305e', '#e8e4d8', '#1d4a37', '#141518']
+  },
   stang: { // Trans-Am-Aufbau: 395 statt 335 PS ab Werk, bessere Reifen, damit er in der Klasse mithält
     cls: 'muscle', name: "Ford Mustang Fastback '67", year: 1967, engine: 'v8m', drive: 'Rear-wheel drive', power: 395, mass: 1500,
     torque: 565, rpm: [750, 5900], curve: [[0, 0.72], [0.3, 0.95], [0.52, 1], [0.8, 0.9], [1, 0.7]], inertia: 0.26,
@@ -81,6 +95,20 @@ export const SPECS = {
     grip: 1.13, stab: 0.75, hood: [1.65, 0.64], man: [0.07, 0.02, 0.96], eye: [0.436, 1.17, -0.22], com: 0.43, front: 0.56, spring: [1.8, 1.9], damp: 0.6, roll: [14500, 8000], brake: 2600, bias: 0.6,
     drag: 0.52, aero: 0.3, travel: [0.05, 0.16], colors: ['#c85a14', '#22402a', '#7e1518', '#101215', '#1f4a8c', '#c9ccd0']
   },
+  camaro: { // 302er mit Trans-Am-Nockenwelle und zwei Vierfachvergasern: 385 PS (ab Werk 290 nach alter Norm), dreht am höchsten, hat dafür am wenigsten Drehmoment
+    cls: 'muscle', name: 'Chevrolet Camaro Z/28', year: 1969, engine: 'v8m', drive: 'Rear-wheel drive', power: 385, mass: 1500,
+    torque: 475, rpm: [900, 7200], curve: [[0, 0.62], [0.3, 0.86], [0.6, 1], [0.84, 0.96], [1, 0.78]], inertia: 0.24,
+    gears: [2.2, 1.64, 1.28, 1.0], final: 4.1, shift: 0.19, up: 6900, down: 4400, split: [0, 1], lsd: 1.45,
+    grip: 1.1, stab: 0.75, hood: [1.5, 0.6], man: [-0.03, 0.035, 0.97], eye: [0.345, 1.08, -0.2], com: 0.42, front: 0.55, spring: [1.9, 2.0], damp: 0.61, roll: [13500, 7500], brake: 2250, bias: 0.6,
+    drag: 0.48, aero: 0.35, travel: [0.05, 0.16], colors: ['#f04a06', '#1b4a9c', '#e9e7df', '#a3141a', '#1f4a33', '#c9ccd0']
+  },
+  cuda: { // 426 Hemi mit Shaker-Haube: ab Werk 425 PS nach alter Norm, wie beim Charger gemessen gut 430; leichter als der Charger, dafür kürzerer Radstand
+    cls: 'muscle', name: "Plymouth Hemi 'Cuda", year: 1971, engine: 'v8m', drive: 'Rear-wheel drive', power: 430, mass: 1690,
+    torque: 664, rpm: [750, 6200], curve: [[0, 0.7], [0.3, 0.93], [0.6, 1], [0.82, 0.92], [1, 0.74]], inertia: 0.3,
+    gears: [2.65, 1.93, 1.39, 1.0], final: 3.23, shift: 0.21, up: 5950, down: 3500, split: [0, 1], lsd: 1.4,
+    grip: 1.1, stab: 0.75, hood: [1.75, 0.5], man: [0.06, 0.02, 0.98], eye: [0.356, 1.095, -0.37], com: 0.42, front: 0.56, spring: [1.8, 1.9], damp: 0.6, roll: [14500, 8000], brake: 2550, bias: 0.6,
+    drag: 0.5, aero: 0.35, travel: [0.05, 0.16], colors: ['#64218c', '#f04a06', '#6fae1a', '#f0c21a', '#e9e7df', '#121417']
+  },
   e92: { // Stand des M3 CRT: 450 PS, 440 Nm, 1580 kg
     cls: 'sport', name: 'BMW M3 E92', year: 2008, engine: 'v8h', drive: 'Rear-wheel drive', power: 450, mass: 1580,
     torque: 440, rpm: [900, 8400], curve: [[0, 0.62], [0.3, 0.9], [0.47, 1], [0.8, 0.97], [1, 0.87]], inertia: 0.16,
@@ -115,6 +143,20 @@ export const SPECS = {
     gears: [4.06, 2.3, 1.6, 1.25, 1.0, 0.8], final: 3.7, shift: 0.09, up: 6900, down: 4000, split: [0.4, 0.6], lsd: 1.3,
     grip: 1.27, stab: 0.9, hood: [1.5, 0.6], man: [0, 0.01, 0.98], eye: [-0.372, 1.12, -0.22], com: 0.42, front: 0.54, spring: [2.5, 2.5], damp: 0.67, roll: [18000, 14000], brake: 3500, bias: 0.59,
     drag: 0.44, aero: 0.8, travel: [0.045, 0.14], colors: ['#e9eaea', '#a50e12', '#0d0f12', '#8b9096', '#c65a16', '#17408c']
+  },
+  gt4: { // Serie: 420 PS, 420 Nm, 1420 kg, Sechsgang von Hand
+    cls: 'sport', name: 'Porsche 718 Cayman GT4', year: 2020, engine: 'f6', drive: 'Rear-wheel drive', power: 420, mass: 1420,
+    torque: 420, rpm: [900, 8000], curve: [[0, 0.62], [0.35, 0.9], [0.65, 1], [0.86, 0.99], [1, 0.88]], inertia: 0.16,
+    gears: [3.31, 1.95, 1.41, 1.13, 0.95, 0.81], final: 3.89, shift: 0.1, up: 7800, down: 4800, split: [0, 1], lsd: 1.35,
+    grip: 1.28, stab: 0.9, mid: true, hood: [1.5, 0.56], man: [-0.02, 0.01, 0.97], eye: [0.335, 1.0, -0.2], com: 0.37, front: 0.44, spring: [2.5, 2.6], damp: 0.67, roll: [15000, 13500], brake: 3100, bias: 0.56,
+    drag: 0.44, aero: 1.0, travel: [0.04, 0.13], colors: ['#f2c200', '#1583c9', '#e9eaeb', '#b5121b', '#0f1013', '#1f7a4d']
+  },
+  nissanz: { // Serie: 405 PS, 475 Nm, 1600 kg; hier etwas über dem Z Nismo (426 PS, 520 Nm), leichte Räder und Sitze, 1540 kg
+    cls: 'sport', name: 'Nissan Z', year: 2023, engine: 'v6t', drive: 'Rear-wheel drive', power: 439, mass: 1540,
+    torque: 536, rpm: [850, 7000], curve: [[0, 0.5], [0.23, 0.85], [0.36, 1], [0.78, 0.99], [0.92, 0.88], [1, 0.74]], inertia: 0.18,
+    gears: [3.79, 2.32, 1.62, 1.27, 1.0, 0.79], final: 3.69, shift: 0.1, up: 6800, down: 4000, split: [0, 1], lsd: 1.35,
+    grip: 1.295, stab: 0.9, hood: [1.4, 0.6], man: [-0.02, 0, 0.98], eye: [0.366, 1.085, -0.3], com: 0.41, front: 0.54, spring: [2.4, 2.5], damp: 0.66, roll: [15500, 12000], brake: 3150, bias: 0.59,
+    drag: 0.44, aero: 0.8, travel: [0.045, 0.14], colors: ['#1c4fb4', '#e3bd14', '#a8141c', '#e9eaeb', '#6d7278', '#0e0f12']
   },
   fhr: { // leichtester und wendigster Truck; Luftmengenbegrenzer (1000 PS) und harte Reifen gleichen das aus
     cls: 'truck', name: 'Volvo FH Racing Truck', year: 2014, engine: 'd6', drive: 'Rear-wheel drive', power: 1000, mass: 5500,
@@ -382,6 +424,20 @@ export const SPECS = {
     gears: [4.6, 3.2, 2.28, 1.7, 1.28, 1.0], final: 2.72, shift: 0.2, up: 2180, down: 1220, split: [0, 1], lsd: 1.35,
     grip: 0.985, stab: 1, man: [0, 0, 0.98], eye: [0.802, 2.65, 2.59], com: 0.9, front: 0.5, spring: [1.7, 1.8], damp: 0.7, roll: [5000, 4500], brake: 13000, bias: 0.55,
     drag: 4.7, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 130, clutch: 340, hand: 24000, yaw: 3.6, dual: 0.17, upright: 1.1, hull: [[-3.8, 3.65, 0.5, 1.35, 0.84], [1.42, 3.6, 1.2, 3.5, 0.8]], colors: ['#a3201c', '#ffffff', '#1f58c8', '#f2b705', '#1d6b45', '#26282c']
+  },
+  scania: { // Sattelzugmaschine 4x2 mit Topline-Haus; 12,7-l-Sechszylinder auf Renn-Truck-Leistung gebracht (Serie 440 PS, 2300 Nm), 7,3 t leer, Zwölfgang auf sechs Stufen
+    cls: 'truck', name: 'Scania R 440 Topline (race-tuned)', year: 2010, engine: 'd6', drive: 'Rear-wheel drive', power: 1215, mass: 7300,
+    torque: 6150, rpm: [600, 2450], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 4,
+    gears: [4.4, 3.1, 2.24, 1.68, 1.28, 1.0], final: 2.7, shift: 0.2, up: 2220, down: 1250, split: [0, 1], lsd: 1.35,
+    grip: 1.0, stab: 1, man: [0.12, -0.06, 0.98], eye: [0.5885, 2.64, 2.1], com: 0.86, front: 0.56, spring: [1.65, 1.75], damp: 0.7, roll: [4000, 3500], brake: 12200, bias: 0.6,
+    drag: 4.7, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 110, clutch: 310, hand: 21000, yaw: 3, dual: 0.17, upright: 1.1, hull: [[-2.74, 3.3, 0.5, 1.2, 0.84], [0.67, 3.15, 1.2, 3.6, 0.8]], colors: ['#b3161b', '#ffffff', '#12387a', '#f0a20c', '#14594a', '#1d1f23']
+  },
+  vnl: { // Sattelzugmaschine 6x4 mit langem Schlafhaus; 12,8-l-Sechszylinder auf Renn-Truck-Leistung gebracht (Serie 455–500 PS), 8,4 t leer, Zwölfgang auf sechs Stufen
+    cls: 'truck', name: 'Volvo VNL 860 (race-tuned)', year: 2024, engine: 'd6', drive: '6x4, tandem rear axle', power: 1290, mass: 8400,
+    torque: 7000, rpm: [600, 2400], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 4.4,
+    gears: [4.6, 3.2, 2.28, 1.7, 1.28, 1.0], final: 2.72, shift: 0.2, up: 2180, down: 1220, split: [0, 1], lsd: 1.35,
+    grip: 0.98, stab: 1, man: [0, 0, 0.98], pedal: [1.45, 2.36], eye: [0.6235, 2.47, 1.6], com: 0.9, front: 0.48, spring: [1.5, 1.6], damp: 0.7, roll: [6000, 4500], brake: 13500, bias: 0.54,
+    drag: 4.6, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 130, clutch: 340, hand: 26000, yaw: 4, dual: 0.17, upright: 1.1, hull: [[-4.4, 4.15, 0.5, 1.25, 0.86], [-1.1, 2.7, 1.2, 3.7, 0.8]], colors: ['#12508f', '#ffffff', '#a3151c', '#1d1f23', '#c9781a', '#0f5a4a']
   },
   zima: { // PUBG Zima = Lada Niva; race-tuned: 1,7-l mit Doppelvergaser und Nockenwelle, 205 statt 80 PS, grobe Stollenreifen, 40 mm tiefer gefedert
     cls: 'pubg', wear: 0.8, matt: 1, name: 'PUBG Zima', year: 1977, engine: 'i4', drive: 'All-wheel drive', power: 205, mass: 1180,

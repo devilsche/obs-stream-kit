@@ -1,0 +1,42 @@
+/* Race – Armaturen der Scania R-Serie: Uhrenkasten, Bildschirm, Radio, Fahrtenschreiber, Heizung, Düsen, Schalter, Türverkleidung, Plakette am Lenkrad.
+ * Im Modell sind das nur grobe Bildpunkte auf der geknickten Tafel.
+ *   scania(rim) → { body, steer } wie in fitout.js; die Anzeigen selbst liegen in DIALS (dash.js) */
+import * as THREE from 'three';
+import { mat, slab, skin } from './fitout.js';
+import { frame } from './dash-aux.js';
+import { put, stuff, ring, rocker, label, text } from './fitout-truck.js';
+export function scania() {
+  const body = new THREE.Group(), steer = new THREE.Group(), M = stuff(), dark = skin('plastic', 0x1d1e21), beige = skin('grain', 0x8a7b66), wood = skin('wood', 0x4a2a17, 0.3), glass = mat({ color: 0x07090c, roughness: 0.12 });
+  const knob = (to, x, y, z, r = 0.014) => { put(to, new THREE.CylinderGeometry(r, r * 1.16, 0.013, 32), M.satin, x, y, z + 0.0065, Math.PI / 2); put(to, new THREE.TorusGeometry(r * 1.12, 0.0011, 8, 36), M.chrome, x, y, z + 0.001); put(to, slab(0.0022, r * 0.75, 0.0016, 0.0008, 0.0003), M.chrome, x, y + r * 0.45, z + 0.0135); };
+  const slat = (to, x, y, z, w, h, n = 4) => { put(to, slab(w, h, 0.012, 0.008, 0.002), M.satin, x, y, z); put(to, slab(w - 0.012, h - 0.012, 0.004, 0.005, 0.001), M.black, x, y, z + 0.0055); for (let i = 0; i < n; i++) { const o = put(to, slab(w - 0.014, 0.0035, 0.009, 0.0012, 0.0006), M.satin, x, y + (i - (n - 1) / 2) * (h - 0.014) / n, z + 0.0085); o.rotation.x = 0.45; } put(to, slab(0.005, 0.014, 0.008, 0.002, 0.0008), M.steel, x, y, z + 0.0155); };
+  /* Uhrenkasten vor der Tafel, oben eine Blende gegen die Sonne */
+  const D = frame([0.6, 2.208, 2.811], [0, 0.27, -0.963]); body.add(D); put(D, slab(0.336, 0.14, 0.046, 0.03, 0.005), dark, 0, 0, -0.0235); put(D, slab(0.322, 0.126, 0.004, 0.026, 0.0012), M.black, 0, 0, 0); put(D, slab(0.338, 0.012, 0.06, 0.005, 0.004), dark, 0, 0.0745, -0.011);
+  for (const x of [-0.104, 0.104]) ring(D, M, x, 0, 0.004, 0.0505, 0.006, true); for (const x of [-0.035, 0, 0.035]) ring(D, M, x, -0.0375, 0.0035, 0.0155, 0.005);
+  /* links außen Düse, darunter Lichtschalter; unter den Uhren eine Schalterreihe */
+  const A = frame([0.915, 2.19, 2.8115], [-0.22, 0.22, -0.95]); body.add(A); slat(A, 0, 0.005, 0.004, 0.092, 0.066); knob(A, 0.018, -0.052, 0.003, 0.016); rocker(A, M, -0.022, -0.054, 0.001, 0.022, 0.034, 0x3ddc6a);
+  const S = frame([0.66, 2.045, 2.7985], [0, 0.27, -0.963]); body.add(S); put(S, slab(0.32, 0.052, 0.006, 0.01, 0.002), dark, 0, 0, 0.001); for (let i = 0; i < 10; i++) rocker(S, M, -0.1395 + i * 0.031, 0, 0.003, 0.025, 0.04, [0xff9a2a, 0, 0, 0x3ddc6a, 0, 0, 0xff9a2a, 0, 0xff3b28, 0][i]);
+  /* Knick zur Mitte: Bildschirm, darunter Tasten */
+  const N = frame([0.268, 2.18, 2.7455], [0.43, 0.225, -0.875]); body.add(N); put(N, slab(0.196, 0.122, 0.012, 0.012, 0.003), M.satin, 0, 0.004, 0.001); put(N, slab(0.184, 0.11, 0.004, 0.008, 0.001), glass, 0, 0.004, 0.0065);
+  label(N, 0.168, 0.096, (x, w, h) => { x.fillStyle = '#0e1a26'; x.fillRect(0, 0, w, h); x.fillStyle = '#17324a'; x.fillRect(0, 0, w * 0.68, h); x.lineCap = x.lineJoin = 'round'; const way = (P, c, l) => { x.strokeStyle = c; x.lineWidth = l; x.beginPath(); P.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](a * w, b * h)); x.stroke(); };
+    way([[0, 0.3], [0.25, 0.34], [0.68, 0.18]], '#3d617f', 16); way([[0.5, 0], [0.42, 0.5], [0.55, 1]], '#3d617f', 16); way([[0, 0.8], [0.3, 0.66], [0.68, 0.74]], '#3d617f', 12); way([[0.2, 1], [0.27, 0.68], [0.36, 0.62], [0.44, 0.36], [0.47, 0.12]], '#4aa8ff', 22);
+    x.fillStyle = '#ffffff'; x.beginPath(); x.moveTo(w * 0.27, h * 0.6); x.lineTo(w * 0.3, h * 0.72); x.lineTo(w * 0.24, h * 0.72); x.fill(); text(x, '300 m', w * 0.12, h * 0.12, 46, '#ffffff', 800); text(x, '14:32', w * 0.84, h * 0.14, 62, '#ffffff', 700); text(x, 'PIT LANE', w * 0.84, h * 0.33, 34, '#9fc4e4'); text(x, 'FM 101.2', w * 0.84, h * 0.56, 40, '#ffd27a'); text(x, '21 °C', w * 0.84, h * 0.8, 46, '#ffffff'); }, 0, 0.004, 0.009, 1024, { transparent: false, roughness: 0.25, emissive: 0x9aa7b5, emissiveIntensity: 0.12 });
+  for (let i = 0; i < 6; i++) rocker(N, M, -0.0775 + i * 0.031, -0.078, 0.002, 0.026, 0.026, i === 2 ? 0xff9a2a : 0);
+  put(N, slab(0.196, 0.05, 0.006, 0.008, 0.002), dark, 0, -0.127, 0.001); for (const i of [-1, 0, 1]) knob(N, i * 0.06, -0.129, 0.004, 0.0165); label(N, 0.188, 0.046, (x, w, h) => { const k = w / 0.188; for (const i of [-1, 0, 1]) for (let j = 0; j <= 8; j++) { const a = (150 + 30 * j) * Math.PI / 180, X = w / 2 + i * 0.06 * k, Y = h / 2 + 0.002 * k; x.strokeStyle = i ? '#dfe1e4' : j < 4 ? '#4aa3ff' : '#ff5a3a'; x.lineWidth = 6; x.beginPath(); x.moveTo(X + Math.cos(a) * 0.0205 * k, Y + Math.sin(a) * 0.0205 * k); x.lineTo(X + Math.cos(a) * 0.0225 * k, Y + Math.sin(a) * 0.0225 * k); x.stroke(); } }, 0, -0.127, 0.0052);
+  /* rechts daneben: Düse, Radio, Fahrtenschreiber, Schalter, Fach mit Holzleiste */
+  const E = frame([0.05, 2.14, 2.6135], [0.53, 0.23, -0.82]); body.add(E); put(E, slab(0.272, 0.3, 0.008, 0.016, 0.003), dark, 0, -0.012, 0.0015);
+  slat(E, -0.062, 0.1, 0.006, 0.112, 0.05); slat(E, 0.062, 0.1, 0.006, 0.112, 0.05);
+  const unit = (y, h, paint) => { put(E, slab(0.196, h, 0.009, 0.004, 0.0015), M.black, 0, y, 0.007); label(E, 0.19, h - 0.005, paint, 0, y, 0.0118, 1024, { transparent: false, roughness: 0.4 }); };
+  unit(0.04, 0.054, (x, w, h) => { x.fillStyle = '#0d0e10'; x.fillRect(0, 0, w, h); x.fillStyle = '#10222e'; x.fillRect(220, 36, 580, 116); text(x, 'DAB  RACE RADIO', 510, 96, 54, '#8fd0ff', 600); for (let i = 0; i < 6; i++) { x.fillStyle = '#232529'; x.beginPath(); x.roundRect(222 + i * 97, 176, 88, 62, 8); x.fill(); text(x, String(i + 1), 266 + i * 97, 208, 34, '#d6d8dc'); } }); for (const k of [-1, 1]) knob(E, k * 0.077, 0.042, 0.0115, 0.0105);
+  unit(-0.016, 0.046, (x, w, h) => { x.fillStyle = '#101113'; x.fillRect(0, 0, w, h); x.fillStyle = '#16211b'; x.fillRect(60, 30, 380, 90); text(x, '14:32   DRIVER 1', 250, 77, 42, '#a9f0bd', 600); x.fillStyle = '#050506'; x.fillRect(480, 112, 480, 16); x.fillStyle = '#2a2c31'; x.fillRect(480, 54, 480, 34); ['1', '2', 'OK', '<', '>'].forEach((t, i) => { x.fillStyle = '#25272b'; x.beginPath(); x.roundRect(60 + i * 80, 146, 70, 54, 8); x.fill(); text(x, t, 95 + i * 80, 174, 30, '#d6d8dc'); }); });
+  for (let i = 0; i < 8; i++) rocker(E, M, -0.1015 + i * 0.029, -0.063, 0.0045, 0.024, 0.034, [0, 0xff9a2a, 0, 0, 0x3ddc6a, 0, 0, 0xff3b28][i]);
+  put(E, slab(0.21, 0.046, 0.008, 0.008, 0.002), M.black, 0, -0.112, 0.006); put(E, slab(0.21, 0.012, 0.014, 0.005, 0.002), wood, 0, -0.092, 0.01); put(E, slab(0.05, 0.007, 0.012, 0.003, 0.0015), M.chrome, 0, -0.12, 0.013);
+  /* Beifahrerseite: Holzleiste und Griff des Fachs */
+  const P = frame([-0.6, 2.095, 2.803], [0, 0, -1]); body.add(P); put(P, slab(0.72, 0.016, 0.014, 0.006, 0.003), wood, 0, -0.012, 0.004); put(P, slab(0.11, 0.014, 0.02, 0.005, 0.003), M.satin, 0, 0.018, -0.002);
+  /* Türen: Griffmulde, Öffner, Fensterheber, Lautsprecher */
+  for (const s of [1, -1]) { const T = frame([s * 0.944, 1.985, 2.34], [-s, 0.1, 0]); body.add(T); put(T, slab(0.6, 0.13, 0.026, 0.045, 0.006), beige, 0, 0.022, -0.003); put(T, slab(0.56, 0.036, 0.062, 0.016, 0.012), dark, 0, -0.062, 0.026); put(T, slab(0.13, 0.036, 0.008, 0.012, 0.003), M.black, s * -0.19, 0.045, 0.01); put(T, slab(0.09, 0.013, 0.014, 0.006, 0.004), M.chrome, s * -0.19, 0.045, 0.016);
+    const F = new THREE.Group(); F.position.set(s * -0.15, -0.043, 0.032); F.rotation.x = -1.2; T.add(F); put(F, slab(0.11, 0.04, 0.004, 0.006, 0.001), M.black); for (const k of [-1, 0, 1]) rocker(F, M, k * 0.03, 0, 0.001, 0.024, 0.032, k ? 0 : 0x3ddc6a);
+    const L = frame([s * 0.943, 1.83, 2.6], [-s, 0.1, 0]); body.add(L); put(L, new THREE.CylinderGeometry(0.062, 0.062, 0.006, 48), M.black, 0, 0, 0.003, Math.PI / 2); put(L, new THREE.TorusGeometry(0.062, 0.0035, 10, 56), M.satin, 0, 0, 0.006); for (const r of [0.018, 0.031, 0.044]) put(L, new THREE.TorusGeometry(r, 0.0018, 6, 40), M.satin, 0, 0, 0.0065); }
+  /* Lenkrad: Plakette und beleuchtete Tasten (Ursprung in der Nabe) */
+  const W = frame([0, 0, 0], [0, 0.69, -0.72]); steer.add(W); put(W, new THREE.TorusGeometry(0.0215, 0.0022, 12, 48), M.chrome, 0, 0.004, 0.0115); label(W, 0.036, 0.036, (x, w, h) => { x.fillStyle = '#12316e'; x.beginPath(); x.arc(w / 2, h / 2, w / 2, 0, 7); x.fill(); text(x, 'R', w / 2, h * 0.54, w * 0.72, '#dfe4ea', 800); }, 0, 0.004, 0.0118, 256);
+  return { body, steer };
+}

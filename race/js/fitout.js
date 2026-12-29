@@ -12,6 +12,8 @@ import { fhr, ural } from './fitout-truck.js';
 import { naftal } from './fitout-naftal.js';
 import { civic, e36 } from './fitout-civic.js';
 import { xf95 } from './fitout-xf95.js';
+import { scania } from './fitout-scania.js';
+import { vnl } from './fitout-vnl.js';
 import { idbuzz } from './fitout-idbuzz.js';
 import { daily } from './fitout-daily.js';
 import { sprinter } from './fitout-sprinter.js';
@@ -24,6 +26,8 @@ import { dacia } from './fitout-dacia.js';
 import { uaz } from './fitout-uaz.js';
 import { brdm } from './fitout-brdm.js';
 import { ponyc } from './fitout-ponyc.js';
+import { gt4 } from './fitout-gt4.js';
+import { nissanz } from './fitout-nissanz.js';
 const TAU = Math.PI * 2, CACHE = {}, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const mat = (o) => shade(new THREE.MeshStandardMaterial(o)), skin = (s, c, r) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: r ?? KIND[s][3], metalness: 0 }); m.userData.cabin = { s }; cabin(m, true); return shade(m); };
 const pic = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -68,4 +72,4 @@ function mustang(rim) {
   return { body, steer };
 }
 export { mat, skin, pic, slab, gauge, brushed };
-export function fit(kind, rim) { const make = kind === 'stang' ? mustang : kind === 'vette' ? vette : kind === 'e92' ? e92 : { g81, revuelto, fhr, ural, naftal, xf95, idbuzz, daily, sprinter, capri, civic, e36, t2, t3, mirado, dacia, uaz, brdm, blanc, picobus, ponyc }[kind] || SCREENS[kind]; if (!make) return null; const f = (CACHE[kind] ||= make(rim())); return { body: f.body.clone(), steer: f.steer.clone() }; }
+export function fit(kind, rim) { const make = kind === 'stang' ? mustang : kind === 'vette' ? vette : kind === 'e92' ? e92 : { g81, revuelto, fhr, ural, naftal, xf95, scania, vnl, idbuzz, daily, sprinter, capri, civic, e36, t2, t3, mirado, dacia, uaz, brdm, blanc, picobus, ponyc, gt4, nissanz }[kind] || SCREENS[kind]; if (!make) return null; const f = (CACHE[kind] ||= make(rim())); return { body: f.body.clone(), steer: f.steer.clone() }; }
