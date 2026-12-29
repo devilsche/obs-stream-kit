@@ -71,8 +71,8 @@ def test_start_close_link_and_offline(monkeypatch):
     assert chat.run("link", 1, url, host=False)["say"] == "No race room is open. Wait for the host to open one."
     assert chat.run("close", 1, url, host=True)["say"] == "No race room is open."
     assert chat.parse("open pubg 3 dustline")[2] is None      # der Vorschlag muss selbst gültig sein
-    fake(monkeypatch, {"ok": True, "room": room()}, start={"ok": False, "msg": "nobody on the grid", "room": room()})
-    assert chat.run("start", 1, url)["say"] == "Nobody is on the grid yet. Type !gp join to take part."
+    fake(monkeypatch, {"ok": True, "room": room()}, start={"ok": False, "msg": "nobody to run the race", "room": room()})
+    assert chat.run("start", 1, url)["say"].startswith("Nobody can run the race yet.")
     assert chat.run("close", 1, url)["say"] == "The race room is closed."
     fake(monkeypatch, {"ok": False, "error": "race service offline"})
     assert chat.run("link", 1, url)["offline"]

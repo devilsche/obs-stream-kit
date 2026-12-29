@@ -94,9 +94,9 @@ function enter(d) {
 }
 
 /* ---------- Anzeigen ---------- */
-// Start erst mit genug Zuschauern, dann von selbst, wenn niemand mehr dazukommt (race_srv/room.py auto_at)
+// Mit genug Zuschauern startet es von selbst, wenn niemand mehr dazukommt (race_srv/room.py auto_at)
 function waiting(busy) {
-  const v = room.viewers || 0, need = room.need || 0, left = room.auto_at && net ? Math.ceil(room.auto_at - net.now()) : null, late = !busy && need ? (v < need ? `Waiting for viewers, ${v} of ${need} are here` : left > 0 ? `Starts in ${left} s if nobody else joins` : left === null ? `${v} viewers are here` : 'Starting soon') : ''; put('lbWait', late); $('lbWait').hidden = !late;
+  const v = room.viewers || 0, need = room.need || 0, left = room.auto_at && net ? Math.ceil(room.auto_at - net.now()) : null, late = !busy && need ? (v < need ? need === 1 ? 'Waiting for a viewer to join' : `Waiting for viewers, ${v} of ${need} are here` : left > 0 ? `Starts in ${left} s if nobody else joins` : left === null ? `${v} ${v === 1 ? 'viewer is' : 'viewers are'} here` : 'Starting soon') : ''; put('lbWait', late); $('lbWait').hidden = !late;
 }
 function drawLobby() {
   const s = room.settings, busy = !['lobby', 'done'].includes(room.phase), on = room.list.filter((m) => m.playing); put('lbTitle', busy ? 'Race is about to start' : 'Race room open'); put('lbRace', `${TRACKS[s.track]?.name || T.name}, ${CLASS[s.cls] || s.cls}, ${laps(s.laps)}`); put('lbUrl', url.replace(/^https?:\/\//, '').replace(/\/$/, ''));

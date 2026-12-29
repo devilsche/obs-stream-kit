@@ -210,9 +210,6 @@ def run(cmd, tenant, url_of, host=None, **o):
         return {"ok": bool(r.get("ok")), "say": "The race room is closed." if r.get("ok") else "The room could not be closed."}
     r = auth.call("start", tenant=tenant)
     why = r.get("msg") or r.get("error") or ""
-    if why.startswith("waiting for viewers"):
-        now = r.get("room") or room
-        return out(False, "Not enough viewers yet, %d of %d. Type !gp join to take part." % (now["viewers"], now["need"]), now)
     say = "Drivers, take your seats. The race starts in a few seconds." if r.get("ok") else \
-        {"nobody on the grid": "Nobody is on the grid yet. Type !gp join to take part.", "nobody to run the race": "Nobody can run the race yet. Show the \"Race live\" source in OBS or open the room in a browser: " + url_of(room["code"]), "race already running": "The race is already running.", "drivers are loading the track": "The drivers are still loading the new track. Try again in a few seconds."}.get(why, "The race could not be started.")
+        {"nobody to run the race": "Nobody can run the race yet. Show the \"Race live\" source in OBS or open the room in a browser: " + url_of(room["code"]), "race already running": "The race is already running.", "drivers are loading the track": "The drivers are still loading the new track. Try again in a few seconds."}.get(why, "The race could not be started.")
     return out(bool(r.get("ok")), say, r.get("room") or room)

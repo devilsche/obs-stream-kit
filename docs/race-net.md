@@ -45,7 +45,7 @@ braucht `/race/`: `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-
 | Chat | Wer | Wirkung |
 |---|---|---|
 | `!gp open <class> [laps] [track]` | Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, ändern sich nur Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast`, `dustline` (nur PUBG-Klasse; ohne Klassenangabe wird sie passend gesetzt) |
-| `!gp start` | Mods, Kanal | Rennen starten, ohne auf „Ready“ zu warten. Geht erst ab 3 Zuschauern mit Platz (der Streamer zählt nicht mit); kommt dann 60 s niemand dazu, startet es von selbst (`MIN_VIEWERS`, `AUTO_START` in `race_srv/room.py`, Umgebungsvariable `RACE_MIN_VIEWERS`, 0 = ohne Mindestzahl) |
+| `!gp start` | Mods, Kanal | Rennen starten, ohne auf „Ready“ zu warten. Geht immer, auch allein; ist niemand gemeldet, fährt die KI unter sich. Es muss nur ein Rechner da sein, der das Rennen rechnet (offener Raum im Browser oder die OBS-Quelle „Race live“). Von selbst startet es ab einem Zuschauer mit Platz (der Streamer zählt nicht mit), wenn 60 s niemand dazukommt (`MIN_VIEWERS`, `AUTO_START` in `race_srv/room.py`, Umgebungsvariable `RACE_MIN_VIEWERS`, 0 = ohne Mindestzahl) |
 | `!gp close` | Mods, Kanal | Raum schließen, auch mitten im Rennen |
 | `!gp link` oder `!gp` | alle | Link des offenen Raums; ist keiner offen, bekommen Mods den Befehl zum Öffnen genannt |
 | `!gp join` | alle | Platz in der Startaufstellung; die KI fährt unter dem eigenen Namen (Auto aus der Garage, sonst Leihauto) |

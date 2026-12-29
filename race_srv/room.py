@@ -44,7 +44,7 @@ LAPS_MIN, LAPS_MAX = 1, 20
 LOAD_MAX = 40.0          # so lange wird auf langsame Rechner gewartet
 LOAD_END = 120.0         # hat bis dahin niemand fertig geladen, geht es zurück in die Lobby
 COUNTDOWN = 5.0
-MIN_VIEWERS = int(os.environ.get("RACE_MIN_VIEWERS", "3"))      # so viele Zuschauer (ohne den Streamer) braucht ein Rennen
+MIN_VIEWERS = int(os.environ.get("RACE_MIN_VIEWERS", "1"))      # ab so vielen Zuschauern (ohne den Streamer) startet ein Rennen von selbst
 AUTO_START = 60.0        # sind genug da und kommt so lange niemand dazu, startet es von selbst
 TAKEOVER_GAP = 3.0       # so lange ohne Meldung → KI übernimmt
 FINISH_WINDOW = 60.0     # so lange dürfen die anderen nach dem Sieger noch ins Ziel
@@ -398,10 +398,7 @@ class Room:
         if self.phase not in ("lobby", "done"):
             return False, "race already running"
         ms = sorted((m for m in self.members.values() if m.playing and (m.online or m.chat)), key=lambda m: m.joined)
-        if not ms:
-            return False, "nobody on the grid"
-        if self.viewers() < MIN_VIEWERS:
-            return False, "waiting for viewers, %d of %d are here" % (self.viewers(), MIN_VIEWERS)
+        # Wer ausdrücklich startet, bekommt sein Rennen, auch allein oder nur mit KI; die Mindestzahl gilt nur für den Start von selbst (auto_at)
         if not any(m.online for m in ms) and not any(m.host and m.online for m in self.members.values()) and not self.helpers:
             return False, "nobody to run the race"      # alle nur im Chat: es fehlt ein Rechner, der die Autos fährt
         wait = [m.name for m in ms if m.online and not m.ready and not m.host] + [m.name for m in self.members.values() if m.hold > now and m.playing and not m.online]
@@ -419,7 +416,7 @@ class Room:
         pool = self.data.of_class(self.cls)
         names = self.rng.sample(NAMES, len(NAMES))
         k = 0
-        while len(self.cars) < min(self.fill, MAX_CARS):
+        while len(self.cars) < min(self.fill if ms else max(self.fill, 4), MAX_CARS):
             s, car = len(self.cars), pool[k % len(pool)]
             color = self._paint(car)
             self.cars[s] = Car(s, "ai-%d" % k, None, car, color, names[k], round(max(0.0, self.level - 0.05 * k), 2))
