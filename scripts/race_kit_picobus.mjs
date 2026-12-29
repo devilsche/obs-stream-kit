@@ -5,6 +5,7 @@
 import * as THREE from '../race/vendor/three.module.js';
 import * as B from './race_bus_parts.mjs';
 import { occluder, cast } from './race_ao.mjs';
+import { split } from './race_kit_split.mjs';
 const { Kit, V, TAU, box, cyl, torus, tube, raw, lerp, clamp, crease, mirror, wells } = B;
 const M4 = () => new THREE.Matrix4(), aim = (at, n) => M4().compose(V(...at), new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(...n).normalize()), V(1, 1, 1)), put = (K, m, g, M, x = 0, y = 0, z = 0, r = [0, 0, 0], role) => K.add(m, g, [0, 0, 0], M.clone().multiply(M4().makeTranslation(x, y, z)).multiply(M4().makeRotationFromEuler(new THREE.Euler(...r))), role);
 const MATS = {
@@ -72,7 +73,8 @@ function pico(K, env) {
   cut(K, 'lining', (p, s, h) => Math.min(-Math.max(gS(p, s, h), gF(p, s, h), gB(p, s, h)), p.y - 0.5, arch(p, s) - 0.02), { g: 0.06, flip: true, hi: 2 }); cut(K, 'sky', () => 1, { g: 0.06, flip: true, lo: 2 });
   const shell = occluder(['hull|paint', 'grey|part'].map((k) => { const P0 = [], I0 = []; for (const g of K.parts.get(k)) { const o = P0.length / 3; P0.push(...g.attributes.position.array); for (const i of g.index.array) I0.push(i + o); } return { P: Float32Array.from(P0), I: Uint32Array.from(I0), o: [0, 0, 0] }; }));
   wells(K, env, shell, 0.6, 0.86, 0.5); K.add('under', box(1.2, 0.03, 4.0, 0.012, [6, 4, 8]), [0, 0.315, 0]); K.add('under', box(1.9, 0.03, 1.98, 0.012, [6, 4, 8]), [0, 0.318, 0]); for (const z of [2.0, -2.0]) K.add('under', box(1.36, 0.24, 0.02, 0.008, [4, 4, 4]), [0, 0.44, z * 0.985]);
-  K.add('deck', box(1.76, 0.03, 0.86, 0.014, [24, 4, 24], (v) => { const q = clamp(v.z + 1.545 - 1.7, 0, 0.275), m = 0.6 + Math.sqrt(0.28 ** 2 - q * q); v.x *= Math.min(1, m / 0.88); }), [0, 1.165, 1.545], [0.02, 0, 0]);
+  split(K, env, (g) => /Material_Atlas/.test(g.name), ({ lo, hi }) => (Math.min(Math.abs(lo[0]), Math.abs(hi[0])) > 0.74 && lo[1] > 0.34 && hi[1] < 0.49 && lo[2] > -0.17 && hi[2] < 0.09 ? false : null));   // Teile zwischen Boden und Unterboden, von nirgends zu sehen
+  K.add('deck', box(1.86, 0.03, 0.9, 0.014, [24, 4, 24], (v) => { const q = clamp(v.z + 1.565 - 1.7, 0, 0.315), m = 0.61 + Math.sqrt(0.32 ** 2 - q * q); v.x *= Math.min(1, m / 0.93); }), [0, 1.165, 1.565], [0.02, 0, 0]);
   // Radlaufkanten, Schwellerkasten mit Bügeln
   for (const sd of [1, -1]) for (const c of [1.495, -1.495]) { const L = []; for (let i = 0; i <= 44; i++) { const w = lerp(-0.085, Math.PI + 0.085, i / 44); L.push(onSide(sd, c + Math.cos(w) * ARCH, 0.375 + Math.sin(w) * ARCH)); } rail(K, 'grey', L, [[-0.012, -0.03], [-0.012, 0.004], [-0.008, 0.0095], [0.03, 0.0095], [0.036, 0.005], [0.037, -0.003]].map(([u, v]) => [-u, v]).reverse(), { open: true, both: true }); }
   for (const sd of [1, -1]) { const on = (z, y) => onSide(sd, z, y); rail(K, 'black', path(on, [[-0.86, 0.475], [0.86, 0.475]]), band(0.105, 0.012), { open: true }); for (const z of [-0.72, 0.72]) rail(K, 'steel', path(on, [[z, 0.42], [z, 0.53]], 0.02), band(0.016, 0.017), { open: true }); rail(K, 'grey', path(on, [[-0.95, 0.415], [-0.88, 0.54], [0.88, 0.54], [0.95, 0.415]]), band(0.012, 0.009), { open: true });

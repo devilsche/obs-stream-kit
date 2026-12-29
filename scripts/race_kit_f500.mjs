@@ -32,7 +32,8 @@ function aussen(K, env) {
   // Motorhaube um ihre Unterkante nach hinten geneigt
   const M = new THREE.Matrix4().makeTranslation(0, LID.y, LID.z).multiply(new THREE.Matrix4().makeRotationX(LID.a)).multiply(new THREE.Matrix4().makeTranslation(0, -LID.y, -LID.z)); turn(env, of(/SK_Trunk/), M); const lid = (x, y, z) => V(x, y, z).applyMatrix4(M).toArray();
   for (const s of [1, -1]) { const a = [s * 0.36, 0.7, -1.1], b = lid(s * 0.375, 0.69, -1.18); K.add('titan', tube([a, a.map((v, i) => (v + b[i]) / 2), b], 0.0055, 8, 10)); for (const p of [a, b]) K.add('alu', ball(0.01, 14), p); }
-  { const p = lid(0, 0.452, -1.513); K.add('glanz', box(0.3, 0.075, 0.01, 0.005, [6, 6, 4]), p, [LID.a + 0.06, 0, 0]); K.add('schrift', box(0.27, 0.004, 0.002, 0.0008, [4, 4, 4]), [p[0], p[1] - 0.022, p[2] - 0.0005], [LID.a + 0.06, 0, 0]); }
+  { const p = [0, 0.446, -1.521], a = 0.05;   // liegt flach auf der geneigten Haube
+     K.add('glanz', box(0.3, 0.075, 0.012, 0.005, [6, 6, 4]), p, [a, 0, 0]); K.add('schrift', box(0.27, 0.004, 0.002, 0.0008, [4, 4, 4]), [p[0], p[1] - 0.022, p[2] - 0.0066], [a, 0, 0]); }
   // zweiter Außenspiegel
   for (const g of env.body) if (/SideMirror_L/.test(g.full)) { const n = g.P.length / 3, P = [...g.P], Q = [...g.Q], U = [...g.U], I = [...g.I]; for (let i = 0; i < n; i++) { P.push(-g.P[i * 3], g.P[i * 3 + 1], g.P[i * 3 + 2]); Q.push(-g.Q[i * 3], g.Q[i * 3 + 1], g.Q[i * 3 + 2]); U.push(g.U[i * 2], g.U[i * 2 + 1]); } for (let i = 0; i < g.I.length; i += 3) I.push(g.I[i] + n, g.I[i + 2] + n, g.I[i + 1] + n); g.P = Float32Array.from(P); g.Q = Float32Array.from(Q); g.U = Float32Array.from(U); g.I = Uint32Array.from(I); g.lo = [-g.hi[0], g.lo[1], g.lo[2]]; }
   // Radausschnitte, Schürzen gerade

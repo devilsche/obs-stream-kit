@@ -1,5 +1,5 @@
 /* Race – Umbau der Chevelle SS 454 von 1970 zum bewaffneten Straßenkreuzer (cars.json: kit = diese Datei, parts = "chevelle"): Rammschutz aus zwei gelochten
- * Stahlplatten mit Rohren und Zusatzscheinwerfern, helle Rallyestreifen, Haubenhalter, Waffenplatte, je ein dickes Seitenrohr, dunkle Fünfspeichenfelgen mit
+ * Stahlplatten mit Rohren und Zusatzscheinwerfern, helle Rallyestreifen, Haubenhalter, je ein dickes Seitenrohr, dunkle Fünfspeichenfelgen mit
  * Chrombett, hinten 30 cm breite Reifen. Gemeinsames in race_kit_nice.mjs. */
 import * as THREE from '../race/vendor/three.module.js';
 import * as B from './race_bus_parts.mjs';
@@ -31,7 +31,7 @@ function chevelle(K, env) {
   // Streifen auf Haube und Kofferdeckel, Haubenhalter vorn
   for (const s of [1, -1]) { T.drape(K, 'streif', S, (u, v) => [s * (0.13 + u * 0.17), 2.12 - v * 1.08], 10, 60, 0.0022); T.drape(K, 'streif', S, (u, v) => [s * (0.13 + u * 0.17), -2.08 - v * 0.44], 10, 26, 0.0022); }
   T.pins(K, S, [[0.5, 1.98]]);
-  K.gun = N.mount(K, S, { z: 1.38, up: 0.045 }); console.log('gun', K.gun);
+
   for (const s of [1, -1]) N.sidepipe(K, S, s, { z: [1.0, -0.84], y: 0.192, x: 0.868, r: 0.052, n: 1 });
   for (const k in env.W) { const v = k[0] === 'F'; T.alloy(env, k, { R: v ? RF : RR, rim: 0.2, w: v ? 0.215 : 0.29, x: v ? 0.77 : 0.748, dish: v ? 0.05 : 0.1, spokes: 5, wide: 0.088, bow: 0.024, hub: 0.07, cone: 0, cal: '#8d1a16', colors: { face: '#3b3d41', metal: 0.85, rough: 0.34, lip: '#d2d5d8', lipMetal: 1, lipRough: 0.12, cap: '#c9ccd0' } }); }
 }

@@ -1,8 +1,6 @@
-/* Race – gemeinsame Teile der bewaffneten Straßenkreuzer (Klasse nice): Waffenhalter, Rammbügel, Seitenauspuff. Maße in Autoachsen
+/* Race – gemeinsame Teile der bewaffneten Straßenkreuzer (Klasse nice): Rammbügel, Seitenauspuff. Maße in Autoachsen
  * (+x links, +y oben, +z vorn, Ursprung am Boden zwischen den Achsen, Meter).
  *   finish(K, more?)                 Werkstoffe: gestell (Rohr, dunkel gepulvert), platte, zink, rohrchrom, ruß, dazu alles aus looks()
- *   mount(K, S, { z, up, rot })      Halter für Maschinengewehr und Raketenrohr: Platte auf vier Streben, Füße am Blech gemessen (S.top); gibt die Höhe
- *                                    für specs.js gun zurück (Waffenfuß sinkt 3 cm in seinen Ursprung, die Platte liegt so weit darunter)
  *   bar(K, pts, r, m)                Rohr mit runden Enden; joint(K, at, n, r) Flansch mit Schrauben
  *   sidepipe(K, S, s, o)             Seitenauspuff unter der Tür: o = { z: [vorn, hinten], y, x, r, n: Rohre, shield } mit Haltern am Schweller
  *   tach(K, at, n, r, foot)         Drehzahlmesser mit Chrombecher und Schaltblitz auf dem Armaturenbrett; foot = Punkt auf dem Brett. Blatt: DIALS in dash.js, 2 mm vor at
@@ -19,16 +17,6 @@ const aim = (n) => new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(...n)
 export function bar(K, pts, r, m = 'gestell') { K.add(m, tube(pts, r, Math.max(16, pts.length * 12), 16)); for (const p of [pts[0], pts.at(-1)]) K.add(m, ball(r, 16), p); }
 export function rod(K, a, b, r, m = 'gestell') { const A = V(...a), D = V(...b).sub(A), l = D.length(); K.add(m, cyl(r, r, l, 16), 0, new THREE.Matrix4().compose(A.clone().addScaledVector(D, 0.5), aim(D.toArray()), V(1, 1, 1))); }
 export function joint(K, at, n, r = 0.05, bolts = 6, m = 'gestell') { const M = place(at, n), put = (mt, g) => K.add(mt, g, 0, M); put(m, cyl(r, r, 0.01, 32)); for (let i = 0; i < bolts; i++) { const a = (i + 0.5) / bolts * TAU; put('zink', cyl(0.0062, 0.0062, 0.018, 6).translate(Math.cos(a) * r * 0.76, 0.004, Math.sin(a) * r * 0.76)); } }
-export function mount(K, S, { x = 0, z, up = 0.045, side = -1, edge = 'gestell' }) {
-  // Platte: Umriss mit schrägen Ecken, reicht vom Maschinengewehr bis unter das Raketenrohr auf der Beifahrerseite
-  const x0 = x + side * 0.475, x1 = x - side * 0.15, z0 = z - 0.31, z1 = z + 0.2, legs = [[x0 - side * 0.035, z0 + 0.05], [x0 - side * 0.035, z1 - 0.05], [x1 + side * 0.035, z0 + 0.05], [x1 + side * 0.035, z1 - 0.05]], h = legs.map(([a, b]) => S.top(a, b)), top = Math.max(...h, S.top(x, z) ?? 0, S.top(x, z0) ?? 0) + up;
-  const w = Math.abs(x1 - x0), d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, c = 0.05, s = new THREE.Shape(); [[-w / 2 + c, -d / 2], [w / 2 - c, -d / 2], [w / 2, -d / 2 + c], [w / 2, d / 2 - c], [w / 2 - c, d / 2], [-w / 2 + c, d / 2], [-w / 2, d / 2 - c], [-w / 2, -d / 2 + c]].forEach(([a, b], i) => (i ? s.lineTo(a, b) : s.moveTo(a, b))); s.closePath();
-  const gap = x + side * 0.165 - cx; for (const q of [-0.13, 0, 0.13]) { const o = new THREE.Path(); o.absarc(gap, q, 0.026, 0, TAU, true); s.holes.push(o); }   // Erleichterungslöcher zwischen beiden Waffen
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.01, bevelEnabled: true, bevelSize: 0.0025, bevelThickness: 0.0025, bevelSegments: 2, curveSegments: 14 }).rotateX(Math.PI / 2); g.deleteAttribute('uv'); K.add('platte', crease(g, 30), [cx, top - 0.0025, cz]);
-  for (const b of [z0 + 0.05, z1 - 0.05]) K.add(edge, box(w - 0.03, 0.026, 0.03, 0.005, [6, 4, 4]), [cx, top - 0.024, b]);
-  legs.forEach(([a, b], i) => { const y = h[i]; rod(K, [a, y - 0.004, b], [a, top - 0.012, b], 0.014, edge); joint(K, [a, y + 0.003, b], [0, 1, 0.05], 0.034, 5, edge); K.add('zink', cyl(0.0085, 0.0085, 0.014, 6), [a, top + 0.004, b]); });
-  const gun = +(top + 0.03).toFixed(3); console.log('Waffenhalter: gun', [x, gun, z]); return gun;
-}
 export function sidepipe(K, S, s, { z: [z0, z1], y, x, r = 0.045, n = 2, gap = 0.088, shield = true, m = 'rohrchrom', out = 0.035 }) {
   // n Rohre übereinander: vorn im Bogen unter dem Schweller hervor, hinten schräg nach außen abgesägt
   for (let i = 0; i < n; i++) { const yy = y + i * gap * 0, xx = x - i * gap; const P = [[xx - 0.36, yy + 0.045, z0 - 0.1], [xx - 0.24, yy + 0.04, z0 - 0.02], [xx - 0.13, yy + 0.02, z0 + 0.005], [xx - 0.045, yy + 0.004, z0 - 0.03], [xx, yy, z0 - 0.13], [xx, yy, lerp(z0, z1, 0.5)], [xx, yy, z1 + 0.2], [xx + out * 0.4, yy, z1 + 0.08], [xx + out, yy, z1]].map(([a, b, c]) => [s * a, b, c]); const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => V(...p)), false, 'centripetal'), 110, r, 22); K.add(m, g);

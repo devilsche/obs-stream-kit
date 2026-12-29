@@ -37,6 +37,8 @@
  *           Bildpunkten, die rechte wird gespiegelt; mit Strichstärke = Linie in der Grundfarbe. Weiß nimmt die gewählte Farbe an
  *   disc    [[Muster, Name, [u, v, Radius], …], …] Kreise aus dem Bild (oder [z, y, Radius, true] von der Seite) als eigenes Teil „…|Name“ ausschneiden (Startnummernfeld)
  *   lights  Rückleuchten (tail) behalten ihr Bild
+ *   real    [x, y, z] Endmaß: das fertige Auto mit diesen Faktoren auf seine echte Größe bringen (x = y); alle übrigen Angaben gelten im alten Maß,
+ *           Uhren, Pedale, Knüppel, Auge (dash.js, pedals.js, shifter.js, specs.js) im neuen
  *   squash  Länge stauchen (Faktor), Räder bleiben rund – für Modelle, die im Verhältnis zu lang geraten sind
  *   far     [[Anteil, Fehler in m], …] für lod1 und lod2, wenn die üblichen Werte das Blech aufreißen (Lack scheint dann ab 16 bzw. 70 m zu fehlen)
  *   soft    die groben Stufen (lod1, lod2) mit gemittelten Normalen rechnen, wenn harte Kanten das Vereinfachen verhindern
@@ -555,6 +557,13 @@ for (const car of cars) {
   const B = groups.body.filter((g) => g.name !== 'kit_antenne').reduce((b, g) => { for (let i = 0; i < 3; i++) { b.lo[i] = Math.min(b.lo[i], g.lo[i]); b.hi[i] = Math.max(b.hi[i], g.hi[i]); } return b; }, { lo: [9, 9, 9], hi: [-9, -9, -9] });
   const box = { x: B.hi[0], y0: B.lo[1] - ground, y1: B.hi[1] - ground, z0: B.lo[2] - mid, z1: B.hi[2] - mid };
   scene.setExtras({ wheels: wh, box, ...(twin ? { twin } : {}), ...info });
+  if (car.real) {   // Endmaß: alles andere (Bausatz, Punkte in cars.json) bleibt im alten Maß; Räder und Lenkrad bleiben rund
+    const s = car.real, u = s[0], ex = scene.getExtras(), at = (p) => p.map((v, k) => v * s[k]), v = [];
+    for (const n of doc.getRoot().listNodes()) { const m = n.getMesh(); if (!m) continue; n.setTranslation(at(n.getTranslation())); const own = n.getName() === 'body' || n.getName().startsWith('mir');
+      for (const q of m.listPrimitives()) { const P = q.getAttribute('POSITION'), N = q.getAttribute('NORMAL'); for (let i = 0; i < P.getCount(); i++) { P.setElement(i, P.getElement(i, v).map((x, k) => x * (own ? s[k] : u))); if (own) { const e = N.getElement(i, v).map((x, k) => x / s[k]), l = Math.hypot(...e) || 1; N.setElement(i, e.map((x) => x / l)); } } } }
+    for (const w of Object.values(ex.wheels)) { w.x *= s[0]; w.y *= s[1]; w.z *= s[2]; w.r *= u; w.w *= u; } for (const l of Object.values(ex.twin || {})) for (const e of l) e[1] *= s[2]; const b = ex.box; b.x *= s[0]; b.y0 *= s[1]; b.y1 *= s[1]; b.z0 *= s[2]; b.z1 *= s[2];
+    if (ex.steer) { ex.steer.c = at(ex.steer.c); ex.steer.r *= u; } for (const m of ex.mirrors || []) if (m) { m.c = at(m.c); m.w *= u; m.h *= u; const e = m.n.map((x, k) => x / s[k]), l = Math.hypot(...e); m.n = e.map((x) => x / l); } scene.setExtras(ex);
+  }
   for (const m of car.maps ? doc.getRoot().listMaterials() : []) for (const [k, t] of [['base', m.getBaseColorTexture()], ['normal', m.getNormalTexture()], ['mr', m.getMetallicRoughnessTexture()]]) { const e = t && car.maps.find((x) => new RegExp(x[0]).test(m.getName() + '|' + k)); if (e && Math.max(...t.getSize()) > e[1]) t.setImage(await sharp(Buffer.from(t.getImage())).resize(e[1], e[1], { fit: 'inside' }).png().toBuffer()).setMimeType('image/png'); }
   for (const t of doc.getRoot().listTextures()) if (!t.listParents().some((q) => q.propertyType !== 'Root' && (q.propertyType === 'Material' || q.listParents().some((r) => r.propertyType !== 'Root')))) t.dispose();   // Bilder, die nur noch an entfernten Erweiterungen hängen
   await doc.transform(F.prune({ keepExtras: true, keepAttributes: true }), F.textureCompress({ encoder: sharp, targetFormat: 'webp', quality: 88, ...(car.tex ? { resize: [car.tex, car.tex] } : {}) }), F.meshopt({ encoder: MeshoptEncoder, level: 'high', quantizeGeneric: 8 }));

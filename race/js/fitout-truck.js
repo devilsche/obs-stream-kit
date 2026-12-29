@@ -52,5 +52,6 @@ export function ural(rim) {
   const body = new THREE.Group(), steer = new THREE.Group(), M = stuff(), cloth = skin('leather', 0x23261f), bake = mat({ color: 0x101011, roughness: 0.3 });
   // Sonnenblenden, hochgeklappt unter dem Dach
   for (const s of [1, -1]) { const G = new THREE.Group(); G.position.set(s * 0.41, 2.503, 1.545); G.rotation.x = 0.16; body.add(G); put(G, slab(0.5, 0.15, 0.014, 0.03, 0.005), cloth, 0, 0, 0, Math.PI / 2); put(G, new THREE.CylinderGeometry(0.005, 0.005, 0.54, 14), M.steel, 0, 0.004, 0.082).rotation.z = Math.PI / 2; for (const k of [-1, 1]) put(G, slab(0.022, 0.03, 0.018, 0.004, 0.002), M.satin, k * 0.262, 0.008, 0.082); }
+  body.scale.setScalar(0.94);   // Endmaß des Autos (real in race/cars.json)
   steer.add(wheelRim(rim, bake, 0.0165)); return { body, steer };
 }

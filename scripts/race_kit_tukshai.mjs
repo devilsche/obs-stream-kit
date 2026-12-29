@@ -103,6 +103,10 @@ export async function build(name, env) {
   const K = new Kit(name); Object.assign(K.mats, MATS); cabin(K); tail(K); hood(K);
   both((s) => { mirror(K, [s * 0.79, 1.3, 0.8], [-s * 0.17, 0.06, -0.98], 0.115, 0.17, 'dark', 0.022, 0.024); K.add('steel', tube([[s * 0.655, 1.23, 0.5], [s * 0.69, 1.175, 0.6], [s * 0.745, 1.15, 0.74], [s * 0.788, 1.165, 0.825], [s * 0.79, 1.22, 0.838], [s * 0.79, 1.29, 0.83]], 0.0055, 44, 10)); K.add('steel', cyl(0.017, 0.019, 0.012, 24), [s * 0.79, 1.285, 0.828], [Math.PI / 2, 0, 0]);   // Arm von unten hinter das Glas, nicht davor
     K.add('dark', box(0.014, 0.07, 0.03, 0.004, [4, 4, 4]), [s * 0.655, 1.24, 0.503]); });
+  // Rückbank: Lehne mit vier Bügeln am Sitzkasten; Uhren und Lampen in einem Gehäuse auf dem Armaturenbrett
+  for (const x of [-0.43, -0.144, 0.144, 0.43]) pipe(K, 'dark', [[x, 0.89, -1.102], [x, 0.8, -1.086], [x, 0.745, -1.05], [x, 0.7, -1.005]], 0.011, 0.04);
+  for (const [x, y, z, r, l] of [[0.03, 1.101, 0.717, 0.0495, 0.05], [-0.065, 1.105, 0.7135, 0.0225, 0.05]]) K.add('dark', cyl(r, r * 0.9, l, 36), [x, y + 0.3 * (l / 2 + 0.006), z + 0.954 * (l / 2 + 0.006)], [Math.PI / 2 - 0.305 + Math.PI, 0, 0]);
+  K.add('dark', box(0.18, 0.05, 0.085, 0.01, [6, 6, 6]), [-0.004, 1.063, 0.772]);
   // Unterboden, Gummimatte und Bremspedal
   K.add('under', box(1.1, 0.06, 1.2, 0.01, [4, 4, 4]), [0, 0.325, 0.13]);
   const out = K.out(env), F = env.wheels.FL; out.push(...fork({ ...F, x: 0 }).out(env).map((g) => Object.assign(g, { at: 'hubFL' }))); return out;

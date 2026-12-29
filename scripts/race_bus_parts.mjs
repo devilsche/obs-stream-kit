@@ -256,7 +256,7 @@ function t2(K, env) {
 
 /* ---------- VW T3: kantiges Kunststoffbrett, Doppelscheinwerfer, Spiegel, Wischer ---------- */
 function t3(K, env) {
-  cabinT3(K);
+  cabinT3(K); K.add('black', box(0.05, 0.026, 0.02, 0.004, [4, 4, 4]), [0.305, 0.559, 1.784]);   // Scharnier des Gaspedals am Boden
   liner(K, env.body, env.ground, env.mid, (g) => g.role === 'paint', [[1, 0.5], [1, 1.17], [1, 1.75], [2, 1.93]], (x, y, z) => (y > 1.75 ? 'roof' : y > 1.17 ? 'pillar' : z > 1.93 ? 'panel' : y > 0.5 && Math.abs(x) > 0.5 ? 'door' : y > 0.5 ? 'panel' : null), 0.02);
   mirror(K, [0, 1.69, 1.68], [0.33, -0.1, -0.94], 0.23, 0.06, 'black', 0.02, 0.018); K.add('chrome', tube([[0, 1.7, 1.7], [0, 1.74, 1.715], [0, 1.82, 1.72]], 0.0055, 20, 8));
   // Außen: Scheinwerfer, Zeichen, Spiegel, Wischer
@@ -277,7 +277,7 @@ MATS.lens = [null, '#e7ecee', 0.35, 0.28];
 function sprinter(K, env) {
   Object.assign(K.mats, { roof: ['wool', '#a9a8a2'], pillar: ['plastic', '#8f8e89'], door: ['plastic', '#4a4c50'], floor: ['wood', '#5d4a38'], seat: ['check', '#3b4660'], seat2: ['leather', '#1a1b1f'], seatbox: ['plastic', '#26272a'], bolt: ['plastic', '#222326'], screen: [null, '#0a1420', 0, 0.12], blue: [null, '#3f8fd0', 0, 0.5] });
   liner(K, env.body, env.ground, env.mid, (g) => g.role === 'paint', [[1, 0.72], [1, 1.36], [1, 2.3], [2, 0.48]], (x, y, z) => (z > 0.48 || y < 0.72 ? null : y > 2.3 ? 'roof' : y > 1.36 ? 'pillar' : 'door'), 0.02);
-  K.add('floor', box(1.8, 0.03, 3.3, 0.008, [4, 4, 4]), [0, 0.745, -1.2]); for (const z of [-0.55, -1.45, -2.35]) seat(K, 0, 1.55, 1.2, z, { ribs: 14, deep: 0.48, back: 0.62, lean: 12, head: 0, base: 0.3 });
+  K.add('floor', box(1.8, 0.03, 3.3, 0.008, [4, 4, 4]), [0, 0.745, -1.2]); for (const z of [-0.55, -1.45, -2.35]) seat(K, 0, 1.55, 1.2, z, { ribs: 14, deep: 0.48, back: 0.62, lean: 12, head: 0, base: 0.335 });
   wheel(K, [0.52, 1.47, 1.345], [0, 0.56, -0.83], 0.2, { rim: 'black', metal: 'black', spokes: [[0.12, 0.04], [Math.PI - 0.12, 0.04], [Math.PI / 2 - 0.32, 0.035], [Math.PI / 2 + 0.32, 0.035]], hub: 0.05, horn: 'black', drop: 0.05 });
   { const a = V(0, 0.56, -0.83).normalize(), Q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), a); K.add('black', ball(1, 40).scale(0.088, 0.074, 0.03), 0, new THREE.Matrix4().compose(V(0.52, 1.47, 1.345).addScaledVector(a, -0.037), Q, V(1, 1, 1)));   // gewölbter Pralltopf
     const M = new THREE.Matrix4().compose(V(0.52, 1.47, 1.345).addScaledVector(a, -0.0065), new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), a), V(1, 1, 1)); K.add('chrome', torus(0.021, 0.0018, 8, 40), 0, M); for (let i = 0; i < 3; i++) K.add('chrome', new THREE.ConeGeometry(0.0032, 0.021, 4).translate(0, 0.0105, 0).rotateZ(i * TAU / 3), 0, M); const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), a); K.add('black', cyl(0.036, 0.045, 0.2, 28), V(0.52, 1.47, 1.345).addScaledVector(a, -0.16).toArray(), q); for (const s of [-1, 1]) K.add('black', box(0.13, 0.014, 0.024, 0.006), V(0.52 + s * 0.095, 1.48, 1.345).addScaledVector(a, -0.085).toArray(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.6, 0, s * 0.12))); }

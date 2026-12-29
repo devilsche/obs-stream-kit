@@ -2,7 +2,7 @@
  * up/down = Schaltdrehzahlen, aero = Abtrieb, push = Mut der KI (ai.js, sonst 0.18), eye = Augen im Cockpit, man = Fahrer gegenüber den Augen (vor, hoch, Größe),
  * hands = Griff am Kranz, Winkel über der Waagerechten (sonst aus dem Fahrermodell),
  * body = 'bus': Bulli in einer anderen Klasse (hoher Schwerpunkt für die KI, Motorklang von hinten, Blech wie bei den Bussen),
- * cls = Klasse (classic, muscle, sport, super, tuning, bus, truck, pubg, nice), gun = fester Fuß der Waffe [x, hoch, vor] (sonst sucht guns-view.js den Platz auf dem Blech), hood = Mitte und Größe des Aufklebers auf der Haube (Meter, Autoachsen: +x links, +z vorn). */
+ * cls = Klasse (classic, muscle, sport, super, tuning, bus, truck, pubg, nice), hood = Mitte und Größe des Aufklebers auf der Haube (Meter, Autoachsen: +x links, +z vorn). */
 export const SPECS = {
   m3: {
     cls: 'classic', name: 'BMW M3 Sport Evolution', year: 1990, engine: 'i4', drive: 'Rear-wheel drive', power: 238, mass: 1200,
@@ -331,7 +331,7 @@ export const SPECS = {
     cls: 'tuning', name: 'Mercedes 500 TE Wide Body', year: 1989, engine: 'v8m', drive: 'Rear-wheel drive', power: 452, mass: 1580,
     torque: 640, rpm: [750, 6600], curve: [[0, 0.6], [0.25, 0.84], [0.5, 1], [0.78, 0.96], [1, 0.78]], inertia: 0.22,
     gears: [3.4, 2.15, 1.5, 1.14, 0.9], final: 3.05, shift: 0.15, up: 6350, down: 3600, split: [0, 1], lsd: 1.4,
-    grip: 1.18, stab: 0.85, hood: [1.35, 0.62], man: [0.03, 0, 0.98], eye: [0.357, 1.13, -0.1], com: 0.41, front: 0.53, spring: [2.6, 2.7], damp: 0.67, roll: [17000, 12500], brake: 3000, bias: 0.59,
+    grip: 1.18, stab: 0.85, hood: [1.3028, 0.62], man: [0.03, 0, 0.98], eye: [0.357, 1.13, -0.0965], com: 0.41, front: 0.53, spring: [2.6, 2.7], damp: 0.67, roll: [17000, 12500], brake: 3000, bias: 0.59,
     drag: 0.5, aero: 0.85, travel: [0.03, 0.12], colors: ['#141a2c', '#0e0f11', '#8b9096', '#6d1420', '#e6e6e2', '#25463a']
   },
   rs2: { // Umbau: 2,2-l-Fünfzylinder mit größerem Lader statt 315 PS, Breitbau (1,95 m), Fahrwerk tief und straff, Splitter und Diffusor; 1440 kg
@@ -415,8 +415,8 @@ export const SPECS = {
     cls: 'truck', matt: 1, name: 'Ural-4320', year: 1986, engine: 'd6', drive: '6x6, all axles driven', power: 1150, mass: 8000,
     torque: 6300, rpm: [600, 2400], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 4.4,
     gears: [4.6, 3.2, 2.28, 1.7, 1.28, 1.0], final: 2.9, shift: 0.2, up: 2180, down: 1220, split: [0.35, 0.65], lsd: 1.35,
-    grip: 1.0, stab: 1, man: [0, 0, 0.98], eye: [0.4665, 2.3, 1.0], com: 0.92, front: 0.45, spring: [1.6, 1.7], damp: 0.6, roll: [3000, 2500], brake: 15000, bias: 0.52,
-    drag: 5, aero: 0.6, travel: [0.05, 0.18], vmax: 44.4, wheel: 130, clutch: 340, hand: 26000, yaw: 3.6, upright: 1.1, hull: [[-4.15, 3.65, 0.6, 1.4], [-4.1, 0, 1.3, 2.7, 0.95], [0.65, 2.0, 1.2, 2.55, 0.8]], colors: ['#66704f', '#c2a878', '#e9e7df', '#3e5f8a', '#a8321f', '#2a2c2e']
+    grip: 1.0, stab: 1, man: [0, 0, 0.98], eye: [0.4385, 2.162, 0.94], com: 0.865, front: 0.45, spring: [1.6, 1.7], damp: 0.6, roll: [3000, 2500], brake: 15000, bias: 0.52,
+    drag: 5, aero: 0.6, travel: [0.05, 0.18], vmax: 44.4, wheel: 130, clutch: 340, hand: 26000, yaw: 3.6, upright: 1.1, hull: [[-3.901, 3.431, 0.564, 1.316], [-3.854, 0, 1.222, 2.538, 0.95], [0.611, 1.88, 1.128, 2.397, 0.8]], colors: ['#66704f', '#c2a878', '#e9e7df', '#3e5f8a', '#a8321f', '#2a2c2e']
   },
   xf95: { // Sattelzugmaschine mit Super-Space-Cab; 12,6-l-DAF auf Renn-Truck-Leistung gebracht (Serie 530 PS)
     cls: 'truck', name: 'DAF XF 95 (race-tuned)', year: 2004, engine: 'd6', drive: '6x4, tandem rear axle', power: 1220, mass: 8000,
@@ -506,14 +506,14 @@ export const SPECS = {
     cls: 'pubg', wear: 0.95, matt: 1, name: 'PUBG UAZ', year: 1973, engine: 'i4', drive: 'All-wheel drive', power: 240, mass: 1420,
     torque: 300, rpm: [850, 6200], curve: [[0, 0.58], [0.32, 0.88], [0.55, 1], [0.82, 0.95], [1, 0.8]], inertia: 0.2,
     gears: [3.78, 2.35, 1.6, 1.18, 0.95], final: 4.3, shift: 0.19, up: 5950, down: 3600, split: [0.45, 0.55], lsd: 1.3,
-    loose: 0.87, grip: 1.145, stab: 1, hood: [1.3, 0.85], man: [-0.04, 0.08, 0.98], eye: [0.43, 1.6, -0.16], com: 0.42, front: 0.53, spring: [2.2, 2.3], damp: 0.68, roll: [9000, 7500], brake: 2600, bias: 0.6,
+    loose: 0.87, grip: 1.145, stab: 1, hood: [1.209, 0.85], man: [-0.04, 0.08, 0.98], eye: [0.43, 1.6, -0.1488], com: 0.42, front: 0.53, spring: [2.2, 2.3], damp: 0.68, roll: [9000, 7500], brake: 2600, bias: 0.6,
     drag: 0.68, aero: 0.3, travel: [0.06, 0.16], colors: ['#3d3c29', '#75633c', '#a9a593', '#5f241c', '#2c4354', '#2b2d2b']
   },
   ponyc: { // PUBG Pony Coupe = Hyundai Pony Coupe Concept von 1974 (als Karosserie der eng verwandte DeLorean), race-tuned: Vierzylinder mit Turbolader, 205 statt 82 PS, breitere Reifen
     cls: 'pubg', wear: 0.35, name: 'PUBG Pony Coupe', year: 1974, engine: 't4', drive: 'Rear-wheel drive', power: 205, mass: 1130,
     torque: 275, rpm: [900, 6600], curve: [[0, 0.5], [0.3, 0.8], [0.5, 1], [0.8, 0.95], [1, 0.8]], inertia: 0.17,
     gears: [3.4, 2.05, 1.42, 1.05, 0.83], final: 3.8, shift: 0.18, up: 6350, down: 3700, split: [0, 1], lsd: 1.35,
-    grip: 1.1, stab: 0.8, hood: [1.5, 0.55], man: [0, 0.035, 0.98], eye: [0.385, 1.025, -0.32], com: 0.4, front: 0.5, spring: [1.9, 2.0], damp: 0.62, roll: [9500, 7500], brake: 1750, bias: 0.6,
+    grip: 1.1, stab: 0.8, hood: [1.4325, 0.5252], man: [0, 0.035, 0.98], eye: [0.3677, 0.9789, -0.3056], com: 0.382, front: 0.5, spring: [1.9, 2.0], damp: 0.62, roll: [9500, 7500], brake: 1750, bias: 0.6,
     drag: 0.42, aero: 0.3, travel: [0.05, 0.15], colors: ['#e9e8e2', '#b3281e', '#2c5a8a', '#d08a1e', '#2f4a3c', '#2a2c30']
   },
   porter: { // PUBG Porter = Fuso Canter T200 von 1975, race-tuned: 3,3-l-Diesel mit Turbolader auf 270 statt 90 PS, leere Pritsche, tiefer Schwerpunkt, Straßenreifen
@@ -548,42 +548,42 @@ export const SPECS = {
     cls: 'nice', name: 'Chevrolet Bel Air', year: 1957, engine: 'v8m', drive: 'Rear-wheel drive', power: 420, mass: 1650,
     torque: 640, rpm: [750, 6000], curve: [[0, 0.72], [0.3, 0.94], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.29,
     gears: [2.52, 1.88, 1.46, 1.0], final: 3.4, shift: 0.22, up: 5750, down: 3400, split: [0, 1], lsd: 1.4,
-    grip: 1.13, stab: 0.75, hood: [1.5, 0.6], gun: [0, 1.069, 1.36], man: [0.19, -0.08, 0.98], eye: [0.393, 1.2, -0.24], com: 0.43, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12000, 6800], brake: 2450, bias: 0.6,
+    grip: 1.13, stab: 0.75, hood: [1.5, 0.6], man: [0.19, -0.08, 0.98], eye: [0.393, 1.2, -0.24], com: 0.43, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12000, 6800], brake: 2450, bias: 0.6,
     drag: 0.53, aero: 0.25, travel: [0.05, 0.16], colors: ['#128a8e', '#101114', '#b01218', '#e2a40e', '#4b2a86', '#e8dfc8']
   },
   hotrod: { // Umbau: V8 mit 5,7 l und Kompressor, rund 370 PS, Rohrrahmen, Scheibenbremsen, breite Walzen hinten, Rammbügel und Waffenhalter neben dem Motor; die Serie von 1934 hatte 85 PS
     cls: 'nice', name: 'Ford Hot Rod', year: 1934, engine: 'v8m', drive: 'Rear-wheel drive', power: 370, mass: 1400,
     torque: 545, rpm: [750, 6000], curve: [[0, 0.76], [0.3, 0.96], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.29,
     gears: [2.52, 1.88, 1.46, 1.0], final: 3.4, shift: 0.21, up: 5750, down: 3400, split: [0, 1], lsd: 1.4,
-    grip: 1.13, stab: 0.8, gun: [-0.33, 0.985, 0.98], man: [0.03, 0, 0.96], eye: [0.394, 1.24, -0.28], com: 0.4, front: 0.5, spring: [1.8, 1.9], damp: 0.6, roll: [11000, 6500], brake: 2150, bias: 0.58,
+    grip: 1.13, stab: 0.8, man: [0.03, 0, 0.96], eye: [0.394, 1.24, -0.28], com: 0.4, front: 0.5, spring: [1.8, 1.9], damp: 0.6, roll: [11000, 6500], brake: 2150, bias: 0.58,
     drag: 0.6, aero: 0.2, travel: [0.05, 0.14], colors: ['#b3121b', '#101114', '#f0a80c', '#1d4fa3', '#5b1f86', '#e9e3d2']
   },
   chevelle: { // Umbau: V8 mit 7,4 l (LS6, ab Werk 450 PS nach alter Norm, gemessen rund 420), Scheibenbremsen, breite Hinterreifen, Rammbügel und Waffenhalter
     cls: 'nice', name: 'Chevrolet Chevelle SS 454', year: 1970, engine: 'v8m', drive: 'Rear-wheel drive', power: 430, mass: 1700,
     torque: 660, rpm: [750, 6000], curve: [[0, 0.74], [0.3, 0.95], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.3,
     gears: [2.52, 1.88, 1.46, 1.0], final: 3.31, shift: 0.22, up: 5700, down: 3400, split: [0, 1], lsd: 1.4,
-    grip: 1.13, stab: 0.75, hood: [1.5, 0.6], gun: [0, 1.068, 1.38], man: [0.05, -0.005, 0.98], eye: [0.35, 1.13, -0.27], com: 0.42, front: 0.56, spring: [1.7, 1.8], damp: 0.58, roll: [12500, 7000], brake: 2550, bias: 0.6,
+    grip: 1.13, stab: 0.75, hood: [1.5, 0.6], man: [0.05, -0.005, 0.98], eye: [0.35, 1.13, -0.27], com: 0.42, front: 0.56, spring: [1.7, 1.8], damp: 0.58, roll: [12500, 7000], brake: 2550, bias: 0.6,
     drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#1d4fa3', '#101114', '#b3121b', '#e8730c', '#1f5a3a', '#e6e3d8']
   },
   elcamino: { // Umbau: V8 mit 7,4 l (ab Werk 450 PS nach alter Norm, gemessen rund 420), Scheibenbremsen, breite Hinterreifen, Rammbügel, Waffenhalter, offene Ladefläche mit Munition und Reserverad
     cls: 'nice', name: 'Chevrolet El Camino SS 454', year: 1970, engine: 'v8m', drive: 'Rear-wheel drive', power: 435, mass: 1750,
     torque: 670, rpm: [750, 6000], curve: [[0, 0.74], [0.3, 0.95], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.3,
     gears: [2.52, 1.88, 1.46, 1.0], final: 3.31, shift: 0.22, up: 5700, down: 3400, split: [0, 1], lsd: 1.4,
-    grip: 1.13, stab: 0.75, hood: [1.5, 0.6], gun: [0, 1.035, 1.38], man: [0.03, 0, 0.97], eye: [0.35, 1.08, -0.25], com: 0.42, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12500, 7000], brake: 2620, bias: 0.6,
+    grip: 1.13, stab: 0.75, hood: [1.5, 0.6], man: [0.03, 0, 0.97], eye: [0.35, 1.08, -0.25], com: 0.42, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12500, 7000], brake: 2620, bias: 0.6,
     drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#d9560c', '#101114', '#14507a', '#a3141a', '#2c5a3c', '#4b2a86']
   },
   impala: { // Umbau: 409er mit zwei Vierfachvergasern, gemessen rund 425 PS, Scheibenbremsen, breite Hinterreifen, Rammschild und Waffenhalter; schwerer und weicher als der Bel Air
     cls: 'nice', name: 'Chevrolet Impala SS 409', year: 1964, engine: 'v8m', drive: 'Rear-wheel drive', power: 425, mass: 1720,
     torque: 660, rpm: [750, 6000], curve: [[0, 0.72], [0.3, 0.94], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.3,
     gears: [2.54, 1.89, 1.51, 1.0], final: 3.36, shift: 0.22, up: 5750, down: 3400, split: [0, 1], lsd: 1.4,
-    grip: 1.13, stab: 0.75, hood: [1.6, 0.6], gun: [0, 0.963, 1.4], man: [0.17, -0.11, 1], eye: [0.41, 1.07, -0.17], com: 0.42, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12000, 6800], brake: 2550, bias: 0.6,
+    grip: 1.13, stab: 0.75, hood: [1.6, 0.6], man: [0.17, -0.11, 1], eye: [0.41, 1.07, -0.17], com: 0.42, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12000, 6800], brake: 2550, bias: 0.6,
     drag: 0.51, aero: 0.25, travel: [0.05, 0.16], colors: ['#1c2f8f', '#0f1013', '#a80f16', '#d8641a', '#d9d3c0', '#2f6b4a']
   },
   eldorado: { // Umbau: 390er mit drei Doppelvergasern, gemessen rund 430 PS, Scheibenbremsen, breite Hinterreifen, Rammpflug und Waffenhalter; der schwerste und weichste der Klasse
     cls: 'nice', name: 'Cadillac Eldorado Biarritz', year: 1959, engine: 'v8m', drive: 'Rear-wheel drive', power: 445, mass: 1850,
     torque: 710, rpm: [700, 5800], curve: [[0, 0.76], [0.3, 0.96], [0.54, 1], [0.8, 0.9], [1, 0.72]], inertia: 0.32,
     gears: [2.54, 1.89, 1.51, 1.0], final: 3.3, shift: 0.24, up: 5550, down: 3200, split: [0, 1], lsd: 1.4,
-    grip: 1.14, stab: 0.75, hood: [1.7, 0.6], gun: [0, 1.057, 1.45], man: [0.19, -0.06, 0.98], eye: [0.4, 1.12, -0.2], com: 0.42, front: 0.54, spring: [1.65, 1.75], damp: 0.58, roll: [12500, 7000], brake: 2750, bias: 0.6,
+    grip: 1.14, stab: 0.75, hood: [1.7, 0.6], man: [0.19, -0.06, 0.98], eye: [0.4, 1.12, -0.2], com: 0.42, front: 0.54, spring: [1.65, 1.75], damp: 0.58, roll: [12500, 7000], brake: 2750, bias: 0.6,
     drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#e58fa6', '#0f1013', '#a5101a', '#7fc4bd', '#efe9d8', '#3b4f8c']
   }
 };

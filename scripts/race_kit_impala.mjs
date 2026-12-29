@@ -1,5 +1,5 @@
 /* Race – Umbau des Impala SS von 1964 zum bewaffneten Straßenkreuzer (cars.json: kit = diese Datei, parts = "impala"): Rammschild aus gelochtem
- * Stahlblech mit Gummileisten, Lüftungsgitter in der Haube, Waffenplatte, einzelner dicker Seitenauspuff, verchromte Stahlfelgen mit Radkappen
+ * Stahlblech mit Gummileisten, Lüftungsgitter in der Haube, einzelner dicker Seitenauspuff, verchromte Stahlfelgen mit Radkappen
  * und schmalem Weißwandring, hinten 29 cm breit. Gemeinsames in race_kit_nice.mjs. */
 import * as THREE from '../race/vendor/three.module.js';
 import * as B from './race_bus_parts.mjs';
@@ -24,7 +24,7 @@ function impala(K, env) {
     N.bar(K, [[s * 0.36, 0.25, z], [s * 0.55, 0.25, z - 0.012], [s * 0.74, 0.255, z - 0.05], [s * 0.86, 0.265, z - 0.12], [s * 0.9, 0.275, z - 0.24]], 0.027); }
   sheet(K, 'schild', 0.68, 0.17, 0.02, [-0.24, -0.12, 0, 0.12, 0.24].map((x) => [x, 0, 0.036]), [0, 0.275, z]); N.bar(K, [[-0.36, 0.72, z], [0, 0.725, z + 0.004], [0.36, 0.72, z]], 0.025); N.rod(K, [-0.36, 0.52, z], [0.36, 0.52, z], 0.018);
   for (const s of [1, -1]) K.add('gestell', B.ball(0.03, 18), [s * 0.36, 0.735, z]);
-  N.mount(K, S, { z: 1.4, up: 0.045 }); for (const s of [1, -1]) T.vent(K, S, { x: s * 0.43, z: 1.88, w: 0.26, l: 0.3, slats: 5, taper: 0.86, frame: 'gestell' });
+  for (const s of [1, -1]) T.vent(K, S, { x: s * 0.43, z: 1.88, w: 0.26, l: 0.3, slats: 5, taper: 0.86, frame: 'gestell' });
   for (const s of [1, -1]) N.sidepipe(K, S, s, { z: [0.92, -0.9], y: 0.165, x: 0.925, r: 0.05, n: 1, out: 0.02 });
   for (const k in env.W) { const v = k[0] === 'F', X = v ? 0.795 : 0.775, o = { R: v ? RF : RR, rim: 0.193, w: v ? 0.215 : 0.29, dish: v ? 0.03 : 0.085, holes: 12, nuts: 5, cap: 0.082, paint: 'chrome', hub: 0.092, blocks: 56, grooves: 4 }, q = env.W[k]; q.c[0] = Math.sign(q.c[0]) * X; replace(env, k, (P, H, { x, y, z: c, side }) => { steelWheel(P, x, y, c, side, o); N.whitewall(P, x, y, c, side, o, 0.26, 0.4); drum(H, x, y, c, side, o); }); }
 }

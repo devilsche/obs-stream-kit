@@ -1,17 +1,18 @@
 /* Race – Waffen aus der Nähe („Have a nice day“): sechsläufiges Maschinengewehr mit Drehlafette, Gurtzuführung und Trommel, dazu das Raketenrohr.
- *   gunModel() → { mat, stand, tubes, pod }   einmal gebaut, danach aus dem Speicher; Rohr nach +z, Ursprung am Fuß, Laufachse in Höhe Y
+ *   gunMat() → Werkstoff für alle Waffen · gunModel(fern) → { stand, tubes, pod }   einmal gebaut, danach aus dem Speicher; Rohr nach +z, Ursprung am Fuß,
+ *   Laufachse in Höhe Y. Die übrigen Waffen baut gun-types.js aus denselben Grundformen (kit, lathe, block …); coarse(fn) baut dieselbe Form grob für die Ferne.
  * Eine Zeichnung je Teil: alle Werkstoffe liegen als Streifen in einem Bild (Farbe, Rauheit/Metall, Relief). Fugen und Unterseiten werden beim Bau über ein
- * Raster dunkler, freie Kanten heller (Abrieb) – beides steht in den Punktfarben. Fernbild (einfache Körper): guns-view.js. */
+ * Raster dunkler, freie Kanten heller (Abrieb) – beides steht in den Punktfarben. */
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shade } from './shade.js';
 export const Y = 0.17;
 const V = (x, y, z) => new THREE.Vector3(x, y, z), { PI, sin, cos, min, max, abs } = Math, TAU = PI * 2;
 /* Werkstoffe: Grundfarbe, Rauheit, Metall, Kratzer (Farbe, Menge), Körnung */
-const MATS = { black: ['#24272b', 0.46, 0.7, '#777d84', 90, 0.5], steel: ['#747a80', 0.3, 0.95, '#b9bfc4', 130, 0.35], olive: ['#4b5033', 0.62, 0.05, '#8b8f86', 46, 0.6], brass: ['#b98a2e', 0.26, 1, '#efcf7a', 50, 0.25], rubber: ['#141416', 0.85, 0, '#2b2b2e', 20, 0.8], zinc: ['#9ba1a6', 0.34, 0.9, '#d9dde0', 60, 0.3], hazard: ['#d9a514', 0.55, 0.05, '#5a5648', 60, 0.5], red: ['#a01c14', 0.42, 0.1, '#d8a49e', 30, 0.35] }, NAMES = Object.keys(MATS), ROWS = NAMES.length, SPAN = 0.25;   // ein Streifen = 25 cm Höhe
+const MATS = { black: ['#24272b', 0.46, 0.7, '#777d84', 90, 0.5], steel: ['#747a80', 0.3, 0.95, '#b9bfc4', 130, 0.35], olive: ['#4b5033', 0.62, 0.05, '#8b8f86', 46, 0.6], brass: ['#b98a2e', 0.26, 1, '#efcf7a', 50, 0.25], rubber: ['#141416', 0.85, 0, '#2b2b2e', 20, 0.8], zinc: ['#9ba1a6', 0.34, 0.9, '#d9dde0', 60, 0.3], hazard: ['#d9a514', 0.55, 0.05, '#5a5648', 60, 0.5], red: ['#a01c14', 0.42, 0.1, '#d8a49e', 30, 0.35], sand: ['#a08a5c', 0.66, 0.05, '#6d6655', 46, 0.6], snow: ['#c4c8c6', 0.5, 0.05, '#6f7478', 40, 0.45], navy: ['#27374f', 0.45, 0.2, '#8d98a8', 46, 0.45], rust: ['#6b3d26', 0.85, 0.15, '#a86a3c', 120, 1], chrome: ['#cfd4d8', 0.1, 1, '#f2f4f6', 24, 0.1], copper: ['#b0623a', 0.28, 1, '#e8a987', 50, 0.25] }, NAMES = Object.keys(MATS), ROWS = NAMES.length, SPAN = 0.25;   // ein Streifen = 25 cm Höhe
 
 function atlas() {
-  const W = 1024, H = 1024, h = H / ROWS, mk = (bg) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = bg; x.fillRect(0, 0, W, H); return [c, x]; }, [cc, C] = mk('#000'), [rc, R] = mk('#000'), [bc, B] = mk('#808080');
+  const W = 1024, H = 128 * ROWS, h = H / ROWS, mk = (bg) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = bg; x.fillRect(0, 0, W, H); return [c, x]; }, [cc, C] = mk('#000'), [rc, R] = mk('#000'), [bc, B] = mk('#808080');
   let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   NAMES.forEach((n, i) => {
     const [col, rough, metal, scratch, count, grain] = MATS[n], y = i * h; for (const [x, f] of [[C, col], [R, `rgb(0,${Math.round(rough * 255)},${Math.round(metal * 255)})`]]) { x.save(); x.beginPath(); x.rect(0, y, W, h); x.clip(); x.fillStyle = f; x.fillRect(0, y, W, h); } B.save(); B.beginPath(); B.rect(0, y, W, h); B.clip();
@@ -27,21 +28,24 @@ function atlas() {
 }
 
 /* ---------- Grundformen (alle entlang +z) ---------- */
+let low = false; export const coarse = (fn) => { low = true; try { return fn(); } finally { low = false; } };   // grob: wenige Kanten, keine Schrauben, keine kleinen Löcher, keine Fugenschatten
+const some = (n) => (low ? max(5, Math.ceil(n / 4)) : n);
 // Drehkörper aus [Halbmesser, z] …, offen = Rohr ohne Deckel
-const lathe = (p, n = 28) => new THREE.LatheGeometry(p.map(([r, z]) => new THREE.Vector2(max(r, 1e-4), z)), n).rotateX(PI / 2);
-const can = (r, z0, z1, n = 28, b = 0.003) => lathe([[0, z0], [r - b, z0], [r, z0 + b], [r, z1 - b], [r - b, z1], [0, z1]], n);
-const pipe = (r, ri, z0, z1, n = 20, b = 0.0015) => lathe([[ri, z0], [r - b, z0], [r, z0 + b], [r, z1 - b], [r - b, z1], [ri + b, z1], [ri, z1 - b], [ri, z0]], n);
-function plate(sh, d, b = 0.002, holes = []) { for (const [x, y, r] of holes) { const o = new THREE.Path(); o.absarc(x, y, r, 0, TAU, true); sh.holes.push(o); } return new THREE.ExtrudeGeometry(sh, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 1, curveSegments: 14 }).translate(0, 0, b - d / 2); }
-function rect(w, h, c = 0.006) { const s = new THREE.Shape(), a = w / 2, e = h / 2; [[-a + c, -e], [a - c, -e], [a, -e + c], [a, e - c], [a - c, e], [-a + c, e], [-a, e - c], [-a, -e + c]].forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); return s; }
-const block = (w, h, d, c = 0.005, holes) => plate(rect(w, h, c), d, 0.002, holes);
-const hex = (r, h) => new THREE.CylinderGeometry(r * 0.94, r, h, 6);   // Schraubenkopf, Achse y
-const hose = (pts, r, n = 40, m = 9) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), n, r, m);
-const lobes = (n, R, r, c) => { const s = new THREE.Shape(), K = 14, seg = n * K; for (let i = 0; i <= seg; i++) { const a = i / seg * TAU, q = R - (R - c) * (0.5 - 0.5 * cos(a * n)) * r; i ? s.lineTo(cos(a) * q, sin(a) * q) : s.moveTo(cos(a) * q, sin(a) * q); } return s; };
+export const lathe = (p, n = 28) => new THREE.LatheGeometry(p.map(([r, z]) => new THREE.Vector2(max(r, 1e-4), z)), some(n)).rotateX(PI / 2);
+export const can = (r, z0, z1, n = 28, b = 0.003) => lathe([[0, z0], [r - b, z0], [r, z0 + b], [r, z1 - b], [r - b, z1], [0, z1]], n);
+export const pipe = (r, ri, z0, z1, n = 20, b = 0.0015) => lathe([[ri, z0], [r - b, z0], [r, z0 + b], [r, z1 - b], [r - b, z1], [ri + b, z1], [ri, z1 - b], [ri, z0]], n);
+export function plate(sh, d, b = 0.002, holes = []) { for (const [x, y, r] of holes) if (!low || r > 0.03) { const o = new THREE.Path(); o.absarc(x, y, r, 0, TAU, true); sh.holes.push(o); } if (low) return new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 3 }).translate(0, 0, -d / 2); return new THREE.ExtrudeGeometry(sh, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 1, curveSegments: 14 }).translate(0, 0, b - d / 2); }
+export function rect(w, h, c = 0.006) { const s = new THREE.Shape(), a = w / 2, e = h / 2; [[-a + c, -e], [a - c, -e], [a, -e + c], [a, e - c], [a - c, e], [-a + c, e], [-a, e - c], [-a, -e + c]].forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); return s; }
+export const block = (w, h, d, c = 0.005, holes) => plate(rect(w, h, c), d, 0.002, holes);
+export const hex = (r, h) => new THREE.CylinderGeometry(r * 0.94, r, h, 6);   // Schraubenkopf, Achse y
+export const hose = (pts, r, n = 40, m = 9) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), some(n), r, low ? 5 : m);
+export const lobes = (n, R, r, c) => { const s = new THREE.Shape(), K = low ? 3 : 14, seg = n * K; for (let i = 0; i <= seg; i++) { const a = i / seg * TAU, q = R - (R - c) * (0.5 - 0.5 * cos(a * n)) * r; i ? s.lineTo(cos(a) * q, sin(a) * q) : s.moveTo(cos(a) * q, sin(a) * q); } return s; };
 
 /* Teile sammeln: Werkstoff → Streifen im Bild, dann verschmelzen und Fugen abdunkeln */
-function kit() {
+export function kit(paint = 'olive') {   // paint = Lack statt Oliv
   const L = [];
   const add = (mt, g, at = [0, 0, 0], rot, crease = 0.6) => {
+    if (mt === 'olive') mt = paint; if (low && mt === 'zinc') return;
     let n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal'].includes(k)) n.deleteAttribute(k); n = toCreasedNormals(n, crease); if (rot) n.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot))); n.translate(...at);
     n.computeBoundingBox(); const p = n.attributes.position, m = n.attributes.normal, uv = new Float32Array(p.count * 2), row = NAMES.indexOf(mt), lo = n.boundingBox.min, sz = n.boundingBox.max.clone().sub(lo), off = L.length * 0.37;
     for (let i = 0; i < p.count; i += 3) { const ax = [0, 1, 2].map((k) => abs(m.getComponent(i, k) + m.getComponent(i + 1, k) + m.getComponent(i + 2, k))), a = ax[0] > ax[1] && ax[0] > ax[2] ? [2, 1] : ax[1] > ax[2] ? [2, 0] : [0, 1]; for (let j = i; j < i + 3; j++) { const t = min(1, (p.getComponent(j, a[1]) - lo.getComponent(a[1])) / max(SPAN, sz.getComponent(a[1]))); uv[j * 2] = p.getComponent(j, a[0]) / (SPAN * 8) + off; uv[j * 2 + 1] = 1 - (row + 0.06 + 0.88 * t) / ROWS; } }
@@ -49,7 +53,7 @@ function kit() {
   };
   // Kranz aus Schrauben um eine Achse entlang z (at = Mitte)
   const ring = (n, R, at, r = 0.0045, h = 0.007, a0 = 0) => { for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU; add('zinc', hex(r, h), [at[0] + cos(a) * R, at[1] + sin(a) * R, at[2]], [PI / 2, 0, 0]); } };
-  return { add, ring, done: () => worn(mergeGeometries(L)) };
+  return { add, ring, done: (bake = true) => { const g = mergeGeometries(L); if (bake && !low) return worn(g); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.85), 3)); return g; } };
 }
 /* Fugen: Oberfläche in ein Raster von 6 mm eintragen, je Punkt in 22 Richtungen 7 Schritte weit schauen, wie viel frei ist */
 const DIRS = Array.from({ length: 22 }, (_, i) => { const y = 1 - (i + 0.5) / 11, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [cos(a) * r, y, sin(a) * r]; });
@@ -114,8 +118,9 @@ function buildPod() {
   for (const z of [-0.13, 0.13]) { add('black', block(0.25, 0.034, 0.03, 0.006), [0, 0.043, z]); for (const x of [-0.105, 0.105]) { add('black', block(0.04, 0.03, 0.05, 0.004), [x, 0.02, z]); add('zinc', hex(0.006, 0.008), [x + Math.sign(x) * 0.012, 0.064, z]); } add('black', block(0.03, 0.1, 0.018, 0.004), [0, 0.1, z]); } add('steel', block(0.03, 0.016, 0.36, 0.003), [0, 0.022, 0]);
   add('black', block(0.045, 0.028, 0.07, 0.004), [0, 0.2, -0.02]); add('red', can(0.0045, 0, 0.006, 10), [0.01, 0.2, 0.015]); add('rubber', hose([[0, 0.2, -0.055], [0, 0.195, -0.12], [0.02, 0.16, -0.25], [0.045, 0.135, -0.33], [0.066, 0.125, -0.31]], 0.0045)); add('rubber', hose([[-0.01, 0.2, -0.055], [-0.012, 0.19, -0.13], [-0.03, 0.16, -0.25], [-0.05, 0.135, -0.33], [-0.066, 0.125, -0.31]], 0.0045)); return K.done();
 }
-let ready = null;
-export function gunModel() {
-  if (ready) return ready; const [map, rm, bump] = atlas(), mat = shade(new THREE.MeshStandardMaterial({ map, roughnessMap: rm, metalnessMap: rm, bumpMap: bump, bumpScale: 0.6, roughness: 1, metalness: 1, vertexColors: true, envMapIntensity: 1.15 }));
-  return (ready = { mat, stand: buildStand(), tubes: buildTubes(), pod: buildPod() });
+let mat = null; const ready = {};
+export function gunMat() {
+  if (mat) return mat; const [map, rm, bump] = atlas(); return (mat = shade(new THREE.MeshStandardMaterial({ map, roughnessMap: rm, metalnessMap: rm, bumpMap: bump, bumpScale: 0.6, roughness: 1, metalness: 1, vertexColors: true, envMapIntensity: 1.15 })));
 }
+const once = (k, far, fn) => (ready[k + far] ||= far ? coarse(fn) : fn());
+export const gunModel = (far = false) => ({ stand: once('stand', far, buildStand), tubes: once('tubes', far, buildTubes), pod: once('pod', far, buildPod) });

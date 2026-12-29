@@ -1,5 +1,5 @@
 /* Race – Umbau des El Camino SS 454 von 1970 zum bewaffneten Pritschenwagen (cars.json: kit = diese Datei, parts = "elcamino"): Rammbalken mit Scheinwerfergittern,
- * Waffenplatte, zwei Auspuffrohre senkrecht hinter der Kabine, helle Stahlfelgen mit acht Speichen, hinten 30 cm breite Reifen. Die Abdeckung der Ladefläche
+ * zwei Auspuffrohre senkrecht hinter der Kabine, helle Stahlfelgen mit acht Speichen, hinten 30 cm breite Reifen. Die Abdeckung der Ladefläche
  * fehlt (cars.json drop), darauf verschraubt oder verzurrt: Munitionskisten, Patronenkästen, Kanister, Reserverad. Gemeinsames in race_kit_nice.mjs. */
 import * as THREE from '../race/vendor/three.module.js';
 import * as B from './race_bus_parts.mjs';
@@ -67,7 +67,7 @@ function elcamino(K, env) {
   }
   for (let i = -3; i <= 3; i++) K.add('gelb', box(0.034, 0.128, 0.004, 0.0015, [4, 4, 4]), [i * 0.07, y, 2.5135], [0, 0, 0.5]);
   N.rod(K, [-0.435, 0.69, 2.373], [0.435, 0.69, 2.373], 0.019);
-  K.gun = N.mount(K, S, { z: 1.38, up: 0.045 }); console.log('gun', K.gun);
+
   // Ladefläche
   for (const s of [1, -1]) { stack(K, s); crate(K, s * 0.262, -1.02, 0.46, 0.235, 0.3); strap(K, s * 0.262, -1.02, 0.236, 0.24, 0.0); } spare(K, 0.05, -1.56);
   tray(K, 0.42, -2.2, 0.49, 0.29); for (const q of [0.255, 0.42, 0.585]) ammo(K, q, -2.2); strap(K, 0.42, -2.2, 0.246, 0.196, 0.05); tray(K, -0.42, -2.2, 0.36, 0.3); for (const q of [-0.33, -0.51]) can(K, q, -2.2); strap(K, -0.42, -2.215, 0.18, 0.36, 0.06);

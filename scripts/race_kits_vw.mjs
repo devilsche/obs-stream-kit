@@ -26,7 +26,7 @@ function t1(K, env) {
   gauge(K, [0.306, 1.2345, 1.7355], [0, 0.64, -0.77], 0.056, 'chrome', 0.05, 'dash'); gauge(K, [0.492, 1.24, 1.784], [0, 0.3, -0.95], 0.036, 'chrome', 0.04, 'dash');
   for (const [x, y, z] of [[0.41, 1.2, 1.815], [0.19, 1.2, 1.79], [0.145, 1.2, 1.788]]) knob(K, x, y, z, 'ivory', 0.012);
   for (const s of [1, -1]) disc(K, [s * 0.882, 1.376, 1.812], [-s * 0.17, 0.07, -0.98], 0.061);
-  mirror(K, [0, 1.65, 1.655], [0.2, -0.12, -0.95], 0.155, 0.05, 'chrome', 0.02, 0.02);
+  mirror(K, [0, 1.65, 1.655], [0.2, -0.12, -0.95], 0.155, 0.05, 'chrome', 0.02, 0.02); K.add('chrome', tube([[0, 1.66, 1.672], [0.001, 1.7, 1.682], [0.004, 1.742, 1.688]], 0.006, 12, 10));
   // Lüftungsschlitze und Lautsprecher im Blech, Sonnenblenden, Zierleisten der Türen, Blütenkette am Spiegel
   for (let i = 0; i < 9; i++) slot(K, 'black', -0.17 - i * 0.012, 1.185, 1.787, 0.0045, 0.05, -0.35);
   for (const s of [1, -1]) { K.add('visor', box(0.42, 0.11, 0.018, 0.008, [10, 6, 4]), [s * 0.3, 1.77, 1.6], [0.9, 0, 0]); K.add('chrome', tube([[s * 0.52, 1.795, 1.63], [s * 0.3, 1.8, 1.635], [s * 0.06, 1.795, 1.63]], 0.004, 16, 8)); }
@@ -75,6 +75,9 @@ function t1low(K, env) {
   T.trail(K, 'lack', back, (t) => { const u = Math.sin(t * Math.PI) ** 0.35, o = 0.03 + 0.085 * u; return [[-0.03, 0.88], [0.016, 0.905], [o * 0.75, 0.948], [o, 0.985], [o + 0.003, 0.992], [o * 0.9, 0.992], [0.02, 0.965], [-0.03, 0.96]]; }, { role: 'paint', deg: 40 });
   T.wing(K, { w: 1.24, at: [1.755, -1.62], chord: 0.27, t: 0.1, ang: 7, ends: [0.035, 0.07], drop: 0.05, gurney: 0.012, feet: [[0.42, 1.66, -1.66], [-0.42, 1.66, -1.66]] }); K.add('glanz', box(0.44, 0.24, 0.014, 0.006, [6, 6, 4]), [-0.005, 0.56 - D, -1.963]); T.plate(K, [-0.005, 0.56 - D, -1.972], 0.4, 0.1);
   mirror(K, [0, 1.557 - D, 1.585], [0.2, -0.1, -0.96], 0.15, 0.05, 'black', 0.02, 0.02);
+  // Spiegelarm bis zum Scheibenrahmen, Schalthebel bis zum Boden mit Manschette, Gepäckstangen am Heckfenster von Wand zu Wand
+  K.add('black', tube([[0, 1.462, 1.608], [0.008, 1.482, 1.65], [0.036, 1.503, 1.712]], 0.0065, 14, 10)); K.add('alu', tube([[0.0045, 0.41, 1.797], [0.0045, 0.34, 1.825], [0.0045, 0.262, 1.857]], 0.0085, 10, 12)); K.add('black', B.cyl(0.02, 0.045, 0.05, 28), [0.0045, 0.294, 1.845]);
+  for (const [y, z, a, b] of [[1.217, -1.813, -0.747, 0.754], [1.266, -1.802, -0.733, 0.741]]) for (const [p, q] of [[a, -0.6], [0.6, b]]) K.add('alu', tube([[p, y, z], [(p + q) / 2, y, z], [q, y, z]], 0.0052, 6, 10));
   // Sportlenkrad, Drehzahlmesser oben auf dem Armaturenbrett
   const c = [0.3044, 1.15 - D, 1.55], h = helm(K, c, [0, 0.9, -0.436], 0.185, { rim: 'leder', metal: 'alu', spokes: [[0, 0.032], [Math.PI, 0.032], [Math.PI / 2, 0.036]], hub: 0.046, horn: 'black', drop: 0.05 }), at = (d) => [c[0], c[1] + h.ax.y * d, c[2] + h.ax.z * d]; K.add('black', tube([at(-0.05), at(-0.12), at(-0.2)], 0.032, 8, 20));
   gauge(K, [0.07, 1.27 - D, 1.72], [0.2, 0.3, -0.93], 0.042, 'black', 0.06, 'black'); K.add('black', tube([[0.063, 1.235 - D, 1.755], [0.06, 1.15 - D, 1.775]], 0.01, 6, 12));   // rechts neben der Hand am Lenkrad
@@ -85,9 +88,10 @@ function slotRing(a, b) { const P = []; for (let i = 0; i <= 48; i++) { const t 
 
 // Käfer 1303: Sportlenkrad mit drei Speichen, Drehzahlmesser auf dem Armaturenbrett, Spiegelgläser, Scheinwerfer, Innenkotflügel
 function moon(K, env) {
-  Object.assign(K.mats, { leder: ['leather', '#1b1b1d'], rueck: [null, '#c01212', 0, 0.3] }); const c = [0.313, 0.895, 0.45], w = helm(K, c, [0, 0.42, -0.91], 0.18, { rim: 'leder', metal: 'alu', spokes: [[0, 0.03], [Math.PI, 0.03], [Math.PI / 2, 0.034]], hub: 0.046, horn: 'black', drop: 0.05 }), at = (d) => [0, 1, 2].map((k) => c[k] + [w.ax.x, w.ax.y, w.ax.z][k] * d);
+  Object.assign(K.mats, { leder: ['leather', '#1b1b1d'], rueck: [null, '#c01212', 0, 0.3], tunnel: ['carpet', '#2b2b2e'] }); const c = [0.313, 0.895, 0.45], w = helm(K, c, [0, 0.42, -0.91], 0.18, { rim: 'leder', metal: 'alu', spokes: [[0, 0.03], [Math.PI, 0.03], [Math.PI / 2, 0.034]], hub: 0.046, horn: 'black', drop: 0.05 }), at = (d) => [0, 1, 2].map((k) => c[k] + [w.ax.x, w.ax.y, w.ax.z][k] * d);
   K.add('black', tube([at(-0.06), at(-0.14), at(-0.24)], 0.03, 8, 20)); for (const s of [1, -1]) { K.add('black', tube([at(-0.12), [c[0] + s * 0.09, at(-0.12)[1], at(-0.12)[2] - 0.008], [c[0] + s * 0.16, at(-0.11)[1] + 0.012, at(-0.11)[2] - 0.03]], 0.006, 16, 10)); }
-  gauge(K, [0.07, 1.035, 0.585], [0.33, 0.15, -0.93], 0.036, 'chrome', 0.032, 'black'); K.add('black', tube([[0.066, 1.003, 0.597], [0.064, 0.95, 0.605]], 0.009, 6, 12)); // mittig auf dem Brett, hinter der Scheibe
+  gauge(K, [0.07, 1.035, 0.585], [0.33, 0.15, -0.93], 0.036, 'chrome', 0.032, 'black'); K.add('black', tube([[0.066, 1.003, 0.597], [0.062, 0.9, 0.615]], 0.009, 8, 12)); K.add('tunnel', box(0.116, 0.09, 1.47, 0.022, [8, 6, 8]), [0, 0.186, 0.295]);   // Mitteltunnel: Schalthebel und Handbremse stehen darauf
+  // mittig auf dem Brett, hinter der Scheibe
   for (const s of [1, -1]) mirror(K, [s * 0.772, 0.951, 0.55], [-s * 0.198, 0, -0.98], 0.138, 0.086, null, 0.016);
   const pick = (g) => g.role === 'paint' || /jaune|black|Mat\.1_1|material/.test(g.name), skin = skinOf(env, pick), Q = T.sonde(env); T.looks(K);
   // Serien-Stoßstangen, Schilder, Blinker und Auspuff weg

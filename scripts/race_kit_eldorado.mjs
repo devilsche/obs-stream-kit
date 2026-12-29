@@ -1,5 +1,5 @@
 /* Race – Umbau des Eldorado Biarritz von 1959 zum bewaffneten Straßenkreuzer (cars.json: kit = diese Datei, parts = "eldorado"): keilförmiger
- * Rammpflug mit Chromrippen und Zähnen, verchromter Überrollbügel hinter den Vordersitzen, Waffenplatte, Doppelhutze, dreifacher Seitenauspuff,
+ * Rammpflug mit Chromrippen und Zähnen, verchromter Überrollbügel hinter den Vordersitzen, Doppelhutze, dreifacher Seitenauspuff,
  * Drahtspeichenräder mit Weißwandring; Heckflossen und Radabdeckungen bleiben. Gemeinsames in race_kit_nice.mjs. */
 import * as THREE from '../race/vendor/three.module.js';
 import * as B from './race_bus_parts.mjs';
@@ -34,7 +34,7 @@ function eldorado(K, env) {
     const [x, z] = at(0.42); N.rod(K, [s * x, 0.33, z], [s * x, 0.33, 2.02], 0.026); N.joint(K, [s * x, 0.33, 2.47], [0, 0, 1], 0.052); N.rod(K, [s * x, y1, z], [s * x, 0.35, 2.3], 0.015);
   }
   for (const [y, r] of [[y0, 0.02], [y1, 0.024]]) K.add('gestell', ball(r * 1.15, 18), [0, y, za]); N.rod(K, [0, y0, za + 0.002], [0, y1, za + 0.002], 0.02, 'rohrchrom');
-  N.mount(K, S, { z: 1.45, up: 0.045 }); for (const s of [1, -1]) T.dome(K, S, { x: s * 0.2, z: [2.12, 1.78], w: [0.22, 0.17], h: 0.055, offen: 'vorn', roof: 0.24 });
+  for (const s of [1, -1]) T.dome(K, S, { x: s * 0.2, z: [2.12, 1.78], w: [0.22, 0.17], h: 0.055, offen: 'vorn', roof: 0.24 });
   // Überrollbügel hinter den Vordersitzen: Hauptbogen, Querrohr, Diagonale, Stützen in den Fond, Polster hinter dem Kopf
   const z = -0.63, top = 1.37, w = 0.6; N.bar(K, [[w, 0.27, z], [w, 0.8, z], [w, 1.16, z], [w - 0.03, 1.3, z], [w - 0.12, top, z], [0.25, top + 0.006, z], [-0.25, top + 0.006, z], [-w + 0.12, top, z], [-w + 0.03, 1.3, z], [-w, 1.16, z], [-w, 0.8, z], [-w, 0.27, z]], 0.024, 'rohrchrom');
   N.rod(K, [w, 0.86, z], [-w, 0.86, z], 0.019, 'rohrchrom'); N.rod(K, [-w + 0.02, 1.28, z], [w, 0.86, z], 0.019, 'rohrchrom');

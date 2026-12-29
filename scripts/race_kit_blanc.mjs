@@ -93,7 +93,7 @@ function blanc(K, env) {
   // Pedale und Gummimatten
   const floor = skinOf(env, (g) => /Salon_black/.test(g.name)), low = (x, z) => 1.0 - Math.min(0.9, cast(floor, x, 1.0, z, 1e-6, -1, 1e-6, 0.9)); console.log('blanc: Boden', [0.1, 0.3, 0.5, 0.7, 0.85].map((z) => low(0.4, z).toFixed(3)).join(' '));
   for (const s of [1, -1]) { sheet(K, 'mat', (u, v) => { const x = s * 0.4 + (u - 0.5) * 0.36, z = lerp(0.22, 0.72, v); return [x, low(x, z) + 0.008 + (Math.abs(Math.sin(u * Math.PI * 18)) > 0.5 ? 0.004 : 0), z]; }, 72, 20, [0, 1, 0]); }
-  for (const [x, w, h] of [[0.42, 0.075, 0.05], [0.31, 0.045, 0.11]]) { const M = aim([x, 0.66, 0.8], [0, 0.5, -0.87]); put(K, 'steel', box(w, h, 0.008, 0.003, [4, 4, 4]), M); for (let i = -1; i < 2; i++) put(K, 'mat', box(w * 0.85, 0.007, 0.004, 0.0015, [4, 4, 4]), M, 0, i * h * 0.27, 0.005); K.add('grid', tube([[x, 0.665, 0.81], [x, 0.74, 0.86], [x, 0.88, 0.9]], 0.007, 14, 8)); }
+  for (const [x, w, h] of [[0.42, 0.075, 0.05], [0.31, 0.045, 0.11]]) { const M = aim([x, 0.66, 0.8], [0, 0.5, -0.87]); put(K, 'steel', box(w, h, 0.008, 0.003, [4, 4, 4]), M); for (let i = -1; i < 2; i++) put(K, 'mat', box(w * 0.85, 0.007, 0.004, 0.0015, [4, 4, 4]), M, 0, i * h * 0.27, 0.005); K.add('grid', tube([[x, 0.665, 0.81], [x, 0.72, 0.845], [x, 0.755, 0.925]], 0.007, 14, 8)); }
   void ball; void crease; void TAU;
 }
 // Teile des Spendermodells, die nur zum Abtasten gebraucht wurden: Stoßfänger, Scheinwerfer, Gitter, Dachglas, Lüftungsblende

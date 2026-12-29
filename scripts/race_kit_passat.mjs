@@ -63,6 +63,9 @@ export function build(name, env) {
   wells(K, env, skin, 0.46, 0.66, 0.5, [0.64, 0.9], 0.2);
   // Innenraum: Schalensitze, Lenkrad mit Säule, Uhren, drei Zusatzuhren im Schacht der Mittelkonsole
   for (const s of [1, -1]) bucket(K, s * 0.4, 0.375, -0.19, { w: 0.48, lean: 19, tall: 0.78, deep: 0.46, belt: 'gurt', piping: 'keder' });
+  // Sitzböcke: Füße von den Laufschienen bis zum Boden, Querrohre; Bremspedal am Pedalbock
+  for (const s of [1, -1]) for (const z of [-0.12, 0.17]) { for (const x of [0.208, 0.592]) { K.add('matt', box(0.04, 0.108, 0.05, 0.005, [4, 4, 4]), [s * x, 0.234, z]); K.add('matt', box(0.07, 0.01, 0.08, 0.003, [4, 4, 4]), [s * x, 0.189, z]); } K.add('matt', tube([[s * 0.208, 0.27, z], [s * 0.4, 0.27, z], [s * 0.592, 0.27, z]], 0.011, 8, 12)); }
+  K.add('matt', tube([[0.344, 0.49, 1.03], [0.344, 0.512, 1.015], [0.344, 0.53, 1.0]], 0.008, 8, 10));
   const c = [0.4, 0.85, 0.42], a = [0, 0.342, -0.94], w = helm(K, c, a, 0.17, { rim: 'leder', metal: 'glanz', spokes: [[0, 0.032], [Math.PI, 0.032], [Math.PI / 2, 0.036]], hub: 0.046, horn: 'black', drop: 0.05 });
   K.mats.lenk_marke = K.mats.marke; K.add('lenk_marke', torus(0.17, 0.0141, 12, 8, 0.12).rotateZ(-Math.PI / 2 - 0.06), 0, w.M); K.add('blende', tube([w.at(-0.065), w.at(-0.13), w.at(-0.2)], 0.036, 8, 20));
   for (const [x, r] of [[0.319, 0.045], [0.423, 0.045], [0.247, 0.0175], [0.495, 0.0175]]) B.gauge(K, [x, r > 0.03 ? 0.879 : 0.85, r > 0.03 ? 0.628 : 0.62], [0, 0.257, -0.966], r, 'titan', 0.02);
