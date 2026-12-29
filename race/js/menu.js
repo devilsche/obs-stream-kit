@@ -19,7 +19,7 @@ export function createMenu(on) { const { track } = on;
     if (!(c in GA.CLASSES) || !GA.cars(c).length || (locked ? c !== locked : !fits(track, c))) return; cls = c; store.set('cls', c); const l = GA.cars(c).filter((k) => !may || may.includes(k)); if (!l.length) l.push(...GA.cars(c)); const old = want || store.get('car.' + c, l[0]); id = l.includes(old) ? old : l[0];
     for (const i of form.querySelectorAll('[name=car]')) { const no = !!may && SPECS[i.value].cls === c && !may.includes(i.value), t = i.parentElement.querySelector('.need'); i.disabled = no; if (no && !t) i.parentElement.append(el('span', { class: 'need', text: 'Not yours yet, see Garage in the lobby' })); else if (!no && t) t.remove(); }
     for (const i of form.querySelectorAll('[name=cls]')) i.checked = i.value === 'cls-' + c; for (const e of $('cars').children) e.hidden = e.dataset.cls !== c;
-    crew = { who: store.get('who.' + c, GA.homeCrew(c)), outfit: store.get('outfit', 'knight'), stick: store.get('stick', '0') === '1', deco: store.get('deco', 'none') }; if (!(crew.deco in GA.DECOS)) crew.deco = 'none'; if (!(crew.who in GA.DRIVERS)) crew.who = 'man'; crewForm(); pick(id);
+    crew = { who: store.get('who.' + c, GA.homeCrew(c)), outfit: store.get('outfit', 'knight'), stick: store.get('stick', '0') === '1', deco: store.get('deco', 'none') }; if (!(crew.deco in GA.DECOS)) crew.deco = 'none'; if (!(crew.who in GA.DRIVERS)) crew.who = 'man'; crewForm(); modeNote(); pick(id);
   }
 
   /* ---------- Autos ---------- */
@@ -50,8 +50,9 @@ export function createMenu(on) { const { track } = on;
   $('stick').onchange = (e) => { crew.stick = e.target.checked; store.set('stick', crew.stick ? 1 : 0); crewed(); }; $('outfit').onchange = (e) => { crew.outfit = e.target.value; store.set('outfit', crew.outfit); crewed(); };
 
   /* ---------- Optionen ---------- */
-  for (const [k, d] of [['mode', 'race'], ['opp', '3'], ['laps', '3'], ['level', '0.6'], ['hurt', '1'], ['vol', '60'], ['blur', still ? '0' : '60'], ['names', '1'], ['storm', '1'], ['zone', '1']]) { const e = $(k); e.value = P.get(k) ?? store.get(k, d); if (e.value === '') e.value = d; e.addEventListener('change', () => store.set(k, e.value)); }
-  const modeNote = () => { $('modeNote').hidden = $('mode').value !== 'nice'; }; modeNote(); $('mode').addEventListener('change', modeNote);
+  for (const [k, d] of [['mode', 'race'], ['opp', '3'], ['laps', '3'], ['level', '0.6'], ['hurt', '1'], ['vol', '60'], ['blur', still ? '0' : '60'], ['names', '1'], ['storm', '1'], ['war', '1'], ['zone', '1']]) { const e = $(k); e.value = P.get(k) ?? store.get(k, d); if (e.value === '') e.value = d; e.addEventListener('change', () => store.set(k, e.value)); }
+  // In der bewaffneten Klasse sind die Waffen immer an, die eigene Wahl kommt beim Wechsel zurück
+  let mode = $('mode').value; const modeNote = () => { const a = cls === GA.ARMED && !locked, m = $('mode'); m.disabled = a; m.value = a ? 'nice' : mode; $('modeNote').hidden = m.value !== 'nice'; }; modeNote(); $('mode').addEventListener('change', () => { mode = $('mode').value; modeNote(); });
   $('gfx').addEventListener('change', () => { store.set('gfx', $('gfx').value); location.reload(); }); $('vol').addEventListener('input', () => on.volume($('vol').value / 100)); $('blur').addEventListener('input', () => on.blur($('blur').value / 60));
   const dialog = (d, b) => { for (const x of document.querySelectorAll(b)) x.addEventListener('click', () => $(d).showModal()); }; dialog('settings', '.bSettings'); dialog('controls', '.bControls'); for (const b of document.querySelectorAll('.shut')) b.addEventListener('click', () => b.closest('dialog').close());
   form.addEventListener('submit', (e) => { e.preventDefault(); on.start(); });

@@ -68,7 +68,7 @@ export function createSync({ W, T, now, states, send }) {
     const r = o.rec, s = c.cur;
     if (n.snap) { const was = n.snap; n.snap = null; if (was.heal) { c.repair(); if (c.model) c.model.heal(); c.safe = 1; } snap(c, was.r); return; }
     if (c.ghost && clear(c)) ghost(c, false);
-    if (c.dmg.wreck !== r.wreck) c.dmg.wreck = r.wreck; c.held = r.held;
+    if (c.dmg.wreck !== r.wreck) c.dmg.wreck = r.wreck; if (Math.abs(c.dmg.total - r.damage) > 0.02) c.dmg.total = r.damage; c.held = r.held;   // Beschuss macht keine Dellen, den Stand kennt nur die Lagemeldung
     // lange nichts gehört: das Auto fährt vernünftig weiter, statt geradeaus zu fliegen
     if (o.age > EXT) { if (c.ai && !r.held) c.ai(DT, W.cars); return; }
     I.throttle = r.throttle; I.brake = r.brake; I.steer = r.steer; I.hand = r.hand; I.horn = r.horn; I.noReverse = !r.rev; I.fast = true; c.steer += clamp(r.wheel - c.steer, -8 * DT, 8 * DT);

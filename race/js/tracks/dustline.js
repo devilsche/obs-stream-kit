@@ -8,6 +8,13 @@ export const washX = (z) => -150 + 16 * Math.sin((z + 446) * 0.018);            
 export const wash = (x, z) => (1 - smooth(11, 27 + 5 * noise(z * 0.05, 4), Math.abs(x - washX(z)))) * (1 - smooth(-215, -165, z));   // 1 = Flussbett
 export const high = (i, sd) => 17 + 10 * noise(i * 0.035, sd * 5 + 9);                                                // Höhe der Schluchtwand
 export const gorge = (T, i) => inside(i * T.ds, GORGE, 45);
+// Querschnitt der Schluchtwand [Abstand hinter der Schiene, Anteil der Höhe]; face = Punkt j davon am Streckenpunkt i + u: [x, y, z, Höhe über der Straße]
+export const FACE = [[1.5, -1.5], [1.7, 0.03], [2.0, 0.12], [2.3, 0.24], [2.9, 0.33], [3.0, 0.42], [4.6, 0.45], [5.2, 0.52], [5.5, 0.64], [5.4, 0.74], [7.2, 0.77], [7.7, 0.84], [8.0, 0.94], [9.6, 1.0], [13, 1.0], [17, 0.96]];
+export function face(T, gnd, k, u, sd, j) {
+  const [d, h] = FACE[j], k1 = Math.min(T.N - 1, k + 1), s = (k + u) * T.ds, H = high(k + u, sd), g = gorge(T, k), rail = T.rail(k, sd) * (1 - u) + T.rail(k1, sd) * u, X = T.X[k] * (1 - u) + T.X[k1] * u, Y = T.Y[k] * (1 - u) + T.Y[k1] * u, Z = T.Z[k] * (1 - u) + T.Z[k1] * u;
+  const bay = j < 1 ? 0 : 2.6 * (noise(s * 0.075, sd * 7 + 2) - 0.35) + 1.1 * (noise(s * 0.31, h * 7 + sd) - 0.5) + 0.5 * (noise(s * 0.9, h * 17) - 0.5), q = sd * (rail + Math.max(1.35, d + bay + (1 - g) * 4)), x = X - T.TZ[k] * q, z = Z + T.TX[k] * q;
+  let y = j === 0 ? T.surf(k, sd * rail) - 1.5 : Y + h * H * g + (j > 1 && j < 13 ? 0.7 * (noise(s * 0.2, j * 3.1 + sd) - 0.5) * g : 0); if (j > 12) y = Math.min(y, gnd(x, z) + (j === 13 ? 0.5 : j === 14 ? 0.1 : -1.5)); return [x, y, z, y - Y];
+}
 const spans = [[BRIDGE - 48, BRIDGE + 48], [FORD - 44, FORD + 44]];
 export default {
   id: 'dustline', name: 'Dustline', short: 'Dustline', about: 'Desert town, gravel and gorge', only: ['pubg'],

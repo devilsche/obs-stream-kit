@@ -5,10 +5,10 @@ run()   open, start, close, link    seat()  join, leave    purse()  coins, cars,
 from fx import race_db, race_shop
 from race_srv import auth, results, room as rm, shop
 
-NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": "Supercars", "tuning": "Tuning", "small": "Small tuning", "bus": "Bus race", "truck": "Trucks", "pubg": "PUBG"}      # wie CLASSES in race/js/garage.js
+NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": "Supercars", "tuning": "Tuning", "small": "Small tuning", "bus": "Bus race", "truck": "Trucks", "pubg": "PUBG", "nice": "Armed cruisers"}      # wie CLASSES in race/js/garage.js
 _WORDS = {"classic": "classic classics oldtimer old", "muscle": "muscle", "sport": "sport sports", "super": "super supercar supercars hypercar",
           "tuning": "tuning tuner tuned stance jdm", "small": "small smalltuning mini minis tiny kleinwagen",
-          "bus": "bus buses busses bulli bullis vw van vans", "truck": "truck trucks lkw lorry", "pubg": "pubg battlegrounds"}
+          "bus": "bus buses busses bulli bullis vw van vans", "truck": "truck trucks lkw lorry", "pubg": "pubg battlegrounds", "nice": "nice niceday armed cruiser cruisers chevy"}
 TRACKS = {"forest": "Forest circuit", "coast": "Coast circuit", "dustline": "Dustline"}      # wie TRACKS in race/js/track.js
 _TRACK_WORDS = {"forest": "forest wood woods wald", "coast": "coast coastal sea seaside beach harbour harbor", "dustline": "dustline desert dust canyon wüste"}
 ONLY = {"dustline": ("pubg",)}      # Strecken nur für bestimmte Klassen, wie only in race/js/tracks/<id>.js

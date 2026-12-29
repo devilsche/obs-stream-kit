@@ -4,7 +4,7 @@
  *     .before(dt)  .step(dt)  .after()     um die Physikschritte eines Bildes herum;  .standings()  .revive(c)  .drop(c)  .end()
  * Autos mit c.remote gehören einem anderen Rechner: sie bekommen hier keine KI, kein Zurücksetzen und keine Bergung (race/js/net.js führt sie).
  * zone: true = Redzone und Kisten mit eigenem Schiedsrichter (allein), Liste = Protokoll des Servers (race/js/zone.js), sonst aus; .use(c) setzt ein Powerup ein
- * nice: true = Fahrmodus „Have a nice day“ (race/js/guns.js; allein, dann ohne Redzone); .second(c) setzt die zweite Waffe ein
+ * nice: true = Fahrmodus „Have a nice day“ (race/js/guns.js; dann ohne Redzone), im Mehrspieler arms: { start, log, send } vom Raum; .second(c) setzt die zweite Waffe ein
  * Ereignisse über core.js bus: 'arms' (ereignis), 'zone' (ereignis, alt), 'go', 'count' (n), 'lap' (c, n, zeit, beste), 'finish' (c, zeit, beste), 'wreck' (c), 'reset' (c). */
 import * as THREE from 'three';
 import { SPECS } from './specs.js';
@@ -13,7 +13,7 @@ import { createDriver, level, match, boost, lapTime } from './ai.js';
 import { bus, clamp, store } from './core.js';
 import { deal, seedOf } from './livery.js';
 import { createZone, ZONED } from './zone.js';
-import { createArms } from './guns.js';
+import { createArms, ARMS } from './guns.js';
 import { createGunView } from './guns-view.js';
 import * as GA from './garage.js';
 const MARK = 40;   // alle 40 m eine Zeitmarke für die Abstände
@@ -44,7 +44,7 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
       c.model = make(t, e.color || SPECS[e.id].colors[k % SPECS[e.id].colors.length], spec); c.model.spec = spec; c.level = e.skill ?? 0.6; c.gain = spec === sp0 ? 1 : lapTime(T, spec) / lapTime(T, sp0); c.skill = ref && !e.mine ? aim(c.level).skill : c.level; c.ai = createDriver(T, c, c.skill, slot + 1); cars.push(c); world.scene.add(c.model.root); W.view(c, c.v);
       await GA.board(c.model, t, spec, { who: e.who || GA.homeCrew(SPECS[e.id].cls), outfit: e.outfit, stick: e.stick, deco: decos[k], no: slot + 1, paint: e.color || SPECS[e.id].colors[0] }, e.mine ? 0 : k + 1, R, world.scene.environment);
     }
-    if (opt.nice && !opt.net) { armsView ||= createGunView({ T, scene: world.scene, fx }); arms = createArms({ T, W, tell: (e) => { armsView.on(e); bus.emit('arms', e); } }); W.damage = Math.max(0.45, W.damage); armsView.mount(cars, arms); }   // ohne Schaden wären die Waffen wirkungslos
+    if (opt.net ? opt.arms : opt.nice || opt.cls === GA.ARMED) { armsView ||= createGunView({ T, scene: world.scene, fx }); arms = createArms({ T, W, net: opt.net ? { ...opt.arms, cars } : null, tell: (e) => { armsView.on(e); bus.emit('arms', e); } }); W.damage = Math.max(ARMS.least, W.damage); armsView.mount(cars, arms); }   // ohne Schaden wären die Waffen wirkungslos
     else if (opt.zone && opt.cls === ZONED) zone = createZone({ W, T, log: Array.isArray(opt.zone) ? opt.zone : [], solo: opt.zone === true, laps: opt.laps, tell: (e, old) => bus.emit('zone', e, old) });
     if (zone && world.airdrop) await world.airdrop();   // vor dem Vorwärmen der Shader
     GA.trim(ids, 0); W.hits.length = W.dents.length = 0; W.resetProps(world.stack); fx.clear(); debris.clear(); return cars.slice(0, n);
@@ -92,5 +92,6 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
   function standings() {
     const l = order(), a = l[0]; return l.map((c, k) => { let gap = 0; if (k) { if (a.done && c.done) gap = c.done - a.done; else { const m = Math.min(c.marks.length, a.marks.length) - 1; if (m >= 0) gap = Math.max(0, c.marks[m] - a.marks[m]); } } const behind = Math.floor((a.prog - c.prog) / T.length); return { c, uid: c.uid, name: c.name, car: c.kind, place: k + 1, lap: c.lap, time: c.done, best: c.best, gap, laps: a.done ? 0 : Math.max(0, behind), mine: c.mine }; });
   }
-  return { begin, end, get zone() { return zone; }, get arms() { return arms; }, second: (c) => !!(arms && c && arms.use(c)), showArms: (dt, cam, me) => { if (arms) armsView.show(dt, arms, cars, cam, me); }, use: (c) => { if (zone && c && !c.done) zone.use(c.slot); }, drop, rewind, revive, reset, before, step, after, run, order, standings, setNet: (n) => { net = n; }, get net() { return net; }, get cars() { return cars; }, get clock() { return clock; }, get opt() { return opt; } };
+  const showroom = (c) => { armsView ||= createGunView({ T, scene: world.scene, fx }); armsView.fit(c); };   // Waffe am Auto im Menü
+  return { begin, end, showroom, get zone() { return zone; }, get arms() { return arms; }, second: (c) => !!(arms && c && arms.use(c)), showArms: (dt, cam, me) => { if (arms) armsView.show(dt, arms, cars, cam, me); }, use: (c) => { if (zone && c && !c.done) zone.use(c.slot); }, drop, rewind, revive, reset, before, step, after, run, order, standings, setNet: (n) => { net = n; }, get net() { return net; }, get cars() { return cars; }, get clock() { return clock; }, get opt() { return opt; } };
 }

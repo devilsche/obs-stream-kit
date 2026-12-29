@@ -13,10 +13,10 @@ import { SPECS } from './specs.js';
 import { createModel } from './live-model.js';
 import { card, winners, LENGTH } from './podium.js';
 
-const FULL = P.get('mode') !== 'panel', POLL = 4000, RESULTS = 14000, LAST = 3500, FRESH = 5, CLASS = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG' }, STATUS = { dnf: 'Did not finish', invalid: 'Not counted' };
+const FULL = P.get('mode') !== 'panel', POLL = 4000, RESULTS = 14000, LAST = 3500, FRESH = 5, CLASS = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG', nice: 'Armed cruisers' }, STATUS = { dnf: 'Did not finish', invalid: 'Not counted' };
 const PIP = P.get('pip') === '1', API = (window.__SERVE_BASE__ || '/') + 'api/race/live', live = $('live'), later = new Set(); let T = build(), M = createModel(T);
 const after = (ms, f) => { const t = setTimeout(() => { later.delete(t); f(); }, ms); later.add(t); return t; }, quiet = () => { later.forEach(clearTimeout); later.clear(); };
-let net = null, code = '', url = '', room = null, race = null, startAt = null, view = 'off', shown = null, over = '', gone = null, linkAt = 0, dents = [];
+let net = null, code = '', url = '', room = null, race = null, startAt = null, view = 'off', shown = null, over = '', gone = null, linkAt = 0, dents = [], armLog = [];
 live.dataset.mode = FULL ? 'full' : 'panel'; live.dataset.side = P.get('side') === 'right' ? 'right' : 'left'; live.dataset.pip = PIP ? 'on' : 'off';
 const put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; }, laps = (n) => n + (n === 1 ? ' lap' : ' laps'), carName = (id) => SPECS[id]?.name || id || '';
 const show = (v) => { if (v === view) return; view = v; live.dataset.view = v; }, pic = (on) => { live.dataset.pic = on ? 'on' : 'off'; if (on) live.dataset.load = 'off'; };
@@ -59,8 +59,8 @@ function lobby(m) {
   else if (m.phase === 'done' && !race) { if (gone === null) gone = sign(m); if (sign(m) !== gone) { gone = ''; drawLobby(); show('lobby'); openStage(); } } else drawLobby();
 }
 function started(m) {
-  const fresh = !race || race.race_id !== m.race_id; if (m.race_id === over) return; course(m.track); race = m; startAt = m.start_at; M.begin(m); if (!fresh) { if (stage.api) stage.api.own(m.own); board(); return; }
-  quiet(); C.hide(); dents = []; gone = null; shown = null; $('bdBest').hidden = true; if (PIP) { shrink = performance.now(); live.dataset.load = 'on'; } board(); if (FULL && !stage.api) openStage(); if (stage.api) startStage(); if (!FULL || stage.fails > 2) show('race'); else { drawLobby(); show('lobby'); }
+  const fresh = !race || race.race_id !== m.race_id; if (m.race_id === over) return; course(m.track); race = m; startAt = m.start_at; M.begin(m); if (!fresh) { m.armLog = armLog; if (m.arms) { const s = { k: 'sync', ...m.arms }; armLog.push(s); if (stage.api) stage.api.arm(s); } if (stage.api) stage.api.own(m.own); board(); return; }
+  quiet(); C.hide(); armLog = []; m.armLog = armLog; dents = []; gone = null; shown = null; $('bdBest').hidden = true; if (PIP) { shrink = performance.now(); live.dataset.load = 'on'; } board(); if (FULL && !stage.api) openStage(); if (stage.api) startStage(); if (!FULL || stage.fails > 2) show('race'); else { drawLobby(); show('lobby'); }
 }
 function results(m) {
   if (!race || race.race_id !== m.race_id || over === m.race_id) return; over = m.race_id; drawResults(m);
@@ -72,6 +72,7 @@ const C = card(live, carName), pic_on = () => live.dataset.pic === 'on';
 function text(m) {
   if (m.t === 'lobby') lobby(m); else if (m.t === 'race') started(m); else if (m.t === 'go') startAt = m.start_at;
   else if (m.t === 'zone') { if (race?.zone) race.zone.push(m.ev); if (stage.api) stage.api.zone(m.ev); }
+  else if (m.t === 'arm') { armLog.push(m); if (stage.api) stage.api.arm(m); }
   else if (m.t === 'own') { M.owners(m.list); if (stage.api) stage.api.own(m.list); } else if (m.t === 'dent') { dents.push(m); if (dents.length > 60) dents.shift(); if (stage.on) stage.api.dent(m); }
   else if (m.t === 'lap') { const rec = M.lap(m); if (stage.api) stage.api.lap(m); if (rec) flash(`Fastest lap ${fmt(rec.time)}  ${rec.name}`); board(); } else if (m.t === 'results') results(m); else if (m.t === 'closed') closeRoom();
 }

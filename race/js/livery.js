@@ -5,9 +5,9 @@
  * Aufbau des Bildes: drei Zeilen – linke Seite, rechte Seite, Aufsicht. Gezeichnet wird in Metern, Bug links; die rechte Seite ist gespiegelt,
  * Schrift und Bilder (g.pic, g.word) drehen sich dort zurück, damit sie lesbar bleiben. */
 import * as THREE from 'three';
-export const DESIGNS = { none: 'Plain paint', twotone: 'Two-tone', accent: 'Pinstripes', luckor: 'LuCKoR HD', entry: 'Entry', luke: 'Luke', sunset: 'Sunset', surf: 'Surf', flower: 'Flower power', stripes: 'Racing stripes', flames: 'Flames', mix: 'Surprise, new every race' };
+export const DESIGNS = { none: 'Plain paint', twotone: 'Two-tone', accent: 'Pinstripes', luckor: 'LuCKoR HD', entry: 'Entry', luke: 'Luke', sunset: 'Sunset', surf: 'Surf', flower: 'Flower power', stripes: 'Racing stripes', flames: 'Flames', skull: 'Skull', mix: 'Surprise, new every race' };
 // Die gewählte Lackfarbe bleibt immer sichtbar, Designs liegen nur darauf. Mischung je Rennen: gut die Hälfte auffällig, der Rest dezent oder einfarbig, nichts doppelt
-const LOUD = { bus: ['sunset', 'surf', 'flower', 'luke', 'luckor'], muscle: ['flames', 'stripes', 'luckor', 'entry'], truck: ['luckor', 'entry', 'flames', 'luke'], tuning: ['luckor', 'flames', 'stripes', 'entry', 'luke'], small: ['stripes', 'luckor', 'luke', 'flames', 'entry'], pubg: ['luckor', 'stripes', 'luke', 'flames', 'entry'] }, ANY = ['luckor', 'stripes', 'entry', 'flames', 'luke'], CALM = ['twotone', 'none', 'accent'];
+const LOUD = { nice: ['flames', 'skull', 'stripes', 'luckor', 'luke'], bus: ['sunset', 'surf', 'flower', 'luke', 'luckor'], muscle: ['flames', 'stripes', 'luckor', 'entry'], truck: ['luckor', 'entry', 'flames', 'luke'], tuning: ['luckor', 'flames', 'stripes', 'entry', 'luke'], small: ['stripes', 'luckor', 'luke', 'flames', 'entry'], pubg: ['luckor', 'stripes', 'luke', 'flames', 'entry'] }, ANY = ['luckor', 'stripes', 'entry', 'flames', 'luke'], CALM = ['twotone', 'none', 'accent'];
 export const seedOf = (t) => { let h = 7; for (const c of t) h = (h * 31 + c.codePointAt(0)) % 2147483629; return h + 1; };
 // list = [{ cls, deco }] in Startreihenfolge → Design je Platz; gleicher seed, gleiches Ergebnis (alle Mitspieler sehen dasselbe)
 export function deal(list, seed) {
@@ -94,6 +94,16 @@ const DRAW = {
   flames(g, L, D, top) {
     const R = rnd(53), tongue = (y, l, h, f) => shape(g, f, [[-0.1, y - h], [l * 0.35, y - h * 1.15, l * 0.42, y - h * 0.1, l * 0.62, y - h * 0.5], [l * 0.78, y - h * 0.8, l * 0.86, y - h * 0.35, l, y - h * 0.55], [l * 0.86, y + h * 0.1, l * 0.7, y + h * 0.05, l * 0.55, y + h * 0.35], [l * 0.42, y + h * 0.62, l * 0.3, y + h * 0.4, -0.1, y + h]]);
     for (const [k, a, b] of [[1.1, '#c81e0a', '#ff4a12'], [0.92, '#ff5a12', '#ff9a1c'], [0.7, '#ffa01c', '#ffd84a'], [0.42, '#ffe27a', '#fff6c8']]) { const n = top ? 6 : 4, r2 = rnd(29); for (let i = 0; i < n; i++) { const y = D * (i + 0.5) / n, l = L * (0.42 + 0.3 * r2()) * k; tongue(y, l, D / n * 0.62 * Math.sqrt(k), fade(g, 0, 0, l, 0, [0, b], [1, a])); } } void R;
+  },
+  // Totenkopf mit gekreuzten Schraubenschlüsseln auf Tür und Haube, dahinter Risse im Lack
+  skull(g, L, D, top, e) {
+    const bone = '#ece6d6', ink = '#0d0d10', s = top ? { x: L * 0.2, y: D * 0.5, w: D * 0.42 } : e.spot(1, D * 1.05), r = Math.min(s.w, top ? 9 : D * 0.95) * 0.42, R = rnd(37);
+    const key = (a) => { g.save(); g.rotate(a); g.strokeStyle = ink; g.lineCap = 'round'; for (const [w, c] of [[0.34, ink], [0.22, '#b9bec4']]) { g.strokeStyle = c; g.lineWidth = r * w; g.beginPath(); g.moveTo(-r * 1.35, 0); g.lineTo(r * 1.35, 0); g.stroke(); for (const d of [-1, 1]) { g.beginPath(); g.arc(d * r * 1.62, 0, r * 0.25, d > 0 ? 0.75 : 0.75 + Math.PI, d > 0 ? TAU - 0.75 : Math.PI * 3 - 0.75); g.stroke(); } } g.restore(); };
+    g.strokeStyle = e.light ? 'rgba(13,13,16,.75)' : 'rgba(236,230,214,.6)'; for (let i = 0; i < 9; i++) { let a = i / 9 * TAU + R() * 0.4, x = s.x + Math.cos(a) * r * 1.2, y = s.y + Math.sin(a) * r * 1.2; g.lineWidth = r * 0.05; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { a += (R() - 0.5) * 1.1; x += Math.cos(a) * r * 0.34; y += Math.sin(a) * r * 0.34; g.lineTo(x, y); } g.stroke(); }
+    g.save(); g.translate(s.x, s.y); if (top) g.rotate(-Math.PI / 2); key(0.62); key(Math.PI - 0.62);
+    const head = (k, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(-r * 0.42 * k, r * 0.86 * k); g.bezierCurveTo(-r * 0.46 * k, r * 0.5 * k, -r * 0.95 * k, r * 0.5 * k, -r * 0.92 * k, -r * 0.12 * k); g.bezierCurveTo(-r * 0.88 * k, -r * 1.12 * k, r * 0.88 * k, -r * 1.12 * k, r * 0.92 * k, -r * 0.12 * k); g.bezierCurveTo(r * 0.95 * k, r * 0.5 * k, r * 0.46 * k, r * 0.5 * k, r * 0.42 * k, r * 0.86 * k); g.closePath(); g.fill(); };
+    head(1.09, ink); head(1, bone); for (const d of [-1, 1]) { g.save(); g.translate(d * r * 0.4, r * 0.02); g.rotate(d * -0.2); g.fillStyle = ink; g.beginPath(); g.ellipse(0, 0, r * 0.27, r * 0.23, 0, 0, TAU); g.fill(); disc(g, d * -r * 0.05, r * 0.02, r * 0.06, '#d4210f'); g.restore(); }
+    shape(g, ink, [[0, r * 0.22], [r * 0.12, r * 0.46], [0, r * 0.41], [-r * 0.12, r * 0.46]]); g.strokeStyle = ink; g.lineWidth = r * 0.045; for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(i * r * 0.15, r * 0.6); g.lineTo(i * r * 0.14, r * 0.85); g.stroke(); } g.beginPath(); g.moveTo(-r * 0.4, r * 0.71); g.lineTo(r * 0.4, r * 0.71); g.stroke(); g.restore();
   }
 };
 

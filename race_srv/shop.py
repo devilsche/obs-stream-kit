@@ -10,7 +10,7 @@ Rennen, in denen niemand ankommt (Abbruch), geben nichts.
 from fx import race_db, race_shop
 from race_srv import garage
 
-BASE = {"classic": (400, 220), "muscle": (600, 390), "sport": (900, 420), "tuning": (900, 450), "small": (250, 180), "super": (2000, 950), "bus": (250, 180), "truck": (250, 1150), "pubg": (250, 180)}      # Klasse → (Preis, PS dazu)
+BASE = {"classic": (400, 220), "muscle": (600, 390), "sport": (900, 420), "tuning": (900, 450), "small": (250, 180), "super": (2000, 950), "bus": (250, 180), "truck": (250, 1150), "pubg": (250, 180), "nice": (600, 390)}      # Klasse → (Preis, PS dazu)
 OTHER = (900, 400)      # Klasse, die hier noch fehlt
 _OLD = {}
 for _k, _v in garage.MAP.items():

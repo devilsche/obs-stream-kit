@@ -69,7 +69,7 @@ letzte Reserve die OBS-Quelle „Race live“ (beide `mode`). Mit laufender Quel
 das Spiel öffnet. Kommt oder geht ein Browser mitten im Rennen, wechselt die Zuständigkeit nach höchstens 3 s ohne Meldung. Ist weder ein Spiel noch
 die Quelle da, lehnt `!gp start` mit einem Hinweis ab; nach `!gp open` braucht die Quelle bis zu 5 s, bis sie den Raum bemerkt.
 
-Klassen: classic, muscle, sport, super, tuning, small (auch `mini`), bus (auch `bulli`), truck (auch `lkw`), pubg; Runden 1–20. `role` prüft der Server: ab 3 (Mod) darf man
+Klassen: classic, muscle, sport, super, tuning, small (auch `mini`), bus (auch `bulli`), truck (auch `lkw`), pubg, nice (auch `chevy`; immer mit Waffen); Runden 1–20. `role` prüft der Server: ab 3 (Mod) darf man
 steuern, ein nicht ersetzter Platzhalter zählt als Zuschauer. **Vor dem ersten Einsatz einmal als Zuschauer und einmal als Mod testen**, ob die
 eigene Streamer.bot-Version `%role%` füllt. Antworten kommen immer als `{ok, say, url}`.
 
@@ -114,6 +114,13 @@ Neue Strecke: `race/js/tracks/<id>.js` (Punkte, Ränder, Gelände), `<id>-world.
 
 `race_srv/zone.py` führt je Rennen ein Protokoll aus Ereignissen (`red`, `drop`, `loot`, `use`, `oil`, fortlaufend nummeriert, Zeiten in Rennsekunden). Jedes geht als `{"t": "zone", "ev": …}` an alle; wer später dazukommt, bekommt das ganze Protokoll in `race.zone` und spielt es von vorn ab. Fahrer schicken nur `{"t": "use"}`. Ob eine Kiste geplündert ist, rechnet der Server aus den Positionsmeldungen; ein laufendes „+10 % Höchsttempo“ hebt seine Tempogrenze entsprechend an. Kisten und Redzone kommen bis zum Rennende. Die Redzone wird nicht angesagt: Die Bomben schlagen 0,4–1,1 s vor einem zufälligen Auto ein. Auf der Strecke bleiben höchstens 18 Kisten und 6 Bombardements (`keep`); für neue verschwinden alte, geplünderte zuerst, ihre Nummern stehen in `gone`. Der Host schaltet das Ganze mit `set drops` ab. Zahlen und Orte kommen aus `race/js/zone.js` über `race/net.json` (`zone`, `tracks.*.spots`): nach Änderungen `node scripts/build_race_net.mjs` ausführen und `obs-race` neu starten.
 
+### Waffen („Have a nice day“, Klasse `nice` immer, sonst `set weapons`)
+
+`race_srv/arms.py` führt Abholpunkte, Vorrat, Minen, Öl und Abschüsse; Regeln und Zahlen stehen in `race/js/guns.js`, Zahlen und Orte kommen über `race/net.json` (`arms`). Alles läuft als
+`{"t": "arm", "k": …}`: `gun` (Feuer und Treffer, je Rechner gebündelt alle 0,14 s), `use`, `boom`, `trip`, nur vom Server `take` und `kill`. Ob ein Schuss trifft, entscheidet der Rechner des Schützen,
+den Schaden rechnet der des Getroffenen. Der Dienst lässt nur durch, was möglich ist: Schussfolge, Reichweite, vorhandene Munition, eigenes Auto. Wer dazukommt oder kurz die Verbindung verliert, bekommt den
+Stand in `race.arms`. Mit Waffen ist der Schaden mindestens „Light“ und die Redzone aus.
+
 ## Garage
 Zuschauer behalten ihre Autos aus dem alten Spiel (`fx_race_garage`, je Kanal). `race_srv/garage.py` ordnet die alten Schlüssel den neuen
 Fahrzeugen zu. Zwei Autos je Klasse darf jeder ohne Kauf fahren (`FREE` in `race_srv/garage.py`). Der Streamer fährt alles.
@@ -140,9 +147,10 @@ gewertet wurde oder die KI einen Teil gefahren ist; solche Zeiten stehen in kein
 niemand sie prüft.
 
 ## Prüfen
-- `python3 -m pytest tests/fx/test_race_net_room.py tests/fx/test_race_net_server.py tests/fx/test_race_net_views.py tests/fx/test_race_net_live.py tests/fx/test_race_net_reserve.py tests/fx/test_race_gp.py tests/fx/test_race_gp_shop.py tests/app/test_race_gp.py`
+- `python3 -m pytest tests/fx/test_race_net_room.py tests/fx/test_race_net_arms.py tests/fx/test_race_net_server.py tests/fx/test_race_net_views.py tests/fx/test_race_net_live.py tests/fx/test_race_net_reserve.py tests/fx/test_race_gp.py tests/fx/test_race_gp_shop.py tests/app/test_race_gp.py`
   (die letzte Datei braucht `OBS_KIT_PG_DSN_TEST`, sonst wird sie übersprungen)
 - `node scripts/check_race_zone.mjs [Modellordner] [Zufallsstart]` – Redzone, Kisten und Powerups: Krater, Einschlag, Schub und ein Feld aus sechs KI-Autos.
+- `node scripts/check_race_guns_net.mjs [Sekunden] [Klasse]` – Waffen: startet den Testserver, zwei Rechner fahren gegeneinander und müssen am Ende dasselbe sehen.
 - `node scripts/check_race_net.mjs [ping|contact|drop]` – mehrere Rechner mit eigener Physik, dazwischen 80 ms Ping, Streuung und Hänger.
 
 ## Deploy Schritt für Schritt

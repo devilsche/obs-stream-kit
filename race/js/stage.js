@@ -49,11 +49,11 @@ ready.catch((e) => console.error('Übertragung:', e));
 
 async function begin(r, o) {
   if (r.track && r.track !== T.id) throw new Error('stage shows another track'); const n = ++run; await ready; await probe; if (n !== run || dead) throw new Error('superseded'); stop(); link = o; own = r.own; wait = [];
-  const list = await race.begin({ cls: r.cls, laps: r.laps, damage: r.damage, zone: r.zone || false, net: true, clock: () => { const a = o.startAt(); return a === null ? -9 : (S ? S.time : o.now()) - a; },
+  const list = await race.begin({ cls: r.cls, laps: r.laps, damage: r.damage, zone: r.zone || false, arms: r.arms ? { start: r.arms, log: r.armLog || [], send() {} } : null, net: true, clock: () => { const a = o.startAt(); return a === null ? -9 : (S ? S.time : o.now()) - a; },
     cars: r.cars.map((c) => ({ id: c.car, slot: c.slot, color: SPECS[c.car]?.colors[c.color] || '#888888', mine: false, remote: true, name: c.name, skill: c.skill, uid: c.uid, who: c.who, outfit: c.outfit, stick: c.stick, deco: c.deco || undefined })) });
   if (n !== run || dead) { race.end(); throw new Error('superseded'); }
   S = createSync({ W, T, now: o.now, states() {}, send() {} }); S.attach(list); S.owners(own, '-view-'); for (const [f, ...a] of wait) S[f](...a); wait = []; D.start(list); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); if (n !== run || dead) throw new Error('superseded');
-  if (loud && audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); if (r.zone && r.cls === ZONED) sound(() => audio.airdrop()); } post.cut(); race.rewind(); slow = { t: 0, n: 0, bad: 0 }; meter = { id: r.race_id, t: 0, n: 0, low: 0, worst: 0, from: scale }; shown = null; on = true;
+  if (loud && audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); if (r.arms) sound(() => audio.arms()); else if (r.zone && r.cls === ZONED) sound(() => audio.airdrop()); } post.cut(); race.rewind(); slow = { t: 0, n: 0, bad: 0 }; meter = { id: r.race_id, t: 0, n: 0, low: 0, worst: 0, from: scale }; shown = null; on = true;
 }
 // Solange der Raum offen ist: Fahrzeuge der Klasse schon laden und einmal unsichtbar aufstellen. Das Übersetzen der Shader dauert beim ersten
 // Mal am längsten; danach steht das Bild rechtzeitig zur Startampel. begin() wartet, bis die Probe fertig ist
@@ -66,6 +66,7 @@ function warm(cls) {
 }
 const feed = (f, ...a) => { if (S) S[f](...a); else if (f !== 'push') wait.push([f, ...a]); };
 let deaf = false; const sound = (f) => { if (!audio) return; try { f(); } catch (e) { if (!deaf) console.error('Klang:', e); deaf = true; } };
+bus.on('arms', (e) => { const o = e.c || e, p = o.cur || o, k = { shot: 'mg', rocket: 'whoosh', boom: 'burst' }[e.k]; if (k && on) sound(() => audio.arm(k, p, Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z))); });
 bus.on('count', () => sound(() => audio.beep())); bus.on('go', () => sound(() => audio.go()));
 
 function stop() { on = false; pod = null; sound(() => audio.stop()); D.stop(); if (S) { S.detach(); S = null; } race.end(); fx.clear(); debris.clear(); tags.clear(); link = null; }
@@ -104,12 +105,13 @@ function tick(dt) {
   const rows = link.rows(), goal = race.opt.laps * T.length; if (rows[0]) rows[0].goal = goal; const o = pod ? honour(dt) : D.update(dt, race.clock, rows, link.host()); if (!o) return; if (o.cut) post.cut(); if (onshot && (o.cut || shown !== o.car.slot)) { shown = o.car.slot; onshot({ slot: o.car.slot, kind: o.kind }); }
   // Detailstufe nach Größe im Bild statt nach Entfernung: die Streckenkameras zoomen stark
   for (const c of cars) { const p = c.model.root.position; eye.position.copy(cam.position).sub(p).multiplyScalar(Math.min(1, o.zoom)).add(p); c.model.pose(c.v, c, eye, o.kind === 'hood' && c === o.car, dt); if (p.distanceTo(eye.position) < 90) fx.car(c, c.v, dt, c.id + '_'); }
-  cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); world.update(dt, cam, o.focus); if (world.show) post.storm(world.show(dt, { cars, me: o.car, clock: race.clock, net: true, storm: !pod, zone: race.zone }), dt); post.eye(world.eye()); R.info.reset(); const by = (c) => c.model.root.position.distanceToSquared(o.car.model.root.position);
+  race.showArms(dt, cam, o.car); cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); world.update(dt, cam, o.focus); if (world.show) post.storm(world.show(dt, { cars, me: o.car, clock: race.clock, net: true, storm: !pod, war: !pod, cam, zone: race.zone }), dt); post.eye(world.eye()); R.info.reset(); const by = (c) => c.model.root.position.distanceToSquared(o.car.model.root.position);
   post.render(world.scene, cam, [...cars].sort((a, b) => by(a) - by(b)).map((c) => c.model), dt, 0); tags.draw(cars, o.car, cam, !['grid', 'lights', 'podium'].includes(o.kind), o.kind === 'top' || o.kind === 'film'); sound(() => { audio.cars(cars, o.car, cam, dt, false); audio.show(world.show, cam, o.car, dt); audio.quiet(); });
 }
 
 window.__stage = {
   ready, begin, warm, podium, free, end: () => { run++; if (!dead && post) stop(); }, states: (ts, l) => feed('push', ts, l), dent: (m) => feed('dent', m), own: (l) => { own = l; if (S) S.owners(l, '-view-'); },
+  arm: (m) => { if (race?.arms) race.arms.on(m); },
   zone: (ev) => { if (race?.zone) race.zone.on(ev); },
   lap: (m) => { const c = S && S.car(m.slot); if (c && m.finish) c.done = m.finish; }, onshot: (f) => { onshot = f; }, onlost: (f) => { onlost = f; }, get on() { return on; }, get scale() { return scale; },
   // Bildrate der letzten Übertragung: Mittel, Anteil der Bilder über 25 ms (%), längstes Bild (ms)

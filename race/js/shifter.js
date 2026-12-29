@@ -1,14 +1,16 @@
 /* Race – Schalten und Treten: Lage des Schaltknaufs je Auto und der Ablauf der Bewegung.
  *   KNOB[id] = [x, y, z]   höchster Punkt des Knaufs in Autoachsen (+x links, +y oben, +z vorn, Meter), gemessen am Modell
  *   createShift(manual)    → step(car, dt, k): k = { hand 0…1 am Knauf, push −1…1 Hebel zurück/vor, clutch, gas, brake 0…1, swap 0 = Gas, 1 = Bremse }
- * Autos ohne Eintrag haben Wippen, Automatik oder keinen erreichbaren Hebel: dort bleibt die Hand am Lenkrad. */
+ * Nur für Handschalter; Getriebeart und Pedale je Auto stehen in pedals.js. Bei Wippen, Automatik und Elektro bleiben beide Hände am Lenkrad, der linke Fuß auf der Stütze. */
 export const KNOB = {
+  chevelle: [0, 0.731, 0.378], elcamino: [0, 0.686, 0.381],
+  impala: [0.053, 0.667, 0.493],
   m3: [-0.005, 0.665, 0.265], e190: [-0.005, 0.559, 0.255], b2002: [0.035, 0.611, 0.385], s30: [0.005, 0.574, -0.135], capri: [0, 0.78, 0.035], delta: [-0.005, 0.587, 0.355], gtv6: [-0.002, 0.652, 0.295],
   stang: [0.015, 0.743, -0.075], vette: [0.027, 0.589, -0.31], firebird: [0.085, 0.743, 0.145], charger: [0.111, 0.746, 0.435], mach1: [0, 0.747, 0.265], camaro: [0.028, 0.745, 0.259], cuda: [0.036, 0.677, 0.145],
   e92: [-0.01, 0.608, 0.215], f40: [0.012, 0.538, 0.425], gt4: [0, 0.713, 0.233], nissanz: [0, 0.685, 0.06],
   t1: [0.004, 0.975, 1.688], t1low: [0.005, 0.8, 1.66], t2: [0.02, 1.019, 1.435], t3: [0.025, 1.073, 1.425], sprinter: [0.095, 1.368, 1.225], daily: [0.191, 1.287, 1.435],
   golf1: [-0.005, 0.517, 0.395], golf2: [0.025, 0.683, 0.185], golf3: [-0.005, 0.544, 0.335], e36: [-0.02, 0.595, 0.265], e30: [-0.005, 0.577, 0.205], e34: [0.019, 0.6, 0.235],
-  civic: [-0.015, 0.509, 0.325], s180: [0, 0.577, 0.165], moon: [0, 0.705, 0.405], z350: [0, 0.697, 0.085], w201: [-0.012, 0.511, 0.245], te500: [-0.008, 0.547, 0.385],
+  civic: [-0.015, 0.509, 0.325], s180: [0, 0.577, 0.165], moon: [0, 0.705, 0.405], z350: [0, 0.697, 0.085], w201: [-0.012, 0.511, 0.245],
   rs2: [-0.04, 0.62, 0.405], passat: [0.005, 0.576, 0.455],
   f126: [0.007, 0.52, 0.165], trabant: [0.023, 0.602, 0.085], mini: [0.009, 0.527, 0.165], ibiza: [-0.006, 0.757, 0.185], f500: [0.001, 0.493, 0.215], corsa: [0.006, 0.582, 0.165], p205: [-0.006, 0.516, 0.345],
   ct680: [0.024, 1.976, 1.315], ural: [0.102, 1.881, 1.345],

@@ -1,8 +1,8 @@
 /* Race – Fahrdaten je Auto. Maße der Räder und der Karosserie kommen aus dem Modell (scene.extras).
  * up/down = Schaltdrehzahlen, aero = Abtrieb, push = Mut der KI (ai.js, sonst 0.18), eye = Augen im Cockpit, man = Fahrer gegenüber den Augen (vor, hoch, Größe),
- * pedal = Fußgelenke [hoch, vor], wenn der Boden hoch liegt (Bullis), hands = Griff am Kranz, Winkel über der Waagerechten (sonst aus dem Fahrermodell),
+ * hands = Griff am Kranz, Winkel über der Waagerechten (sonst aus dem Fahrermodell),
  * body = 'bus': Bulli in einer anderen Klasse (hoher Schwerpunkt für die KI, Motorklang von hinten, Blech wie bei den Bussen),
- * cls = Klasse (classic, muscle, sport, super, tuning, bus, truck, pubg), hood = Mitte und Größe des Aufklebers auf der Haube (Meter, Autoachsen: +x links, +z vorn). */
+ * cls = Klasse (classic, muscle, sport, super, tuning, bus, truck, pubg, nice), gun = fester Fuß der Waffe [x, hoch, vor] (sonst sucht guns-view.js den Platz auf dem Blech), hood = Mitte und Größe des Aufklebers auf der Haube (Meter, Autoachsen: +x links, +z vorn). */
 export const SPECS = {
   m3: {
     cls: 'classic', name: 'BMW M3 Sport Evolution', year: 1990, engine: 'i4', drive: 'Rear-wheel drive', power: 238, mass: 1200,
@@ -43,7 +43,7 @@ export const SPECS = {
     cls: 'classic', name: 'Ford Capri Group B', year: 1982, engine: 't4', drive: 'Rear-wheel drive', power: 245, mass: 1080,
     torque: 300, rpm: [1100, 7600], curve: [[0, 0.4], [0.35, 0.68], [0.6, 1], [0.85, 0.92], [1, 0.76]], inertia: 0.16,
     gears: [2.99, 2.0, 1.5, 1.2, 1.0], final: 4.1, shift: 0.16, up: 7300, down: 4700, split: [0, 1], lsd: 1.4,
-    grip: 1.11, stab: 0.7, hood: [1.35, 0.6], man: [0.02, 0, 0.98], eye: [0.345, 1.0, -0.37], com: 0.38, front: 0.52, spring: [2.2, 2.3], damp: 0.64, roll: [11000, 8000], brake: 1900, bias: 0.6,
+    grip: 1.11, stab: 0.7, hood: [1.35, 0.6], man: [0.05, 0, 0.98], eye: [0.345, 1.0, -0.37], com: 0.38, front: 0.52, spring: [2.2, 2.3], damp: 0.64, roll: [11000, 8000], brake: 1900, bias: 0.6,
     drag: 0.56, aero: 0.8, travel: [0.04, 0.13], colors: ['#e9eaeb', '#1c4f9c', '#c4161c', '#e8b90c', '#1f6b3a', '#26282c']
   },
   delta: { // Serie 215 PS bei 1340 kg; Renntrimm nach Gruppe A: 220 PS, 45 kg leichter ausgeräumt, Sportreifen
@@ -71,7 +71,7 @@ export const SPECS = {
     cls: 'muscle', name: 'Chevrolet Corvette Grand Sport', year: 1963, engine: 'v8m', drive: 'Rear-wheel drive', power: 380, mass: 1100,
     torque: 490, rpm: [900, 6800], curve: [[0, 0.62], [0.3, 0.86], [0.6, 1], [0.85, 0.94], [1, 0.78]], inertia: 0.24,
     gears: [2.2, 1.64, 1.28, 1.0], final: 3.36, shift: 0.18, up: 6550, down: 4000, split: [0, 1], lsd: 1.5,
-    grip: 1.05, stab: 0.85, hood: [1.2, 0.5], man: [0.01, 0.058, 0.94], eye: [0.302, 0.94, -0.645], com: 0.39, front: 0.49, spring: [2.0, 2.1], damp: 0.62, roll: [9500, 6500], brake: 1750, bias: 0.57,
+    grip: 1.05, stab: 0.85, hood: [1.2, 0.5], man: [0.04, 0.058, 0.94], eye: [0.302, 0.94, -0.645], com: 0.39, front: 0.49, spring: [2.0, 2.1], damp: 0.62, roll: [9500, 6500], brake: 1750, bias: 0.57,
     push: 0.15, drag: 0.44, aero: 0.3, travel: [0.05, 0.15], colors: ['#2f5f9e', '#e9e7df', '#a3141a', '#16181c', '#1f4a33', '#c9ccd0']
   },
   mach1: { // ab Werk mit 340 PS angegeben, der 428 Cobra Jet leistete gemessen gut 400
@@ -127,7 +127,7 @@ export const SPECS = {
     cls: 'sport', name: 'BMW M2 Competition', year: 2019, engine: 'i6t', drive: 'Rear-wheel drive', power: 410, mass: 1575,
     torque: 550, rpm: [850, 7600], curve: [[0, 0.5], [0.2, 0.8], [0.31, 1], [0.69, 1], [0.92, 0.75], [1, 0.62]], inertia: 0.18,
     gears: [4.81, 2.59, 1.7, 1.28, 1.0, 0.84, 0.67], final: 3.46, shift: 0.08, up: 7250, down: 4000, split: [0, 1], lsd: 1.3,
-    grip: 1.27, stab: 0.85, hood: [1.38, 0.62], man: [0.01, 0.01, 0.98], eye: [0.359, 1.155, -0.29], com: 0.41, front: 0.52, spring: [2.3, 2.4], damp: 0.65, roll: [15000, 10000], brake: 3100, bias: 0.59,
+    grip: 1.27, stab: 0.85, hood: [1.38, 0.62], man: [0.035, 0.01, 0.98], eye: [0.359, 1.155, -0.29], com: 0.41, front: 0.52, spring: [2.3, 2.4], damp: 0.65, roll: [15000, 10000], brake: 3100, bias: 0.59,
     drag: 0.46, aero: 0.6, travel: [0.045, 0.15], colors: ['#1c6fb0', '#eceded', '#0d0f13', '#a7abb0', '#c9501c']
   },
   g81: { // Serie: 510 PS, 650 Nm, 1865 kg; hier 1790 kg (Carbonsitze, leichter Auspuff, leerer Laderaum)
@@ -177,28 +177,28 @@ export const SPECS = {
     cls: 'bus', name: 'VW T1 Samba (race-tuned)', year: 1963, engine: 'b4a', drive: 'Rear-wheel drive', power: 160, mass: 1120,
     torque: 210, rpm: [900, 6000], curve: [[0, 0.6], [0.3, 0.86], [0.55, 1], [0.78, 0.95], [0.92, 0.84], [1, 0.72]], inertia: 0.17,
     gears: [3.4, 1.98, 1.36, 1.0], final: 4.0, shift: 0.2, up: 5700, down: 3300, split: [0, 1], lsd: 1.35,
-    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [-0.04, 0.02, 0.98], eye: [0.305, 1.6, 1.2], hands: 0.6, pedal: [0.62, 1.8], com: 0.6, front: 0.47, spring: [1.6, 1.65], damp: 0.56, roll: [5000, 3200], brake: 2000, bias: 0.7,
+    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [-0.04, 0.02, 0.98], eye: [0.305, 1.6, 1.2], hands: 0.6, com: 0.6, front: 0.47, spring: [1.6, 1.65], damp: 0.56, roll: [5000, 3200], brake: 2000, bias: 0.7,
     drag: 0.62, aero: 0.3, sag: [0.065, 0.06], travel: [0.05, 0.17], yaw: 1.9, upright: 0.8, hull: [[-2.1, 2.2, 0.34, 1.28], [-2.0, 1.9, 1.2, 1.92, 0.88]], colors: ['#2a8791', '#a8301f', '#7c9a4a', '#d9882b', '#34548c', '#8d5a7f']
   },
   t2: { // Renn-Bulli: 2,4-l-Typ-4-Umbau statt 50 PS
     cls: 'bus', name: 'VW T2 Kombi (race-tuned)', year: 1973, engine: 'b4a', drive: 'Rear-wheel drive', power: 172, mass: 1210,
     torque: 228, rpm: [900, 6000], curve: [[0, 0.6], [0.3, 0.87], [0.55, 1], [0.78, 0.95], [0.92, 0.84], [1, 0.72]], inertia: 0.18,
     gears: [3.4, 1.98, 1.36, 1.0], final: 4.05, shift: 0.2, up: 5700, down: 3300, split: [0, 1], lsd: 1.35,
-    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [0.03, 0, 0.98], eye: [0.375, 1.57, 1.02], pedal: [0.6, 1.79], com: 0.61, front: 0.47, spring: [1.6, 1.65], damp: 0.57, roll: [5000, 3200], brake: 2150, bias: 0.7,
+    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [0.03, 0, 0.98], eye: [0.375, 1.57, 1.02], com: 0.61, front: 0.47, spring: [1.6, 1.65], damp: 0.57, roll: [5000, 3200], brake: 2150, bias: 0.7,
     drag: 0.66, aero: 0.3, sag: [0.065, 0.06], travel: [0.05, 0.17], yaw: 1.9, upright: 0.8, hull: [[-2.12, 2.28, 0.34, 1.28], [-2.0, 1.98, 1.2, 1.92, 0.9]], colors: ['#d2691e', '#3c6ea8', '#5f8f3e', '#b32d22', '#c9a227', '#2e7f78']
   },
   t3: { // Renn-Bulli: 2,5-l-Wasserboxer statt 112 PS
     cls: 'bus', name: 'VW T3 Caravelle (race-tuned)', year: 1987, engine: 'b4w', drive: 'Rear-wheel drive', power: 185, mass: 1390,
     torque: 250, rpm: [900, 6100], curve: [[0, 0.6], [0.3, 0.88], [0.55, 1], [0.78, 0.95], [0.92, 0.85], [1, 0.74]], inertia: 0.19,
     gears: [3.55, 2.06, 1.42, 1.06], final: 4.0, shift: 0.18, up: 5850, down: 3400, split: [0, 1], lsd: 1.35,
-    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [0.04, 0, 0.98], eye: [0.42, 1.63, 0.98], pedal: [0.65, 1.79], com: 0.64, front: 0.49, spring: [1.6, 1.65], damp: 0.6, roll: [6000, 4000], brake: 2450, bias: 0.7,
+    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [0.04, 0, 0.98], eye: [0.42, 1.63, 0.98], com: 0.64, front: 0.49, spring: [1.6, 1.65], damp: 0.6, roll: [6000, 4000], brake: 2450, bias: 0.7,
     drag: 0.78, aero: 0.3, sag: [0.069, 0.064], travel: [0.05, 0.16], yaw: 1.9, upright: 0.8, hull: [[-2.13, 2.33, 0.36, 1.22], [-2.0, 1.8, 1.15, 1.9, 0.88]], colors: ['#9b2226', '#c8b48a', '#2f5d8a', '#4d7a4b', '#d8d8d4', '#c46a1b']
   },
   sprinter: { // Renntransporter: Vierzylinder-Diesel mit zwei Ladern, offen und mit Kennfeld (Serie 163 PS)
     cls: 'bus', name: 'Mercedes Sprinter (race-tuned)', year: 2014, engine: 'd4', drive: 'Rear-wheel drive', power: 220, mass: 1890,
     torque: 510, rpm: [800, 4800], curve: [[0, 0.45], [0.18, 0.8], [0.3, 1], [0.55, 0.98], [0.75, 0.82], [1, 0.52]], inertia: 0.3,
     gears: [4.2, 2.5, 1.63, 1.2, 0.93], final: 3.6, shift: 0.18, up: 4250, down: 2350, split: [0, 1], lsd: 1.35,
-    grip: 1.03, stab: 1, hood: [2.35, 0.6], man: [-0.03, -0.01, 1], eye: [0.52, 1.85, 0.83], pedal: [0.78, 1.66], com: 0.72, front: 0.52, spring: [1.6, 1.65], damp: 0.6, roll: [10000, 7500], brake: 3100, bias: 0.66,
+    grip: 1.03, stab: 1, hood: [2.35, 0.6], man: [-0.03, -0.01, 1], eye: [0.52, 1.85, 0.83], com: 0.72, front: 0.52, spring: [1.6, 1.65], damp: 0.6, roll: [10000, 7500], brake: 3100, bias: 0.66,
     drag: 0.98, aero: 0.3, travel: [0.05, 0.16], yaw: 1.9, upright: 1, hull: [[-2.98, 2.85, 0.4, 1.3], [-2.9, 1.5, 1.25, 2.52, 0.86]], colors: ['#e9eaea', '#c2321f', '#27457a', '#e0a51c', '#3f7d54', '#2a2c30']
   },
   idbuzz: { // Elektro-Bulli, fast Serie: 286 PS und 550 Nm wie der Pro (77 kWh), Innenraum bleibt; Begrenzer erst bei 158 statt 145 km/h, Renndämpfer. Nur ein Gang
@@ -289,7 +289,7 @@ export const SPECS = {
     cls: 'tuning', body: 'bus', name: 'VW T1 Low Turbo', year: 1965, engine: 'b4w', drive: 'Rear-wheel drive', power: 340, mass: 1190,
     torque: 430, rpm: [900, 7000], curve: [[0, 0.5], [0.22, 0.72], [0.42, 1], [0.7, 1], [0.9, 0.84], [1, 0.72]], inertia: 0.17,
     gears: [3.45, 1.95, 1.37, 1.03, 0.78], final: 3.9, shift: 0.13, up: 6700, down: 3900, split: [0, 1], lsd: 1.35,
-    grip: 1.22, stab: 1, hood: [1.0, 0.8], man: [0.02, 0.06, 0.98], eye: [0.3, 1.32, 1.05], hands: 0.6, pedal: [0.5, 1.62], com: 0.44, front: 0.46, spring: [2.2, 2.3], damp: 0.64, roll: [13000, 10000], brake: 2700, bias: 0.62,
+    grip: 1.22, stab: 1, hood: [1.0, 0.8], man: [0.02, 0.06, 0.98], eye: [0.3, 1.32, 1.05], hands: 0.6, com: 0.44, front: 0.46, spring: [2.2, 2.3], damp: 0.64, roll: [13000, 10000], brake: 2700, bias: 0.62,
     drag: 0.58, aero: 0.5, travel: [0.035, 0.12], yaw: 1.6, upright: 0.4, hull: [[-2.05, 2.15, 0.2, 1.0], [-1.9, 1.85, 1.0, 1.64, 0.88]], colors: ['#d4501a', '#2f8f86', '#e0b02c', '#1c4f8a', '#8e1f26', '#5b3a78']
   },
   moon: { // Umbau: 2,6-l-Typ-4 mit Turbolader statt 50 PS, Porsche-Getriebe und -Bremsen, Breitbau (1,93 m), hinten 40 cm breite Räder; Heckmotor
@@ -352,7 +352,7 @@ export const SPECS = {
     cls: 'small', name: 'Fiat 126 Turbo Wide Body', year: 1983, engine: 't4', drive: 'Rear-wheel drive', power: 125, mass: 690,
     torque: 150, rpm: [1100, 8600], curve: [[0, 0.42], [0.3, 0.72], [0.52, 1], [0.8, 0.98], [1, 0.84]], inertia: 0.1,
     gears: [3.2, 2.05, 1.46, 1.12, 0.9], final: 4.0, shift: 0.13, up: 8300, down: 5200, split: [0, 1], lsd: 1.35,
-    grip: 1.07, stab: 1, mid: true, hood: [1.12, 0.42], man: [-0.02, 0, 1], eye: [0.2815, 1.048, -0.23], com: 0.36, front: 0.44, spring: [2.4, 2.5], damp: 0.66, roll: [8500, 7000], brake: 1500, bias: 0.58,
+    grip: 1.07, stab: 1, mid: true, hood: [1.12, 0.42], man: [0.01, 0, 1], eye: [0.2815, 1.048, -0.23], com: 0.36, front: 0.44, spring: [2.4, 2.5], damp: 0.66, roll: [8500, 7000], brake: 1500, bias: 0.58,
     drag: 0.44, aero: 0.5, travel: [0.03, 0.11], colors: ['#f06a0c', '#e9e8e2', '#c4121a', '#f2c400', '#1d63b8', '#1c7a4a']
   },
   mini: { // Umbau: 1,4-l-Vierventiler hochdrehend statt 76 PS, Sperre, Breitbau (1,77 m), 13-Zoll-Räder
@@ -436,7 +436,7 @@ export const SPECS = {
     cls: 'truck', name: 'Volvo VNL 860 (race-tuned)', year: 2024, engine: 'd6', drive: '6x4, tandem rear axle', power: 1290, mass: 8400,
     torque: 7000, rpm: [600, 2400], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 4.4,
     gears: [4.6, 3.2, 2.28, 1.7, 1.28, 1.0], final: 2.72, shift: 0.2, up: 2180, down: 1220, split: [0, 1], lsd: 1.35,
-    grip: 0.98, stab: 1, man: [0, 0, 0.98], pedal: [1.45, 2.36], eye: [0.6235, 2.47, 1.6], com: 0.9, front: 0.48, spring: [1.5, 1.6], damp: 0.7, roll: [6000, 4500], brake: 13500, bias: 0.54,
+    grip: 0.98, stab: 1, man: [0, 0, 0.98], eye: [0.6235, 2.47, 1.6], com: 0.9, front: 0.48, spring: [1.5, 1.6], damp: 0.7, roll: [6000, 4500], brake: 13500, bias: 0.54,
     drag: 4.6, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 130, clutch: 340, hand: 26000, yaw: 4, dual: 0.17, upright: 1.1, hull: [[-4.4, 4.15, 0.5, 1.25, 0.86], [-1.1, 2.7, 1.2, 3.7, 0.8]], colors: ['#12508f', '#ffffff', '#a3151c', '#1d1f23', '#c9781a', '#0f5a4a']
   },
   zima: { // PUBG Zima = Lada Niva; race-tuned: 1,7-l mit Doppelvergaser und Nockenwelle, 205 statt 80 PS, grobe Stollenreifen, 40 mm tiefer gefedert
@@ -541,7 +541,49 @@ export const SPECS = {
     cls: 'pubg', wear: 0.9, name: 'PUBG Tukshai', year: 2010, engine: 'i4', drive: 'Rear-wheel drive', power: 95, mass: 520,
     torque: 100, rpm: [1200, 9500], curve: [[0, 0.5], [0.35, 0.82], [0.65, 1], [0.85, 0.96], [1, 0.84]], inertia: 0.08,
     gears: [2.9, 2.0, 1.5, 1.2, 1.0], final: 4.4, shift: 0.14, up: 9100, down: 5600, split: [0, 1], lsd: 1.3, wheel: 14,
-    grip: 1.13, stab: 1, hood: [0.95, 0.4], man: [0.02, -0.02, 0.98], eye: [0, 1.47, 0.07], duck: [0.13, -0.17], pedal: [0.46, 0.6], com: 0.24, front: 0.42, spring: [2.1, 2.2], damp: 0.7, roll: [0, 3000], brake: 900, bias: 0.5,
+    grip: 1.13, stab: 1, hood: [0.95, 0.4], man: [0.02, -0.02, 0.98], eye: [0, 1.47, 0.07], duck: [0.13, -0.17], com: 0.24, front: 0.42, spring: [2.1, 2.2], damp: 0.7, roll: [0, 3000], brake: 900, bias: 0.5,
     drag: 0.55, aero: 0.1, travel: [0.04, 0.13], yaw: 1.9, upright: 1, hull: [[-1.35, 1.15, 0.3, 0.98], [-1.3, 0.85, 0.95, 1.72, 0.92]], colors: ['#cc741a', '#b8952c', '#3f7350', '#33587f', '#94291f', '#c9c2b0']
+  },
+  belair: { // Umbau: V8 mit 6,7 l statt 4,6 l, rund 420 PS, Scheibenbremsen, breite Hinterreifen, Rammbügel und Waffenhalter; ab Werk 1957 höchstens 283 PS nach alter Norm
+    cls: 'nice', name: 'Chevrolet Bel Air', year: 1957, engine: 'v8m', drive: 'Rear-wheel drive', power: 420, mass: 1650,
+    torque: 640, rpm: [750, 6000], curve: [[0, 0.72], [0.3, 0.94], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.29,
+    gears: [2.52, 1.88, 1.46, 1.0], final: 3.4, shift: 0.22, up: 5750, down: 3400, split: [0, 1], lsd: 1.4,
+    grip: 1.13, stab: 0.75, hood: [1.5, 0.6], gun: [0, 1.069, 1.36], man: [0.19, -0.08, 0.98], eye: [0.393, 1.2, -0.24], com: 0.43, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12000, 6800], brake: 2450, bias: 0.6,
+    drag: 0.53, aero: 0.25, travel: [0.05, 0.16], colors: ['#128a8e', '#101114', '#b01218', '#e2a40e', '#4b2a86', '#e8dfc8']
+  },
+  hotrod: { // Umbau: V8 mit 5,7 l und Kompressor, rund 370 PS, Rohrrahmen, Scheibenbremsen, breite Walzen hinten, Rammbügel und Waffenhalter neben dem Motor; die Serie von 1934 hatte 85 PS
+    cls: 'nice', name: 'Ford Hot Rod', year: 1934, engine: 'v8m', drive: 'Rear-wheel drive', power: 370, mass: 1400,
+    torque: 545, rpm: [750, 6000], curve: [[0, 0.76], [0.3, 0.96], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.29,
+    gears: [2.52, 1.88, 1.46, 1.0], final: 3.4, shift: 0.21, up: 5750, down: 3400, split: [0, 1], lsd: 1.4,
+    grip: 1.13, stab: 0.8, gun: [-0.33, 0.985, 0.98], man: [0.03, 0, 0.96], eye: [0.394, 1.24, -0.28], com: 0.4, front: 0.5, spring: [1.8, 1.9], damp: 0.6, roll: [11000, 6500], brake: 2150, bias: 0.58,
+    drag: 0.6, aero: 0.2, travel: [0.05, 0.14], colors: ['#b3121b', '#101114', '#f0a80c', '#1d4fa3', '#5b1f86', '#e9e3d2']
+  },
+  chevelle: { // Umbau: V8 mit 7,4 l (LS6, ab Werk 450 PS nach alter Norm, gemessen rund 420), Scheibenbremsen, breite Hinterreifen, Rammbügel und Waffenhalter
+    cls: 'nice', name: 'Chevrolet Chevelle SS 454', year: 1970, engine: 'v8m', drive: 'Rear-wheel drive', power: 430, mass: 1700,
+    torque: 660, rpm: [750, 6000], curve: [[0, 0.74], [0.3, 0.95], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.3,
+    gears: [2.52, 1.88, 1.46, 1.0], final: 3.31, shift: 0.22, up: 5700, down: 3400, split: [0, 1], lsd: 1.4,
+    grip: 1.13, stab: 0.75, hood: [1.5, 0.6], gun: [0, 1.068, 1.38], man: [0.05, -0.005, 0.98], eye: [0.35, 1.13, -0.27], com: 0.42, front: 0.56, spring: [1.7, 1.8], damp: 0.58, roll: [12500, 7000], brake: 2550, bias: 0.6,
+    drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#1d4fa3', '#101114', '#b3121b', '#e8730c', '#1f5a3a', '#e6e3d8']
+  },
+  elcamino: { // Umbau: V8 mit 7,4 l (ab Werk 450 PS nach alter Norm, gemessen rund 420), Scheibenbremsen, breite Hinterreifen, Rammbügel, Waffenhalter, offene Ladefläche mit Munition und Reserverad
+    cls: 'nice', name: 'Chevrolet El Camino SS 454', year: 1970, engine: 'v8m', drive: 'Rear-wheel drive', power: 435, mass: 1750,
+    torque: 670, rpm: [750, 6000], curve: [[0, 0.74], [0.3, 0.95], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.3,
+    gears: [2.52, 1.88, 1.46, 1.0], final: 3.31, shift: 0.22, up: 5700, down: 3400, split: [0, 1], lsd: 1.4,
+    grip: 1.13, stab: 0.75, hood: [1.5, 0.6], gun: [0, 1.035, 1.38], man: [0.03, 0, 0.97], eye: [0.35, 1.08, -0.25], com: 0.42, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12500, 7000], brake: 2620, bias: 0.6,
+    drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#d9560c', '#101114', '#14507a', '#a3141a', '#2c5a3c', '#4b2a86']
+  },
+  impala: { // Umbau: 409er mit zwei Vierfachvergasern, gemessen rund 425 PS, Scheibenbremsen, breite Hinterreifen, Rammschild und Waffenhalter; schwerer und weicher als der Bel Air
+    cls: 'nice', name: 'Chevrolet Impala SS 409', year: 1964, engine: 'v8m', drive: 'Rear-wheel drive', power: 425, mass: 1720,
+    torque: 660, rpm: [750, 6000], curve: [[0, 0.72], [0.3, 0.94], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.3,
+    gears: [2.54, 1.89, 1.51, 1.0], final: 3.36, shift: 0.22, up: 5750, down: 3400, split: [0, 1], lsd: 1.4,
+    grip: 1.13, stab: 0.75, hood: [1.6, 0.6], gun: [0, 0.963, 1.4], man: [0.17, -0.11, 1], eye: [0.41, 1.07, -0.17], com: 0.42, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12000, 6800], brake: 2550, bias: 0.6,
+    drag: 0.51, aero: 0.25, travel: [0.05, 0.16], colors: ['#1c2f8f', '#0f1013', '#a80f16', '#d8641a', '#d9d3c0', '#2f6b4a']
+  },
+  eldorado: { // Umbau: 390er mit drei Doppelvergasern, gemessen rund 430 PS, Scheibenbremsen, breite Hinterreifen, Rammpflug und Waffenhalter; der schwerste und weichste der Klasse
+    cls: 'nice', name: 'Cadillac Eldorado Biarritz', year: 1959, engine: 'v8m', drive: 'Rear-wheel drive', power: 445, mass: 1850,
+    torque: 710, rpm: [700, 5800], curve: [[0, 0.76], [0.3, 0.96], [0.54, 1], [0.8, 0.9], [1, 0.72]], inertia: 0.32,
+    gears: [2.54, 1.89, 1.51, 1.0], final: 3.3, shift: 0.24, up: 5550, down: 3200, split: [0, 1], lsd: 1.4,
+    grip: 1.14, stab: 0.75, hood: [1.7, 0.6], gun: [0, 1.057, 1.45], man: [0.19, -0.06, 0.98], eye: [0.4, 1.12, -0.2], com: 0.42, front: 0.54, spring: [1.65, 1.75], damp: 0.58, roll: [12500, 7000], brake: 2750, bias: 0.6,
+    drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#e58fa6', '#0f1013', '#a5101a', '#7fc4bd', '#efe9d8', '#3b4f8c']
   }
 };

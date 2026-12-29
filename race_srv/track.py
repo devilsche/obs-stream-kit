@@ -11,7 +11,7 @@ from race_srv.garage import FREE
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join(ROOT, "race", "net.json")
-CLASSES = ("classic", "muscle", "sport", "super", "tuning", "small", "bus", "truck", "pubg")
+CLASSES = ("classic", "muscle", "sport", "super", "tuning", "small", "bus", "truck", "pubg", "nice")
 CELL = 24.0
 
 
@@ -31,6 +31,7 @@ class Track:
             self.tz.append(dz / m)
         self.only = d.get("only")          # Klassen, die hier fahren dürfen; None = alle
         self.spots = d.get("spots")        # Orte für Redzone und Kisten (zone.py); None = gibt es hier nicht
+        self.arms = d.get("arms") or []   # Abholpunkte der Waffen [x, z] (arms.py)
         self.cells = {}
         for i in range(n):
             self.cells.setdefault((math.floor(self.x[i] / CELL), math.floor(self.z[i] / CELL)), []).append(i)
@@ -81,6 +82,7 @@ class Data:
         self.tracks = {k: Track(v) for k, v in raw["tracks"].items()}
         self.cars = raw["cars"]
         self.zone = raw.get("zone")
+        self.arms = raw.get("arms")
 
     def fits(self, track, cls):
         """Darf diese Klasse auf dieser Strecke fahren? (only in race/js/tracks/<id>.js)"""

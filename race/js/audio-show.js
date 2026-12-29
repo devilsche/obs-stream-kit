@@ -1,4 +1,4 @@
-/* Race – Ton zur Schau auf „Dustline“: Frachtflugzeug, Raketen, Einschläge, Leuchtfackeln, landende Kisten, Sandsturm und die Wüste selbst.
+/* Race – Ton zur Schau auf „Dustline“: Frachtflugzeug, Raketen, Einschläge, Leuchtfackeln, landende Kisten, Gefechte am Rand, Sandsturm und die Wüste selbst.
  *   createShowSound({ gen, loops, shots, set, shot, out, inn, plain }) → (show, cam, me, dt, inside)   inside = 2: Kamera im Auto
  * Alles berechnet, keine Aufnahmen. Schall braucht Zeit: der Knall kommt nach dem Blitz, das Flugzeug hört man dort, wo es eben noch war,
  * und beim Überflug fällt der Ton (Doppler). show.ears(cam) liefert, was gerade zu hören ist (dustline-show.js). */
@@ -23,12 +23,14 @@ export function createShowSound({ gen, loops, shots, set, shot, out, inn, plain 
   shots.blast = [0, 1].map((k) => gen(3.4, (d, n, sr) => { let a = 0, b = 0, c = 0, p = 0; for (let i = 0; i < n; i++) { const t = i / sr, x = rnd(); a += (x - a) * 0.25; b += (x - b) * 0.028; c += (b - c) * 0.12; p += (27 + 58 * exp(-t * 9) + k * 4) / sr; d[i] = a * 1.5 * exp(-t * 26) + sin(W * p) * 1.1 * exp(-t * 3.6) + b * 3.4 * exp(-t * 3) + c * 6 * exp(-t * 1.1) * (0.7 + 0.3 * sin(W * (2.3 + k) * t)) + (t > 0.5 && random() < 60 / sr ? rnd() * 0.8 * exp(-(t - 0.5) * 1.6) : 0); } }));
   shots.thud = [0, 1].map((k) => gen(0.7, (d, n, sr) => { let a = 0, p = 0; for (let i = 0; i < n; i++) { const t = i / sr; a += (rnd() - a) * 0.1; p += (44 + 50 * exp(-t * 22) + k * 7) / sr; d[i] = sin(W * p) * exp(-t * 8) + a * 1.8 * exp(-t * 14); } }));
   // Kiste setzt auf: dumpfer Schlag und Knacken der Bretter; Schirm öffnet sich: Stoffschlag
+  // Feuerstoß eines Gewehrs, 3 bis 6 Schuss: Knall, Druckwelle und Nachhall aus der Wüste; zweimal mit anderem Kaliber
+  if (!plain) shots.burst = [0, 1, 2, 3].map((k) => gen(1.5, (d, n, sr) => { let a = 0, b = 0, c = 0; const Z = Array.from({ length: 3 + k }, (_, i) => i * (k % 2 ? 0.105 : 0.088)); for (let i = 0; i < n; i++) { const t = i / sr, x = rnd(); a += (x - a) * 0.5; b += (x - b) * 0.09; c += (b - c) * 0.12; let y = 0, r = 0; for (const z of Z) { const u = t - z; if (u < 0) break; y += (x - a) * 1.5 * exp(-u * 210) + a * 1.6 * exp(-u * 75) + sin(W * (150 - 340 * min(u, 0.2)) * u) * 0.9 * exp(-u * 42); r += exp(-u * 5.5); } d[i] = y + (b * 0.5 + c * 1.6) * r * 0.55; } }));
   shots.crate = [0, 1].map((k) => gen(0.6, (d, n, sr) => { let a = 0, p = 0; const T = [0, 0.045 + k * 0.02, 0.11]; for (let i = 0; i < n; i++) { const t = i / sr; a += (rnd() - a) * 0.08; p += (58 + 40 * exp(-t * 30)) / sr; let y = sin(W * p) * exp(-t * 12) + a * 2 * exp(-t * 10); T.forEach((s, j) => { const u = t - s; if (u > 0) y += (sin(W * (310 + j * 145) * u) + 0.6 * sin(W * (742 + j * 90) * u)) * 0.45 * exp(-u * 48); }); d[i] = y; } }));
   shots.chute = [0, 1].map(() => gen(0.45, (d, n, sr) => { let a = 0; for (let i = 0; i < n; i++) { const t = i / sr; a += (rnd() - a) * 0.22; d[i] = a * (exp(-(((t - 0.05) / 0.025) ** 2)) * 1.6 + 0.5 * exp(-t * 9) * (0.6 + 0.4 * sin(W * 24 * t))); } }));
 
   let pd = -1, dop = 1, wait = [], clock = 0; const at = (p, cam) => { const e = cam.matrixWorld.elements, x = p[0] - cam.position.x, y = p[1] - cam.position.y, z = p[2] - cam.position.z, d = hypot(x, y, z) || 1; return { d, pan: clamp((x * e[0] + y * e[1] + z * e[2]) / d, -1, 1) }; };
   const far = (d, ref, end) => ref / max(ref, d) * clamp((end - d) / (end * 0.3), 0, 1);   // laute Quellen tragen weit
-  const KIND = { boom: ['blast', 1.05, 70, 900, 1], flare: ['thud', 0.5, 40, 450, 1.1], land: ['crate', 0.7, 16, 260, 1], open: ['chute', 0.45, 45, 400, 1] };
+  const KIND = { boom: ['blast', 1.05, 70, 900, 1], flare: ['thud', 0.5, 40, 450, 1.1], land: ['crate', 0.7, 16, 260, 1], open: ['chute', 0.45, 45, 400, 1], gun: ['burst', 0.5, 26, 420, 1], mortar: ['blast', 0.62, 42, 650, 1.25] };
   return (show, cam, me, dt, inside) => {
     const q = cam && show?.ears?.(cam); if (!q) return; clock += dt; const cab = inside === 2;
     set('desert', (cab ? 0.02 : 0.05) * clamp(1.1 - me.speed / 45, 0.12, 1), 1, 9000, -0.25, out, 0.5);

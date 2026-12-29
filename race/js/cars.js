@@ -13,6 +13,7 @@ import { dents, hurtable, MAXD } from './damage.js';
 import { createDash, MIRUV } from './dash.js';
 import { fit } from './fitout.js';
 import { rimOf } from './driver.js';
+import { pedals, trim } from './pedals.js';
 const TPL = new Map(), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), IDS = ['FL', 'FR', 'RL', 'RR'];
 const Q = new THREE.Quaternion(), QX = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
@@ -24,7 +25,7 @@ export async function load(id) {
       if (!o.isMesh) return; const m = o.material, glass = /^mir[LCRWX]/.test(part(o)), role = glass ? 'mirror' : m.name === 'phong1' ? 'accent' : m.userData.role || 'part'; o.userData.role = role; if (m.userData.away) o.userData.away = true;
       if (glass) { o.material = (silver ||= tune(m, role)); flat(o, null); return; }   // Spiegelglas trägt eigene Texturkoordinaten: mit dem Material des Modells läge dessen Farbtafel oder der Lack darauf
       if (!seen.has(m)) seen.set(m, role === 'paint' && SPECS[id]?.matt ? Object.assign(tune(m, role), { clearcoat: 0.12, clearcoatRoughness: 0.5, roughness: 0.66, metalness: 0.05 }) : tune(m, role)); o.material = seen.get(m);   // matter Lack (Armeelaster)
-      if (/^(body|steer)/.test(part(o))) flat(o, /^steer/.test(part(o)) ? d.steer.c : null);
+      if (/^(body|steer)/.test(part(o))) { flat(o, /^steer/.test(part(o)) ? d.steer.c : null); if (/^lod0/.test(o.parent.name) || /^lod0/.test(o.parent.parent.name)) trim(id, o.geometry); }
       else if (/^hub/.test(part(o))) { const [, k, b] = part(o).match(/^hub([FR][LR])(2?)/), w = d.wheels[k], t = d.twin?.[k]; flat(o, [w.vx ?? w.x, w.y, t ? t[b ? 1 : 0][1] : w.z]); }   // Bremssattel: Ursprung in der Radmitte
       const big = role === 'paint' || /Base_|Carbon|3DWheel/.test(m.name) || /^(FL|FR|RL|RR)2?$/.test(part(o)) || (d.box.z1 - d.box.z0 > 5.2 && role === 'part' && !m.userData.inner); o.castShadow = big || role === 'glass' || (d.box.y1 > 1.7 && !!m.userData.inner); if (role === 'glass') o.customDepthMaterial = glassDepth(); o.receiveShadow = role !== 'glass';
       if (/^(glass|red|orange|clear)$/.test(role)) o.renderOrder = 2;
@@ -113,7 +114,7 @@ export function make(tpl, color, spec) {
     const g = cl.getObjectByName('lod' + l); root.add(g); const parts = {}; [...g.children].forEach((c) => { c.name = c.name.replace(/_\d+$/, ''); parts[c.name] = c; if (HULL(c.name)) { c.position.set(0, 0, 0); c.quaternion.identity(); c.scale.set(1, 1, 1); c.traverse((o) => { if (o !== c) { o.position.set(0, 0, 0); o.scale.set(1, 1, 1); o.quaternion.identity(); } }); } });
     if (parts.steer) parts.steer.position.set(...tpl.steer.c); lods.push({ g, parts }); g.visible = l === 0;
   }
-  const extra = fit(tpl.id, () => rimOf(tpl)); if (extra) { lods[0].g.add(extra.body); lods[0].parts.steer.add(extra.steer); }
+  const extra = fit(tpl.id, () => rimOf(tpl)); if (extra) { lods[0].g.add(extra.body); lods[0].parts.steer.add(extra.steer); } const ped = pedals(tpl.id); if (ped) lods[0].g.add(ped.root);
   // was hinter einer abgerissenen Stoßstange sichtbar wird: Kühler und Träger
   // Abreißhöhe: Anteil der Wagenhöhe, bei Bussen, Lkw und Kastenwagen gedeckelt (sonst fehlt die ganze Nase); der Kühler dahinter füllt die Öffnung
   const tall = box.y1 - box.y0, rip = [Math.min(tall * 0.36, 0.58), Math.min(tall * 0.42, 0.62)];
@@ -142,7 +143,7 @@ export function make(tpl, color, spec) {
     }
     o.spin.length = ns;
     if (P.steer) { // kleine Ausschläge (Tempo) 1:12 wie echt, große (Rangieren) laufen gegen knapp eine halbe Umdrehung; nie schneller, als Hände drehen
-      const a = Math.abs(v.steer), soll = tpl.steer.grips ? -v.steer : -Math.sign(v.steer) * 2.7 * (1 - Math.exp(-a * 12 / 2.7)), turn = ease(hand, soll, 20, dt, 7.5); P.steer.quaternion.setFromAxisAngle(AX, turn); if (o.driver) o.driver.pose(turn, car, dt); }
+      const a = Math.abs(v.steer), soll = tpl.steer.grips ? -v.steer : -Math.sign(v.steer) * 2.7 * (1 - Math.exp(-a * 12 / 2.7)), turn = ease(hand, soll, 20, dt, 7.5); P.steer.quaternion.setFromAxisAngle(AX, turn); if (o.driver) { o.driver.pose(turn, car, dt); if (ped && l === 0 && o.driver.step) ped.set(o.driver.step); } }
     if (dash) dash.draw(car, dt);
     sh.pose(v, car, dm, root); const on = dm.wreck ? 0 : car.brake > 0.1 ? 0.9 : 0.05; for (const m of brake) m.emissiveIntensity = on * (dm.zone[1] > 0.55 ? 0.12 : 1);
   };
@@ -174,6 +175,6 @@ export function make(tpl, color, spec) {
     if (on && !dash && lods[0].parts.steer) { dash = createDash(tpl.id, o.spec || { rpm: [1000, 8000] }); lods[0].g.add(dash.group); } if (dash) dash.group.visible = on;
     for (const k in MIRUV) { const m = lods[0].parts[k]; if (!m) continue; m.traverse((c) => { if (!c.isMesh) return; if (!c.userData.std) c.userData.std = c.material; if (on && tex) { if (!c.userData.glass) { const [a, b, y0, y1] = glassUV(tpl, k), g = c.geometry.clone(), u = g.attributes.uv, U = new Float32Array(u.count * 2); for (let i = 0; i < u.count; i++) { U[i * 2] = 1 - (a + (b - a) * u.getX(i)); U[i * 2 + 1] = y0 + (y1 - y0) * u.getY(i); } g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); c.userData.glass = new THREE.MeshBasicMaterial({ map: tex, color: 0xd9dee2, fog: false }); c.geometry = g; own.push(g, c.userData.glass); } c.material = c.userData.glass; } else c.material = c.userData.std; }); }
   };
-  o.setColor = (c) => paint.forEach((m) => m.color.set(c)); o.color = color; o.free = () => { if (o.driver) o.driver.free(); root.removeFromParent(); own.forEach((m) => m.dispose()); if (dash) dash.free(); if (spares) spares.forEach(([g, free]) => { g.removeFromParent(); free(); }); };
+  o.setColor = (c) => paint.forEach((m) => m.color.set(c)); o.color = color; o.free = () => { if (o.driver) o.driver.free(); root.removeFromParent(); own.forEach((m) => m.dispose()); if (dash) dash.free(); if (ped) ped.free(); if (spares) spares.forEach(([g, free]) => { g.removeFromParent(); free(); }); };
   return o;
 }

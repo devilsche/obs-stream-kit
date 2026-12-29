@@ -2,6 +2,7 @@
  *   loadHippie(), seatHippie(H, tpl, spec, T, tone)  Hippie der Bulli-Klasse (scripts/build_race_hippie.mjs), tone = Nummer: 0 eigener Fahrer, 1… Gegner
  *   loadDriver()                        Modell laden (einmal); loadDuck() Enten-Bausteine laden (einmal)
  *   seat(tpl, spec, { who, outfit, tone, duck }) → { root, lod(n), cockpit(an), pose(turn, car, dt), free }
+ *   step = Schalten und Treten dieses Bildes (shifter.js), danach stellt cars.js die eigenen Pedale (pedals.js)
  *   sticker(outfit)                     Bild der Ente mit weißem Rand für die Motorhaube
  * Ursprung des Fahrermodells = zwischen den Augen, Ruhehaltung = Fahrhaltung. */
 import * as THREE from 'three';
@@ -11,6 +12,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bend, frame, grip } from './pose.js';
 import { cabin } from './cabin.js';
 import { KNOB, createShift } from './shifter.js';
+import { manual, stance, tread } from './pedals.js';
 import { shade } from './shade.js';
 const V = (a) => new THREE.Vector3(...(a || [0, 0, 0])), Q = () => new THREE.Quaternion(), HEAD = /^(hood|helm|lining|visor|trim)/;
 // Farben je Fahrer: Flächen am Overall, Streifen am Helm, Helmschale
@@ -22,6 +24,7 @@ export const REACH = [];   // Prüfliste: Knauf weiter weg als der Arm reicht (A
 const hold = (t) => { const a = Math.abs(t); return Math.sign(t) * (a < 0.9 ? a : 0.9 + 0.4 * (1 - Math.exp(-(a - 0.9) / 0.4))); };
 
 /* ---------- Rennfahrer ---------- */
+const REST = { clutch: 0, gas: 0, brake: 0, swap: 0 };
 let man, hip;
 const rig = (url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then((g) => {
   const { piv, can, wrist } = g.scene.userData, bones = [], mesh = [], M = new THREE.Matrix4(), v = V();
@@ -59,18 +62,20 @@ export function seatMan(D, tpl, spec, tone = TONES[0]) {
   const R = rimOf(tpl), P = D.piv, C = D.can, E = root.position, wheel = R.c.clone().sub(E).divideScalar(ms), rr = R.r / ms, qa = Q(), qb = Q(), pos = V(), qh = Q(), w = V(), el = V(), h = V(), a = V(), b = V(), pole = V(), set = (n, p, q) => { B[n].position.copy(p); B[n].quaternion.copy(q); }, twist = Q(), up = V(), fl = V(), side = (v, s) => v.clone().multiply(V([1, 1, s])), base = {};
   // Vergleich mit der Ruhehaltung: Drehung jedes Knochens gegenüber dem fertigen Modell
   for (const s of 'LR') { const ff = (A, X, Y) => { const u = X.clone().sub(A), f = Y.clone().sub(X), n = V().crossVectors(u, f); return [frame(u, n).invert(), frame(f, n).invert()]; }; base['a' + s] = ff(P['S' + s], P['E' + s], P['H' + s]); base['l' + s] = ff(P['T' + s], P['K' + s], P['F' + s]); base['ar' + s] = B['ha' + s].quaternion.clone(); }
-  const floor = tpl.box.y0 + 0.2;
-  /* Füße: links Kupplung, rechts Gas oder Bremse. Die Ferse bleibt stehen, der Fuß kippt um sie: angehoben (Zehen hoch) = Pedal frei, flach = durchgetreten. */
-  const HEEL = V([0, -0.075, -0.045]), LIFT = 0.3, foot = Object.fromEntries(['L', 'R'].map((s) => { const F = P['F' + s].clone(); if (spec.pedal) { F.y = (spec.pedal[0] - E.y) / ms; F.z = (spec.pedal[1] - E.z) / ms; } else F.y = Math.max(F.y, (floor - E.y) / ms); return [s, F]; })), wide = Math.min(0.095, (foot.L.x - foot.R.x) * 0.42), XX = V([1, 0, 0]), last = { L: 9, R: 9 };
-  function leg(s, sd, press, dx, up) { const key = press + dx * 20 + up * 50; if (Math.abs(key - last[s]) < 1e-4) return; last[s] = key; const T = P['T' + s], F = foot[s], q = twist.setFromAxisAngle(XX, -LIFT * (1 - press)); w.copy(HEEL).negate().applyQuaternion(q).add(HEEL).add(F); w.x += dx; w.y += up; const l1 = T.distanceTo(P['K' + s]), l2 = P['K' + s].distanceTo(P['F' + s]); bend(T, w, l1, l2, pole.set(sd * 0.32, 1, 0.1), el); h.crossVectors(a.subVectors(el, T), b.subVectors(w, el)); set('th' + s, T, frame(a, h).multiply(base['l' + s][0])); set('sh' + s, el, frame(b, h).multiply(base['l' + s][1])); set('fo' + s, w, q); }
+  /* Füße: links Kupplung oder Fußstütze, rechts Gas oder Bremse; Stellung je Auto aus pedals.js (Sohle auf der Trittfläche, Ferse am Boden). */
+  const car3 = (v) => v.clone().multiplyScalar(ms).add(E).toArray(), ST = stance(tpl.id, ms, car3(P.TL), car3(P.TR)), idle = !ST && Object.fromEntries(['L', 'R'].map((s) => { const F = V(car3(P['F' + s])); return [s, { x: F.x, y: Math.max(F.y, tpl.box.y0 + 0.2), z: F.z, a: 0 }]; })), XX = V([1, 0, 0]), last = { L: '', R: '' }, f1 = {}, f2 = {};
+  function leg(s, sd, f) { const key = f.x + ',' + f.y + ',' + f.z + ',' + f.a; if (key === last[s]) return; last[s] = key; const T = P['T' + s], q = twist.setFromAxisAngle(XX, -f.a); w.set(f.x, f.y, f.z).sub(E).divideScalar(ms); const l1 = T.distanceTo(P['K' + s]), l2 = P['K' + s].distanceTo(P['F' + s]); bend(T, w, l1, l2, pole.set(sd * 0.32, 1, 0.1), el); h.crossVectors(a.subVectors(el, T), b.subVectors(w, el)); set('th' + s, T, frame(a, h).multiply(base['l' + s][0])); set('sh' + s, el, frame(b, h).multiply(base['l' + s][1])); set('fo' + s, w, q); }
+  function feet(k) {
+    if (!ST) { leg('L', 1, idle.L); leg('R', -1, idle.R); return; } leg('L', 1, tread(ST.c || ST.r, ST.c ? k.clutch : 1, f1));
+    tread(ST.g, k.gas, f1); if (k.swap > 0) { tread(ST.b, k.brake, f2); for (const n of ['x', 'y', 'z', 'a']) f1[n] += (f2[n] - f1[n]) * k.swap; const up = Math.sin(k.swap * Math.PI); f1.y += up * 0.02; f1.z -= up * 0.04; } leg('R', -1, f1); }   // hinüber zur Bremse: Fuß kurz zurücknehmen
   /* Schalthand: Handteller auf dem Knauf, Finger nach vorn darüber; reicht der Arm nicht hin, geht die Schulter bis 18 cm mit vor (lean). */
-  const kn = KNOB[tpl.id] && V(KNOB[tpl.id]).sub(E).divideScalar(ms), ks = kn && kn.x > 0 ? 'L' : 'R', kd = ks === 'L' ? 1 : -1, kq = Q(), kp = V(), lean = V(), SA = V(), gear = createShift(!!kn);
+  const kn = manual(tpl.id) && KNOB[tpl.id] && V(KNOB[tpl.id]).sub(E).divideScalar(ms), ks = kn && kn.x > 0 ? 'L' : 'R', kd = ks === 'L' ? 1 : -1, kq = Q(), kp = V(), lean = V(), SA = V(), gear = createShift(!!kn);
   if (kn) { a.set(-kd, 0, 0); b.set(kd * -0.12, 1, 0.42).normalize(); a.addScaledVector(b, -a.dot(b)).normalize(); kq.setFromRotationMatrix(new THREE.Matrix4().makeBasis(a, b, h.crossVectors(a, b))); kn.y -= 0.018 / ms; w.copy(D.wrist); w.z *= kd; w.applyQuaternion(kq).add(kn); const A = P['S' + ks], reach = (A.distanceTo(P['E' + ks]) + P['E' + ks].distanceTo(P['H' + ks])) * 0.998, far = w.distanceTo(A) - reach; if (far > 0) lean.subVectors(w, A).setLength(Math.min(far + 0.01, 0.18)); far > 0.17 && REACH.push([tpl.id, +(far * ms).toFixed(3)]); }
   let on = false, lv = 0, ge = null, yaw = 0, roll = 0, nod = 0; const show = () => list.forEach((x) => { x.o.visible = (lv === 0 ? x.l === 0 : x.l === 1 || (x.only && x.l === 0)) && !(on && x.head); });
   const S = { root, list, lod(n) { root.visible = n < 2; const k = Math.min(1, n); if (k !== lv) { lv = k; show(); } }, cockpit(v) { on = v; show(); },
     pose(turn, car, dt) {
       const t = hold(turn), k = Math.min(1, dt * 5); qa.setFromAxisAngle(R.ax, t);
-      if (car && lv === 0) { ge = gear(car, dt); leg('L', 1, ge.clutch, 0, 0); leg('R', -1, Math.max(ge.gas, ge.brake), ge.swap * wide, Math.sin(ge.swap * Math.PI) * 0.03); } else if (!ge) { leg('L', 1, 0, 0, 0); leg('R', -1, 0, 0, 0); }
+      if (car && lv === 0) { ge = S.step = gear(car, dt); feet(ge); } else if (!ge) feet(REST);
       for (const [s, sd] of [['L', 1], ['R', -1]]) {
         const G = tpl.steer.grips; if (G) grip(a.set(sd * G[0], G[1], G[2]).sub(E).divideScalar(ms), R.ax, 0, Math.PI / 2, sd, C.roll + (spec.wrist ?? 0.6), C.tilt, pos, qh); else grip(wheel, R.ax, rr, spec.hands ?? C.hand, sd, C.roll, C.tilt, pos, qh); pos.sub(wheel).applyQuaternion(qa).add(wheel); qh.premultiply(qa); if (ge && kn && s === ks && ge.hand > 0) { const u = ge.hand * ge.hand * (3 - 2 * ge.hand), o = Math.sin(u * Math.PI); kp.copy(kn); kp.z += ge.push * 0.016 / ms; pos.lerp(kp, u).addScaledVector(R.ax, o * 0.045).addScaledVector(up.set(0, 1, 0), o * 0.02); qh.slerp(kq, u); }
         w.copy(D.wrist); w.z *= sd; w.applyQuaternion(qh).add(pos);
@@ -148,9 +153,9 @@ export function seatDuck(tpl, spec, outfit) {
   const D = V([0, spec.duck?.[1] || 0, spec.duck?.[0] || 0]); body.position.add(D); press(body, S0); root.add(body); // spec.duck = [vor, hoch]: niedrige Lehne ohne Kopfstütze (Tukshai)
   // Flügel am Lenkrad: ein durchgehendes Netz von der Schulter bis zum Kranz, vorn drei Federfinger, die ihn umgreifen
   const wm = duck.userData.wingMat, wings = [1, -1].map((sd) => { const w = wing(wm, R), g = new THREE.Group(); g.add(w.hand); root.add(w.arm, g); return { ...w, g, sd }; });
-  let yaw = 0, on = false; const kn = KNOB[tpl.id] && V(KNOB[tpl.id]), gear = createShift(!!kn), kd = kn && kn.x > E.x ? 1 : -1, qa = Q(), p = V(), s0 = V(), el = V(), t = V(), o = V(), m = new THREE.Matrix4();
+  let yaw = 0, on = false; const kn = manual(tpl.id) && KNOB[tpl.id] && V(KNOB[tpl.id]), gear = createShift(!!kn), kd = kn && kn.x > E.x ? 1 : -1, qa = Q(), p = V(), s0 = V(), el = V(), t = V(), o = V(), m = new THREE.Matrix4();
   const S = { root, lod(n) { root.visible = n < 2; }, cockpit(v) { on = v; body.visible = !on; },
-    pose(turn, car, dt) { const sk = car && gear(car, dt); for (const h of wings) { const a = (h.sd > 0 ? 0.16 : Math.PI - 0.16); o.copy(R.x).multiplyScalar(Math.cos(a)).addScaledVector(R.y, Math.sin(a)).applyQuaternion(qa.setFromAxisAngle(R.ax, hold(turn))); if (tpl.steer.grips) { p.copy(o.copy(R.x).multiplyScalar(h.sd).applyQuaternion(qa)).multiplyScalar(R.r).add(R.c); o.copy(R.y).applyQuaternion(qa); } else p.copy(R.c).addScaledVector(o, R.r); if (sk && kn && h.sd === kd && sk.hand > 0) { const u = sk.hand * sk.hand * (3 - 2 * sk.hand); p.lerp(kn, u).addScaledVector(R.ax, Math.sin(u * Math.PI) * 0.05); p.z += sk.push * 0.016 * u; o.lerp(s0.set(0, 1, 0), u * 0.9).addScaledVector(R.ax, -o.dot(R.ax)).normalize(); } t.crossVectors(R.ax, o); h.g.position.copy(p); h.g.quaternion.setFromRotationMatrix(m.makeBasis(o, t, R.ax));
+    pose(turn, car, dt) { const sk = S.step = car && gear(car, dt); for (const h of wings) { const a = (h.sd > 0 ? 0.16 : Math.PI - 0.16); o.copy(R.x).multiplyScalar(Math.cos(a)).addScaledVector(R.y, Math.sin(a)).applyQuaternion(qa.setFromAxisAngle(R.ax, hold(turn))); if (tpl.steer.grips) { p.copy(o.copy(R.x).multiplyScalar(h.sd).applyQuaternion(qa)).multiplyScalar(R.r).add(R.c); o.copy(R.y).applyQuaternion(qa); } else p.copy(R.c).addScaledVector(o, R.r); if (sk && kn && h.sd === kd && sk.hand > 0) { const u = sk.hand * sk.hand * (3 - 2 * sk.hand); p.lerp(kn, u).addScaledVector(R.ax, Math.sin(u * Math.PI) * 0.05); p.z += sk.push * 0.016 * u; o.lerp(s0.set(0, 1, 0), u * 0.9).addScaledVector(R.ax, -o.dot(R.ax)).normalize(); } t.crossVectors(R.ax, o); h.g.position.copy(p); h.g.quaternion.setFromRotationMatrix(m.makeBasis(o, t, R.ax));
         s0.copy(E).add(D).add(el.set(h.sd * 0.2, -0.3, -0.1)); p.addScaledVector(o, 0.026).addScaledVector(R.ax, 0.012); el.copy(s0).lerp(p, 0.55); el.x += h.sd * 0.1; el.y -= 0.07; h.bend(s0, el, p, t, o); }
       yaw += (THREE.MathUtils.clamp(turn * 0.12, -0.12, 0.12) - yaw) * Math.min(1, dt * 5); body.rotation.y = yaw; }, free() { root.removeFromParent(); drop(); wings.forEach((h) => { h.arm.geometry.dispose(); h.hand.geometry.dispose(); }); } };
   S.pose(0, null, 1); return S;

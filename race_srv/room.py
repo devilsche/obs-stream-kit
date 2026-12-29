@@ -34,7 +34,7 @@ import re
 import secrets
 import time
 
-from race_srv import shop, track as trk, zone
+from race_srv import arms, shop, track as trk, zone
 
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LEN = 6
@@ -70,7 +70,7 @@ def paint_gap(a, b):
     return ((2 + m / 256) * (r - x) ** 2 + 4 * (g - y) ** 2 + (2 + (255 - m) / 256) * (u - z) ** 2) ** 0.5
 
 
-DECOS = ("mix", "none", "twotone", "accent", "luckor", "entry", "luke", "sunset", "surf", "flower", "stripes", "flames")      # wie DESIGNS in race/js/livery.js
+DECOS = ("mix", "none", "twotone", "accent", "luckor", "entry", "luke", "sunset", "surf", "flower", "stripes", "flames", "skull")      # wie DESIGNS in race/js/livery.js
 NAMES = ("Rossi", "Lang", "Weber", "Costa", "Novak", "Berg", "Moreau", "Kelly", "Sato", "Lund", "Pires", "Voss")
 _OUTFIT = re.compile(r"^[a-zA-Z0-9_-]{1,40}$")
 
@@ -178,6 +178,7 @@ class Room:
         self.last_join = None       # letzter neuer Platz seit dem vorigen Rennen; ohne ihn startet nichts von selbst
         self.bumps = {}
         self.drops, self.zone = True, None      # Redzone und Kisten erlaubt? · laufendes Rennen (zone.py)
+        self.weapons, self.arms = False, None   # Waffen auch in anderen Klassen? · laufendes Rennen (arms.py)
         self.helpers = {}           # Übertragungen, die KI-Autos rechnen können: ID → {loaded, bad}
 
     # ---- Auskunft ----
@@ -193,7 +194,8 @@ class Room:
     def settings(self):
         return {"cls": self.cls, "track": self.track, "laps": self.laps, "damage": self.damage, "level": self.level,
                 "fill": self.fill, "classes": self.data.classes(), "cars": self.data.of_class(self.cls), "free": self.data.free(self.cls),
-                "tracks": list(self.data.tracks), "max": MAX_CARS, "drops": self.drops if self._zoned() else None}
+                "tracks": list(self.data.tracks), "max": MAX_CARS, "drops": self.drops if self._zoned() else None,
+                "weapons": self.weapons if self.data.arms and not self._always() else None, "armed": self._armed()}
 
     def info(self):
         host = next((m.name for m in self.members.values() if m.host), None)
@@ -203,14 +205,25 @@ class Room:
     def lobby_msg(self):
         return {"t": "lobby", "phase": self.phase, "settings": self.settings(), "viewers": self.viewers(), "need": MIN_VIEWERS, "auto_at": self.auto_at(), "list": [m.public() for m in self.members.values() if m.online or m.playing]}
 
+    def _always(self):
+        return bool(self.data.arms and self.cls == self.data.arms.get("cls"))
+
+    def _armed(self):
+        """Fahren hier Waffen mit? In ihrer eigenen Klasse immer, sonst wenn der Host es will; dann ohne Redzone."""
+        return self._always() or bool(self.data.arms and self.weapons)
+
+    def _hurt(self):
+        return max(self.damage, self.data.arms["least"]) if self._armed() else self.damage
+
     def _zoned(self):
         """Gibt es hier Redzone und Kisten? Auf jeder Strecke, aber nur in einer Klasse (ZONED in race/js/zone.js)."""
         z = self.data.zone
-        return bool(z and self.cls == z.get("cls") and self.data.tracks[self.track].spots)
+        return bool(z and not self._armed() and self.cls == z.get("cls") and self.data.tracks[self.track].spots)
 
     def race_msg(self):
         return {"t": "race", "race_id": self.race_id, "phase": self.phase, "start_at": self.start_at, "laps": self.laps, "track": self.track,
-                "damage": self.damage, "cls": self.cls, "zone": self.zone.log if self.zone else None, "cars": [c.spec() for c in self.cars.values()], "own": self.own_list(),
+                "damage": self._hurt() if self.arms else self.damage, "cls": self.cls, "zone": self.zone.log if self.zone else None,
+                "arms": self.arms.state(self.active - self.start_at if self.start_at else 0.0) if self.arms else None, "cars": [c.spec() for c in self.cars.values()], "own": self.own_list(),
                 "at": [[c.slot, round(c.prog, 1), c.lap, c.finish, min((t for t, ok, _ in c.laps if ok), default=None)] for c in self.cars.values() if c.prog is not None]}
 
     def own_list(self):
@@ -403,6 +416,8 @@ class Room:
         self.level = near_value(msg.get("level"), LEVELS, self.level)
         if isinstance(msg.get("drops"), bool):
             self.drops = msg["drops"]
+        if isinstance(msg.get("weapons"), bool):
+            self.weapons = msg["weapons"]
         return True
 
     def _paint(self, car, used=None):
@@ -449,6 +464,7 @@ class Room:
         self.bumps = {}
         tr = self.data.tracks[self.track]
         self.zone = zone.Zone(tr, self.data.zone, self.laps, self.rng) if self.drops and self._zoned() else None
+        self.arms = arms.Arms(tr, self.data.arms, self.rng) if self._armed() else None
         self.active = now
         self._owners(now)
         return True, "loading"
@@ -467,7 +483,7 @@ class Room:
 
     def back_to_lobby(self, now):
         self.phase, self.phase_at, self.start_at = "lobby", now, None
-        self.cars, self.zone = {}, None
+        self.cars, self.zone, self.arms = {}, None, None
         self._tidy()
 
     def _tidy(self, over=False):
@@ -674,6 +690,9 @@ class Room:
         out = []
         if self.zone and not reset:
             out = [{"t": "zone", "ev": e} for e in self.zone.passed(t, c, list(self.cars.values()), prev[3], q0, q, s.speed, self.data.cars[c.car].get("half", zone.HALF_CAR))]
+        if self.arms:
+            x0, z0 = (s.x, s.z) if reset else (prev[1], prev[2])
+            out += self.arms.moved(t, c, x0, z0, bool(s.flags & 64), self.data.cars[c.car].get("half", zone.HALF_CAR))
         while c.finish is None:
             # erst die Startlinie (ab dort läuft Runde 1), dann jede volle Runde; Zeit genau auf der Linie
             goal = 0.0 if c.lap_t0 is None else (c.lap + 1) * tr.length
@@ -704,6 +723,10 @@ class Room:
         """Ein Fahrer setzt sein Powerup ein. → Ereignisse"""
         c = next((c for c in self.cars.values() if c.uid == uid and c.owner == uid and not c.ai), None)
         return self.zone.use(now - self.start_at, c) if c and self.zone and self.phase == "race" else []
+
+    def arm(self, uid, msg, now):
+        """Schüsse, Raketen, Minen eines Rechners prüfen. → Nachricht an alle anderen oder None"""
+        return self.arms.handle(now - self.start_at, uid, msg, self.cars) if self.arms and self.phase == "race" else None
 
     def bump(self, uid, msg, now):
         """Treffer prüfen. → (uid des Empfängers, Nachricht) oder None."""
@@ -745,7 +768,7 @@ class Room:
         """Dellen und Schadensstand eines Autos vom Rechner, der es fährt. → Nachricht an alle anderen oder None."""
         slot = msg.get("slot")
         c = self.cars.get(slot) if isinstance(slot, int) and not isinstance(slot, bool) else None
-        if not c or c.owner != uid or self.phase not in ("race", "done") or self.damage <= 0:
+        if not c or c.owner != uid or self.phase not in ("race", "done") or (self.damage <= 0 and not self.arms):
             return None
         rows = msg.get("d")
         if not isinstance(rows, list) or len(rows) > DENTS_KEEP:

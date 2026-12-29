@@ -1,5 +1,5 @@
 /* Race – Bild zum Fahrmodus „Have a nice day“ (Regeln: guns.js): Waffen am Auto, Leuchtspur, Raketen, Minen, Öl, Abholpunkte, Einschläge.
- *   createGunView({ T, scene, fx }) → { mount(cars, arms), on(ereignis), show(dt, arms, cars, cam, me), clear() }
+ *   createGunView({ T, scene, fx }) → { mount(cars, arms), fit(c), on(ereignis), show(dt, arms, cars, cam, me), clear() }
  * Alles in festen Vorräten: im Rennen wird nichts angelegt, die Vorlagen stehen beim Laden unsichtbar bereit. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -15,6 +15,7 @@ function roof(c, l, x, z) { ray.set(c.model.root.localToWorld(V(x, 5, z)), V(0, 
  * auf der Haube, bei Bussen und Lkw auf dem Dach. Ist die Haube dafür zu kurz, so weit hinten wie es auf ihr geht. Höhe immer am Blech gemessen. */
 const REACH = 0.95;
 export function seat(c) {
+  const own = c.model.spec?.gun; if (own) return { y: own[1], z: own[2], x: own[0], tilt: 0, bend: 0 };   // fester Halter am Auto (specs.js: gun = Fuß der Waffe)
   const b = c.dims.box, l = [], body = c.model.lods[0].parts.body, flat = []; c.model.root.updateMatrixWorld(true); body.traverse((o) => { if (o.isMesh) l.push(o); }); let any = null;
   for (let k = 0; k < 34; k++) {
     const z = b.z1 - 0.3 - k * 0.08; if (z < b.z0 + 0.5) break; const h = [[0, 0.15], [0, 0], [0, -0.17], [0.1, 0], [-0.1, 0]].map(([x, d]) => roof(c, l, x, z + d)); if (h.some((y) => y === null || y < b.y0 + 0.35)) continue;
@@ -47,8 +48,12 @@ export function createGunView({ T, scene, fx }) {
   lines.instanceMatrix.setUsage(THREE.DynamicDrawUsage); lines.frustumCulled = false; G.add(lines);
   const guns = new Map(), P = V(), L = {};
 
+  // Waffe auf ein Auto setzen (auch in der Ausstellung im Menü)
+  function fit(c) {
+    const s = seat(c), side = (c.model.tpl.steer?.c[0] ?? 1) > 0 ? -1 : 1, o = new THREE.Group(), base = new THREE.Mesh(stand, metal), spin = new THREE.Mesh(tubes, metal), p = new THREE.Mesh(pod, metal); spin.position.y = Y; p.position.set(0.33 * side, 0, -0.12); base.scale.x = -side; p.visible = false; for (const m of [base, spin, p]) { m.castShadow = m.receiveShadow = true; o.add(m); } o.position.set(s.x || 0, s.y - 0.012, s.z); o.rotation.x = -s.tilt * 0.5; c.model.root.add(o); c.gun = [s.y, s.z]; return { o, spin, pod: p, w: 0, muzzle: V(s.x || 0, s.y + Y, s.z + 0.78), fire: 0 };
+  }
   function mount(cars, arms) {
-    for (const c of cars) { const s = seat(c), side = (c.model.tpl.steer?.c[0] ?? 1) > 0 ? -1 : 1, o = new THREE.Group(), base = new THREE.Mesh(stand, metal), spin = new THREE.Mesh(tubes, metal), p = new THREE.Mesh(pod, metal); spin.position.y = Y; p.position.set(0.33 * side, 0, -0.12); base.scale.x = -side; p.visible = false; for (const m of [base, spin, p]) { m.castShadow = m.receiveShadow = true; o.add(m); } o.position.set(0, s.y - 0.012, s.z); o.rotation.x = -s.tilt * 0.5; c.model.root.add(o); c.gun = [s.y, s.z]; guns.set(c, { o, spin, pod: p, w: 0, muzzle: V(0, s.y + Y, s.z + 0.78), fire: 0 }); }
+    for (const c of cars) guns.set(c, fit(c));
     points = arms.pickups.map((p) => { const o = new THREE.Group(), r = new THREE.Mesh(ring, glows.fix), i = new THREE.Mesh(ICON.fix, sign); i.position.y = 1.15; i.castShadow = true; o.add(r, i); o.position.set(p.x, p.y, p.z); G.add(o); return { o, r, i, w: '' }; });
   }
   const at = (c) => { const g = guns.get(c); return c.model && g ? P.copy(g.muzzle).applyQuaternion(c.model.root.quaternion).add(c.model.root.position) : P.set(c.cur.x, c.cur.y + 1, c.cur.z); };
@@ -69,5 +74,5 @@ export function createGunView({ T, scene, fx }) {
     points.forEach((s, k) => { const p = arms.pickups[k]; s.o.visible = arms.clock >= p.at && cam.position.distanceTo(s.o.position) < 380; if (!s.o.visible) return; if (s.w !== p.w) { s.w = p.w; s.i.geometry = ICON[p.w]; s.r.material = glows[p.w]; } s.i.rotation.y += dt * 1.6; s.i.position.y = 1.25 + 0.1 * sin(arms.clock * 2 + k); });
   }
   function clear() { for (const g of guns.values()) g.o.removeFromParent(); guns.clear(); for (const p of points) p.o.removeFromParent(); points = []; for (const s of [...rockets, ...mines, ...oils]) { s.o.visible = false; if (s.g) s.g.visible = false; s.n = -1; } for (const s of flash) s.visible = false; Q.forEach((q, i) => { q.t = q.l; lines.setMatrixAt(i, NONE); }); lines.instanceMatrix.needsUpdate = true; }
-  return { mount, on, show, clear, get guns() { return guns; } };
+  return { mount, fit, on, show, clear, get guns() { return guns; } };
 }

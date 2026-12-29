@@ -2,7 +2,7 @@
  * Bauten (Stadt, Tankstelle, Schrottplatz, Brücken) stehen in dustline-plan.js. Texturen: assets/dustline/ (RACE_SET=dustline scripts/build_race_coast.py). */
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, KERB, noise } from '../track.js';
-import { DIRT, GORGE, barrier, gorge, high, wash } from './dustline.js';
+import { DIRT, FACE, GORGE, barrier, face, gorge, wash } from './dustline.js';
 import { PLAN, ZONES } from './dustline-plan.js';
 import { createShow } from './dustline-show.js';
 const SUN = [-0.6229, 0.5878, -0.5161];
@@ -76,8 +76,8 @@ export function build(kit) {
   for (let z = Z0; z < Z1; z += E) for (let x = X0; x < X1; x += E) { const [d] = near2(x + E / 2, z + E / 2); if (d < 330) { for (const a of [0, 1]) for (const b of [0, 1]) { const px = x + a * E / 2, pz = z + b * E / 2, [q, k] = near2(px + E / 4, pz + E / 4), s = k * T.ds, fine = q < 95 && (s > GORGE[0] - 80 && s < GORGE[1] + 80 || Math.abs(px + E / 4 + 150) < 100 && pz < -120); tile(px, pz, E / 2, fine ? 3 : q < 190 ? 5 : 10); } } else tile(x, z, E, d < 700 ? 15 : 24); }
 
   /* ---------- Schluchtwände: eigenes Netz mit Kanten, Absätzen und Überhängen, oben im Gelände verankert ---------- */
-  { const PF = [[1.5, -1.5], [1.7, 0.03], [2.0, 0.12], [2.3, 0.24], [2.9, 0.33], [3.0, 0.42], [4.6, 0.45], [5.2, 0.52], [5.5, 0.64], [5.4, 0.74], [7.2, 0.77], [7.7, 0.84], [8.0, 0.94], [9.6, 1.0], [13, 1.0], [17, 0.96]], w = PF.length, i0 = Math.round((GORGE[0] - 44) / T.ds), i1 = Math.round((GORGE[1] + 44) / T.ds);
-    for (const sd of [-1, 1]) for (let r = i0; r < i1; r += 32) { const P = [], A = [], I = [], e = Math.min(i1, r + 32); for (let i = r; i <= e; i++) for (let f = 0; f < 2; f++) { if (f && i === e) break; const k = i, u = f / 2, k1 = Math.min(N - 1, k + 1), s = (i + u) * T.ds, H = high(i + u, sd), g = gorge(T, i), rail = T.rail(k, sd) * (1 - u) + T.rail(k1, sd) * u, X = T.X[k] * (1 - u) + T.X[k1] * u, Y = T.Y[k] * (1 - u) + T.Y[k1] * u, Z = T.Z[k] * (1 - u) + T.Z[k1] * u; PF.forEach(([d, h], j) => { const hh = h * H * g, bay = j < 1 ? 0 : 2.6 * (noise(s * 0.075, sd * 7 + 2) - 0.35) + 1.1 * (noise(s * 0.31, h * 7 + sd) - 0.5) + 0.5 * (noise(s * 0.9, h * 17) - 0.5), q = sd * (rail + Math.max(1.35, d + bay + (1 - g) * 4)), x = X - T.TZ[k] * q, z = Z + T.TX[k] * q; let y = j === 0 ? T.surf(k, sd * rail) - 1.5 : Y + hh + (j > 1 && j < 13 ? 0.7 * (noise(s * 0.2, j * 3.1 + sd) - 0.5) * g : 0); if (j > 12) y = Math.min(y, gnd(x, z) + (j === 13 ? 0.5 : j === 14 ? 0.1 : -1.5)); P.push(x, y, z); A.push(0, 0, 0, y - Y); }); }
+  { const w = FACE.length, i0 = Math.round((GORGE[0] - 44) / T.ds), i1 = Math.round((GORGE[1] + 44) / T.ds);
+    for (const sd of [-1, 1]) for (let r = i0; r < i1; r += 32) { const P = [], A = [], I = [], e = Math.min(i1, r + 32); for (let i = r; i <= e; i++) for (let f = 0; f < 2; f++) { if (f && i === e) break; for (let j = 0; j < w; j++) { const [x, y, z, h] = face(T, gnd, i, f / 2, sd, j); P.push(x, y, z); A.push(0, 0, 0, h); } }
       const m = P.length / 3 / w; for (let i = 0; i + 1 < m; i++) for (let j = 0; j + 1 < w; j++) { const a = i * w + j, c = a + w; if (sd > 0) I.push(a, a + 1, c, a + 1, c + 1, c); else I.push(a, c, a + 1, a + 1, c, c + 1); }
       let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('a', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I); g = g.toNonIndexed(); g.computeVertexNormals(); const o = new THREE.Mesh(g, cliff); o.castShadow = o.receiveShadow = true; o.material.shadowSide = THREE.DoubleSide; scene.add(o); } }
 
@@ -127,6 +127,7 @@ export function build(kit) {
     const green = shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); cact.forEach((l, n) => { if (l.length) inst(cactus(n), green, l, true, 180, n === 2 ? 160 : 520); });
     for (const [n, w, h, ft, t] of [['quiver', 1.54, 2.77, 0.01, '1.9, 1.65, 1.35'], ['quiver2', 1.22, 1.5, 0.01, '1.8, 1.7, 1.45'], ['scrub', 6.57, 3.3, 0.02, '12.5, 11.2, 9.0'], ['broom', 1.1, 0.55, 0.03, '25., 23., 20.']]) trees(F[n], F[n + 'N'], list[n], w, h, ft, t, n === 'scrub' || n === 'broom' ? 2.4 : 0.6); return f; };
   const show = createShow({ T, scene, gnd, merge: mergeGeometries, SUN: kit.SUN, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })),
-    flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })) });
+    flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })),
+    war: { land, cliff, people: rich ? 5 : 3 } }); taken.push(...show.spots);   // hier wächst nichts
   return { show, get trees() { return Object.values(list).reduce((a, l) => a + l.length, 0) + cact.reduce((a, l) => a + l.length, 0); }, box: [6, 110], stand: { i: 26, q: T.rail(26, 1) + 15, title: 'DUSTLINE GP', tone: ['#5b2412', '#ffc46b'] }, scenery: plan };
 }

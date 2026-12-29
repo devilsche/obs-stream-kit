@@ -301,7 +301,7 @@ class RaceServer:
                     continue
                 if hid and m.get("t") == "loaded":
                     r.help_loaded(hid, m.get("race_id"))
-                elif hid and m.get("t") in ("bump", "dent"):
+                elif hid and m.get("t") in ("bump", "dent", "arm"):
                     self.on_text(r, cl, m, now)
                 c = rm.num(m.get("c")) if m.get("t") == "ping" else None
                 if c is not None:
@@ -351,6 +351,10 @@ class RaceServer:
             d = r.dent(uid, m)
             if d:
                 self.all(r.code, d, skip=cl)
+        elif t == "arm":
+            a = r.arm(uid, m, now)
+            if a:
+                self.all(r.code, a, skip=cl)
         elif t == "use":
             for ev in r.use(uid, now):
                 self.all(r.code, {"t": "zone", "ev": ev})
