@@ -71,12 +71,12 @@ let lastRun = null;
 async function start() {
   if (state !== 'menu') return; const o = menu.choice(), p = menu.options(), slot = Math.min(p.opp, Math.ceil(p.opp * 0.7)), foes = rivals(o, p.opp);
   const cars = Array.from({ length: p.opp + 1 }, (_, k) => { const mine = k === slot, e = mine ? { id: o.id, color: o.color, name: 'You', who: o.who, outfit: o.outfit, stick: o.stick, deco: o.deco } : foes.pop(); return { ...e, slot: k, mine, skill: p.level - k * 0.05 }; });
-  lastRun = { cars, cls: o.cls, laps: p.laps, damage: p.damage, zone: $('zone').value !== '0' }; await begin(lastRun).catch(() => {});
+  lastRun = { cars, cls: o.cls, laps: p.laps, damage: p.damage, zone: $('zone').value !== '0', nice: p.nice }; await begin(lastRun).catch(() => {});
 }
 let halt = false;   // stop() während des Ladens
 async function begin(o) {
   if (state === 'load' || state === 'wait' || lost) throw new Error('Not ready'); halt = false; if (state !== 'menu') tidy(); setState('wait'); if (viewer) { viewer.toggle(false); viewer.off(stage); } menu.close(); $('hud').hidden = true; menu.busy('Loading'); say('Loading vehicles'); $('loading').hidden = false; shows++; unstage();
-  const vol = $('vol').value / 100; if (audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); audio.volume(vol); if (o.zone && o.cls === ZONED) sound(() => audio.airdrop()); }
+  const vol = $('vol').value / 100; if (audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); audio.volume(vol); if (o.nice) sound(() => audio.arms()); else if (o.zone && o.cls === ZONED) sound(() => audio.airdrop()); }
   try {
     const list = await race.begin(o); me = race.cars.find((c) => c.mine) || race.cars[0]; tail = 0; view.blur($('blur').value / 60); view.set(view.view); view.follow(me, 0); seat(true); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); seat(view.cockpit); if (halt || lost) throw new Error('Cancelled');
     input.clear(); hud.fresh(); $('hud').hidden = false; $('loading').hidden = true; if (P.has('nohud')) $('hud').hidden = true; canvas.focus(); view.cut(); perf.start(); race.rewind(); setState('race'); return list;
@@ -110,12 +110,21 @@ bus.on('zone', (e, old) => {
   if (e.k === 'boom') { const d = Math.hypot(e.x - me.cur.x, e.z - me.cur.z); if (d < 90) view.jolt(1.6 * (1 - d / 90) ** 2); if (d < 11) hitFx = Math.max(hitFx, 0.7); }
   else if (e.k === 'loot' && mine) { hud.big(PERK[e.w](e) + '\nPress F or LB', true, 2.6); sound(() => audio.lap(true)); }
 });
+// Fahrmodus mit Waffen (guns.js)
+const LOOT = { fix: 'Repaired', belt: 'Rapid fire', rocket: 'Rockets', mine: 'Mines', oil: 'Oil' };
+bus.on('arms', (e) => {
+  if (!me || state !== 'race') return; const o = e.c || e, p = o.cur || o, d = o === me ? 0 : Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z);
+  if (e.k === 'shot') { sound(() => audio.arm('mg', p, d)); if (e.hit === me) { hitFx = Math.max(hitFx, 0.22); sound(() => audio.arm('ping', me.cur, 0)); } }
+  else if (e.k === 'rocket') sound(() => audio.arm('whoosh', p, d)); else if (e.k === 'boom') { sound(() => audio.arm('burst', e, d)); if (d < 70) view.jolt(1.5 * (1 - d / 70) ** 2); }
+  else if (e.k === 'take' && e.c === me && me.mine) { hud.big(LOOT[e.w] + (e.w === 'fix' || e.w === 'belt' ? '' : '\nPress G or RB'), true, 1.6); sound(() => audio.lap(true)); }
+  else if (e.k === 'kill' && e.by === me && e.c !== me && me.mine) hud.big('You wrecked ' + e.c.name, true, 2);
+});
 function table() {   // Ergebnis allein; wird nachgeführt, bis alle im Ziel sind
   const st = race.standings(), o = race.opt; menu.results(st.map((s) => ({ place: s.place, name: s.name, car: s.car, time: s.time, gap: s.time ? s.gap : 0, best: s.best, mine: s.mine, status: s.c.dmg.wreck ? 'Wrecked' : 'On track' })), { sub: `${T.name}, ${o.laps} ${o.laps === 1 ? 'lap' : 'laps'}, ${GA.CLASSES[o.cls] || ''}` });
 }
 
 /* ---------- Eingaben ---------- */
-const input = createInput({ driving: () => state === 'race' && !document.querySelector('dialog[open]') && $('results').hidden, action(a) { if (a === 'info') $('debug').hidden = !$('debug').hidden; else if (state !== 'race') return; else if (a === 'view') { view.next(); store.set('view', view.view); } else if (a === 'reset') { if (me?.mine) race.reset(me); } else if (a === 'item') { if (me?.mine && !me.dmg.wreck) { if (race.opt.net) bus.emit('item'); else race.use(me); } } else if (a === 'pause') pause(); } });
+const input = createInput({ armed: () => !!race?.arms, driving: () => state === 'race' && !document.querySelector('dialog[open]') && $('results').hidden, action(a) { if (a === 'info') $('debug').hidden = !$('debug').hidden; else if (state !== 'race') return; else if (a === 'view') { view.next(); store.set('view', view.view); } else if (a === 'reset') { if (me?.mine) race.reset(me); } else if (a === 'item') { if (me?.mine && !me.dmg.wreck) { if (race.opt.net) bus.emit('item'); else race.use(me); } } else if (a === 'second') { if (me?.mine) race.second(me); } else if (a === 'pause') pause(); } });
 
 /* ---------- Bildschleife ---------- */
 function size() { if (!innerWidth || !innerHeight) return; const p = Math.min(devicePixelRatio || 1, Q.px) * (perf ? perf.scale : Q.scale), w = Math.max(320, Math.round(innerWidth * p)), h = Math.max(200, Math.round(innerHeight * p)); if (canvas.width !== w || canvas.height !== h) R.setSize(w, h, false); post.size(w, h); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); if (tags) tags.size(); redraw = true; }
@@ -159,7 +168,7 @@ function tickFrame(dt, t, raw) {
   if (me) for (const c of cars) c.model.pose(c.v, c, cam, c === me, dt); else if (stage) stage.pose(stage.v, stageCar, cam, true, dt);
   if (me) for (const c of cars) if (c === me || c.model.root.position.distanceTo(cam.position) < 90) fx.car(c, c.v, dt, c.id + '_');
   if (eye && me) { const q = me.model.root.quaternion; cam.position.set(...eye).applyQuaternion(q).add(me.model.root.position); cam.up.set(0, 1, 0); cam.lookAt(me.v.x, me.v.y + 0.5, me.v.z); }
-  cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); cam.getWorldDirection(ahead); ahead.y = 0; tmp.copy(cam.position).addScaledVector(ahead.normalize(), 34); world.update(dt, cam, tmp); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0', zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
+  if (race && me) race.showArms(state === 'pause' ? 0 : dt, cam, me); cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); cam.getWorldDirection(ahead); ahead.y = 0; tmp.copy(cam.position).addScaledVector(ahead.normalize(), 34); world.update(dt, cam, tmp); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0', zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
   if (!skipDraw && me && view.cockpit && !view.back) mirrors.render(me.model); else if (!skipDraw && !me && stage && viewer.inside) mirrors.render(stage);
   if (!skipDraw) post.render(world.scene, cam, me ? [me, ...cars.filter((c) => c !== me).sort((a, b) => a.model.root.position.distanceToSquared(cam.position) - b.model.root.position.distanceToSquared(cam.position))].map((c) => c.model) : stage ? [stage] : [], dt, still ? 0 : hitFx);
   if (me && racing) { if (me.oily > 0 && !oiled) hud.big('Oil on the tyres', true, 1.4); oiled = me.oily > 0; }

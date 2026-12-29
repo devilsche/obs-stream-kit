@@ -50,7 +50,8 @@ export function createMenu(on) { const { track } = on;
   $('stick').onchange = (e) => { crew.stick = e.target.checked; store.set('stick', crew.stick ? 1 : 0); crewed(); }; $('outfit').onchange = (e) => { crew.outfit = e.target.value; store.set('outfit', crew.outfit); crewed(); };
 
   /* ---------- Optionen ---------- */
-  for (const [k, d] of [['opp', '3'], ['laps', '3'], ['level', '0.6'], ['hurt', '1'], ['vol', '60'], ['blur', still ? '0' : '60'], ['names', '1'], ['storm', '1'], ['zone', '1']]) { const e = $(k); e.value = P.get(k) ?? store.get(k, d); if (e.value === '') e.value = d; e.addEventListener('change', () => store.set(k, e.value)); }
+  for (const [k, d] of [['mode', 'race'], ['opp', '3'], ['laps', '3'], ['level', '0.6'], ['hurt', '1'], ['vol', '60'], ['blur', still ? '0' : '60'], ['names', '1'], ['storm', '1'], ['zone', '1']]) { const e = $(k); e.value = P.get(k) ?? store.get(k, d); if (e.value === '') e.value = d; e.addEventListener('change', () => store.set(k, e.value)); }
+  const modeNote = () => { $('modeNote').hidden = $('mode').value !== 'nice'; }; modeNote(); $('mode').addEventListener('change', modeNote);
   $('gfx').addEventListener('change', () => { store.set('gfx', $('gfx').value); location.reload(); }); $('vol').addEventListener('input', () => on.volume($('vol').value / 100)); $('blur').addEventListener('input', () => on.blur($('blur').value / 60));
   const dialog = (d, b) => { for (const x of document.querySelectorAll(b)) x.addEventListener('click', () => $(d).showModal()); }; dialog('settings', '.bSettings'); dialog('controls', '.bControls'); for (const b of document.querySelectorAll('.shut')) b.addEventListener('click', () => b.closest('dialog').close());
   form.addEventListener('submit', (e) => { e.preventDefault(); on.start(); });
@@ -73,7 +74,7 @@ export function createMenu(on) { const { track } = on;
     ready() { list(); classes(); setClass(cls); }, choice, setClass, results, pause: openPause, closePause() { act = () => {}; if (pause.open) pause.close(); act = null; },
     // l = Autos, die man in diesem Raum fahren darf (null = alle)
     lock(c, l = null) { const was = String(may); locked = c && c in GA.CLASSES ? c : null; may = locked ? l : null; classes(); if ((locked && cls !== locked) || String(may) !== was) setClass(locked || cls); },
-    options: () => ({ opp: +$('opp').value, laps: +$('laps').value, level: +$('level').value, damage: +$('hurt').value }),
+    options: () => ({ opp: +$('opp').value, laps: +$('laps').value, level: +$('level').value, damage: +$('hurt').value, nice: $('mode').value === 'nice' }),
     open() { form.hidden = false; $('results').hidden = true; }, close() { form.hidden = true; $('results').hidden = true; }, busy(t) { $('go').disabled = !!t; $('go').textContent = t || 'Start race'; }
   };
 }

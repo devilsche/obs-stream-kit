@@ -21,6 +21,11 @@
       <div class="dash"><progress class="rev" id="hRev" max="1" value="0" aria-hidden="true"></progress><strong id="hSpeed">0</strong><span class="unit">km/h</span><span id="hGear" aria-label="Gear">N</span><span id="hTc" class="tc">TC</span><span id="hAbs" class="tc">ABS</span><span id="hTow" class="tc">Slipstream</span></div>
       <div class="hurt" id="hCar"><svg viewBox="0 0 60 104" aria-hidden="true"><path id="z0" data-l="0" d="M14 20Q15 4 30 4T46 20L42 26H18Z"/><path id="z1" data-l="0" d="M14 86 18 78H42L46 86Q45 100 30 100T14 86Z"/><path id="z2" data-l="0" d="M13 24 18 30V74L13 82Z"/><path id="z3" data-l="0" d="M47 24 42 30V74L47 82Z"/><path class="roof" d="M21 36H39V68H21Z"/></svg><span class="lab">Damage<b id="hDmg">0 %</b></span></div>
       <p class="perk" id="hPerk" hidden><kbd id="hKey">F</kbd> <span id="hItem"></span></p>
+      <div class="arms" id="hArms" hidden>
+        <p class="gun" id="hGun"><kbd>F</kbd> <span id="hGunT">Machine gun</span> <progress id="hHeat" max="1" value="0" aria-label="Gun heat"></progress></p>
+        <p class="gun" id="hSec"><kbd>G</kbd> <span id="hSecT">Empty</span></p>
+        <p class="gun">Wrecked <b id="hKills">0</b></p>
+      </div>
       <p id="hBig" role="status" aria-live="assertive"></p>
     </div>
     <pre id="debug" hidden></pre>
@@ -55,6 +60,8 @@
           <button type="button" class="btn small" id="vwHide" aria-keyshortcuts="h">Hide panels (H)</button>
         </fieldset>
         <fieldset id="fRace"><legend>Race</legend>
+          <label class="field">Mode <select id="mode" aria-describedby="modeNote"><option value="race" selected>Race</option><option value="nice">Have a nice day</option></select></label>
+          <p class="note" id="modeNote" hidden>Every vehicle has a machine gun. Drive through the rings for repairs, rockets, mines and oil. Hold F or LB to fire, press G or RB for the second weapon.</p>
           <div class="row">
             <label class="field">Opponents <select id="opp"><option value="0">None</option><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></label>
             <label class="field">Laps <select id="laps"><option>1</option><option selected>3</option><option>5</option><option>10</option></select></label>
@@ -115,6 +122,8 @@
         <tr><th scope="row">Look back</th><td>B</td><td>Press right stick</td></tr>
         <tr><th scope="row">Horn</th><td>H</td><td>X</td></tr>
         <tr><th scope="row">Use power-up (PUBG class)</th><td>F</td><td>Left bumper</td></tr>
+        <tr><th scope="row">Fire machine gun (Have a nice day)</th><td>Hold F</td><td>Hold left bumper</td></tr>
+        <tr><th scope="row">Second weapon (Have a nice day)</th><td>G</td><td>Right bumper, handbrake stays on A</td></tr>
         <tr><th scope="row">Change camera</th><td>C</td><td>Y</td></tr>
         <tr><th scope="row">Recover and repair</th><td>R</td><td>B</td></tr>
         <tr><th scope="row">Pause</th><td>Esc or P</td><td>Start</td></tr>

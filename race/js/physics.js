@@ -6,7 +6,7 @@
  *   W.step(dt)                              feste Schritte zu 1/120 s; c.view(out) liefert die Lage dazwischen fürs Bild
  *   W.hits                                  Berührungen seit dem letzten Leeren: { a, b, x, y, z, nx, ny, nz, v, slide }
  *   W.dents                                 Treffer mit Schaden: { car, x, y, z, nx, ny, nz (Autoachsen, n zeigt ins Auto), dv, s, lost }
- *   W.haz                                   Kisten, Krater, Ölspuren (zone.js): { k: 'crate'|'hole'|'oil', on, s, q, x, y, z, r, w }; W.crate(h), W.mound(h) → Entfernen; W.push(c, vx, vy, vz, Drehung)
+ *   W.haz                                   Kisten, Krater, Ölspuren (zone.js): { k: 'crate'|'hole'|'oil', on, s, q, x, y, z, r, w }; W.crate(h), W.mound(h) → Entfernen; W.push(c, vx, vy, vz, Drehung); W.harm(c, Ort, Anteil) = Beschuss
  *   c.boost, c.fleet = Powerups: Anteil mehr Schub bzw. Höchsttempo
  *   Lastwagen (specs.js): hull = Kästen [z0, z1, y0, y1, Breite] statt der Pkw-Form, vmax = Begrenzer in m/s, 
  *   sag = Einfederung im Stand [vorn, hinten], dual = Zwillingsreifen: Aufstand so weit außen neben der Mitte, upright = Kippschutz,
@@ -228,6 +228,11 @@ export function createWorld(J, T) {
     }
     if (dents.length < 32) dents.push({ car: c, x: lx, y: ly, z: lz, nx, ny, nz, dv, s: sv, lost });
   }
+  // Beschuss (guns.js): kleiner fester Schaden auf der Seite, aus der er kommt, ohne Delle; from = Ort des Schützen
+  function harm(c, from, sv) {
+    const s = c.cur, d = c.dmg, dx = from.x - s.x, dz = from.z - s.z, f = dx * c.fx + dz * c.fz, r = dx * c.rx + dz * c.rz, z = Math.abs(f) > Math.abs(r) ? (f > 0 ? 0 : 1) : r > 0 ? 3 : 2; sv *= W.damage;
+    d.total = Math.min(1, d.total + sv); d.zone[z] = Math.min(1, d.zone[z] + sv * 1.2); d.power = 1 - 0.6 * Math.max(0, d.zone[c.spec.mid ? 1 : 0] - 0.15); if (d.total >= 1) d.wreck = true;
+  }
   // je Schritt zählt nur der stärkste Kontakt eines Autos, und nur, was über den letzten Schlag hinausgeht
   function impacts(from) {
     for (const c of cars) c.peak = Math.max(0, c.peak - 40 * DT);
@@ -349,6 +354,6 @@ export function createWorld(J, T) {
     o.gy = l0.y - 0.012 * Math.max(0, Math.abs(l0.q) - 9) + (o.x - b.x) * gx + (o.z - b.z) * gz; o.gx = gx; o.gz = gz;
     return o;
   }
-  const W = { J, haz, crate, mound, push, hurt, rim, props, eachProp, resetProps, add, step, tick, view, cars, hits, dents, damage: 1, alpha: 0, jolt, sys, free: () => jolt.sGetFreeMemory(), RPS };
+  const W = { J, haz, crate, mound, push, hurt, harm, rim, props, eachProp, resetProps, add, step, tick, view, cars, hits, dents, damage: 1, alpha: 0, jolt, sys, free: () => jolt.sGetFreeMemory(), RPS };
   return W;
 }

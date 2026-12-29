@@ -163,6 +163,18 @@ textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--edge); border
 .perk.on { background: var(--gold); color: var(--ink); text-shadow: none; }
 .perk kbd { display: inline-block; min-width: 28px; margin-right: 6px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 4px; font: inherit; text-align: center; }
 .perk kbd[hidden] { display: none; }
+.arms { position: absolute; left: 50%; bottom: 34px; display: flex; gap: 8px; transform: translateX(-50%); }
+.arms[hidden] { display: none; }
+.gun { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 14px; background: rgba(16, 18, 22, .78); border-left: 4px solid var(--gold); font-size: 18px; font-weight: 700; white-space: nowrap; }
+.gun kbd { min-width: 26px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 4px; font: inherit; text-align: center; }
+.gun progress { width: 90px; height: 10px; appearance: none; border: 0; background: rgba(255, 255, 255, .22); }
+.gun progress::-webkit-progress-bar { background: rgba(255, 255, 255, .22); }
+.gun progress::-webkit-progress-value { background: var(--gold); }
+.gun progress::-moz-progress-bar { background: var(--gold); }
+.gun.hot { border-left-color: #ff4b3a; }
+.gun.hot progress::-webkit-progress-value { background: #ff4b3a; }
+.gun.hot progress::-moz-progress-bar { background: #ff4b3a; }
+.gun.none { opacity: .7; }
 #hCar { position: absolute; left: 192px; bottom: 34px; display: flex; align-items: flex-end; gap: 10px; }
 #hCar svg { width: 46px; height: 80px; }
 #hCar path { fill: rgba(255, 255, 255, .28); stroke: rgba(0, 0, 0, .7); stroke-width: 1.5; }

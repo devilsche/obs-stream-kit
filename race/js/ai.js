@@ -81,6 +81,8 @@ export function createDriver(T, car, skill, seed) {
         let d1 = 1e9; const tight = clamp(1.4 - near / (10 + v * 1.4), 0, 1) * 2; for (const [a, b, soft] of free) { const q = clamp(aim, a, b), side = Math.abs(clamp(c.loc.q, a, b) - c.loc.q), d = Math.abs(q - aim) + tight * side + soft + (b - a < 0.3 ? 7 : b - a < 1.2 ? 1.5 : 0) + 5 * Math.max(0, side - 0.4 - 3 * Math.max(0, near - box.z1 - h.r) / Math.max(8, v)); if (d < d1) { d1 = d; gate = [a, b, q]; } }
         if (gate) { want = gate[2] - base(at(Math.max(0, near))); const side = Math.max(0, gate[0] - c.loc.q, c.loc.q - gate[1]); if (side > 0.15 && near > 0) hold = Math.min(hold, Math.max(7, (near - box.z1 - h.r + 4) / (side / 3.6 + 0.35))); } }   // zu spät dran: bremsen
     }
+    // Abholpunkt (guns.js): hinfahren, wenn gerade weder Verkehr noch Hindernis stört
+    if (c.lure && !gate && !want && hold > 1e8) { let ds = c.lure.s - c.loc.s; ds -= T.length * Math.round(ds / T.length); if (ds > 3) want = c.lure.q - base(at(ds)); }
     shift += clamp(want - shift, -(gate ? 6 : 4.5) * dt, (gate ? 6 : 4.5) * dt);
     const look = Math.max(5, c.wb * 1.5) + v * 0.42, j = at(look), q = gate ? clamp(base(j) + shift, gate[0], gate[1]) : clamp(base(j) + shift, -HALF + edge, HALF - edge); T.point(j, q, P);
     const dx = P[0] - s.x, dz = P[2] - s.z, lr = dx * c.rx + dz * c.rz, lf = dx * c.fx + dz * c.fz, ang = Math.atan2(lr, lf);

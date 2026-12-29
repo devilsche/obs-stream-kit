@@ -88,6 +88,13 @@ export function createAudio(vol, o = {}) {
   /* ---------- je Bild ---------- */
   // Meer: zwei Wellen je 14 s, die anrollen, brechen und zurücklaufen
   if (o.T?.def?.sea) loops.sea = (() => { const b = gen(14, (d, n, sr) => { let a = 0, l = 0; for (let i = 0; i < n; i++) { const t = i / sr / 14 * 2, u = t - Math.floor(t), w = Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.35)), 3), x = rnd(); a += (x - a) * 0.05; l += (x - l) * 0.35; d[i] = a * (0.9 + 1.6 * w) + l * (0.1 + 0.55 * w * w); } }); return { b, ls: 0, le: b.duration }; })();
+  let camE = null; const armT = {}; function arms() {
+    if (shots.mg) return; const env = (t, a, k) => Math.min(1, t / a) * Math.exp(-t * k);
+    shots.mg = [0, 1, 2].map((k) => gen(0.16, (d, n, sr) => { let a = 0, b = 0; for (let i = 0; i < n; i++) { const t = i / sr, w = rnd(); a += (w - a) * 0.35; b += (w - b) * 0.05; d[i] = a * env(t, 0.0006, 48) * 1.2 + b * 4 * env(t, 0.001, 26) + 0.7 * Math.sin(6.283 * (95 + k * 7) * t) * env(t, 0.001, 34); } }));
+    shots.ping = [0, 1, 2].map((k) => gen(0.14, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr; d[i] = rnd() * env(t, 0.0004, 130) + 0.4 * Math.sin(6.283 * (1700 + k * 460) * t) * env(t, 0.0005, 42) + 0.3 * Math.sin(6.283 * (2900 + k * 310) * t) * env(t, 0.0005, 60); } }));
+    shots.whoosh = [gen(0.9, (d, n, sr) => { let a = 0, b = 0; for (let i = 0; i < n; i++) { const t = i / sr, w = rnd(); a += (w - a) * (0.5 * Math.exp(-t * 3) + 0.06); b += (a - b) * 0.02; d[i] = (a - b) * env(t, 0.015, 3.6); } })];
+    shots.burst = [0, 1].map((k) => gen(1.5, (d, n, sr) => { let a = 0, b = 0, p = 0; for (let i = 0; i < n; i++) { const t = i / sr, w = rnd(); a += (w - a) * (0.3 * Math.exp(-t * 7) + 0.02); b += (w - b) * 0.012; p += (34 + 70 * Math.exp(-t * 18) + k * 5) / sr; d[i] = a * 2.4 * env(t, 0.002, 5) + b * 5 * env(t, 0.01, 3) + 0.9 * Math.sin(6.283 * p) * env(t, 0.002, 6); } }));
+  }
   const sandy = !!o.T?.def?.sand; let showy = null; const airdrop = () => { showy ||= createShowSound({ gen, loops, shots, set, shot, out, inn, plain: !sandy }); }; if (sandy) airdrop();
   let T = o.T || null, tn = 0, tk = -1, stand = null, fresh = 0, idle = true, inside = -1, airT = 0, crowd = 0, cheerT = 0, cele = 0, lastHit = 0, susp = null, stoneT = 0, bumpT = 0, meC = null, camP = [0, 0, 0], held = true; const MAXV = o.voices ?? 6;
   function track() { if (T) return; try { T = build(); } catch { T = { none: true }; } }
@@ -180,9 +187,15 @@ export function createAudio(vol, o = {}) {
   return {
     resume: () => S.resume(), volume: (v) => { S.setVolume(v); to(master.gain, v, 0.05); }, beep: () => S.beep(), go: () => S.go(), lap: (b) => S.jingle(b),
     cars(cars, me, cam, dt, cockpit) {
-      if (!me || !cam) return; if (!me.fx && !me.fz) return; fresh = performance.now(); idle = false; meC = me; camP = [cam.position.x, cam.position.y, cam.position.z]; const w = cockpit ? 2 : view(me, cam); room(me, w); motors(cars, me, cam, dt, w); ground(me, cars, dt, w, cam); horns(cars, me, cam); people(cars, me, cam, dt);
+      if (!me || !cam) return; if (!me.fx && !me.fz) return; fresh = performance.now(); idle = false; meC = me; camP = [cam.position.x, cam.position.y, cam.position.z]; camE = cam.matrixWorld.elements; const w = cockpit ? 2 : view(me, cam); room(me, w); motors(cars, me, cam, dt, w); ground(me, cars, dt, w, cam); horns(cars, me, cam); people(cars, me, cam, dt);
     },
-    airdrop,
+    airdrop, arms,
+    // Waffen (guns.js): kind = mg | ping | whoosh | burst, p = Ort, d = Abstand zur Kamera (0 = selbst)
+    arm(kind, p, d) {
+      if (!shots[kind]) return; const t = performance.now(), mine = !d; if (kind === 'mg' || kind === 'ping') { const k = kind + (mine ? 1 : 0); if (t - (armT[k] || 0) < (mine ? 45 : 85)) return; armT[k] = t; }
+      const [ref, vol] = { mg: [10, 0.34], ping: [6, 0.3], whoosh: [12, 0.5], burst: [22, 1] }[kind], g = vol * (mine ? 1 : falloff(d, ref)); if (g < 0.012) return; let pan = 0; if (!mine && camP) { const e = camE; pan = e ? clamp(((p.x - camP[0]) * e[0] + (p.y - camP[1]) * e[1] + (p.z - camP[2]) * e[2]) / Math.max(1, d), -1, 1) * 0.85 : 0; }
+      shot(kind, g, 0.94 + Math.random() * 0.12, mine ? inn : out, pan, mine ? (inside === 2 ? 3800 : 0) : 15000 / (1 + d / 80));
+    },
     show(s, cam, me, dt) { if (showy && s && me) showy(s, cam, me, dt, inside); },
     hit(v, slide) { const t = performance.now(); if (v > 0.8 && v < 2.2 && t - lastHit > 160) { lastHit = t; bang(Math.min(0.18, v / 14), material(null, meC), true, 0, 0); } const s = clamp(slide / 30, 0, 1), sp = clamp(slide / 45, 0, 1); set('scrape1', 0.24 * Math.min(s, 1 - 0.6 * s), 0.8 + 0.35 * sp, inside === 2 ? 4200 : 16000, 0, inn, 0.03); set('scrape2', 0.28 * s * s, 0.8 + 0.3 * sp, inside === 2 ? 4200 : 16000, 0, inn, 0.03); }, quiet() { set('scrape1', 0, 1, 16000, 0, inn, 0.08); set('scrape2', 0, 1, 16000, 0, inn, 0.08); },
     crash(h, d, mine) { const t = performance.now(), k = clamp(h.dv / 13, 0.03, 1); if ((!mine && (k * falloff(d, 8) < 0.03 || t - lastHit < 90))) return; lastHit = t; const q = V.get(h.car); bang(k, material(h, h.car), mine, d, mine ? clamp(-(h.x || 0) * 0.5, -0.6, 0.6) : q && q.now ? q.now.pan : 0); },

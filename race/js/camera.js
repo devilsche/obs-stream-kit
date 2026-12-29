@@ -29,7 +29,7 @@ export function createCamera({ cam, T, input, post, seat, view = 0 }) {
     if (!V.chase && back) { // Rückblick von innen: freier Blick nach hinten von der Heckkante, nicht durch Kopfstütze und Rückwand
       cam.position.set(0, b.y0 + (b.y1 - b.y0) * 0.8, b.z0 - 0.06).applyQuaternion(q).add(tmp.set(v.x, v.y, v.z)); cam.up.set(0, 1, 0).applyQuaternion(q); cam.lookAt(tmp.set(0, -0.06, -1).applyQuaternion(q).multiplyScalar(20).add(cam.position)); f = 58;
     } else if (!V.chase) {
-      tmp.set(...(V.cockpit ? me.spec.eye : (b.y1 > 1.8 ? [0, b.y0 + (b.y1 - b.y0) * 0.6, b.z1 + 0.06] : [0, b.y0 + (b.y1 - b.y0) * (b.y1 < 1.35 ? 0.83 : 0.76), b.z1 * (b.y1 < 1.35 ? 0.5 : 0.42)]))).applyQuaternion(q); cam.position.set(v.x, v.y, v.z).add(tmp); up.set(0, 1, 0).applyQuaternion(q);
+      tmp.set(...(V.cockpit ? me.spec.eye : (b.y1 > 1.8 ? [0, b.y0 + (b.y1 - b.y0) * 0.6, b.z1 + 0.06] : [0, b.y0 + (b.y1 - b.y0) * (b.y1 < 1.35 ? 0.83 : 0.76), b.z1 * (b.y1 < 1.35 ? 0.5 : 0.42)]))); if (V.hood && me.gun && b.y1 <= 1.8) { tmp.y = Math.max(tmp.y, me.gun[0] + 0.44); tmp.z = Math.min(tmp.z, me.gun[1] - 0.5); } tmp.applyQuaternion(q); cam.position.set(v.x, v.y, v.z).add(tmp); up.set(0, 1, 0).applyQuaternion(q);
       tmp.set((V.cockpit ? -0.02 : 0) - Math.sin(into.x) * (V.cockpit ? 0.55 : 0.25), (V.cockpit ? -0.13 : -0.05) - ax * 0.002, 1); if (turnV || turnH) { tmp.y += turnH; tmp.applyAxisAngle(Y1, -turnV); }
       tmp.applyQuaternion(q); cam.position.y += ny; cam.up.copy(up); cam.lookAt(tmp.multiplyScalar(20).add(cam.position)); f = V.cockpit ? 62 + k * 7 : 62 + k * 20;
     } else {
