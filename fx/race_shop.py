@@ -1,6 +1,6 @@
-"""Car Race Garage: Fahrzeugklassen, Preise, Coins-Regeln, Autosuche und Sub-Lackierungen.
+"""Race-Garage: Fahrzeugklassen, Preise, Coins-Regeln, Autosuche.
 
-Klassen je Katalog-Schlüssel (Rundenpace aus der abgesegneten Wertetabelle in js/car-race-stats.js,
+Klassen je Katalog-Schlüssel (Rundenpace aus der abgesegneten Wertetabelle des früheren Rennens,
 vor allem Kurven-g, Beschleunigung und Leistung; Marke allein entscheidet nicht):
 
 - f1     (6000): W14 – einziges Formel-Auto (4 g Kurvenhaftung, 1000 PS).
@@ -17,8 +17,7 @@ vor allem Kurven-g, Beschleunigung und Leistung; Marke allein entscheidet nicht)
                  Mustang 1965).
 - fun    (250):  Spaß-Fahrzeuge (Bus, Ural, CT680, Krabby Patty, Classic Crasher).
 
-Unbekannte Schlüssel (neu aufbereitete Autos) fallen auf Namens-Regex zurück, angelehnt an die
-Klassen in js/car-race-stats.js (fun/bus/truck → fun, hyper → f1 bzw. race, suv → sport).
+Unbekannte Schlüssel (neu aufbereitete Autos) fallen auf Namens-Regex zurück.
 """
 import difflib
 import math
@@ -27,8 +26,6 @@ import re
 from fx.duck_viewers import norm
 
 PRICES = {"small": 150, "sedan": 400, "sport": 900, "super": 2000, "race": 3500, "f1": 6000, "fun": 250}
-LABELS = {"small": "Small/Classic", "sedan": "Sedan", "sport": "Sports car", "super": "Supercar",
-          "race": "Race car", "f1": "F1", "fun": "Fun"}
 
 _KEYS = {
     "f1": ["amg-w14-s1"],
@@ -75,9 +72,6 @@ COIN_PLACE = {1: 30, 2: 20, 3: 10}
 COIN_FINISH = 5
 SUB_MULT = {0: 1.0, 1000: 1.25, 2000: 1.5, 3000: 2.0}
 
-# Sub-Lackierungen (feste Farbsets, Overlay setzt sie um; Task G3)
-PAINTS = {"gold": "Gold", "purple": "Purple", "carbon": "Carbon"}
-
 
 def class_of(key, entry=None) -> str:
     if key in CLASS_OF_KEY:
@@ -116,13 +110,6 @@ def clean_name(name) -> str:
     n = re.sub(r"\[\s*FREE\s*\]", "", n, flags=re.I)
     n = re.sub(r"^\s*FREE\s+", "", n, flags=re.I)
     return re.sub(r"\s+", " ", n).strip(" |-") or "?"
-
-
-def car_name(catalog, key) -> str:
-    for c in catalog or []:
-        if c.get("key") == key:
-            return clean_name(c.get("name") or key)
-    return "?"
 
 
 def _names(entry):
@@ -181,12 +168,3 @@ def find_name(query, names):
     return (close[0], []) if len(close) == 1 else (None, close)
 
 
-def find_paint(query):
-    """Sub-Lackierung: Set-ID, "off" zum Zurücksetzen, None wenn unbekannt."""
-    n = norm(query)
-    if n in ("off", "none", "reset", "default"):
-        return "off"
-    for k, label in PAINTS.items():
-        if n in (k, norm(label)) or (len(n) >= 2 and k.startswith(n)):
-            return k
-    return None

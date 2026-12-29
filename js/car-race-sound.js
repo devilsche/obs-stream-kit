@@ -1,4 +1,4 @@
-/* Car Race – Klänge, komplett mit Web Audio erzeugt (keine Audiodateien, keine Lizenzfragen).
+/* Race – Klänge, komplett mit Web Audio erzeugt (keine Audiodateien, keine Lizenzfragen).
  *
  *   var s = CarRaceSound.create({ enabled, volume })   → null, wenn kein Web Audio
  *   s.resume()                       AudioContext starten (Browser-Tab: nach dem ersten Klick/Tastendruck)
@@ -16,7 +16,7 @@
  *
  *   s.ctx, s.master                  AudioContext und Master-Pegel (vor dem Kompressor) für js/car-engine-audio.js
  *
- * Zusätzlich für Car Drive (selbst fahren, js/car-drive.js):
+ * Zusätzlich (früher Car Drive):
  *   s.setVolume(v)                   Gesamtlautstärke 0..1 (0 = stumm)
  *   var m = s.motor(gain)            eigener Motor (je Auto oder fürs Feld): m.set(on, speed m/s, throttle 0..1),
  *                                    m.stop(); gain = Anteil am Pegel (eigenes Auto 1, andere leiser)

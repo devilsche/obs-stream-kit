@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prop search</title>
-<!-- Auswahlseite (Admin): Sketchfab-Treffer für neue Kulissen-Modelle (Berge, Felsen …) mit Vorschaubild, Urheber,
-     Lizenz, Dreiecken und Link; Haken „Want“ merkt das Modell vor (data/track-props/picks.json). Danach baut Claude
-     die angehakten mit scripts/build_track_props.py ein. Kandidaten: assets/track-props/search-*.json.
-     Daten: GET/POST /admin/api/prop-search (app/views_admin.py, fx/track_props.py). Route: /admin/prop-search.
+<!-- Auswahlseite (Admin): Sketchfab-Treffer für neue Modelle mit Vorschaubild, Urheber,
+     Lizenz, Dreiecken und Link; Haken „Want“ merkt das Modell vor. Danach baut Claude
+     die angehakten mit scripts/build_race_cars.mjs ein. Kandidaten: assets/cars/search-pubg.json.
+     Daten: GET/POST /admin/api/prop-search (app/views_admin.py, fx/model_picks.py). Route: /admin/prop-search.
      ?set=pubg: PUBG-Fahrzeuge und ihre echten Vorbilder (assets/cars/search-pubg.json, Merkliste data/pubg-vehicle-picks.json).
      „3D“ lädt das Modell über /app/api/cars/preview/<uid>.glb (beim ersten Mal von Sketchfab, dann aus data/car-cache). -->
 <style>
@@ -71,10 +71,10 @@
     <iframe id="embed" title="Sketchfab 3D viewer" allow="autoplay; fullscreen; xr-spatial-tracking" hidden></iframe>
   </div>
 </dialog>
-<script src="/drive/a/js/vendor/three-r128.min.js"></script>
-<script src="/drive/a/js/vendor/three-r128-GLTFLoader.js"></script>
-<script src="/drive/a/js/vendor/three-r128-OrbitControls.js"></script>
-<script src="/drive/a/js/vendor/three-r128-RoomEnvironment.js"></script>
+<script src="/admin/a/js/vendor/three-r128.min.js"></script>
+<script src="/admin/a/js/vendor/three-r128-GLTFLoader.js"></script>
+<script src="/admin/a/js/vendor/three-r128-OrbitControls.js"></script>
+<script src="/admin/a/js/vendor/three-r128-RoomEnvironment.js"></script>
 <script>
 (function () {
   'use strict';

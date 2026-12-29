@@ -69,9 +69,9 @@
   <a class="skip" href="#models">Skip to the models</a>
   <header>
     <h1>Model gallery</h1>
-    <p class="lead">Every 3D model on the server: cars of the rain and the race, track scenery, downloaded candidates and the models from your
+    <p class="lead">Every 3D model on the server: cars of the rain, downloaded candidates and the models from your
       <a href="/admin/sketchfab">Sketchfab notes</a>. Tick <b>Keep</b> on everything you want. <b>Delete all not kept</b> moves the rest to
-      <code>data/model-trash/</code> (restorable) and takes it out of the car rain, the race and the tracks. Click a picture for the full-resolution model.
+      <code>data/model-trash/</code> (restorable) and takes it out of the car rain. Click a picture for the full-resolution model.
       Paints and rims stay in the <a href="car-editor">Car editor</a>.</p>
   </header>
   <div class="filters">
@@ -85,15 +85,9 @@
     <p id="status" role="status" aria-live="polite">Loading …</p>
     <ul class="grid" id="models"></ul>
   </main>
-  <section class="credits" aria-labelledby="track-credits-h">
-    <h2 id="track-credits-h">Track credits</h2>
-    <p class="sub">3D models in the Car Race and Car Drive track themes (landmarks, stands, bridges, buildings, trees).</p>
-    <p class="sub" id="track-credits-status" role="status" aria-live="polite">Loading …</p>
-    <ul id="track-credits"></ul>
-  </section>
   <section class="credits" aria-labelledby="sound-credits-h">
     <h2 id="sound-credits-h">Sound credits</h2>
-    <p class="sub">Engine sounds in Car Race and Car Drive, cut from these Freesound recordings (CC0 = public domain, CC BY = attribution).</p>
+    <p class="sub">Engine sounds of the race, cut from these Freesound recordings (CC0 = public domain, CC BY = attribution).</p>
     <p class="sub" id="sound-credits-status" role="status" aria-live="polite">Loading …</p>
     <ul id="sound-credits"></ul>
   </section>
@@ -127,8 +121,7 @@
       'use strict';
       var THREE = window.THREE, $ = function (id) { return document.getElementById(id); };
       var API = '/app/api/models';
-      var GROUPS = [['all', 'All'], ['car', 'Cars in use'], ['pubg', 'PUBG vehicles'], ['car-candidate', 'Car candidates'], ['prop', 'Track models'],
-        ['prop-candidate', 'Track candidates'], ['note', 'From notes'], ['other', 'Other downloads']];
+      var GROUPS = [['all', 'All'], ['car', 'Cars in use'], ['pubg', 'PUBG vehicles'], ['car-candidate', 'Car candidates'], ['note', 'From notes'], ['other', 'Other downloads']];
       var KEEPF = [['all', 'All'], ['keep', 'Kept'], ['drop', 'Not kept']];
       var group = 'all', keepf = 'all', tiles = [];
       function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -314,17 +307,6 @@
         $('confirm').hidden = true;
       });
 
-      // Quellen der Strecken-Kulissen (CC BY: Namensnennung)
-      fetch('/s/__WIDGET_TOKEN__/api/fx/track-props/catalog.json', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (c) {
-        var list = (c && Array.isArray(c.credits)) ? c.credits : [];
-        $('track-credits-status').textContent = list.length ? '' : 'No track models yet.';
-        list.forEach(function (e) {
-          var li = el('li'), a = el('a', null, e.name);
-          a.href = e.url; a.target = '_blank'; a.rel = 'noopener';
-          li.append(a, document.createTextNode(' by ' + e.author + ' · ' + e.license + (e.theme ? ' · ' + e.theme : '')));
-          $('track-credits').appendChild(li);
-        });
-      }).catch(function () { $('track-credits-status').textContent = 'Could not load the track credits.'; });
       // Quellen der Motorklänge (Freesound, scripts/build_engine_sounds.py → assets/sounds/engines/bank.json)
       fetch('/s/__WIDGET_TOKEN__/assets/sounds/engines/bank.json', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (b) {
         var src = (b && b.sources) || {}, use = {};

@@ -17,8 +17,8 @@ def _client(root, tenant_id=2):
 
 
 LOCKED = ("/s/t/api/fx/weather?cmd=set&kind=rain", "/s/t/api/fx/weather/state", "/s/t/api/fx/xmas/poll?since=0",
-          "/s/t/api/fx/winter?cmd=reset", "/s/t/api/fx/car-race?cmd=records", "/s/t/api/fx/car-drive",
-          "/s/t/api/fx/cars/catalog.json", "/s/t/api/fx/track-ads.json")
+          "/s/t/api/fx/winter?cmd=reset",
+          "/s/t/api/fx/cars/catalog.json")
 
 
 def test_locked_without_feature(tmp_path, monkeypatch):

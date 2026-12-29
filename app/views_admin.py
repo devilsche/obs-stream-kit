@@ -364,38 +364,10 @@ def admin_sketchfab_edit(entry_id):
     return redirect("/admin/sketchfab#e-" + entry_id)
 
 
-@bp_admin.route("/admin/tree-picker")
-@require_admin
-def admin_tree_picker():
-    """Auswahlseite für die Baum-Modelle der Strecken (tools/tree-picker.html): alle Bäume in 3D, Haken „Keep“."""
-    src = os.path.join(_project_root(), "tools", "tree-picker.html")
-    if not os.path.exists(src):
-        abort(404)
-    with open(src, encoding="utf-8") as f:
-        return f.read(), 200, {"Content-Type": "text/html; charset=utf-8"}
-
-
-@bp_admin.route("/admin/api/track-props", methods=["GET", "POST"])
-def admin_track_props():
-    """GET: voller Katalog inkl. ausgeworfener Modelle (Feld off). POST {key, off}: auswerfen/zurückholen."""
-    err, status = _admin_json_guard()
-    if err:
-        return err, status
-    from fx import track_props
-    root = _project_root()
-    if request.method == "POST":
-        body = request.get_json(silent=True) or {}
-        key = body.get("key")
-        if not isinstance(key, str) or not track_props.set_off(root, key, bool(body.get("off"))):
-            return jsonify({"ok": False, "error": "unknown model"}), 400
-        return jsonify({"ok": True})
-    return jsonify(track_props.catalog(root, include_off=True))
-
-
 @bp_admin.route("/admin/prop-search")
 @require_admin
 def admin_prop_search():
-    """Auswahlseite für neue Kulissen-Modelle (tools/prop-search.html): Such-Treffer mit Vorschaubild, Haken „Want“."""
+    """Auswahlseite für neue Modelle (tools/prop-search.html): Such-Treffer mit Vorschaubild, Haken „Want“."""
     src = os.path.join(_project_root(), "tools", "prop-search.html")
     if not os.path.exists(src):
         abort(404)
@@ -403,9 +375,15 @@ def admin_prop_search():
         return f.read(), 200, {"Content-Type": "text/html; charset=utf-8"}
 
 
-# Suchlisten der Auswahlseite: ?set=props (Kulissen) oder ?set=pubg (PUBG-Fahrzeuge und ihre echten Vorbilder)
+@bp_admin.route("/admin/a/js/vendor/<path:filepath>")
+@require_admin
+def admin_vendor_js(filepath):
+    """Three.js für die Auswahlseite (ohne Widget-Token)."""
+    return send_from_directory(os.path.join(_project_root(), "js", "vendor"), filepath, max_age=86400)
+
+
+# Suchlisten der Auswahlseite: ?set=pubg (PUBG-Fahrzeuge und ihre echten Vorbilder)
 SEARCH_SETS = {
-    "props": {"files": "assets/track-props/search-*.json", "picks": None},
     "pubg": {"files": "assets/cars/search-pubg.json", "picks": "data/pubg-vehicle-picks.json"},
 }
 
@@ -418,15 +396,15 @@ def admin_prop_search_api():
         return err, status
     import glob
     import json
-    from fx import track_props
+    from fx import model_picks
     root = _project_root()
-    cfg = SEARCH_SETS.get(request.args.get("set") or "props")
+    cfg = SEARCH_SETS.get(request.args.get("set") or "pubg")
     if cfg is None:
         return jsonify({"ok": False, "error": "unknown set"}), 404
-    pick_path = os.path.join(root, cfg["picks"]) if cfg["picks"] else None
+    pick_path = os.path.join(root, cfg["picks"])
     if request.method == "POST":
         body = request.get_json(silent=True) or {}
-        if not track_props.set_pick(root, body.get("uid"), bool(body.get("on")), pick_path):
+        if not model_picks.set_pick(pick_path, body.get("uid"), bool(body.get("on"))):
             return jsonify({"ok": False, "error": "invalid uid"}), 400
         return jsonify({"ok": True})
     items = []
@@ -436,15 +414,4 @@ def admin_prop_search_api():
                 items += [x for x in json.load(f) if isinstance(x, dict)]
         except (OSError, ValueError):
             pass
-    return jsonify({"items": items, "picks": sorted(track_props.picks(root, pick_path))})
-
-
-@bp_admin.route("/admin/car-list")
-@require_admin
-def admin_car_list():
-    """Abwahl-Liste der Autos (tools/car-list.html): Haken „In races“ = vehicles[key].race.on."""
-    src = os.path.join(_project_root(), "tools", "car-list.html")
-    if not os.path.exists(src):
-        abort(404)
-    with open(src, encoding="utf-8") as f:
-        return f.read(), 200, {"Content-Type": "text/html; charset=utf-8"}
+    return jsonify({"items": items, "picks": sorted(model_picks.picks(pick_path))})

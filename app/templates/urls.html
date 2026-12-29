@@ -68,17 +68,6 @@ G1R_STEAM_NAME=</code></pre>
             <span class="url-copied" id="g1rEnvStatus" role="status" aria-live="polite"></span>
           </div>
         </div>
-        {# ── Race: Info-Box (Chat-Fahrerlink + Rekorde) ── #}
-        <div class="url-g1r-setup" data-tab="race" hidden>
-          <div class="url-g1r-setup__head">
-            <span class="material-symbols-outlined" aria-hidden="true">sports_score</span>
-            <b>Chat race — links</b>
-          </div>
-          <p class="url-g1r-setup__txt">Steerable race for chat drivers (viewers who joined with <code>!race</code> sign in with Twitch and drive their own car):</p>
-          <pre class="url-g1r-setup__env"><code>{% if race_link %}{{ race_link }}{% else %}Set your Twitch channel under Settings to get the driver link.{% endif %}</code></pre>
-          <p class="url-g1r-setup__txt">Lap records (read-only JSON):</p>
-          <pre class="url-g1r-setup__env"><code>{{ base_url }}/s/{{ token }}/api/fx/car-race?cmd=records</code></pre>
-        </div>
         {% for o in overlays %}
         {{ src_card('overlay','Overlay',o.label,
                     overlay_base~'/s/'~token~'/overlays/'~o.file,'overlays/'~o.file,
@@ -1921,7 +1910,7 @@ public class CPHInline
         if (m && !vollbild) { ausschnitt = m; anwenden(); }
         nachmessen();
       };
-      // Vorschau-Parameter der Source (z. B. Car Race: preview=1 = lokale Testlobby), nur im Vorschau-Fenster
+      // Vorschau-Parameter der Source (preview=1), nur im Vorschau-Fenster
       let pvSrc = buildUrl(base, scope);
       const pq = (meta && meta.previewQ) || "";
       if (pq && !new RegExp("[?&]" + pq.split("=")[0] + "=").test(pvSrc)) pvSrc += (pvSrc.indexOf("?") < 0 ? "?" : "&") + pq;

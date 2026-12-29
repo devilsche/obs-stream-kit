@@ -132,7 +132,7 @@ def test_cancelled_viewer_sign_in_does_not_hijack_the_dashboard_login(pg_conn_te
     conn, *_ = pg_conn_test_setup
     client = _make_app(conn).test_client()
     state_of = lambda r: r.headers["Location"].split("state=")[1].split("&")[0]
-    for start in ("/race/login?code=ABCDEF", "/drive/login?code=ABCDEF"):
+    for start in ("/race/login?code=ABCDEF",):
         state = state_of(client.get(start))
         assert client.get("/app/oauth/callback?error=access_denied&state=" + state).status_code == 400
         state = state_of(client.get("/app/login"))

@@ -60,7 +60,7 @@ def test_results_carry_coins():
 def check_money(conn, a, b):
     """a, b = zwei Tenants."""
     race_db.add_coins(conn, a, "1", "Anna", 500)
-    race_db.grant(conn, a, "1", "2010-bmw-m3-e92")
+    conn.execute("INSERT INTO fx_race_garage (tenant_id, user_id, car_key, bought_at) VALUES (?, ?, ?, '2026-01-01')", (a, "1", "2010-bmw-m3-e92"))
     one = race("g1", dict(row("1"), name="Anna", coins=45), dict(row("2", place=2), coins=35), dict(row("ai-0", place=3, human=False), coins=99), dict(row("3", status="invalid", place=None), coins=0))
     assert results.save(conn, a, one) == 3 and results.save(conn, a, one) == 0
     assert [race_db.coins(conn, a, u) for u in ("1", "2", "3", "ai-0")] == [545, 35, 0, 0] and race_db.coins(conn, b, "1") == 0

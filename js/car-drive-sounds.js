@@ -1,4 +1,4 @@
-/* Car Drive: Fahrgeräusche aus echten Aufnahmen (assets/sounds/drive/, gebaut von scripts/build_drive_sounds.py,
+/* Fahrgeräusche aus echten Aufnahmen (assets/sounds/drive/, gebaut von scripts/build_drive_sounds.py,
  * Quellen dort in CREDITS.md). Ersetzt an einem CarRaceSound-Objekt die erzeugten Klänge crash, thud, skid, scrape,
  * rumble, wind und tyres; bis die Dateien geladen sind (oder wenn eine fehlt), bleiben die erzeugten.
  *

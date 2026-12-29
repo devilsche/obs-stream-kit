@@ -1,26 +1,8 @@
-"""Car Race Garage: Klassen, Preise, Coins-Regeln, Autosuche (fx/race_shop.py)."""
-import re
-from pathlib import Path
-
+"""Race-Garage: Klassen, Preise, Coins-Regeln, Autosuche (fx/race_shop.py)."""
 from fx import race_shop
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def _table_keys():
-    src = (ROOT / "js" / "car-race-stats.js").read_text(encoding="utf-8")
-    block = src[src.index("var ROWS = {"):src.index("};", src.index("var ROWS = {"))]
-    return re.findall(r"'([a-z0-9-]+)':", block)
-
-
-def test_every_table_car_has_an_explicit_class():
-    keys = _table_keys()
-    assert len(keys) > 60
-    missing = [k for k in keys if k not in race_shop.CLASS_OF_KEY]
-    assert missing == []
-    # keine Doppel-Zuordnung
-    total = sum(len(v) for v in race_shop._KEYS.values())
-    assert total == len(race_shop.CLASS_OF_KEY)
+def test_no_car_has_two_classes():
+    assert sum(len(v) for v in race_shop._KEYS.values()) == len(race_shop.CLASS_OF_KEY)
 
 
 def test_prices_follow_the_spec():
@@ -101,11 +83,5 @@ def test_find_car_exact_partial_ambiguous_and_typo():
     assert f("zzzzzz", CAT) == (None, [])
 
 
-def test_find_paint_and_clean_name():
-    assert race_shop.find_paint("Gold") == "gold"
-    assert race_shop.find_paint("pur") == "purple"
-    assert race_shop.find_paint("carbon") == "carbon"
-    assert race_shop.find_paint("off") == "off"
-    assert race_shop.find_paint("rainbow") is None
+def test_clean_name():
     assert race_shop.clean_name("FREE Audi R8 | www.vecarz.com") == "Audi R8"
-    assert race_shop.car_name(CAT, "amg-w14-s1") == "Amg W14 S1"

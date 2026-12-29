@@ -1,14 +1,12 @@
-"""Aussortieren aller 3D-Modelle (Autos, Kulissen, Notizen) in der Model gallery (tools/car-gallery.html).
+"""Aussortieren aller 3D-Modelle (Autos, Notizen) in der Model gallery (tools/car-gallery.html).
 
 Bestand (nur auf dem Server, Lizenzen):
   data/car-cache/<uid>.glb        Original-Download von Sketchfab (hohe Auflösung), Quelle für alles andere
   data/car-rain/<uid>.glb (+.race) aufbereitete Autos, Katalog data/car-rain/catalog.json
-  data/track-props/<uid>[-part].glb aufbereitete Kulissen, Katalog data/track-props/catalog.json
-Namen kommen aus den Katalogen, den Kandidatenlisten (assets/cars, assets/track-props) und den Sketchfab-Notizen.
+Namen kommen aus den Katalogen, den Kandidatenlisten (assets/cars) und den Sketchfab-Notizen.
 
 Entscheidung: data/model-keep.json {"keep": [uid, …]}. „Delete the rest“ verschiebt alle nicht behaltenen
-Modelle nach data/model-trash/<Zeit>/ (wiederherstellbar), nimmt Autos aus Katalog und Car-Picker-Auswahl
-und Kulissen aus dem Katalog (dazu in off.json, damit ein Neubau sie nicht zurückholt).
+Modelle nach data/model-trash/<Zeit>/ (wiederherstellbar) und nimmt Autos aus Katalog und Car-Picker-Auswahl.
 Vorschaubilder: data/model-thumbs/<uid>.webp, von der Seite einmal gerendert und hochgeladen.
 """
 import glob
@@ -21,7 +19,7 @@ import time
 
 from fx.sketchfab import UID_RE, base_uid  # noqa: E402  (alt 32 Hex, neu 27 Zeichen)
 MAX_THUMB = 400 * 1024
-GROUPS = ("car", "pubg", "car-candidate", "prop", "prop-candidate", "note", "other")
+GROUPS = ("car", "pubg", "car-candidate", "note", "other")
 _lock = threading.Lock()
 
 
@@ -80,19 +78,15 @@ def glb_path(root, uid):
     """Höchste Auflösung zuerst: Original-Download, sonst aufbereitete Fassung."""
     if not UID_RE.match(uid or ""):
         return None
-    for p in (_d(root, "car-cache", uid + ".glb"), _d(root, "car-rain", uid + ".glb"),
-              _d(root, "track-props", uid + ".glb")):
+    for p in (_d(root, "car-cache", uid + ".glb"), _d(root, "car-rain", uid + ".glb")):
         if os.path.exists(p):
             return p
-    parts = sorted(glob.glob(_d(root, "track-props", uid + "-*.glb")))
-    parts = [p for p in parts if not p.endswith("-lod.glb")]
-    return parts[0] if parts else None
+    return None
 
 
 def _files(root, uid):
     out = [_d(root, "car-cache", uid + ".glb"), _d(root, "car-rain", uid + ".glb"),
            _d(root, "car-rain", uid + ".race.glb"), _d(root, "model-thumbs", uid + ".webp")]
-    out += glob.glob(_d(root, "track-props", uid + ".glb")) + glob.glob(_d(root, "track-props", uid + "-*.glb"))
     return [p for p in out if os.path.exists(p)]
 
 
@@ -123,17 +117,7 @@ def inventory(root):
             put(c.get("uid"), "car", c)
             if c.get("uid") in items:
                 items[c["uid"]]["inUse"] = True
-                items[c["uid"]]["uses"].append("Car rain / race")
-    props = (_load(_d(root, "track-props", "catalog.json"), {}) or {}).get("props") or []
-    for p in props:
-        if isinstance(p, dict) and isinstance(p.get("uid"), str):
-            put(p["uid"], "prop", p)
-            u = base_uid(p["uid"])
-            if u in items:
-                items[u]["inUse"] = True
-                use = "Track: " + (p.get("kind") or "?") + (" · " + p["theme"] if p.get("theme") else "")
-                if use not in items[u]["uses"]:
-                    items[u]["uses"].append(use)
+                items[c["uid"]]["uses"].append("Car rain")
     for c in _load(os.path.join(proj, "assets", "cars", "candidates.json"), []):
         if isinstance(c, dict):
             put(c.get("uid"), "car-candidate", c)
@@ -142,9 +126,6 @@ def inventory(root):
     for c in _load(os.path.join(proj, "assets", "cars", "search-pubg.json"), []):
         if isinstance(c, dict) and c.get("uid") in pubg_picks and c.get("downloadable") is not False:   # offizielle: nur ansehbar
             put(c["uid"], "pubg", dict(c, name=(c.get("groupTitle", "").split(" →")[0] + ": " + c.get("name", "")).strip(": ")))
-    for c in _load(os.path.join(proj, "assets", "track-props", "candidates.json"), []):
-        if isinstance(c, dict):
-            put(c.get("uid"), "prop-candidate", c)
     for n in _load(_d(root, "sketchfab-notes.json"), []):
         if not isinstance(n, dict):
             continue
@@ -197,13 +178,4 @@ def purge(root, now=None):
             for u in dropped & set(picks["picks"]):
                 picks["picks"][u] = {"keep": False}
             _save(picks_p, picks)
-        tp_p = _d(root, "track-props", "catalog.json")
-        tp = _load(tp_p, None)
-        if isinstance(tp, dict) and isinstance(tp.get("props"), list):
-            gone = [p for p in tp["props"] if isinstance(p, dict) and base_uid(str(p.get("uid", ""))) in dropped]
-            tp["props"] = [p for p in tp["props"] if p not in gone]
-            _save(tp_p, tp)
-            off_p = _d(root, "track-props", "off.json")
-            off = _load(off_p, {}).get("off") or []
-            _save(off_p, {"off": sorted(set(off) | {p.get("key") for p in gone if p.get("key")})})
     return {"moved": len(drop), "files": moved, "bytes": size, "trash": os.path.relpath(trash, os.path.abspath(root))}

@@ -22,7 +22,7 @@ def test_others_see_no_extras(pg_conn_test_setup_non_admin):
     c = _client(conn, sid)
     body = c.get("/app/urls").get_data(as_text=True)
     for needle in ("?d=weather", "?d=race", "?d=ducks", "?d=g1r", "What rains", 'data-path="effects/weather.html"',
-                   'data-path="effects/car-race.html"', 'data-path="effects/duck-parade.html"'):
+                   'data-path="effects/car-burnout.html"', 'data-path="effects/duck-parade.html"'):
         assert needle not in body, needle
     assert c.get("/app/dock/weather").status_code == 403
     # Hauptpunkte Stream und Steam für alle, PUBG ist standardmäßig frei
@@ -47,13 +47,13 @@ def test_race_and_ducks_domains(pg_conn_test_setup):
     c = _client(conn, sid)
     body = c.get("/app/urls?d=race").get_data(as_text=True)
     assert 'href="/app/urls?d=race" aria-current="page"' in body and "?d=ducks" in body and "?d=weather" in body
-    for needle in ('data-path="effects/car-race.html"', 'data-path="effects/car-burnout.html"', 'href="/app/tools/car-drive"',
-                   'href="/app/tools/car-editor"', "cmd=records"):
+    for needle in ('data-path="effects/car-burnout.html"', 'data-path="effects/car-burnout.html"',
+                   'href="/app/tools/car-editor"'):
         assert needle in body, needle
     import re
     def tab_of(path):
         return re.search(r'data-path="%s"[^>]*?data-tab="(\w+)"|data-tab="(\w+)"[^>]*?data-path="%s"' % (path, path), body)
-    for path, dom in (("effects/car-race.html", "race"), ("effects/duck-parade.html", "ducks"), ("effects/item-rain.html", "race"),
+    for path, dom in (("effects/car-burnout.html", "race"), ("effects/duck-parade.html", "ducks"), ("effects/item-rain.html", "race"),
                       ("effects/weather.html", "weather"), ("effects/xmas.html", "weather"), ("effects/swirl.html", "stream")):
         m = re.search(r'<[^>]*data-path="%s"[^>]*>' % re.escape(path), body)
         assert m and 'data-tab="%s"' % dom in m.group(0), path

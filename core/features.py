@@ -8,7 +8,7 @@ FEATURES = {
     "pubg": "PUBG (stats widgets, session report, PUBG tools)",
     "g1r": "Gothic 1 Remake (live data widgets and tools)",
     "weather": "Weather (weather scene, seasonal decoration, weather commands, weather dock)",
-    "race": "Race (Car Race, Car Drive, item rain, burnout)",
+    "race": "Race (item rain, burnout, race garage)",
     "race-beta": "Race beta (the new racing game with multiplayer rooms, needs race)",
     "ducks": "Rubber ducks (all duck effects, !outfit)",
     "sushi-eater": "Eater duck in the sushi rain (needs ducks)",
@@ -32,7 +32,7 @@ DEFAULT_ON = ("pubg",)
 SOURCE_FEATURE = {
     **{f: "weather" for f in ("weather.html", "rain.html", "snow.html", "xmas.html", "autumn.html",
                               "winter.html", "spring.html", "summer.html")},
-    **{f: "race" for f in ("car-race.html", "car-burnout.html", "item-rain.html")},
+    **{f: "race" for f in ("car-burnout.html", "item-rain.html")},
     **{f: "ducks" for f in ("knife-duck.html", "duck-greet.html", "duck-parade.html", "duck-assembly.html",
                             "duck-court.html")},
     "friend.html": "friend",
@@ -42,7 +42,7 @@ SOURCE_FEATURE = {
 # Erstes Pfadstück hinter /api/fx/ → nötige Freischaltung (Enten prüft fx/endpoints.py selbst)
 API_FEATURE = {
     **{k: "weather" for k in ("weather", "rain", "xmas", "autumn", "winter", "spring", "summer")},
-    **{k: "race" for k in ("car-race", "car-drive", "cars", "track-props", "track-ads", "track-ads.json")},
+    "cars": "race",
     "friend": "friend",
 }
 
@@ -52,7 +52,7 @@ def source_feature(filename):
 
 
 def api_feature(rest):
-    """rest = Pfad hinter /api/fx/, z. B. "weather/state" oder "car-race"."""
+    """rest = Pfad hinter /api/fx/, z. B. "weather/state" oder "cars/custom.js"."""
     return API_FEATURE.get((rest or "").split("/", 1)[0])
 
 

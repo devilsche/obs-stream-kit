@@ -1,4 +1,4 @@
-/* Car Drive: Motorklang aus berechneten Zündungen (kein Zusammenkleben von Aufnahmen). Reiner Rechenkern ohne Browser-
+/* Motorklang aus berechneten Zündungen (kein Zusammenkleben von Aufnahmen). Reiner Rechenkern ohne Browser-
  * Abhängigkeit – läuft im AudioWorklet und in Node (Hörproben: scripts/render_engine_synth.js).
  *
  *   var e = CarEngineSynth.create(type, sampleRate[, seed][, eq][, lv])

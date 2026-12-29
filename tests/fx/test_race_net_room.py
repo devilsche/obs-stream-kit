@@ -435,7 +435,7 @@ def test_ticket_is_signed_and_bound_to_the_service():
     assert auth.read_ticket(t, "s2") is None and auth.read_ticket(t + "x", "s1") is None and auth.read_ticket(None, "s1") is None
     assert auth.read_ticket(t, "s1", max_age=-1) is None
     from fx import drive_auth
-    assert auth.read_ticket(drive_auth.make_ticket({"tid": 7, "code": "ABCDEF", "id": "5"}, secret="s1"), "s1") is None
+    assert auth.read_ticket(drive_auth.make_viewer({"id": "5"}, secret="s1"), "s1") is None
 
 
 def test_dustline_is_for_the_pubg_class_only():

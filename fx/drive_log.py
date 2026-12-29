@@ -1,11 +1,6 @@
-"""Kontakt-Logs für Car Drive (Analyse des Kollisionsverhaltens).
+"""Protokolldateien des Rennspiels unter data/drive-logs/ (app/views_race_net.py: Bildraten der Fahrer, race-perf.jsonl).
 
-Je Rennen eine Datei data/drive-logs/<race_id>.jsonl, eine JSON-Zeile je Eintrag:
-  {"srv": Server-Zeit, "uid": Absender oder "server", "d": [Ereignisse des Clients …]}   (Client, gebündelt ~1/s)
-  {"srv": …, "uid": "server", "ev": {"k": "relay-bump" | "takeover" | "release", …}}      (Server)
-Client-Ereignisse (js/car-drive.js clog): hit (Kontakt: eigene Lage/Tempo, Gegner wie gesehen, Stoß, Punkt, Überlappung),
-bumpOut/bumpIn (Rempler gesendet/empfangen samt Entscheidung), dv (Tempo-Sprung > 3 m/s in einem Bild), gap (Bildlücke),
-net (Ping/Puffer alle 2 s). Höchstens KEEP Dateien (älteste fliegen raus), je Datei höchstens MAX_BYTES.
+Eine JSON-Zeile je Eintrag, höchstens KEEP Dateien (älteste fliegen raus), je Datei höchstens MAX_BYTES.
 """
 import json
 import os

@@ -122,8 +122,8 @@ def test_chat_command(two):
 
 def test_viewer_garage_and_records_follow_the_room(two):
     conn = SqliteCompatConn(two["conn"])
-    race_db.grant(conn, two["a"], "5", "2010-bmw-m3-e92")
-    race_db.grant(conn, two["b"], "5", "ural-4320-soviet-army-truck")
+    conn.execute("INSERT INTO fx_race_garage (tenant_id, user_id, car_key, bought_at) VALUES (?, ?, ?, '2026-01-01')", (two["a"], "5", "2010-bmw-m3-e92"))
+    conn.execute("INSERT INTO fx_race_garage (tenant_id, user_id, car_key, bought_at) VALUES (?, ?, ?, '2026-01-01')", (two["b"], "5", "ural-4320-soviet-army-truck"))
     results.save(conn, two["a"], race("r1", row("5", best=90.0)))
     results.save(conn, two["b"], race("r1", row("6", best=80.0)))
     for t in ("a", "b"):

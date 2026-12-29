@@ -40,7 +40,6 @@
     button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     input, select { background: #0e131c; color: var(--text); border: 1px solid #4a5570; border-radius: 6px; padding: 4px 6px; font: inherit; min-height: 30px; box-sizing: border-box; }
     input[type=number] { width: 64px; }
-    input.race-num { width: 84px; }
     input[type=color] { width: 44px; padding: 2px; }
     input[type=range] { flex: 1; min-width: 110px; accent-color: var(--accent); }
     input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: var(--accent); }
@@ -106,27 +105,6 @@
     .driver-num { width: 5.5em; }
     .driver-walls { border: 1px solid currentColor; border-radius: 6px; padding: 0.4em 0.8em; margin: 0.6em 0; }
     .driver-walls legend { padding: 0 0.3em; }
-    /* Abschnitt „Sound“ (js/car-sound-editor.js): Wellenform auf dem Canvas, Marker werden dort gezeichnet */
-    .snd-wave { display: block; width: 100%; height: 180px; background: #0e131c; border: 1px solid #4a5570; border-radius: 6px; touch-action: none; margin: 6px 0; }
-    .snd-wave.grab { cursor: ew-resize; }
-    .snd-marks { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px 8px; margin: 8px 0; min-width: 0; }
-    .snd-marks legend { color: var(--muted); padding: 0 4px; }
-    .snd-sec { border-top: 1px solid var(--line); padding: 4px 0; }
-    .snd-sec:first-child { border-top: 0; }
-    .snd-sec .row > label { min-width: 0; }
-    .snd-sec input[type=number] { width: 76px; }
-    .snd-key { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid #fff; flex: none; }
-    .snd-key.k-idle { background: #4fc3f7; }
-    .snd-key.k-sweep { background: #9be59b; }
-    .snd-key.k-lift { background: #ffab70; }
-    .snd-key.k-start { background: #c39bff; }
-    .snd-key.k-limiter { background: #ff8a80; }
-    .snd-steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 4px 8px; }
-    .snd-steps label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
-    .snd-steps input { width: 64px; }
-    .sim-read { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; align-items: center; margin: 6px 0; }
-    .sim-read meter { flex: 1; min-width: 120px; height: 18px; }
-    .sim-b[aria-pressed="true"] { background: var(--btn-hi); box-shadow: inset 0 0 0 2px var(--accent); }
 </style>
 </head>
 <body>
@@ -302,7 +280,7 @@
 
       <section aria-labelledby="h-ride">
         <h2 id="h-ride">Ride height</h2>
-        <p class="muted small-text">Raise or lower the body at the front and rear axle (cm, + = higher). The wheels stay on the ground, the body moves – different values tilt it. Applies in the chat race and in Car Drive after saving.</p>
+        <p class="muted small-text">Raise or lower the body at the front and rear axle (cm, + = higher). The wheels stay on the ground, the body moves – different values tilt it.</p>
         <div class="row driver-row">
           <label for="rideF">Front axle (cm)</label>
           <input type="range" id="rideF" class="ride-in" data-k="f" min="-20" max="30" step="0.5" value="0">
@@ -327,7 +305,7 @@
 
       <section aria-labelledby="h-driver">
         <h2 id="h-driver">Driver</h2>
-        <p class="muted small-text">A rubber duck sits in the driver's seat during races. Without your own seat it is placed automatically (left seat, behind the windscreen, sized to fit under the roof). “Place driver”: click the seat in the 3D view – the duck sits on that spot (keep “Click through glass” ticked to reach the seat behind the windows). Fine-tune with the sliders and number fields or drag the duck with Move/Rotate; “Auto place” goes back to the automatic seat.</p>
+        <p class="muted small-text">A rubber duck can sit in the driver's seat. Without your own seat it is placed automatically (left seat, behind the windscreen, sized to fit under the roof). “Place driver”: click the seat in the 3D view – the duck sits on that spot (keep “Click through glass” ticked to reach the seat behind the windows). Fine-tune with the sliders and number fields or drag the duck with Move/Rotate; “Auto place” goes back to the automatic seat.</p>
         <div class="row">
           <input type="checkbox" id="showDriver" checked>
           <label for="showDriver">Show driver</label>
@@ -414,128 +392,6 @@
         <p class="muted small-text" id="driverInfo" aria-live="polite"></p>
       </section>
 
-      <section aria-labelledby="h-race">
-        <h2 id="h-race">Race stats</h2>
-        <p class="muted small-text">Real values for the chat car race. Until you change something they are an estimate (known car or car class), shown after each field. Cornering grip and braking matter most on the twisty tracks, top speed only a little; the race squeezes the differences, so a slow car keeps a small chance.</p>
-        <div class="row">
-          <input type="checkbox" id="raceOn">
-          <label for="raceOn">Takes part in races</label>
-        </div>
-        <div class="row"><label for="raceVmax">Top speed (km/h)</label><input type="number" id="raceVmax" class="race-in race-num" data-k="vmax" min="30" max="420" step="1" aria-describedby="raceVmaxEst"><span class="muted small-text" id="raceVmaxEst"></span></div>
-        <div class="row"><label for="raceAcc">0–100 km/h (s)</label><input type="number" id="raceAcc" class="race-in race-num" data-k="acc" min="1.5" max="60" step="0.1" aria-describedby="raceAccEst"><span class="muted small-text" id="raceAccEst"></span></div>
-        <div class="row"><label for="raceHp">Power (hp)</label><input type="number" id="raceHp" class="race-in race-num" data-k="hp" min="20" max="2000" step="1" aria-describedby="raceHpEst"><span class="muted small-text" id="raceHpEst"></span></div>
-        <div class="row"><label for="raceKg">Weight (kg)</label><input type="number" id="raceKg" class="race-in race-num" data-k="kg" min="300" max="40000" step="1" aria-describedby="raceKgEst"><span class="muted small-text" id="raceKgEst"></span></div>
-        <div class="row"><label for="raceGrip">Cornering grip (g)</label><input type="number" id="raceGrip" class="race-in race-num" data-k="grip" min="0.2" max="5" step="0.01" aria-describedby="raceGripEst"><span class="muted small-text" id="raceGripEst"></span></div>
-        <div class="row"><label for="raceBrake">Braking (g)</label><input type="number" id="raceBrake" class="race-in race-num" data-k="brake" min="0.3" max="6" step="0.01" aria-describedby="raceBrakeEst"><span class="muted small-text" id="raceBrakeEst"></span></div>
-        <div class="row">
-          <label for="raceDrive">Drive</label>
-          <select id="raceDrive" aria-describedby="raceDriveEst"><option value="fwd">FWD</option><option value="rwd">RWD</option><option value="awd">AWD</option></select>
-          <span class="muted small-text" id="raceDriveEst"></span>
-        </div>
-        <div class="row">
-          <label for="raceLen">Length (m)</label>
-          <input type="number" id="raceLen" class="race-num" min="0.5" max="20" step="0.1" value="4.5" aria-describedby="raceLenEst">
-          <span class="muted small-text" id="raceLenEst"></span>
-        </div>
-        <div class="row">
-          <label for="raceSteer">Steering lock (°)</label>
-          <input type="number" id="raceSteer" class="race-num" min="10" max="60" step="1" value="38" aria-describedby="raceSteerEst">
-          <span class="muted small-text" id="raceSteerEst"></span>
-        </div>
-        <p class="muted small-text">Steering lock = largest front-wheel angle, used when you drive the car yourself (Car Drive) and for the turning circle in tight hairpins of the chat race (Kart). Typical cars 35–40°, race cars about 30°, Formula 1 about 24°, buses and trucks up to 45°.</p>
-        <div class="row">
-          <label for="raceDrift">Drift (0–1)</label>
-          <input type="number" id="raceDrift" class="race-num" min="0" max="1" step="0.05" value="0.5" aria-describedby="raceDriftEst">
-          <span class="muted small-text" id="raceDriftEst"></span>
-        </div>
-        <p class="muted small-text">Drift = how willingly the car slides. High (powerful rear-wheel drive, muscle cars): the rear steps out gently and a slide can be held with throttle and countersteer, the handbrake turns it in more easily; in the chat race a bit faster through hairpins, with slightly more risk of going off. Low (front-wheel drive, race cars with downforce, trucks): grippy and safe, the rear holds more grip – catching a slide is up to the driver.</p>
-        <div class="row">
-          <label for="raceClass">Record class</label>
-          <select id="raceClass" aria-describedby="raceClassEst"></select>
-          <span class="muted small-text" id="raceClassEst"></span>
-        </div>
-        <p class="muted small-text">Record class = the class this car's laps count in for the class records per track (Car Drive, <code>!records</code>).</p>
-        <div class="row">
-          <label for="raceEngine">Engine sound</label>
-          <select id="raceEngine" aria-describedby="raceEngineEst"></select>
-          <button type="button" id="raceEnginePlay" class="small" aria-describedby="raceEngineEst">Play</button>
-          <span class="muted small-text" id="raceEngineEst"></span>
-        </div>
-        <p class="muted small-text">Engine sound = recorded engine type for Car Drive and the race overlay (close-ups, fly-bys). Play: start-up, two revs, a run through the gears, idle.</p>
-        <div class="row"><button type="button" id="raceReset" class="small">Reset to estimate</button></div>
-      </section>
-
-      <section aria-labelledby="h-sound" id="sound">
-        <h2 id="h-sound">Sound</h2>
-        <p class="muted small-text">Engine sound of this car (Car Drive, race overlay). Until you change something here, the automatic sound plays (pieces cut by the sound builder). Mark the right parts of one recording yourself, set the engine values and try them in the gear simulator. The engine type is set under Race stats.</p>
-        <p class="small-text" id="sndMode" aria-live="polite"></p>
-        <p class="muted small-text" id="sndNone" hidden>Electric engines have no recordings to mark and no gears.</p>
-        <div id="sndBody">
-          <div class="row">
-            <label for="sndSrc">Recording</label>
-            <select id="sndSrc" aria-describedby="sndCredit"></select>
-          </div>
-          <p class="muted small-text" id="sndCredit"></p>
-          <div class="row">
-            <button type="button" class="small" id="sndPlayAll">Play recording</button>
-            <button type="button" class="small" id="sndStopAll">Stop</button>
-            <button type="button" class="small" id="sndZoomIn" aria-label="Zoom in on the waveform">Zoom +</button>
-            <button type="button" class="small" id="sndZoomOut" aria-label="Zoom out of the waveform">Zoom −</button>
-          </div>
-          <canvas id="sndWave" class="snd-wave" tabindex="0" role="img" aria-roledescription="waveform editor" aria-label="Waveform of the recording with the measured RPM curve and the marked sections" aria-describedby="sndWaveHelp"></canvas>
-          <div class="row">
-            <label for="sndPan">View</label>
-            <input type="range" id="sndPan" min="0" max="1000" step="1" value="0" aria-describedby="sndViewOut">
-            <output id="sndViewOut" for="sndPan" class="small-text muted"></output>
-          </div>
-          <p class="muted small-text" id="sndWaveHelp">Drag a marker line to move it. Keyboard: focus the waveform, Up/Down picks a marker, Left/Right moves it (Shift = 10×), + and − zoom. Grey = waveform, pink line = measured RPM.</p>
-          <p class="small-text" id="sndLive" aria-live="polite"></p>
-          <fieldset class="snd-marks">
-            <legend>Marked sections</legend>
-            <div id="sndSecs"></div>
-          </fieldset>
-          <fieldset class="snd-marks">
-            <legend>Engine and gears</legend>
-            <div class="row"><label for="sndIdle">Idle (rpm)</label><input type="number" id="sndIdle" class="race-num snd-p" min="200" max="6000" step="10" aria-describedby="sndIdleEst"><span class="muted small-text" id="sndIdleEst"></span></div>
-            <div class="row"><label for="sndRed">Redline (rpm)</label><input type="number" id="sndRed" class="race-num snd-p" min="1000" max="20000" step="50" aria-describedby="sndRedEst"><span class="muted small-text" id="sndRedEst"></span></div>
-            <div class="row"><label for="sndGears">Gears</label><input type="number" id="sndGears" class="race-num snd-p" min="1" max="10" step="1" aria-describedby="sndGearsEst"><span class="muted small-text" id="sndGearsEst"></span></div>
-            <div class="row"><label for="sndShift">Shift at (rpm)</label><input type="number" id="sndShift" class="race-num snd-p" min="500" max="20000" step="50" aria-describedby="sndShiftEst"><span class="muted small-text" id="sndShiftEst"></span></div>
-            <p class="small-text muted">Gear steps = how much the RPM drops when shifting up (ratio of one gear to the next, 1.00–3.00). Usually large in low gears, small in high gears.</p>
-            <div id="sndSteps" class="snd-steps"></div>
-            <div class="row">
-              <label for="sndLimit">Rev limiter</label>
-              <select id="sndLimit" class="snd-p" aria-describedby="sndLimitEst"><option value="hard">Hard cuts</option><option value="soft">Soft (diesel governor)</option><option value="off">Off</option></select>
-              <span class="muted small-text" id="sndLimitEst"></span>
-            </div>
-            <div class="row"><label for="sndLimitHz">Cuts per second</label><input type="number" id="sndLimitHz" class="race-num snd-p" min="3" max="30" step="1" aria-describedby="sndLimitHzEst"><span class="muted small-text" id="sndLimitHzEst"></span></div>
-          </fieldset>
-          <fieldset class="snd-marks">
-            <legend>Gear simulator</legend>
-            <p class="muted small-text" id="simInfo"></p>
-            <div class="row">
-              <button type="button" class="small sim-b" data-act="acc100">Accelerate 0–100</button>
-              <button type="button" class="small sim-b" data-act="vmax">Accelerate to top speed</button>
-              <button type="button" class="small sim-b" data-act="hold">Hold throttle</button>
-              <button type="button" class="small sim-b" data-act="lift">Lift off</button>
-            </div>
-            <div class="row">
-              <button type="button" class="small sim-b" data-act="up">Shift up</button>
-              <button type="button" class="small sim-b" data-act="down">Shift down</button>
-              <button type="button" class="small sim-b" data-act="neutral">Rev in neutral</button>
-              <button type="button" class="small sim-b" data-act="stop">Stop engine</button>
-            </div>
-            <div class="sim-read">
-              <label for="simRpm">RPM</label>
-              <div class="row"><meter id="simRpm" min="0" max="8000" value="0" low="6500" high="7400" optimum="3000"></meter><output id="simRpmOut" for="simRpm">0</output></div>
-              <span class="muted">Gear</span><output id="simGear">–</output>
-              <span class="muted">Speed</span><output id="simKmh">0 km/h</output>
-            </div>
-            <p class="small-text" id="simState" aria-live="polite"></p>
-          </fieldset>
-        </div>
-        <div class="row"><button type="button" id="sndReset" class="small">Reset to automatic</button></div>
-      </section>
-
       <section aria-labelledby="h-steer">
         <h2 id="h-steer">Wheels (preview)</h2>
         <div class="row">
@@ -567,10 +423,6 @@
   <script src="/s/__WIDGET_TOKEN__/js/toy-cars.js"></script>
   <script src="/s/__WIDGET_TOKEN__/js/rubber-duck.js"></script>
   <script src="/s/__WIDGET_TOKEN__/js/vendor/three-r128-TransformControls.js"></script>
-  <script src="/s/__WIDGET_TOKEN__/js/car-race-stats.js"></script>
-  <script src="/s/__WIDGET_TOKEN__/js/car-race-sound.js"></script>
-  <script src="/s/__WIDGET_TOKEN__/js/car-engine-audio.js"></script>
-  <script src="/s/__WIDGET_TOKEN__/js/car-sound-editor.js"></script>
   <script src="/s/__WIDGET_TOKEN__/api/fx/cars/custom.js"></script>
   <script>
     (function () {
@@ -900,8 +752,7 @@
         $('rework').checked = !!def.rework; $('note').value = def.note || '';
         $('texOff').checked = !!def.texOff; $('smoothWheels').checked = !!def.smoothWheels; $('straight').checked = def.straight !== false;
         Array.prototype.forEach.call(document.querySelectorAll('.iss'), function (x) { x.checked = (def.issues || []).indexOf(x.value) >= 0; });
-        raceFill(); paints(); zones(); driverFill(); rideFill(); axleFill();
-        if (sndEd) sndEd.fill(true);
+        paints(); zones(); driverFill(); rideFill(); axleFill();
       }
       // kleines Farbfeld mit Schalter „eigene Farbe“: get() → Farbe oder undefined, set(Farbe|undefined)
       // Felgen = Farbbereich „Rims“ (id rim). Alte Einstellungen (rimParts, rim, Felge je Set) einmalig umrechnen;
@@ -1580,86 +1431,6 @@
           .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
       }
       function current() { var c = {}; list.forEach(function (e) { var v = TC.vehicle(e.key); if (Object.keys(v).length) c[e.key] = v; }); return c; }
-      // Race stats: Felder zeigen den Schätzwert, solange nichts gespeichert ist; gespeichert werden nur Abweichungen von der Schätzung; daneben steht immer die Schätzung
-      function raceEst(id, v) { $(id + 'Est').textContent = 'est. ' + v; }
-      function raceFill() {
-        var g = CarRaceStats.guess(cur), r = Object.assign({}, g), c = CarRaceStats.clean(def.race);
-        Object.keys(c).forEach(function (k) { r[k] = c[k]; });
-        $('raceOn').checked = r.on !== false;
-        CarRaceStats.KEYS.forEach(function (k) {
-          var el = document.querySelector('.race-in[data-k="' + k + '"]');
-          el.value = r[k]; raceEst(el.id, g[k]);
-        });
-        $('raceDrive').value = r.drive; $('raceLen').value = r.len; $('raceSteer').value = r.steer; $('raceDrift').value = r.drift; $('raceEngine').value = r.engine; $('raceClass').value = r.rclass;
-        raceEst('raceClass', CarRaceStats.rclassName(g.rclass));
-        raceEst('raceDrive', g.drive.toUpperCase()); raceEst('raceLen', g.len); raceEst('raceSteer', g.steer + '°'); raceEst('raceDrift', g.drift); raceEst('raceEngine', engineLabel(g.engine));
-        steerRange(r.steer);
-      }
-      // leere oder ungültige Felder fallen auf die Schätzung zurück, sonst in den gültigen Bereich geklemmt
-      function raceRead() {
-        var g = CarRaceStats.guess(cur), R = CarRaceStats.RANGE;
-        function val(el, k) {
-          var n = el.value === '' ? NaN : +el.value;
-          return isFinite(n) ? Math.min(R[k][1], Math.max(R[k][0], n)) : g[k];
-        }
-        var r = { on: $('raceOn').checked, drive: $('raceDrive').value, len: val($('raceLen'), 'len'), steer: Math.round(val($('raceSteer'), 'steer')),
-          drift: Math.round(val($('raceDrift'), 'drift') * 20) / 20,
-          engine: CarRaceStats.ENGINES.indexOf($('raceEngine').value) >= 0 ? $('raceEngine').value : g.engine,
-          rclass: CarRaceStats.RCLASSES.some(function (c) { return c.id === $('raceClass').value; }) ? $('raceClass').value : g.rclass };
-        CarRaceStats.KEYS.forEach(function (k) { r[k] = val(document.querySelector('.race-in[data-k="' + k + '"]'), k); });
-        return r;
-      }
-      // nur Abweichungen von der Schätzung speichern (plus on=false); sonst race entfernen – die Schätzung bleibt so lebendig
-      function raceChanged() {
-        var r = raceRead(), g = CarRaceStats.guess(cur), o = {};
-        $('raceLen').value = r.len; steerRange(r.steer);
-        CarRaceStats.KEYS.concat(['drive', 'len', 'steer', 'drift', 'engine', 'rclass']).forEach(function (k) { if (r[k] !== g[k]) o[k] = r[k]; });
-        if (!r.on) o.on = false;
-        if (Object.keys(o).length) def.race = o; else delete def.race;
-      }
-      Array.prototype.forEach.call(document.querySelectorAll('.race-in'), function (el) {
-        el.addEventListener('input', raceChanged);
-        // beim Verlassen den gültigen Wert (geklemmt bzw. Schätzung) zurückschreiben
-        el.addEventListener('change', function () { raceChanged(); el.value = raceRead()[el.dataset.k]; if (sndEd) sndEd.fill(); });
-      });
-      CarRaceStats.RCLASSES.forEach(function (c) { var o = document.createElement('option'); o.value = c.id; o.textContent = c.name; $('raceClass').appendChild(o); });
-      ['raceOn', 'raceDrive', 'raceLen', 'raceEngine', 'raceClass'].forEach(function (id) { $(id).addEventListener('change', raceChanged); });
-      $('raceEngine').addEventListener('change', function () { if (sndEd) sndEd.fill(); });
-      // Motorklang: Auswahl aus js/car-engine-audio.js, Hörprobe über eine eigene (leise) Klangausgabe
-      var ENG_TYPES = window.CarEngineAudio ? CarEngineAudio.TYPES : CarRaceStats.ENGINES.map(function (id) { return { id: id, label: id }; });
-      function engineLabel(id) { var t = (ENG_TYPES || []).filter(function (x) { return x.id === id; })[0]; return t ? t.label : id; }
-      ENG_TYPES.forEach(function (t) { var o = document.createElement('option'); o.value = t.id; o.textContent = t.label; $('raceEngine').appendChild(o); });
-      var engSnd = null, engAudio = null;
-      function engEnsure() {
-        if (!engSnd && window.CarRaceSound) engSnd = CarRaceSound.create({ volume: 0.7 });
-        if (engSnd && !engAudio && window.CarEngineAudio) engAudio = CarEngineAudio.create(engSnd);
-        return engAudio;
-      }
-      // Abschnitt „Sound“ (js/car-sound-editor.js): Aufnahme-Abschnitte, Kenndaten, Gang-Simulator → def.sound
-      var sndEd = window.CarSoundEditor ? CarSoundEditor.create({
-        audio: engEnsure, ctx: function () { return engSnd && engSnd.ctx; }, resume: function () { if (engSnd) engSnd.resume(); },
-        car: function () { return cur; }, def: function () { return def; }, type: function () { return raceRead().engine; },
-        race: function () { return raceRead(); }, say: say
-      }) : null;
-      $('raceEnginePlay').addEventListener('click', function () {
-        if (!engEnsure()) { say('No Web Audio in this browser.', 'err'); return; }
-        engSnd.resume();
-        var type = $('raceEngine').value;
-        engAudio.ready.then(function (ok) {
-          if (!ok) { say('Engine sounds could not be loaded.', 'err'); return; }
-          engAudio.preview(type, cur && cur.key, def.sound || null);   // mit dem Entwurf aus „Sound“
-          say('Playing: ' + engineLabel(type) + '.', 'ok');
-        });
-      });
-      $('raceSteer').addEventListener('change', function () { raceChanged(); $('raceSteer').value = raceRead().steer; });
-      $('raceDrift').addEventListener('change', function () { raceChanged(); $('raceDrift').value = raceRead().drift; });
-      // Lenkvorschau reicht bis zum Einschlagwinkel des Autos
-      function steerRange(deg) {
-        var m = (+deg || 38) * Math.PI / 180, el = $('steer');
-        el.min = String(-m.toFixed(2)); el.max = String(m.toFixed(2));
-        if (Math.abs(+el.value) > m) { el.value = String(Math.sign(+el.value) * m); el.dispatchEvent(new Event('input')); }
-      }
-      $('raceReset').addEventListener('click', function () { delete def.race; raceFill(); if (sndEd) sndEd.fill(); say('Race stats reset to the estimate. Save to keep it.', 'ok'); });
       $('save').addEventListener('click', function () {
         var zids = def.zones.map(function (z) { return z.id; });
         var d = { mix: def.mix !== false, paints: def.paints.map(function (p) {
@@ -1675,8 +1446,6 @@
         if (def.straight === false) d.straight = false;
         if (Array.isArray(def.axleParts)) d.axleParts = def.axleParts.slice(0, 4000);
         if (def.ride && (def.ride.f || def.ride.r)) d.ride = { f: +def.ride.f || 0, r: +def.ride.r || 0 };
-        if (def.race) d.race = CarRaceStats.clean(def.race);
-        if (def.sound && window.CarEngineAudio) { var snd = CarEngineAudio.Model.cleanSound(def.sound); if (snd) d.sound = snd; }
         if (def.wheelParts) d.wheelParts = def.wheelParts.slice(0, 4000);
         if (def.steerParts && def.steerParts.length) d.steerParts = def.steerParts.slice(0, 4000);
         if (def.splitParts && def.splitParts.length) d.splitParts = def.splitParts.slice(0, 60);

@@ -52,9 +52,7 @@ def test_extras_map_sources_and_api():
     assert features.source_feature("swirl.html") is None
     assert features.api_feature("weather/state") == "weather"
     assert features.api_feature("xmas/poll") == "weather"
-    assert features.api_feature("car-race") == "race"
     assert features.api_feature("cars/model/x.glb") == "race"
-    assert features.api_feature("track-ads.json") == "race"
     assert features.api_feature("ducks/parade") is None
     assert features.source_feature("friend.html") == "friend" and features.api_feature("friend/poll") == "friend"
 

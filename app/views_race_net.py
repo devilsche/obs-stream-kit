@@ -73,8 +73,14 @@ def garage_of(tid, user_id):
 
 
 def _owner(tid):
-    from app.views_drive import _owner_id
-    return _owner_id(tid)
+    """Twitch-ID des Streamers, dem der Tenant gehört, oder None."""
+    try:
+        row = _db(lambda conn: conn.execute(
+            "SELECT u.twitch_user_id AS tw FROM tenants t JOIN users u ON u.id = t.owner_user_id WHERE t.id = ?", (tid,)).fetchone())
+        return str(row["tw"]) if row and row["tw"] else None
+    except Exception:
+        current_app.logger.exception("race: owner lookup failed")
+        return None
 
 
 def _allowed(tid):

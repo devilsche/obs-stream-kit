@@ -129,11 +129,6 @@ def test_return_from_twitch(client):
     with client.application.test_request_context():
         r = web_auth._finish_drive_signin({"net": "ABCDEF"}, info)
         assert r.headers["Location"] == "/race/ABCDEF/" and r.headers["Set-Cookie"].endswith("Path=/race; SameSite=Lax")
-        # das alte Spiel bleibt, wie es war
-        r = web_auth._finish_drive_signin({"code": "ABCDEF"}, info)
-        assert r.headers["Location"] == "/drive/ABCDEF" and "Path=/drive;" in r.headers["Set-Cookie"]
-        r = web_auth._finish_drive_signin({"race": "kanal"}, info)
-        assert r.headers["Location"] == "/drive/race/kanal" and "Path=/drive;" in r.headers["Set-Cookie"]
         assert web_auth._finish_drive_signin({"net": "//evil"}, info).headers["Location"] == "/"
         assert not session
 

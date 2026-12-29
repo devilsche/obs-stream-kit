@@ -2,7 +2,7 @@
 
 Grundlage für `scripts/build_engine_sounds.py` (Schnitt der Freesound-Aufnahmen) und `js/car-engine-audio.js`
 (Laufzeit). Stand 2026-11. Ohne Abhören entstanden: Auswahl und Schnitt richten sich nach Messwerten
-(Grundton über die Zeit, Harmonie, Pegel), beurteilen muss das Ohr – dafür `tools/engine-sound-lab.html`.
+(Grundton über die Zeit, Harmonie, Pegel), beurteilen muss das Ohr.
 
 ## Wie Spiele/Simulationen Motoren klingen lassen
 
@@ -109,8 +109,8 @@ Herstellerangaben, gerundet.
   geliehen wird nur noch als letzter Ausweg (Bauskript: `EXT_OWN`). Wo die Aufnahme wechselt, blenden die Körner über
   ±15 % Drehzahl über (gleiche Leistung) statt an einer Grenze umzuspringen, und beim Laden wird jedes Stück an der
   Übergabe an das Haupt-Stück (eigenes mit dem größten Drehzahlbereich) angeglichen: Pegel (±9 dB) und Helligkeit
-  (Pegel der ersten Differenz, Kuhschwanz-Filter ±6 dB). Prüfung: `node scripts/check_engine_audio.js` (Pegel an der
-  Übergabe nach dem Angleich ±2 dB, auch an den echten Stücken über ffmpeg).
+  (Pegel der ersten Differenz, Kuhschwanz-Filter ±6 dB). Geprüft wurde (Pegel an der
+  Übergabe nach dem Angleich ±2 dB, auch an den echten Stücken über ffmpeg.
 - **Turbo je Motorart** (`TUNE.tb`): Benziner Pfeifton 2,5–7 kHz + Abblasventil; Diesel (dsl) ohne Pfeifton und
   Abblasventil – breites Rauschband 380–1300 Hz, träger (großer Lader), Pegel 0,035 statt 0,06, beim Gaswegnehmen
   aus hohem Ladedruck höchstens alle 4 s ein leises Luft-/Wastegate-Zischen.

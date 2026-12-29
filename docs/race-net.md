@@ -38,7 +38,7 @@ braucht `/race/`: `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-
 „race“. Karte im Dashboard: Reiter „Race“ und „Tools“ → „Race (beta)“.
 
 ## Chatbefehl (Streamer.bot, von Hand einzurichten)
-`!race` und `!drive` gehören dem alten Spiel, hier heißt es `!gp`.
+Alles läuft über `!gp`; `!race` und `!drive` des früheren Spiels gibt es nicht mehr.
 1. Commands → Add: `!gp`, Location „Start“, alle dürfen ihn benutzen. Neue Aktion „Race GP“ damit verbinden.
 2. Eingerichtet ist eine C#-Unteraktion („Execute C# Code“), die `https://stream-overlay.com/s/<token>/api/race/gp?role=…&q=…` aufruft und
    `say` in den Chat schreibt. Ohne C# geht dasselbe mit „Core → Network → Fetch URL“ (Ergebnis `gp`, „Parse result as JSON“) und „Send Message“ `%gp.say%`.
@@ -120,9 +120,9 @@ Fahrzeugen zu. Zwei Autos je Klasse darf jeder ohne Kauf fahren (`FREE` in `race
 Neue Fahrzeuge dort eintragen; der Test prüft, dass beide Seiten existieren. Ein Auto ohne altes Gegenstück braucht keinen Eintrag.
 
 ## Coins und Kauf
-Guthaben, Garage und Preise sind die des alten Rennens (`fx_race_wallet`, `fx_race_garage`, `fx/race_shop.py`); beide Spiele teilen sich einen
-Geldbeutel. `race_srv/shop.py` bepreist Autos mit altem Gegenstück wie dort und speichert den alten Schlüssel, das Auto steht dann in beiden Garagen.
-Alle anderen bekommen einen Preis aus Klasse und Leistung und liegen als `gp:<id>` in derselben Tabelle (das alte Spiel zeigt sie in `!garage` als „?“).
+Guthaben, Garage und Preise stammen aus dem früheren Chatrennen und gelten weiter (`fx_race_wallet`, `fx_race_garage`, `fx/race_shop.py`).
+`race_srv/shop.py` bepreist Autos mit altem Gegenstück wie dort und speichert den alten Schlüssel.
+Alle anderen bekommen einen Preis aus Klasse und Leistung und liegen als `gp:<id>` in derselben Tabelle.
 - **Was ein Kauf bringt:** freie Wahl dieses Autos in Mehrspieler-Rennen, im Browser und mit `!gp join <car>`. Ohne eigenes Auto der Klasse gibt es
   die freien Autos. Der Streamer fährt alles, im Einzelrennen ist nichts gesperrt.
 - **Verdienst** je Rennen wie bisher: Start 10, Ziel 5, dazu 30/20/10 für die Plätze 1–3; Subs ×1,25/1,5/2. Plätze per Chat zählen mit, KI-Autos nicht.
@@ -159,16 +159,14 @@ Erst nach ausdrücklicher Freigabe. Server `S=root@31.70.95.217`, Schlüssel `~/
    Die Migration ist wiederholbar, ändert keine vorhandene Tabelle und vergibt die Rechte an `obs_stream`.
 4. **Code:** `git status` ansehen (auf dem Server gibt es absichtlich geänderte Dateien, nie `reset --hard`), dann `git pull --ff-only`.
 5. **Dienst:** `cp docs/race-systemd.service.example /etc/systemd/system/obs-race.service && systemctl daemon-reload && systemctl enable --now obs-race`
-   (Paket `websockets>=13` ist durch Car Drive schon da). `journalctl -u obs-race -n 20` muss `race service on 127.0.0.1:9012` zeigen.
+   (braucht das Paket `websockets>=13`). `journalctl -u obs-race -n 20` muss `race service on 127.0.0.1:9012` zeigen.
 6. **nginx:** die beiden Blöcke aus `docs/race-nginx.conf.example` in den server-Block von stream-overlay.com, `nginx -t && systemctl reload nginx`.
-7. **Neu starten:** `systemctl restart obs-api obs-stream-kit`. Das beendet ein laufendes altes Chatrennen (dessen Zustand liegt im Speicher von
-   `obs-api`), also nicht während des Streams. `obs-drive` bleibt unberührt.
+7. **Neu starten:** `systemctl restart obs-api obs-stream-kit`.
 8. **Prüfen:**
    - `curl -sI https://stream-overlay.com/race/a/models/m3.glb` → 200, `model/gltf-binary`
    - `curl -s -o /dev/null -w '%{http_code}' https://stream-overlay.com/race/a/models/dev-key.pem` → 404
    - `/race/` als Admin öffnen, „Host multiplayer“, Raum betreten, 1 Runde fahren, „Records“ zeigt die Zeit
    - den Link in einem privaten Fenster öffnen und mit einem zweiten Twitch-Konto anmelden: Rücksprung in den Raum, nur freie Autos wählbar
-   - `/drive/TESTME` und `!race` des alten Spiels noch einmal antesten
 9. Streamer.bot einrichten (oben).
 
 **Rückweg.** Schnell und ohne Code: die beiden nginx-Blöcke entfernen, `systemctl reload nginx`, `systemctl disable --now obs-race`. Die Seiten

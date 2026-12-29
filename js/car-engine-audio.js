@@ -1,4 +1,4 @@
-/* Car Race / Car Drive – Motorklänge aus echten Aufnahmen (Freesound, CC0 / CC BY; Liste: assets/sounds/engines/CREDITS.md).
+/* Motorklänge aus echten Aufnahmen (Freesound, CC0 / CC BY; Liste: assets/sounds/engines/CREDITS.md).
  * Gebaut von scripts/build_engine_sounds.py (Hintergrund: docs/engine-sound-research.md). Reines Web Audio, keine
  * Bibliothek. Hängt sich an den AudioContext + Master (Kompressor/Begrenzer) von js/car-race-sound.js – Lautstärke,
  * Stumm und das Starten nach der ersten Eingabe kommen von dort.
@@ -54,7 +54,7 @@
  *   E.sources(), E.source(id), E.autoSrc(type, seed), E.playSection(src, kind, w[, dur])   Car editor, Abschnitt „Sound“
  *   E.stopAll()
  *   CarEngineAudio.TYPES                              Liste [{ id, label }] (für Auswahlfelder)
- *   CarEngineAudio.Model                              reine Rechnung (Node-Test scripts/check_engine_audio.js):
+ *   CarEngineAudio.Model                              reine Rechnung:
  *        gearStep(spec, st, speed, throttle, dt) → st { rpm, gear, cut, shifted, limiter }, ratios(spec), rpmAt(spec, g, speed),
  *        tune(spec) (Abstimmung je spec.type), limitStep(spec, st, target, thr, dt), limitWave(tune, phase), limitRpm(spec),
  *        steadyBand(sw, rpm, dur, rateHi), pickHead(state, band, nat, adv, rnd, steady),
@@ -452,7 +452,7 @@
       if (!hasOff) return { idle: gi, on: rest * (0.55 + 0.45 * load), off: 0 };
       return { idle: gi, on: rest * Math.sqrt(load), off: rest * Math.sqrt(1 - load) };
     },
-    // ---- Car editor: Motorklang je Auto (def.sound, gespeichert über fx/car_models.py, geprüft dort in _sound_err)
+    // ---- Car editor: Motorklang je Auto (def.sound, gespeichert über fx/car_models.py)
     // { src, idle: [t0, t1], sweep: { t0, t1, rpm0, rpm1 }, lift: { … }, start: [t0, t1], limiter: [t0, t1],
     //   idleRpm, redline, gears, shiftRpm, steps: [n − 1 Gangsprünge], limitStyle: off|hard|soft, limitHz }
     // Zeiten in s innerhalb von assets/sounds/engines/src/<src>.mp3; null = Abschnitt aus (statt Vorschlag der Automatik)

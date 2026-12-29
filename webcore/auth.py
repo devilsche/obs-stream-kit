@@ -142,21 +142,16 @@ def _finish_follower_import(imp, access_token, info, cfg):
 
 
 def _finish_drive_signin(drv, info):
-    """Car Drive: Zuschauer-Anmeldung – nur Twitch-ID + Name in ein signiertes Cookie (kein Konto, keine
-    Session in der DB), dann zurück auf /drive/<code> bzw. /drive/race/<kanal> (Chatrennen).
-    Race (app/views_race_net.py, Marker net): zurück auf /race/<code>/, das Cookie gilt dort nur unter /race."""
+    """Race (app/views_race_net.py, Marker net): Zuschauer-Anmeldung – nur Twitch-ID + Name in ein signiertes Cookie (kein
+    Konto, keine Session in der DB), dann zurück auf /race/<code>/. Das Cookie gilt nur unter /race."""
     import re
     from fx import drive_auth
-    code = str(drv.get("code") or "").upper()
-    rkey = str(drv.get("race") or "").lower()
-    target = "/drive/" + code if re.match(r"^[A-Z2-9]{6}$", code) else \
-        "/drive/race/" + rkey if drive_auth.KEY_RE.match(rkey) else "/"
-    path, net = "/drive", str(drv.get("net") or "").upper()
-    if re.match(r"^[A-Z2-9]{6}$", net):
-        target, path = "/race/%s/" % net, "/race"
-    resp = make_response(redirect(target, code=302))
+    net = str(drv.get("net") or "").upper()
+    if not re.match(r"^[A-Z2-9]{6}$", net):
+        return redirect("/", code=302)
+    resp = make_response(redirect("/race/%s/" % net, code=302))
     resp.set_cookie(drive_auth.VIEWER_COOKIE, drive_auth.make_viewer(info), max_age=drive_auth.VIEWER_AGE,
-                    secure=not current_app.config.get("TESTING"), httponly=True, samesite="Lax", path=path)
+                    secure=not current_app.config.get("TESTING"), httponly=True, samesite="Lax", path="/race")
     return resp
 
 

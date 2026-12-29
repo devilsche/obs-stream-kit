@@ -38,7 +38,7 @@ def test_overlay_html_injects_features(app):
 
 def test_weather_and_race_sources_blank_without_feature(app):
     c = app.test_client()
-    for src in ("weather.html", "xmas.html", "car-race.html", "item-rain.html"):
+    for src in ("weather.html", "xmas.html", "item-rain.html"):
         with mock.patch("overlay_app.views_overlays._tenant_creds", return_value=_Creds()):
             body = c.get("/s/tok/effects/" + src).get_data(as_text=True)
         assert "<title>Not enabled</title>" in body, src

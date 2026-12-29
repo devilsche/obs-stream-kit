@@ -102,7 +102,7 @@ TOOLS = [
      "domain": "ducks"},
     {"key": "car-gallery",
      "label": "Model gallery",
-     "desc": "Every 3D model on the server (cars, track scenery, candidates, notes): tick what to keep, delete the rest.",
+     "desc": "Every 3D model on the server (cars, candidates, notes): tick what to keep, delete the rest.",
      "path": "tools/car-gallery.html",
      "admin_only": True,
      "domain": "race"},
@@ -121,7 +121,7 @@ TOOLS = [
      "feature": "race-beta",
      "domain": "race"},
     {"key": "car-viewer",
-     "label": "Car viewer (old race)",
+     "label": "Car viewer (rain cars)",
      "desc": "One car model large on screen: turn, zoom, front/side/rear/top view.",
      "path": "tools/car-viewer.html",
      "admin_only": True,
@@ -132,12 +132,6 @@ TOOLS = [
      "path": "tools/car-editor.html",
      "admin_only": True,
      "domain": "race"},
-    {"key": "engine-sound-lab",
-     "label": "Engine sound lab",
-     "desc": "Listen to the engine sounds per engine type or car: RPM and throttle by hand, rev, accelerate, lift off, shift – and compare with the old loop sound.",
-     "path": "tools/engine-sound-lab.html",
-     "admin_only": True,
-     "domain": "race"},
     {"key": "race",
      "label": "Race (beta)",
      "desc": "The new racing game: seven vehicle classes, AI opponents, cockpit view and damage. Open a room to race your viewers.",
@@ -145,12 +139,6 @@ TOOLS = [
      "url": "/race/",
      "admin_only": False,
      "feature": "race-beta",
-     "domain": "race"},
-    {"key": "car-drive",
-     "label": "Car Drive",
-     "desc": "Drive the Car Race yourself: pick a car from the catalogue, a track, 0–7 AI opponents and 1–5 laps. Keyboard or gamepad, fullscreen.",
-     "path": "tools/car-drive.html",
-     "admin_only": True,
      "domain": "race"},
     {"key": "diag",
      "label": "G1R Diagnostics",
@@ -695,14 +683,7 @@ def urls():
     transitions = TRANSITIONS
     visible = _visible_tools()
     domain_tools = {d: _domain_tools(visible, d) for d in TOOL_CARD_EXTRAS if d in feats}
-    race_link = None
-    if "race" in feats:
-        try:
-            from fx.endpoints import drive_link
-            race_link = drive_link(g.tenant_id)
-        except Exception:
-            current_app.logger.exception("urls: race drive link failed")
-    return render_template("urls.html", domain_tools=domain_tools, race_link=race_link,
+    return render_template("urls.html", domain_tools=domain_tools,
                            user=g.user, token=token,
                            pubg_ready=pubg_ready, steam_ready=steam_ready,
                            widgets=widgets_list, base_url=base_url,
