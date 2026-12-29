@@ -56,7 +56,7 @@ export function match(T, ref, skill, lap) {
 }
 
 export function createDriver(T, car, skill, seed) {
-  const L = ideal(T, car.spec), P = [0, 0, 0], box = car.dims.box, edge = 1.3 + wide(car.spec); const need = duty(T, L); let shift = 0, stuck = 0, back = 0, cross = 0, honk = 0, lane = null, was = 0; const home = (((seed * 7.31) % 1 + 1) % 1 * 2 - 1) * (HALF - edge - 1.2);   // eigene Lieblingsspur
+  const L = ideal(T, car.spec), P = [0, 0, 0], box = car.dims.box, edge = 1.3 + wide(car.spec); const need = duty(T, L); let shift = 0, stuck = 0, crawl = 0, back = 0, cross = 0, honk = 0, lane = null, was = 0; const home = (((seed * 7.31) % 1 + 1) % 1 * 2 - 1) * (HALF - edge - 1.2);   // eigene Lieblingsspur
   const PUSH = T.def?.sand ? 0.15 : car.spec.push || 0.18;   // auf Schotter und Sand ist die Reserve kleiner: darüber rutschen starke Autos in die Felsen
   return function (dt, cars) {
     if (car.dmg.wreck) { stuck = back = 0; return; }
@@ -74,17 +74,18 @@ export function createDriver(T, car, skill, seed) {
     }
     // Kisten, Krater und Ölspuren: den freien Streifen suchen, der am nächsten liegt; eine volle Kiste reizt, wer nicht vorn fährt, zum knappen Vorbeifahren
     let gate = null; if (c.haz.length) {
-      const reach = 16 + v * 2.6, l = []; for (const h of c.haz) { let ds = h.s - c.loc.s; if (ds > T.length / 2) ds -= T.length; if (ds < -T.length / 2) ds += T.length; if (ds > -box.z1 - h.r && ds < reach) l.push([ds, h]); }
-      if (l.length) { l.sort((a, b) => a[0] - b[0]); const near = l[0][0], m = box.x + 0.45, E = HALF - edge + 0.35, g = l.filter(([d]) => d < near + 32).map(([, h]) => [h.q - h.w - m, h.q + h.w + m]).sort((a, b) => a[0] - b[0]), free = []; let x = -E; for (const [a, b] of g) { if (a > x) free.push([x, a]); x = Math.max(x, b); } if (x < E) free.push([x, E]);
-        const o = base(at(Math.max(0, near))) + shift, h = l[0][1]; let aim = o; if (h.k === 'crate' && !h.open && near > 0 && Math.abs(o - h.q) < 4.5 && ((seed * 0.61 + (h.n || 0) * 0.37) % 1) < 0.6) aim = h.q + (o > h.q ? 1 : -1) * (h.w + m + 0.05);
-        let d1 = 1e9; const tight = clamp(1.4 - near / (10 + v * 1.4), 0, 1) * 2; for (const [a, b] of free) { const q = clamp(aim, a, b), d = Math.abs(q - aim) + tight * Math.abs(clamp(c.loc.q, a, b) - c.loc.q) + (b - a < 1.2 ? 7 : 0); if (d < d1) { d1 = d; gate = [a, b, q]; } }
+      const reach = 16 + v * 2.6, l = []; for (const h of c.haz) { if (h.seen === false) continue; let ds = h.s - c.loc.s; if (ds > T.length / 2) ds -= T.length; if (ds < -T.length / 2) ds += T.length; if (ds > -box.z1 - h.r && ds < reach) l.push([ds, h]); }
+      if (l.length) { l.sort((a, b) => a[0] - b[0]); const near = l[0][0], m = box.x + 0.45, E = HALF - edge + 0.35, gaps = (l) => { const free = []; let x = -E; for (const [a, b] of l.map(([, h]) => [h.q - h.w - m, h.q + h.w + m]).sort((a, b) => a[0] - b[0])) { if (a > x) free.push([x, a]); x = Math.max(x, b); } if (x < E) free.push([x, E]); return free; }, span = (d2) => l.filter(([d]) => d < near + d2), far = span(Math.max(32, v * 1.8)), now = gaps(far).some(([a, b]) => b - a > 0.3) ? far : span(32), box1 = now.filter(([, h]) => h.k === 'crate'), free = gaps(now).map((g) => [...g, 0]);
+        if (box1.length && box1.length < now.length) for (const g of gaps(box1)) free.push([...g, 4]);   // lieber durch Öl oder Krater als gegen eine Kiste
+        const o = base(at(Math.max(0, near))) + shift, h = l[0][1]; let aim = o; if (h.k === 'crate' && !h.open && near > 0 && Math.abs(o - h.q) < 4.5 && ((seed * 0.61 + (h.n || 0) * 0.37) % 1) < 0.6) { const r = o > h.q ? 1 : -1, e = h.q + r * (h.w + m + 0.3); aim = e + r * 0.4 * Math.max(0, (c.loc.q - e) * r); };
+        let d1 = 1e9; const tight = clamp(1.4 - near / (10 + v * 1.4), 0, 1) * 2; for (const [a, b, soft] of free) { const q = clamp(aim, a, b), side = Math.abs(clamp(c.loc.q, a, b) - c.loc.q), d = Math.abs(q - aim) + tight * side + soft + (b - a < 0.3 ? 7 : b - a < 1.2 ? 1.5 : 0) + 5 * Math.max(0, side - 0.4 - 3 * Math.max(0, near - box.z1 - h.r) / Math.max(8, v)); if (d < d1) { d1 = d; gate = [a, b, q]; } }
         if (gate) { want = gate[2] - base(at(Math.max(0, near))); const side = Math.max(0, gate[0] - c.loc.q, c.loc.q - gate[1]); if (side > 0.15 && near > 0) hold = Math.min(hold, Math.max(7, (near - box.z1 - h.r + 4) / (side / 3.6 + 0.35))); } }   // zu spät dran: bremsen
     }
     shift += clamp(want - shift, -(gate ? 6 : 4.5) * dt, (gate ? 6 : 4.5) * dt);
     const look = Math.max(5, c.wb * 1.5) + v * 0.42, j = at(look), q = gate ? clamp(base(j) + shift, gate[0], gate[1]) : clamp(base(j) + shift, -HALF + edge, HALF - edge); T.point(j, q, P);
     const dx = P[0] - s.x, dz = P[2] - s.z, lr = dx * c.rx + dz * c.rz, lf = dx * c.fx + dz * c.fz, ang = Math.atan2(lr, lf);
     const aLat = c.spec.grip * (1 - (1 - (c.spec.loose || LOOSE)) * T.loose(i)) * (9.81 + c.spec.aero * v * v / c.spec.mass), lim = Math.min(0.6, v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1);
-    const steer = Math.atan(2 * c.wb * Math.sin(ang) / Math.hypot(dx, dz)) * 1.12; I.steer = clamp(steer / lim, -1, 1); I.fast = true;
+    const steer = Math.atan(2 * c.wb * Math.sin(ang) / Math.hypot(dx, dz)) * 1.12; I.steer = clamp((steer - 0.8 * c.dmg.pull * Math.min(1, v / 8)) / lim, -1, 1); I.fast = true;
     // Wer in der Kurve von der Ideallinie gedrängt wird, fährt einen engeren Bogen und muss langsamer sein
     const pace = (0.7 + 0.3 * Math.min(...c.dmg.wheel) - 0.25 * Math.max(...c.dmg.lost)) * (0.92 + PUSH * (c.skill ?? skill) + 0.012 * Math.sin(c.loc.s * 0.004 + seed * 9)) * (c.done ? 0.85 : 1) * (1 - Math.min(0.08, 0.022 * Math.max(0, Math.abs(c.loc.q - L.q[i]) - 1) * need[i])), target = Math.min(hold, L.top[at(3 + v * 0.12)] * pace), e = target - v;
     I.throttle = clamp(e * 0.6 + 0.25, 0, c.done ? 0.6 : 1) * (Math.abs(c.beta) > 0.2 ? 0.5 : 1); I.brake = e < -0.8 ? clamp(-e * 0.28, 0, 1) : 0; I.hand = 0; I.noReverse = true;
@@ -92,6 +93,7 @@ export function createDriver(T, car, skill, seed) {
     if (hold < target + 0.01 && hold < v + 1.5 && v > 5 && !c.done) cross += dt; else cross = cross > 0 ? Math.max(0, cross - dt) : Math.min(0, cross + dt); if (cross > 1.6) { honk = 0.25 + 0.35 * ((seed * 0.37) % 1); cross = -9; } honk -= dt; I.horn = honk > 0;
     // festgefahren: zurücksetzen
     if (!c.held && v < 1.5 && back <= 0) { stuck += dt; if (stuck > 1.8) { back = 1.5; stuck = 0; const far = Math.abs(c.loc.s - (c.stuckS ?? -99)); c.stuckN = far < 12 ? (c.stuckN || 0) + 1 : 1; c.stuckS = c.loc.s; } } else if (v > 4) stuck = 0;
+    if (!c.held && !c.done && v < 5) { crawl += dt; if (crawl > 9) { c.stuckN = 3; crawl = 0; } } else crawl = Math.max(0, crawl - 2 * dt);   // kriecht nur noch (schwer beschädigt): wie festgefahren behandeln
     if (back > 0) { back -= dt; I.noReverse = false; I.throttle = 0; I.brake = 1; I.steer = -I.steer; }
     if (c.stuckN > 2 || c.uy < 0.3) { c.place(i, clamp(c.loc.q, -4, 4)); c.stuckN = 0; if (c.dmg.total) { c.repair(); if (c.model) c.model.heal(); } if (c.onReset) c.onReset(c); }
   };

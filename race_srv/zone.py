@@ -43,8 +43,15 @@ class Zone:
         l = sorted(((s - start) % self.length, s) for s in self.tr.spots[kind])
         return next((s for d, s in l if d < reach and ok(s, d)), None)
 
-    def _bombs(self, s, t):
-        """Krater: je Gruppe nur eine Fahrbahnhälfte; die zweite Gruppe liegt gegenüber, mit Platz zum Wechseln."""
+    def _take(self, l, f):
+        """Nimmt alles aus der Liste, worauf f passt. → Nummern"""
+        gone = [x for x in l if f(x)]
+        l[:] = [x for x in l if not f(x)]
+        return [x["n"] for x in gone]
+
+    def _bombs(self, s, t, d, v):
+        """Krater: je Gruppe nur eine Fahrbahnhälfte; die zweite Gruppe liegt gegenüber, mit Platz zum Wechseln.
+        Die Bomben schlagen knapp vor dem Auto ein, das d Meter vor s mit v m/s kommt."""
         r, two = self.r["red"], self.rng.random() < 0.4
         side, x, hits = -1 if self.rng.random() < 0.5 else 1, s, []
         for _ in range(2 if two else 1):
@@ -53,8 +60,7 @@ class Zone:
                 hits.append([round(x, 2), round(side * (6.1 - size * 0.7 if k % 2 else 0.9 + size), 2), round(size, 2)])
                 x += self._pick((9, 14))
             side, x = -side, s + 78
-        order = self.rng.sample(range(len(hits)), len(hits))
-        return [h + [round(t + r["warn"] + order[k] * r["gap"], 2)] for k, h in enumerate(hits)]
+        return [h + [round(t + max(r["warn"] + self.rng.random() * 0.4, (d + h[0] - s) / v - self._pick(r["close"])), 2)] for h in hits]
 
     def tick(self, t, cars):
         """cars = Car-Liste (room.py). → neue Ereignisse"""
@@ -63,42 +69,55 @@ class Zone:
             return []
         out, R, D, end = [], self.r["red"], self.r["drop"], self.laps * self.length
         lead = run[0]
-        if len(self.reds) < R["max"] and lead.prog > self.red:
-            go = max(25.0, (lead.vel[0] ** 2 + lead.vel[1] ** 2) ** 0.5) * R["lead"]
+        if lead.prog > self.red:        # knapp vor irgendein Auto; alte Krater und geplünderte Kisten dort verschwinden, volle Kisten und frische Krater nicht
+            c = run[int(self.rng.random() * len(run))]
+            v = max(20.0, (c.vel[0] ** 2 + c.vel[1] ** 2) ** 0.5)
+            go, wide, opened = v * R["lead"], R["len"] + 40, self._open()
 
             def ok(s, d):
-                return (lead.prog + go + d + 150 < end
-                        and not any(-40 < self._ahead(s, x["s"]) < R["len"] + 40 for x in self.drops)
-                        and not any(abs(self._ahead(s, x["s"])) < 260 for x in self.reds))
-            s = self._site("red", lead.last[3] + go, 450, ok)
+                return (c.prog + go + d + R["len"] < end
+                        and not any(x["n"] not in opened and -40 < self._ahead(s, x["s"]) < wide for x in self.drops)
+                        and not any(t < x["end"] + R["old"] and abs(self._ahead(s, x["s"])) < wide for x in self.reds))
+            s = self._site("red", c.last[3] + go, 220, ok)
             if s is None:
-                self.red = lead.prog + 120
+                self.red = lead.prog + 60
             else:
-                hits = self._bombs(s, t)
-                e = self._put({"k": "red", "n": self._num(), "s": s, "len": R["len"], "at": round(t, 2), "end": max(h[3] for h in hits), "hits": hits})
+                hits = self._bombs(s, t, go + (s - c.last[3] - go) % self.length, v)
+                gone = self._take(self.drops, lambda x: -40 < self._ahead(s, x["s"]) < wide) + self._take(self.reds, lambda x: abs(self._ahead(s, x["s"])) < wide)
+                if len(self.reds) >= R["keep"]:
+                    gone.append(self.reds.pop(0)["n"])
+                e = self._put({"k": "red", "n": self._num(), "s": s, "len": R["len"], "at": round(t, 2), "end": max(h[3] for h in hits), "hits": hits, "gone": gone})
                 self.reds.append(e)
                 out.append(e)
                 self.red = lead.prog + self.length * self._pick(R["every"])
         if t >= self.drop:
-            self.drop = t + self._pick(D["every"])
+            self.drop = t + 5
             half = len(run) / 2
             who = [run[min(len(run) - 1, int(half + self.rng.random() * half))]]      # eher für die hintere Hälfte
             if len(run) > 4:
                 who.append(run[int(self.rng.random() * len(run))])
             for c in who:
-                if len(self.drops) >= D["max"]:
-                    break
                 go = D["fall"] * D["pace"] + 30
 
-                def free(s, d):
-                    return (c.prog + go + d + 150 < end and not any(abs(self._ahead(s, x["s"])) < D["near"] for x in self.drops)
+                opened = self._open()
+
+                def free(s, d, full=False):
+                    return (c.prog + go + d + 40 < end
+                            and not any((not full or x["n"] not in opened) and abs(self._ahead(s, x["s"])) < D["near"] for x in self.drops)
                             and not any(-40 < self._ahead(x["s"], s) < R["len"] + 40 for x in self.reds))
-                s = self._site("crate", c.last[3] + go, 500, free)
+                s = self._site("crate", c.last[3] + go, 1600, free)
+                if s is None:       # kein freier Platz: dann dort, wo schon eine geplünderte steht
+                    s = self._site("crate", c.last[3] + go, 1600, lambda s, d: free(s, d, True))
                 if s is None:
                     continue
-                e = self._put({"k": "drop", "n": self._num(), "s": s, "q": round((-1 if self.rng.random() < 0.5 else 1) * self._pick(D["side"]), 2), "at": round(t + D["fall"], 2)})
+                gone = self._take(self.drops, lambda x: abs(self._ahead(s, x["s"])) < D["near"])
+                if len(self.drops) >= D["keep"]:        # die älteste geplünderte Kiste macht Platz
+                    old = next((x for x in self.drops if x["n"] in opened), self.drops[0])
+                    gone += self._take(self.drops, lambda x: x is old)
+                e = self._put({"k": "drop", "n": self._num(), "s": s, "q": round((-1 if self.rng.random() < 0.5 else 1) * self._pick(D["side"]), 2), "at": round(t + D["fall"], 2), "gone": gone})
                 self.drops.append(e)
                 out.append(e)
+                self.drop = t + self._pick(D["every"])
         for slot in [k for k, when in self.plan.items() if t >= when]:
             del self.plan[slot]
             c = next((c for c in run if c.slot == slot), None)

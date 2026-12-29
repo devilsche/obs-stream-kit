@@ -102,7 +102,7 @@ export function createWorld(J, T) {
   }
   // Aufgeworfener Kraterrand: flacher Ring auf der Fahrbahn, außen und innen sanft auslaufend (im Loch selbst bremst der lose Boden, drive())
   function mound(h) {
-    const K = 18, R = [[0.62, -0.03], [0.84, 0.05], [1, 0.1], [1.16, 0.06], [1.42, -0.03]], L = {}, P = R.map(([f, y]) => Array.from({ length: K }, (_, k) => { const a = k / K * 2 * Math.PI, x = h.x + Math.cos(a) * h.r * f, z = h.z + Math.sin(a) * h.r * f; T.locate(x, z, h.i, L); return [x, T.surf(L.i, L.q) * 0.5 + L.y * 0.5 + y, z]; })), tri = [], up = (a, b, c) => ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0 ? tri.push(a, b, c) : tri.push(a, c, b));
+    const K = 18, R = [[0.7, -0.03], [0.86, 0.05], [1, 0.11], [1.22, 0.065], [1.6, -0.03]], L = {}, P = R.map(([f, y]) => Array.from({ length: K }, (_, k) => { const a = k / K * 2 * Math.PI, x = h.x + Math.cos(a) * h.r * f, z = h.z + Math.sin(a) * h.r * f; T.locate(x, z, h.i, L); return [x, T.surf(L.i, L.q) * 0.5 + L.y * 0.5 + y, z]; })), tri = [], up = (a, b, c) => ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0 ? tri.push(a, b, c) : tri.push(a, c, b));
     for (let r = 0; r + 1 < R.length; r++) for (let k = 0; k < K; k++) { const n = (k + 1) % K; up(P[r][k], P[r + 1][k], P[r][n]); up(P[r][n], P[r + 1][k], P[r + 1][n]); } const b = fixed(mesh(tri), 1), id = b.GetID().GetIndexAndSequenceNumber(); rims.add(id); return drop(b, id);
   }
   function push(c, x, y, z, turn) { const m = c.spec.mass; F.Set(x * m, y * m, z * m); c.body.AddImpulse(F); F.Set(0, turn * m * (c.spec.yaw || 1.6), 0); c.body.AddAngularImpulse(F); }
@@ -273,7 +273,7 @@ export function createWorld(J, T) {
       const k = c.loc.i, a = (wx - T.X[k]) * -T.TZ[k] + (wz - T.Z[k]) * T.TX[k], q = Math.abs(a), sd = a < 0 ? -1 : 1;
       const sf = T.kind(k, q, sd);
       c.surf[n] = sf; c.grip[n] = [1, 0.96, 0.56, 0.5, sp.loose || LOOSE][sf] * dm.wheel[n] * (dm.lost[n] ? 0.45 : 1); const on = w.HasContact(); if (on) { touch++; if (sf > 1) off += sf === 3 ? 1.6 : sf === 4 ? 0.12 : 0.7; }
-      for (const h of near) if ((wx - h.x) ** 2 + (wz - h.z) ** 2 < h.r * h.r) { c.grip[n] *= h.k === 'oil' ? 0.38 : 0.7; if (h.k === 'hole' && on) off += 9; }
+      for (const h of near) if ((wx - h.x) ** 2 + (wz - h.z) ** 2 < h.r * h.r) { c.grip[n] *= h.k === 'oil' ? 0.38 : 0.7; if (h.k === 'hole' && on) off += 12; }
       const spin = w.GetAngularVelocity() * W.r; c.slip[n] = on ? Math.max(Math.max(0, Math.abs(spin - c.fwd) / Math.max(9, v) - 0.12), Math.abs(w.mLateralSlip) * (v > 3 ? 1.6 : 0)) : 0;
       // echtes Rutschen, erst über dem normalen Schräglauf am Limit (gut 8°) bzw. beim Durchdrehen/Blockieren – daraus Qualm und Spuren
       const ex = on && v > 2 ? Math.max((Math.abs(w.mLateralSlip) - 0.15) * 3.2, Math.abs(spin - c.fwd) / Math.max(9, v) - 0.3, 0) : on && Math.abs(spin) > 6 ? 0.5 : 0; c.slide[n] += (Math.min(1, ex) - c.slide[n]) * (ex > c.slide[n] ? 0.045 : 0.12);

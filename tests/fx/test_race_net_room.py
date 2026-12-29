@@ -475,22 +475,45 @@ def drive(z, cars, seconds, v=40.0, t0=0.0):
 
 @pytest.mark.parametrize("seed", range(12))
 @pytest.mark.parametrize("track", list(DATA.tracks))
-def test_zone_keeps_half_of_the_road_free_and_warns_early(seed, track, monkeypatch):
+def test_zone_keeps_half_of_the_road_free(seed, track, monkeypatch):
     monkeypatch.setitem(globals(), "DUST", DATA.tracks[track])
     z, cars = field(seed=seed)
     ev = drive(z, cars, 3 * DUST.length / 40)
     reds, drops = [e for e in ev if e["k"] == "red"], [e for e in ev if e["k"] == "drop"]
-    assert 1 <= len(reds) <= 4 and 4 <= len(drops) <= 10
+    assert 2 <= len(reds) <= 8 and len(drops) >= 6
     assert [e["e"] for e in ev] == list(range(len(ev))) and ev == z.log
     for e in reds:
         for s, q, r, at in e["hits"]:
-            assert at >= e["at"] + 4 and abs(q) - r > 0.8 and abs(q) + r < 8
+            assert at >= e["at"] + 2.3 and abs(q) - r > 0.8 and abs(q) + r < 8
             near = [h for h in e["hits"] if abs(h[0] - s) < 40]
             assert len({h[1] > 0 for h in near}) == 1       # im selben Abschnitt nur eine Fahrbahnhälfte
-        assert not any(-40 < DUST.step(e["s"], d["s"]) < 155 for d in drops)
+        assert not any(d["n"] not in e["gone"] and -40 < DUST.step(e["s"], d["s"]) < 155 for d in drops)
     for d in drops:
         assert 150 < d["s"] < DUST.length - 110 and abs(d["q"]) > 3
         assert all(d is o or abs(DUST.step(d["s"], o["s"])) >= 69 for o in drops)
+
+
+@pytest.mark.parametrize("track", list(DATA.tracks))
+def test_zone_goes_on_until_the_end_of_a_long_race(track, monkeypatch):
+    monkeypatch.setitem(globals(), "DUST", DATA.tracks[track])
+    laps = 12
+    z, cars = field(laps=laps)
+    ev, t, gone = [], 0.0, set()
+    while cars[0].prog < laps * DUST.length:
+        new = drive(z, cars, 1, t0=t)
+        t += 1
+        for d in [d for d in z.drops if d["at"] < t - 60 and d["n"] not in z._open()]:      # irgendwer plündert jede Kiste
+            z._put({"k": "loot", "n": d["n"], "slot": 0, "w": "oil", "dur": 0, "gain": 0, "at": t})
+        for e in new:
+            ev.append(e)
+            assert not gone & set(e["gone"])
+            gone |= set(e["gone"])
+            if e["k"] == "red":         # knapp vor einem Auto: die erste Bombe fällt, bevor es da ist
+                assert min(h[3] for h in e["hits"]) < e["at"] + 9
+        assert len(z.drops) <= DATA.zone["drop"]["keep"] and len(z.reds) <= DATA.zone["red"]["keep"]
+    for k, wait in (("red", 130), ("drop", 75)):
+        at = [0.0] + [e["at"] for e in ev if e["k"] == k] + [t]
+        assert max(b - a for a, b in zip(at, at[1:])) < wait, k
 
 
 def crate(z, s=600.0, q=4.0):

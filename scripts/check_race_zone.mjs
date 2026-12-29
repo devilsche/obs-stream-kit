@@ -18,7 +18,7 @@ const at = spots(T); say(at.red.length > 20 && at.crate.length > 40, `Orte: ${at
 
 const hole = spot(S0 + 40, 2.5, { k: 'hole', r: 2.2, w: 2.4 }), box = spot(S0 + 40, 2.5, { k: 'crate', r: 1.2, w: RULES.half });
 let l = []; W.haz.push(hole); const rim = W.mound(hole); for (const id of IDS) { const r = run(id, 45, 2.5, 2); l.push([id, r]); } rim(); W.haz.length = 0;
-say(l.every(([, r]) => !r.wreck && r.uy > 0.6 && r.up > 0.1 && r.dmg < 0.4), 'Krater mit 160 km/h: ' + l.map(([id, r]) => `${id} ${r.up.toFixed(2)} m hoch, ${Math.round(r.v * 3.6)} km/h`).join('; '));
+say(l.every(([, r]) => !r.wreck && r.uy > 0.55 && r.up > 0.15 && r.dmg < 0.4), 'Krater mit 160 km/h: ' + l.map(([id, r]) => `${id} ${r.up.toFixed(2)} m hoch, ${Math.round(r.v * 3.6)} km/h`).join('; '));
 l = []; const lid = W.crate(box); for (const id of IDS.slice(0, 3)) l.push([id, run(id, 12, 2.5, 3)]); const by = run(IDS[0], 35, 0, 2); lid(); say(l.every(([, r]) => r.s < S0 + 42 && !r.wreck) && by.v > 25 && !by.dmg, 'Kiste hält auf, zerlegt bei 43 km/h aber nicht; daneben ist frei: ' + l.map(([id, r]) => `${id} ${(r.s - S0).toFixed(0)} m`).join(', '));
 l = []; for (const id of IDS.slice(0, 3)) { let c0; const z = createZone({ W, T, tell() {} }), r = run(id, 40, 2.5, 2.5, (c, t) => { c0 = c; c.slot = 0; if (t < DT) z.on({ k: 'red', n: 0, s: S0 + 40, len: 115, at: 0, end: 9, hits: [[S0 + 42, 3, 2, 1]] }); z.step(t, [c]); }); void c0; z.clear(); l.push([id, r]); }
 say(l.every(([, r]) => r.dmg > 0.02 && !r.wreck && r.uy > 0.3), 'Einschlag: ' + l.map(([id, r]) => `${id} Schaden ${Math.round(r.dmg * 100)} %, Neigung ${r.uy.toFixed(2)}`).join('; '));

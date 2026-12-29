@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createZoneView } from './dustline-zone.js';
 const { sin, cos, min, max, abs, PI, sqrt, random, hypot } = Math, V = (x, y, z) => new THREE.Vector3(x, y, z), step = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /* Sturm: Front beginnt BACK Meter hinter dem Führenden, ab FROM Sekunden; Halbachsen des Staubkörpers */
-export const STORM = { from: 40, back: 330, len: 210, wide: 230, high: 95 };
+export const STORM = { from: 55, every: 150, hold: 24, back: 330, len: 210, wide: 230, high: 95 };
 
 export function createShow({ T, scene, gnd, merge, mat, flat, SUN, plain = false }) {
   const N = T.N, L = {}, paint = (g, hex) => { const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(hex), a = new Float32Array(q.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set([c.r, c.g, c.b], i); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; }, box = (c, w, h, d, x, y, z) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c), mesh = (l) => { const m = new THREE.Mesh(merge(l), mat); m.castShadow = true; m.visible = false; scene.add(m); return m; };
@@ -32,7 +32,7 @@ export function createShow({ T, scene, gnd, merge, mat, flat, SUN, plain = false
   function site(s, lo, hi) { for (let n = 0; n < 12; n++) { const i = ((Math.round(s / T.ds) + Math.floor(random() * 20)) % N + N) % N, sd = random() < 0.5 ? -1 : 1, q = sd * (T.rail(i, sd) + lo + random() * (hi - lo)), x = T.X[i] - T.TZ[i] * q, z = T.Z[i] + T.TX[i] * q; T.locate(x, z, -1, L); if (Math.hypot(x - T.X[L.i], z - T.Z[L.i]) < T.rail(L.i, L.q < 0 ? -1 : 1) + lo * 0.8) continue; const y = gnd(x, z); if (abs(y - T.Y[i]) > 9 || abs(gnd(x + 3, z) - gnd(x - 3, z)) + abs(gnd(x, z + 3) - gnd(x, z - 3)) > 3.5) continue; return [x, y, z, i]; } return null; }
 
   const ev = [], say = (k, x, y, z) => { if (ev.length < 12) ev.push({ k, p: [x, y, z] }); };   // für den Ton (audio-show.js)
-  const over = createZoneView({ T, scene, merge, mat, flat, paint, box, crate, canopy, puff, say });
+  const over = createZoneView({ SUN, T, scene, merge, mat, flat, paint, box, crate, canopy, puff, say });
   let planeT = 24, plane = null, rocketT = 12, front = null, on = 0, last = 0, wind = 0; const storm = { c: V(0, 0, 0), t: V(0, 0, 1), k: 0, wind: 0 };
   function reset() { planeT = 22; rocketT = 11; plane = null; fly.visible = false; front = null; on = 0; ev.length = 0; for (const d of drops) { d.on = 0; d.box.visible = d.sail.visible = false; } for (const r of rockets) { r.on = 0; r.m.visible = false; } for (const p of puffs) p.t = p.life = 0; }
 
@@ -58,7 +58,7 @@ export function createShow({ T, scene, gnd, merge, mat, flat, SUN, plain = false
   }
   // Der Staubkörper liegt mit der Nase an der Front und zeigt mit der Strecke; wer dahinter bleibt, ist drin
   function dust(dt, cars, o) {
-    const want = o.storm && o.clock > STORM.from && cars.length ? 1 : 0; on += (want - on) * min(1, dt * 0.35); if (on < 0.01) { front = null; for (const c of cars) c.storm = 0; return null; }
+    const want = o.storm && o.clock > STORM.from && (o.clock - STORM.from) % STORM.every < STORM.hold && cars.length ? 1 : 0; on += (want - on) * min(1, dt * (want ? 0.35 : 0.9)); if (on < 0.01) { front = null; for (const c of cars) c.storm = 0; return null; }
     let lead = -1e9; for (const c of cars) if (!c.done) lead = max(lead, c.prog); if (lead < -1e8) { on *= 0.98; lead = (front ?? 0) + STORM.back; } const goal = lead - STORM.back; front = front === null || abs(goal - front) > 400 ? goal : front + (goal - front) * min(1, dt * 0.8);
     const mid = ((front - STORM.len) % T.length + T.length) % T.length, i = Math.floor(mid / T.ds) % N, u = mid / T.ds - Math.floor(mid / T.ds), j = (i + 1) % N, a = min(1, dt * 1.5), x = T.X[i] + (T.X[j] - T.X[i]) * u, y = T.Y[i], z = T.Z[i] + (T.Z[j] - T.Z[i]) * u, f = (i + Math.round(STORM.len / T.ds)) % N, tx = T.X[f] - T.X[(i - 60 + N) % N], tz = T.Z[f] - T.Z[(i - 60 + N) % N], l = hypot(tx, tz) || 1;
     if (storm.k === 0) { storm.c.set(x, y, z); storm.t.set(tx / l, 0, tz / l); } storm.c.lerp(V(x, y, z), a); storm.t.lerp(V(tx / l, 0, tz / l), a * 0.6).normalize(); storm.k = on; storm.wind = wind;

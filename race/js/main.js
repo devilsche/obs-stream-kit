@@ -108,7 +108,6 @@ const PERK = { power: (e) => `+${Math.round(e.gain * 100)} % acceleration`, spee
 bus.on('zone', (e, old) => {
   if (old || !me || state !== 'race') return; const mine = me.mine && e.slot === me.slot;
   if (e.k === 'boom') { const d = Math.hypot(e.x - me.cur.x, e.z - me.cur.z); if (d < 90) view.jolt(1.6 * (1 - d / 90) ** 2); if (d < 11) hitFx = Math.max(hitFx, 0.7); }
-  else if (e.k === 'red') { let d = e.s - me.loc.s; if (d < 0) d += T.length; if (d < 900) { hud.big('Red zone ahead', true, 3); sound(() => audio.beep()); } }
   else if (e.k === 'loot' && mine) { hud.big(PERK[e.w](e) + '\nPress F or LB', true, 2.6); sound(() => audio.lap(true)); }
 });
 function table() {   // Ergebnis allein; wird nachgeführt, bis alle im Ziel sind

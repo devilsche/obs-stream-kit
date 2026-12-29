@@ -71,7 +71,7 @@ const C = card(live, carName), pic_on = () => live.dataset.pic === 'on';
 
 function text(m) {
   if (m.t === 'lobby') lobby(m); else if (m.t === 'race') started(m); else if (m.t === 'go') startAt = m.start_at;
-  else if (m.t === 'zone') { if (race?.zone) race.zone.push(m.ev); if (stage.api) stage.api.zone(m.ev); if (m.ev.k === 'red') flash('Red zone ahead'); }
+  else if (m.t === 'zone') { if (race?.zone) race.zone.push(m.ev); if (stage.api) stage.api.zone(m.ev); }
   else if (m.t === 'own') { M.owners(m.list); if (stage.api) stage.api.own(m.list); } else if (m.t === 'dent') { dents.push(m); if (dents.length > 60) dents.shift(); if (stage.on) stage.api.dent(m); }
   else if (m.t === 'lap') { const rec = M.lap(m); if (stage.api) stage.api.lap(m); if (rec) flash(`Fastest lap ${fmt(rec.time)}  ${rec.name}`); board(); } else if (m.t === 'results') results(m); else if (m.t === 'closed') closeRoom();
 }

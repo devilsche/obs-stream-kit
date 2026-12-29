@@ -9,7 +9,7 @@ export function createHud(T, W, PERK = {}) {
   function minimap(cars, me, zone) {
     if (!img) { img = document.createElement('canvas'); img.width = img.height = S; const c = img.getContext('2d'); c.lineJoin = 'round'; for (const [w, s] of [[9, 'rgba(0,0,0,.65)'], [4.5, '#f3f3f5']]) { c.beginPath(); for (let i = 0; i <= T.N; i += 3) c.lineTo(...mp(T.X[i % T.N], T.Z[i % T.N])); c.closePath(); c.lineWidth = w; c.strokeStyle = s; c.stroke(); } c.fillStyle = '#f2b705'; const [x, y] = mp(T.X[0], T.Z[0]); c.fillRect(x - 7, y - 1.5, 14, 3); }
     map.clearRect(0, 0, S, S); map.drawImage(img, 0, 0);
-    if (zone) { map.lineWidth = 6; map.strokeStyle = '#ff4b3a'; for (const r of zone.reds) if (zone.clock < r.end + 1.2) { map.beginPath(); for (let s = r.s; s <= r.s + r.len; s += 12) { const i = Math.round(s / T.ds) % T.N; map.lineTo(...mp(T.X[i], T.Z[i])); } map.stroke(); }
+    if (zone) {
       for (const c of zone.crates.values()) { const [x, y] = mp(c.x, c.z); map.fillStyle = c.open ? '#8d8f98' : '#ff8a3c'; map.fillRect(x - 4, y - 4, 8, 8); map.lineWidth = 1.5; map.strokeStyle = '#101216'; map.strokeRect(x - 4, y - 4, 8, 8); } }
     for (const c of [...cars].sort((a) => (a === me ? 1 : -1))) { const [x, y] = mp(c.cur.x, c.cur.z); map.beginPath(); map.arc(x, y, c === me ? 7 : 5, 0, 7); map.fillStyle = c === me ? '#f2b705' : c.remote ? '#7fb6ff' : '#d2374a'; map.fill(); map.lineWidth = 2; map.strokeStyle = '#101216'; map.stroke(); }
   }
