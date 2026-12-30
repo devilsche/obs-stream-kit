@@ -49,14 +49,24 @@ export function barrier(T, i, sd) {
 
 /* Landschaft ohne Straße: See im Osten, nach Westen der Berghang bis zum Grat, dahinter fällt es ab; ringsum hohe Berge */
 export const lake = (x, z) => { const a = (x - 225 - 24 * Math.sin(z * 0.012)) / 175, b = (z + 60) / 400; return 1 - Math.hypot(a, b) + 0.16 * (noise(x * 0.012, z * 0.012 + 7) - 0.5); };      // > 0 = Wasser
+// Erosion: Rinnen und Grate in Fallrichtung (gx, gz = Neigung), drei Größen; die feineren rechnet ridge-relief.js nach demselben Muster weiter
+const dice = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+function carve(x, z, gx, gz) {
+  let h = 0, dx = 0, dz = 0, am = 24, fr = 1 / 270; for (let n = 0; n < 3; n++) {
+    const tx = gx + dx * 0.9, tz = gz + dz * 0.9, l = 1.35 / (Math.hypot(tx, tz) + 0.3), ax = -tz * l, az = tx * l, px = x * fr, pz = z * fr, i = Math.floor(px), j = Math.floor(pz); let s = 0, t = 0, w = 0;
+    for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++) { const u = px - i - a - 0.5 * (dice(i + a, j + b) - 0.5), v = pz - j - b - 0.5 * (dice(i + a + 57, j + b + 57) - 0.5), k = Math.exp(-2 * (u * u + v * v)), m = (u * ax + v * az) * 6.2831853; s += Math.cos(m) * k; t -= Math.sin(m) * k; w += k; }
+    h += s / w * am; const c = t / w * am * fr * 1.0; dx += c * ax; dz += c * az; am *= 0.5; fr *= 1.95; }
+  return h;
+}
 export function base(B) {
-  const [x0, z0, x1, z1] = B; return (x, z) => {
+  const [x0, z0, x1, z1] = B, out = (x, z) => Math.hypot(Math.max(x0 - x, x - x1, 0), Math.max(z0 - z, z - z1, 0)), form = (x, z) => {
     const o = Math.hypot(Math.max(x0 - x, x - x1, 0), Math.max(z0 - z, z - z1, 0)), n = noise(x * 0.006 + 7, z * 0.006 + 3), m = noise(x * 0.021, z * 0.021), f = noise(x * 0.07, z * 0.07), g = 1 - Math.abs(noise(x * 0.0023 + 11, z * 0.0023 + 5) * 2 - 1), g2 = 1 - Math.abs(noise(x * 0.0071 + 3, z * 0.0071 + 8) * 2 - 1);
     const south = smooth(-330, -560, z), up = smooth(40 + 90 * south, -330 + 270 * south, x), over = smooth(-372, -600, x + 40 * (n - 0.5) + 330 * -south * 0.2);
     let y = 10 + 92 * up * (0.86 + 0.28 * n) - 74 * over + 9 * (m - 0.5) * (0.3 + up) + 1.8 * (f - 0.5);
     y += smooth(60, 760, o) * (70 + 330 * g * g + 95 * g2 * g2 * g + 20 * (m - 0.5)) + smooth(500, 1250, o) * 190 * g;
     const w = lake(x, z); return w > -0.25 ? y + (LAKE - 9 * smooth(0, 0.3, w) + 2.6 * smooth(0, -0.12, w) - y) * smooth(-0.25, -0.03, w) : y;
   };
+  return (x, z) => { const y = form(x, z), k = smooth(110, 420, out(x, z)); if (k <= 0) return y; const e = 14, gx = (form(x + e, z) - y) / e, gz = (form(x, z + e) - y) / e; return y + carve(x, z, gx, gz) * k * smooth(0.12, 0.7, Math.hypot(gx, gz)); };
 }
 // Klamm unter der Holzbrücke: quer zur Straße, läuft nach beiden Seiten aus
 export function gorge(T) {

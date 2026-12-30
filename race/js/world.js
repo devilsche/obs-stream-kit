@@ -76,15 +76,17 @@ export async function createWorld(renderer, T, best, opts) {
   const NOISE = `float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }`;
   // Material mit Texturen nach Weltkoordinaten und eigener Farbrechnung; body setzt vec3 col, float ro, vec3 nm
-  function ground(body, uni, o = {}) {
+  // deep: Material für ferne Berge; body darf dann gWn (Weltnormale, w = Anteil) und gSh (Anteil Sonnenlicht) setzen und time lesen
+  function ground(body, uni, { deep, ...o } = {}) {
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...o }); m.defines = { USE_UV: '' };
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, uni);
+      Object.assign(s.uniforms, uni, deep ? { time } : {});
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 a; varying vec4 vA; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = a; vW = (modelMatrix * vec4(position, 1.)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vA; varying vec3 vW; ${Object.keys(uni).map((k) => `uniform sampler2D ${k};`).join('')} ${NOISE} vec3 gCol; float gRo; vec3 gN;`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vA; varying vec3 vW; ${Object.keys(uni).map((k) => `uniform sampler2D ${k};`).join('')} ${NOISE} vec3 gCol; float gRo; vec3 gN;${deep ? ' uniform float time; vec4 gWn = vec4(0.); float gSh = 1.;' : ''}`)
         .replace('#include <map_fragment>', `{ vec3 col = vec3(.5); float ro = 1.; vec3 nm = vec3(0., 0., 1.); float far = length(cameraPosition - vW); ${body}\n gCol = col; gRo = ro; gN = nm; } diffuseColor.rgb = gCol;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRo;')
-        .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(gN.x, 0., gN.y, 0.)).xyz);');
+        .replace('#include <normal_fragment_maps>', (deep ? 'normal = normalize(mix(normal, (viewMatrix * vec4(gWn.xyz, 0.)).xyz, gWn.w));\n' : '') + 'normal = normalize(normal + (viewMatrix * vec4(gN.x, 0., gN.y, 0.)).xyz);');
+      if (deep) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= gSh; reflectedLight.directSpecular *= gSh;');
     };
     m.customProgramCacheKey = () => body.length + body.slice(0, 40); return shade(m);
   }
