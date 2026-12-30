@@ -48,14 +48,15 @@ canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = 
 function dead() { quiet(false); if (race) race.end(); me = null; hush(); setState('lost'); menu.closePause(); menu.open(); $('hud').hidden = $('loading').hidden = true; menu.busy(''); say('The graphics driver stopped. Reload the page to continue.'); const b = $('go'); b.type = 'button'; b.textContent = 'Reload page'; b.onclick = () => location.reload(); b.focus(); }
 
 /* ---------- Menü und Ausstellung ---------- */
-const menu = createMenu({ track: T.id, start: () => start(), show: () => show(), paint: (c) => { if (stage) stage.setColor(c); }, volume: (v) => { if (audio) audio.volume(v); }, blur: (v) => { if (view) view.blur(v); }, resume, restart: () => again(), leave });
+const menu = createMenu({ track: T.id, start: () => start(), show: () => show(), paint: (c) => { if (stage) { stage.setColor(c); show(); } }, volume: (v) => { if (audio) audio.volume(v); }, blur: (v) => { if (view) view.blur(v); }, resume, restart: () => again(), leave });
 let stage = null, stageCar = null, shows = 0, showing = null;
+// Gleiches Auto: Modell stehen lassen, nur Lack, Fahrer, Aufkleber und Design tauschen (garage.js board)
 async function show() {
   if (state !== 'menu') return; const n = ++shows, o = menu.choice(), spec = SPECS[o.id]; if (viewer) viewer.choose(o.id); let tpl;
   try { [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); } catch (e) { console.warn('Modell fehlt:', o.id, e.message); if (n === shows && state === 'menu') { menu.ready(); say('That vehicle could not be loaded.'); } return; }
-  if (state !== 'menu' || n !== shows) return; unstage(); if (cleanSay) say('Ready');
-  stageCar = W.add(spec, tpl, { i: 4, q: 0.5 }); stage = make(tpl, menu.choice().color, spec); stage.spec = spec; stage.v = {}; world.scene.add(stage.root); GA.trim([o.id], 3);
-  const s = stage; await GA.board(s, tpl, spec, o, 0, R, world.scene.environment); if (s !== stage) s.drive(null); else if (spec.cls === GA.ARMED) race.showroom({ model: s, dims: stageCar.dims });
+  if (state !== 'menu' || n !== shows) return; if (cleanSay) say('Ready'); const same = stage && stage.tpl === tpl;
+  if (same) stage.setColor(o.color); else { unstage(); stageCar = W.add(spec, tpl, { i: 4, q: 0.5 }); stage = make(tpl, menu.choice().color, spec); stage.spec = spec; stage.v = {}; world.scene.add(stage.root); GA.trim([o.id], 3); if (spec.cls === GA.ARMED) race.showroom({ model: stage, dims: stageCar.dims }); }
+  const s = stage; await GA.board(s, tpl, spec, o, 0, R, world.scene.environment, () => s === stage && n === shows);
 }
 function unstage() { if (stage) stage.free(); if (stageCar) stageCar.remove(); stage = stageCar = null; }
 let cleanSay = false;

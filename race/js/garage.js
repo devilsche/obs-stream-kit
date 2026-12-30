@@ -2,7 +2,8 @@
  *   scan()                      welche Modelle gibt es? (ein Auto ohne Datei taucht nirgends auf)
  *   cars(cls)                   ladbare Autos der Klasse;  loaner(cls, id, seed) → id oder ein Leihauto der Klasse, null = Klasse leer
  *   take(id)                    Modell laden;  trim(ids) wirft lange nicht benutzte Modelle aus dem Grafikspeicher
- *   board(model, tpl, spec, crew, tone)   Fahrer hineinsetzen, crew = { who: man | hippie | duck, outfit, stick, deco }
+ *   board(model, tpl, spec, crew, tone, renderer, env, ok)   Fahrer, Aufkleber und Folierung, crew = { who: man | hippie | duck, outfit, stick, deco };
+ *                               tauscht nur, was sich seit dem letzten Mal geändert hat. ok() = false nach dem Laden: Auftrag überholt, nichts anfassen
  *   DECOS                                 Folierungen: Schlüssel → Beschriftung (livery.js) */
 import { SPECS } from './specs.js';
 import { load, unload } from './cars.js';
@@ -28,9 +29,11 @@ export async function outfits() { RD = await DR.loadDuck(); return RD.OUTFITS.ma
 const hippie = () => (DR.loadHippie ? DR.loadHippie().catch((e) => { console.warn('Hippie fehlt:', e.message); return null; }) : null);
 export async function crewReady(crew) { if (crew.who === 'duck' || crew.stick) RD ||= await DR.loadDuck(); if (crew.who === 'hippie') await hippie(); await DR.loadDriver(); }
 export const DECOS = DESIGNS;
-export async function board(model, tpl, spec, crew, tone, renderer, env) {
-  await crewReady(crew); const outfit = RD && RD.OUTFITS.includes(crew.outfit) ? crew.outfit : 'none', T = DR.TONES[tone % DR.TONES.length]; let man = null;
-  if (crew.who === 'duck') man = DR.seatDuck(tpl, spec, outfit);
-  else { const H = crew.who === 'hippie' && await hippie(); man = H ? (DR.seatHippie || DR.seatMan)(H, tpl, spec, T, tone) : DR.seatMan(await DR.loadDriver(), tpl, spec, T); }
-  model.drive(man); model.sticker(crew.stick ? DR.sticker(renderer, outfit, env) : null); model.wrap(await wrap(crew.deco === 'mix' ? deal([{ cls: spec.cls }], seedOf(spec.name))[0] : crew.deco || 'none', model.skin, crew.no, crew.paint || crew.color));
+export async function board(model, tpl, spec, crew, tone, renderer, env, ok = () => true) {
+  await crewReady(crew); const outfit = RD && RD.OUTFITS.includes(crew.outfit) ? crew.outfit : 'none', T = DR.TONES[tone % DR.TONES.length], worn = (model.worn ||= {});
+  const H = crew.who === 'hippie' && await hippie(), D = crew.who !== 'duck' && await DR.loadDriver(), film = await wrap(crew.deco === 'mix' ? deal([{ cls: spec.cls }], seedOf(spec.name))[0] : crew.deco || 'none', model.skin, crew.no, crew.paint || crew.color);
+  if (!ok()) return; const who = crew.who + (crew.who === 'duck' ? outfit : '') + tone, stick = crew.stick ? outfit : null;
+  if (worn.who !== who) { model.drive(crew.who === 'duck' ? DR.seatDuck(tpl, spec, outfit) : H ? (DR.seatHippie || DR.seatMan)(H, tpl, spec, T, tone) : DR.seatMan(D, tpl, spec, T)); worn.who = who; }
+  if (worn.stick !== stick) { model.sticker(stick ? DR.sticker(renderer, outfit, env) : null); worn.stick = stick; }
+  model.wrap(film);
 }
