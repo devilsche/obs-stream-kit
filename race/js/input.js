@@ -36,7 +36,7 @@ export function createInput({ driving, armed = () => false, action }) {
       const tr = (n) => clamp((g.buttons[n].value - 0.05) / 0.9, 0, 1); t = Math.max(t, tr(7)); b = Math.max(b, tr(6)); if (a || t || b) used = true; if (g.buttons[0].pressed || (g.buttons[5].pressed && !armed())) h = 1;
     }
     const to = (k, v, up, dn) => { soft[k] += clamp(v - soft[k], -dn * dt, up * dt); return soft[k]; };
-    c.input.throttle = to('t', t, 7, 12); c.input.brake = to('b', b, 7, 14); c.input.steer = clamp(ease(wheel, s, an ? 38 : 12.5, dt), -1, 1); c.input.hand = h; c.input.horn = beep > 0; c.input.fire = armed() && (keys.has('fire') || !!g?.buttons[4]?.pressed);
+    c.input.throttle = to('t', t, 7, 12); c.input.brake = to('b', b, 7, 14); c.input.steer = clamp(ease(wheel, s, an ? 38 : 12.5, dt), -1, 1); c.input.hand = h; c.input.fast = false; c.input.horn = beep > 0; c.input.fire = armed() && (keys.has('fire') || !!g?.buttons[4]?.pressed);
   }
   // Knöpfe während der Fahrt (auch für Zuschauer)
   function buttons() { const g = pad(); edges(g); if (!g) { if (used) { used = false; action('pause'); } return; } if (hit[3]) action('view'); if (hit[1]) action('reset'); if (hit[4]) action('item'); if (hit[5]) action('second'); if (hit[9]) action('pause'); }   // Gamepad abgezogen oder leer: anhalten

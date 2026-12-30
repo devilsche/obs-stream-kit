@@ -56,7 +56,7 @@ async function show() {
   try { [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); } catch (e) { console.warn('Modell fehlt:', o.id, e.message); if (n === shows && state === 'menu') { menu.ready(); say('That vehicle could not be loaded.'); } return; }
   if (state !== 'menu' || n !== shows) return; if (cleanSay) say('Ready'); const same = stage && stage.tpl === tpl;
   if (same) stage.setColor(o.color); else { unstage(); stageCar = W.add(spec, tpl, { i: 4, q: 0.5 }); stage = make(tpl, menu.choice().color, spec); stage.spec = spec; stage.v = {}; world.scene.add(stage.root); GA.trim([o.id], 3); }
-  if (spec.cls === GA.ARMED) race.showroom({ model: stage, dims: stageCar.dims }, menu.options().nice);
+  race.showroom({ model: stage, dims: stageCar.dims }, menu.options().nice, spec.cls === GA.ARMED);
   const s = stage; await GA.board(s, tpl, spec, o, 0, R, world.scene.environment, () => s === stage && n === shows);
 }
 function unstage() { if (stage) stage.free(); if (stageCar) stageCar.remove(); stage = stageCar = null; }

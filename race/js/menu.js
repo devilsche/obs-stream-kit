@@ -15,6 +15,7 @@ export function createMenu(on) { const { track } = on;
     const list = Object.keys(GA.CLASSES).filter((c) => GA.cars(c).length); const free = list.filter((c) => fits(track, c)); if (!locked && !free.includes(cls)) cls = free[0] || list[0];
     $('classes').replaceChildren(...list.map((c) => { const n = GA.cars(c).length, i = el('input', { type: 'radio', name: 'cls', value: 'cls-' + c, checked: c === cls, disabled: locked ? c !== locked : !fits(track, c) }); i.onchange = () => setClass(c); return el('label', {}, i, el('b', { text: GA.CLASSES[c] }), el('span', { text: locked || fits(track, c) ? (n === 1 ? '1 vehicle' : n + ' vehicles') : 'Not on this track' })); }));
   }
+  const nice = () => (locked ? armed : $('mode').value === 'nice');   // Waffen an? Im Raum entscheidet der Host
   function setClass(c, want) {
     if (!(c in GA.CLASSES) || !GA.cars(c).length || (locked ? c !== locked : !fits(track, c))) return; cls = c; store.set('cls', c); const l = GA.cars(c).filter((k) => !may || may.includes(k)); if (!l.length) l.push(...GA.cars(c)); const old = want || store.get('car.' + c, l[0]); id = l.includes(old) ? old : l[0];
     for (const i of form.querySelectorAll('[name=car]')) { const no = !!may && SPECS[i.value].cls === c && !may.includes(i.value), t = i.parentElement.querySelector('.need'); i.disabled = no; if (no && !t) i.parentElement.append(el('span', { class: 'need', text: 'Not yours yet, see Garage in the lobby' })); else if (!no && t) t.remove(); }
@@ -52,7 +53,7 @@ export function createMenu(on) { const { track } = on;
   /* ---------- Optionen ---------- */
   for (const [k, d] of [['mode', 'race'], ['opp', '3'], ['laps', '3'], ['level', '0.6'], ['hurt', '1'], ['vol', '60'], ['blur', still ? '0' : '60'], ['names', '1'], ['storm', '1'], ['war', '1'], ['zone', '1']]) { const e = $(k); e.value = P.get(k) ?? store.get(k, d); if (e.value === '') e.value = d; e.addEventListener('change', () => store.set(k, e.value)); }
   // Die bewaffnete Klasse merkt sich ihre eigene Wahl und beginnt mit Waffen; in einem Raum entscheidet der Host (lock)
-  const modes = { [GA.ARMED]: P.get('mode') === 'race' ? 'race' : store.get('mode.nice', 'nice'), other: $('mode').value }, kind = () => (cls === GA.ARMED ? cls : 'other'), modeNote = () => { const m = $('mode'); m.value = modes[kind()]; $('modeNote').hidden = m.value !== 'nice'; }; modeNote(); $('mode').addEventListener('change', () => { modes[kind()] = $('mode').value; store.set('mode', modes.other); store.set('mode.nice', modes[GA.ARMED]); modeNote(); if (cls === GA.ARMED) on.show(); });
+  const modes = { [GA.ARMED]: P.get('mode') === 'race' ? 'race' : store.get('mode.nice', 'nice'), other: $('mode').value }, kind = () => (cls === GA.ARMED ? cls : 'other'), modeNote = () => { const m = $('mode'); m.value = modes[kind()]; $('modeNote').hidden = m.value !== 'nice'; }; modeNote(); $('mode').addEventListener('change', () => { modes[kind()] = $('mode').value; store.set('mode', modes.other); store.set('mode.nice', modes[GA.ARMED]); modeNote(); on.show(); });
   $('gfx').addEventListener('change', () => { store.set('gfx', $('gfx').value); location.reload(); }); $('vol').addEventListener('input', () => on.volume($('vol').value / 100)); $('blur').addEventListener('input', () => on.blur($('blur').value / 60));
   const dialog = (d, b) => { for (const x of document.querySelectorAll(b)) x.addEventListener('click', () => $(d).showModal()); }; dialog('settings', '.bSettings'); dialog('controls', '.bControls'); for (const b of document.querySelectorAll('.shut')) b.addEventListener('click', () => b.closest('dialog').close());
   form.addEventListener('submit', (e) => { e.preventDefault(); on.start(); });
@@ -74,8 +75,8 @@ export function createMenu(on) { const { track } = on;
   return {
     ready() { list(); classes(); setClass(cls); }, choice, setClass, results, pause: openPause, closePause() { act = () => {}; if (pause.open) pause.close(); act = null; },
     // l = Autos, die man in diesem Raum fahren darf (null = alle), arms = fahren dort Waffen mit?
-    lock(c, l = null, arms = true) { const old = armed; armed = !!arms; if (c && old !== armed && locked === c) on.show(); const was = String(may); locked = c && c in GA.CLASSES ? c : null; may = locked ? l : null; classes(); if ((locked && cls !== locked) || String(may) !== was) setClass(locked || cls); },
-    options: () => ({ opp: +$('opp').value, laps: +$('laps').value, level: +$('level').value, damage: +$('hurt').value, nice: locked ? armed : $('mode').value === 'nice' }),
+    lock(c, l = null, arms = true) { const old = nice(); armed = !!arms; const was = String(may); locked = c && c in GA.CLASSES ? c : null; may = locked ? l : null; classes(); if ((locked && cls !== locked) || String(may) !== was) setClass(locked || cls); else if (old !== nice()) on.show(); },
+    options: () => ({ opp: +$('opp').value, laps: +$('laps').value, level: +$('level').value, damage: +$('hurt').value, nice: nice() }),
     open() { form.hidden = false; $('results').hidden = true; }, close() { form.hidden = true; $('results').hidden = true; }, busy(t) { $('go').disabled = !!t; $('go').textContent = t || 'Start race'; }
   };
 }

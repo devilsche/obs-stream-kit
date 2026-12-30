@@ -548,7 +548,7 @@ export const SPECS = {
     cls: 'nice', name: 'Chevrolet Bel Air', year: 1957, engine: 'v8m', drive: 'Rear-wheel drive', power: 420, mass: 1650,
     torque: 640, rpm: [750, 6000], curve: [[0, 0.72], [0.3, 0.94], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.29,
     gears: [2.52, 1.88, 1.46, 1.0], final: 3.4, shift: 0.22, up: 5750, down: 3400, split: [0, 1], lsd: 1.4,
-    grip: 1.13, stab: 0.75, hood: [1.5, 0.6], man: [0.19, -0.08, 0.98], eye: [0.393, 1.2, -0.24], com: 0.43, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12000, 6800], brake: 2450, bias: 0.6,
+    grip: 1.13, stab: 0.75, hood: [1.5, 0.6], man: [0.03, 0.065, 0.98], eye: [0.393, 1.2, -0.24], com: 0.43, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12000, 6800], brake: 2450, bias: 0.6,
     drag: 0.53, aero: 0.25, travel: [0.05, 0.16], colors: ['#128a8e', '#101114', '#b01218', '#e2a40e', '#4b2a86', '#e8dfc8']
   },
   hotrod: { // Umbau: V8 mit 5,7 l und Kompressor, rund 370 PS, Rohrrahmen, Scheibenbremsen, breite Walzen hinten, Rammbügel und Waffenhalter neben dem Motor; die Serie von 1934 hatte 85 PS
@@ -576,14 +576,14 @@ export const SPECS = {
     cls: 'nice', name: 'Chevrolet Impala SS 409', year: 1964, engine: 'v8m', drive: 'Rear-wheel drive', power: 425, mass: 1720,
     torque: 660, rpm: [750, 6000], curve: [[0, 0.72], [0.3, 0.94], [0.56, 1], [0.82, 0.9], [1, 0.72]], inertia: 0.3,
     gears: [2.54, 1.89, 1.51, 1.0], final: 3.36, shift: 0.22, up: 5750, down: 3400, split: [0, 1], lsd: 1.4,
-    grip: 1.13, stab: 0.75, hood: [1.6, 0.6], man: [0.17, -0.11, 1], eye: [0.41, 1.07, -0.17], com: 0.42, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12000, 6800], brake: 2550, bias: 0.6,
+    grip: 1.13, stab: 0.75, hood: [1.6, 0.6], man: [-0.01, 0, 0.95], eye: [0.41, 1.07, -0.17], com: 0.42, front: 0.55, spring: [1.7, 1.8], damp: 0.58, roll: [12000, 6800], brake: 2550, bias: 0.6,
     drag: 0.51, aero: 0.25, travel: [0.05, 0.16], colors: ['#1c2f8f', '#0f1013', '#a80f16', '#d8641a', '#d9d3c0', '#2f6b4a']
   },
   eldorado: { // Umbau: 390er mit drei Doppelvergasern, gemessen rund 430 PS, Scheibenbremsen, breite Hinterreifen, Rammpflug und Waffenhalter; der schwerste und weichste der Klasse
     cls: 'nice', name: 'Cadillac Eldorado Biarritz', year: 1959, engine: 'v8m', drive: 'Rear-wheel drive', power: 445, mass: 1850,
     torque: 710, rpm: [700, 5800], curve: [[0, 0.76], [0.3, 0.96], [0.54, 1], [0.8, 0.9], [1, 0.72]], inertia: 0.32,
     gears: [2.54, 1.89, 1.51, 1.0], final: 3.3, shift: 0.24, up: 5550, down: 3200, split: [0, 1], lsd: 1.4,
-    grip: 1.14, stab: 0.75, hood: [1.7, 0.6], man: [0.19, -0.06, 0.98], eye: [0.4, 1.12, -0.2], com: 0.42, front: 0.54, spring: [1.65, 1.75], damp: 0.58, roll: [12500, 7000], brake: 2750, bias: 0.6,
+    grip: 1.14, stab: 0.75, hood: [1.7, 0.6], man: [0.03, 0.04, 0.98], eye: [0.4, 1.2, -0.2], com: 0.42, front: 0.54, spring: [1.65, 1.75], damp: 0.58, roll: [12500, 7000], brake: 2750, bias: 0.6,
     drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#e58fa6', '#0f1013', '#a5101a', '#7fc4bd', '#efe9d8', '#3b4f8c']
   }
 };

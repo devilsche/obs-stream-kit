@@ -24,9 +24,9 @@ function triangles(model) {
   const walk = (o) => { if (wheels.has(o)) return; if (o.isMesh && o.geometry.attributes.position && !o.isSkinnedMesh) { const p = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : p.count; const to = o.userData.role === 'glass' ? glass : null; M.multiplyMatrices(inv, o.matrixWorld); for (let i = 0; i < n; i++) { P.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(M); out.push(P.x, P.y, P.z); to?.push(P.x, P.y, P.z); } } o.children.forEach(walk); }; walk(g); return [out, glass];
 }
 
-/* Platz für eine Waffe: H = Blech, W = Scheiben, set = Teile mit gleichem Abstand zur Mitte. on = Haube, Dach oder Heck (tail, nur Raketen auf offenen Autos), taken = belegte Kästen anderer Waffen */
-function seat(H, W, F, b, t, k, set, X, on, taken, long) {
-  const tall = b.y1 - b.y0, nose = F, reach = max(0.2, ...t.tips.map((p) => p[2])) * k, want = on === 'hood' ? nose - max(0.55, reach + 0.12) : null, legs = t.legs || [], foot = t.foot, free = foot ? [...t.free, [...foot, 0]] : t.free; let best = null;
+/* Platz für eine Waffe: H = Blech, W = Scheiben, axle = Vorderachse: Motoraufbauten (sink) gehören über den Motor, also knapp dahinter; set = Teile mit gleichem Abstand zur Mitte. on = Haube, Dach oder Heck (tail, nur Raketen auf offenen Autos), taken = belegte Kästen anderer Waffen */
+function seat(H, W, F, b, t, k, set, X, on, taken, long, axle) {
+  const tall = b.y1 - b.y0, nose = F, reach = max(0.2, ...t.tips.map((p) => p[2])) * k, block = t.sink && on !== 'roof', want = block ? axle - 0.25 - (t.foot[2] + t.foot[3]) / 2 * k : on === 'hood' ? nose - max(0.55, reach + 0.12) : null, legs = t.legs || [], foot = t.foot, free = foot ? [...t.free, [...foot, 0]] : t.free; let best = null;
   const xs = X ? [0, -0.05, 0.05, -0.1, 0.1, -0.16, -0.22, -0.28].map((d) => X + d).filter((x) => x > 0.05) : set.length > 1 ? [X] : [0]; if (X && set.length === 1) xs.push(0);
   for (const x of xs) for (let z = b.z1 - 0.2; z > b.z0 + 0.25; z -= 0.04) {
     let y = NONE, lo = 9, ok = true; const spots = [];
@@ -39,7 +39,7 @@ function seat(H, W, F, b, t, k, set, X, on, taken, long) {
     }
     if (!ok) continue; const leg = y - lo; if (foot ? leg > t.sink * k - 0.03 : leg > long) continue; const rel = (y - b.y0) / tall; if (on === 'hood' ? rel > 0.8 || z < b.z1 - 2.4 : on === 'roof' ? rel < 0.82 || z < b.z0 + (b.z1 - b.z0) * 0.26 : on === 'tail' ? rel < 0.5 || z > b.z0 + (b.z1 - b.z0) * 0.3 : false) continue;
     if (spots.some((a) => taken.some((c) => a[0] < c[1] && a[1] > c[0] && a[2] < c[3] && a[3] > c[2]))) continue;
-    const cost = leg * 3 + max(0, z + reach - nose) * 2 + abs(x - (X || 0)) * 0.7 + (want !== null ? abs(z - want) * 0.25 : on === 'roof' ? abs(z + reach * 0.4 - (b.z0 + b.z1) / 2) * 0.25 : 0); if (!best || cost < best.cost) best = { cost, x, y, z, k, spots };
+    const cost = leg * 3 + max(0, z + reach - nose) * 2 + abs(x - (X || 0)) * 0.7 + (want !== null ? abs(z - want) * (block ? 1.5 : 0.25) : on === 'roof' ? abs(z + reach * 0.4 - (b.z0 + b.z1) / 2) * 0.25 : 0); if (!best || cost < best.cost) best = { cost, x, y, z, k, spots };
   }
   return best;
 }
@@ -63,8 +63,8 @@ function bar(K, H, N, b, units, crates) {
 
 const plans = new Map();
 export function plan(id, model, box, side, bare = false) {   // bare = ohne Waffen, nur der Motoraufbau
-  const key = id + (bare ? ' bare' : ''); if (plans.has(key)) return plans.get(key); const [name, o] = GUNS[id] || ['gatling', {}], b = { x0: -box.x, x1: box.x, ...box }, [tri, pane] = triangles(model), H = relief(tri, [0, 2, 1], -box.x - 0.3, box.x + 0.3, b.z0 - 0.1, b.z1 + 0.1), W = relief(pane, [0, 2, 1], -box.x - 0.3, box.x + 0.3, b.z0 - 0.1, b.z1 + 0.1), nose = b.z1, taken = [], units = [], paint = o.paint || 'olive', K = kit(paint), Q = kit(paint);
-  const place = (n, set, X, k, want, out, need) => { const t = TYPES[n]; let s = null; for (const [on, long] of [[want, 0.2], [want, 0.32], ...(n === 'rockets' ? [['tail', 0.2]] : []), [want === 'hood' ? 'roof' : 'hood', 0.3], ['any', 0.3], ['any', 0.6]]) { s = seat(H, W, nose, b, t, k, set, X, on, taken, long); if (s || need) break; } if (!s) return null; taken.push(...s.spots); for (const m of set) { const u = { name: n, x: s.x * m.d, y: s.y, z: s.z, k, flip: m.f }; out.push(u); legs(out === units ? K : Q, H, t, u); } return s; };
+  const key = id + (bare ? ' bare' : ''); if (plans.has(key)) return plans.get(key); const [name, o] = GUNS[id] || ['gatling', {}], b = { x0: -box.x, x1: box.x, ...box }, [tri, pane] = triangles(model), H = relief(tri, [0, 2, 1], -box.x - 0.3, box.x + 0.3, b.z0 - 0.1, b.z1 + 0.1), W = relief(pane, [0, 2, 1], -box.x - 0.3, box.x + 0.3, b.z0 - 0.1, b.z1 + 0.1), nose = b.z1, axle = model.tpl.wheels.FL.z, taken = [], units = [], paint = o.paint || 'olive', K = kit(paint), Q = kit(paint);
+  const place = (n, set, X, k, want, out, need) => { const t = TYPES[n]; let s = null; for (const [on, long] of [[want, 0.2], [want, 0.32], ...(n === 'rockets' ? [['tail', 0.2]] : []), [want === 'hood' ? 'roof' : 'hood', 0.3], ['any', 0.3], ['any', 0.6]]) { s = seat(H, W, nose, b, t, k, set, X, on, taken, long, axle); if (s || need) break; } if (!s) return null; taken.push(...s.spots); for (const m of set) { const u = { name: n, x: s.x * m.d, y: s.y, z: s.z, k, flip: m.f }; out.push(u); legs(out === units ? K : Q, H, t, u); } return s; };
   const one = [{ d: side, f: side }], k = o.k || 1; const top = o.plus || (bare && o.bare); if (top) place(top, one, 0, 1, 'hood', units, false); let main = null;
   if (bare) main = null;
   else if (name === 'bar') { const c = []; const s = place('crates', one, 0, 0.95, 'hood', c, true); if (s) { units.push(...c); legs(K, H, TYPES.crates, c[0]); } bar(K, H, relief(tri, [0, 1, 2], -box.x - 0.1, box.x + 0.1, b.y0 - 0.1, b.y1 + 0.1), b, units, c[0]); main = s; }

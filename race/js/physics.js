@@ -24,6 +24,7 @@ export const DT = 1 / 120;
 // Windschatten: Reichweite hinter dem Vordermann (m, Stoßstange zu Stoßstange), halbe Breite und größter Anteil, um den der Luftwiderstand sinkt.
 // 0.42 bringt höchstens 20 % mehr Endtempo; der Raumserver muss das zulassen (SPEED_MARGIN in race_srv/room.py)
 const TOW = { far: 45, wide: 2.2, drag: 0.42 };
+const DRIFT = 0.35;   // Restdämpfung des Gierens im Drift
 const OIL = { hold: 1.8, loss: [0.5, 0.7], swing: 0.6, angle: 0.3 };   // Ölfilm am Reifen: Dauer (s), Gripverlust vorn/hinten; so lange (s) und so weit (rad) bricht das Heck aus
 const IDS = ['FL', 'FR', 'RL', 'RR'], clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const RPS = 2 * Math.PI / 60;
@@ -297,10 +298,11 @@ export function createWorld(J, T) {
     }
     c.air = !touch; if (c.oily > 0) c.oily = Math.max(0, c.oily - DT); if (c.swing > 0) swing(c);
 
-    // Lenkung: voller Ausschlag = Reifen knapp über dem Höchstgrip, dazu Gegenlenken, wenn das Heck kommt
+    // Lenkung: voller Ausschlag = Reifen knapp über dem Höchstgrip. Gegenlenken macht der Mensch selbst: gegen den Drift gibt es mehr Einschlag, sonst reichte er bei Tempo nicht.
+    // Von allein lenkt nur die KI gegen
     // (erst ab knapp 6° Schwimmwinkel: weniger gehört zu jeder schnellen Kurve und darf nicht gegen den Fahrer arbeiten)
     const aLat = sp.grip * (1 - (1 - (sp.loose || LOOSE)) * T.loose(c.loc.i)) * (9.81 + sp.aero * v * v / sp.mass), want = v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1;
-    const lim = Math.min(0.6, want), slip0 = Math.sign(c.beta) * Math.max(0, Math.abs(c.beta) - 0.1), assist = v > 8 ? clamp(slip0 * 1.1, -0.42, 0.42) : 0, target = clamp(I.steer * lim + (I.pure ? 0 : assist) + dm.pull * Math.min(1, v / 8), -0.6, 0.6);
+    const lim = Math.min(0.6, want), slip0 = Math.sign(c.beta) * Math.max(0, Math.abs(c.beta) - 0.1), assist = v > 8 ? clamp(slip0 * 1.1, -0.42, 0.42) : 0, room = !I.fast && I.steer * slip0 > 0 ? Math.min(0.42, Math.abs(slip0) * 1.5) : 0, target = clamp(I.steer * (lim + room) + (I.fast ? assist : 0) + dm.pull * Math.min(1, v / 8), -0.6, 0.6);
     // im Schritttempo ist der Einschlag groß, deshalb drehen die Räder dort langsamer ein
     const rate = (Math.abs(target) < Math.abs(c.steer) || target * c.steer < 0 ? 5.5 : 3.4) * (I.fast ? 2.5 : 1) * (0.42 + 0.58 * clamp((v - 4) / 14, 0, 1)); c.steer += clamp(target - c.steer, -rate * DT, rate * DT);
 
@@ -310,9 +312,9 @@ export function createWorld(J, T) {
     if (dm.wreck) { fwd = 0; br = 0.35; } fwd *= dm.power; for (let n = 0; n < 4; n++) if (dm.lost[n]) off += 1.4;
     const vm = sp.vmax && sp.vmax * (1 + (c.fleet || 0)); if (vm && c.fwd > vm - 1) fwd = fwd > 0 ? fwd * clamp(vm - c.fwd, 0, 1) : fwd;   // Begrenzer (Lastwagen: 160 km/h)
     if (c.held) { fwd = 0; br = 1; }
-    // Schlupfregelung an den angetriebenen Rädern, ABS an allen
+    // Schlupfregelung an den angetriebenen Rädern (im Drift fast offen, sonst hält ihn das Gas nicht), ABS an allen
     const dr = sp.split[0] ? Math.max(c.lon[0], c.lon[1], c.lon[2], c.lon[3]) : Math.max(c.lon[2], c.lon[3]);
-    const tc = I.tc === false ? 1 : clamp(1 - (dr - 0.2) * 5, 0.15, 1); c.tc = (c.tc || 1) + (tc - (c.tc || 1)) * (tc < (c.tc || 1) ? 0.6 : 0.12);
+    const tc = I.tc === false ? 1 : clamp(1 - (dr - 0.2) * 5, Math.max(0.15, 0.85 * (c.loose || 0)), 1); c.tc = (c.tc || 1) + (tc - (c.tc || 1)) * (tc < (c.tc || 1) ? 0.6 : 0.12);
     // Je Rad: hebt die verwundene Fahrbahn eines an, blockiert nur dieses. Achsweise geregelt ließ die ganze Bremse los und der Bremsweg wurde doppelt so lang.
     let low = 1; for (let n = 0; n < 4; n++) { const b = c.disc[n], ab = v > 4 ? clamp(1 + (c.lon[n] + 0.13 + 4.2 / Math.max(9, v)) * 7, 0.3, 1) : 1; b.k += (ab - b.k) * (ab < b.k ? 0.7 : 0.2); b.w.mMaxBrakeTorque = b.m * b.k; low = Math.min(low, b.k); } c.abs = low;
     c.gas = fwd > 0 ? fwd : 0; c.brake = br;
@@ -326,7 +328,8 @@ export function createWorld(J, T) {
     if ((c.boost || c.fleet) && touch > 2 && c.gas > 0 && c.fwd > -1) { const P = sp.power * 735.5, top = (sp.vmax || Math.cbrt(P * 0.93 / sp.drag)) * (1 + (c.fleet || 0)), k = sp.mass * (c.boost || 0.2) * Math.min(P / (sp.mass * Math.max(8, v)), 6) * c.gas * clamp((top - v) / 6, 0, 1); F.Set(c.fx * k, c.fy * k, c.fz * k); c.body.AddForce(F); }
     // Drehdämpfung: hält das Auto beim Rutschen fangbar, ohne es festzunageln; in der Luft ausgerichtet bleiben
     const yaw = s.wy, calm = I.hand > 0.5 ? 1 : 1 - clamp((Math.abs(c.beta) - 0.12) * 3, 0, 0.8) * sp.stab, ref = touch ? -calm * clamp(c.fwd * Math.tan(c.steer) / c.wb, -aLat / Math.max(6, v), aLat / Math.max(6, v)) : 0, I0 = sp.mass * (sp.yaw || 1.6);
-    const k = touch ? (I.hand > 0.5 ? 0.3 : 1.7 + clamp((Math.abs(c.beta) - 0.09) * 16, 0, 3.4) * sp.stab) + (I.hand < 0.5 && yaw * ref >= 0 && Math.abs(yaw) > Math.abs(ref) ? 26 * sp.stab * clamp((Math.abs(yaw) - Math.abs(ref)) * 12, 0, 1) + 6 : 0) : 0.6; let M = clamp((ref - yaw) * k * I0, -I0 * 5, I0 * 5);
+    // Drift: ab knapp 5° Schwimmwinkel zieht beim Menschen nichts mehr das Heck gerade, fangen muss er es selbst
+    const loose = c.loose = I.fast || v < 5 ? 0 : clamp((Math.abs(c.beta) - 0.08) * 9, 0, 1), k = touch ? (1 - loose) * ((I.hand > 0.5 ? 0.3 : 1.7 + clamp((Math.abs(c.beta) - 0.09) * 16, 0, 3.4) * sp.stab) + (I.hand < 0.5 && yaw * ref >= 0 && Math.abs(yaw) > Math.abs(ref) ? 26 * sp.stab * clamp((Math.abs(yaw) - Math.abs(ref)) * 12, 0, 1) + 6 : 0)) + loose * DRIFT : 0.6; let M = clamp((ref - yaw) * k * I0, -I0 * 5, I0 * 5);
     // Was am Drehen fehlt, zieht die Vorderachse herein; was zu viel ist, hält die Hinterachse. So schwenkt die Nase um das
     // Heck statt des ganzen Autos um seine Mitte. Nur der Rest, den eine Achse nicht aufbringen könnte, bleibt Drehmoment.
     if (touch > 2 && v > 4) {
