@@ -377,7 +377,7 @@ class RaceServer:
             ok, msg = self._start(r, m.get("force") is True, now)
             if not ok:
                 self._send([cl], dumps({"t": "denied", "msg": msg}))
-        elif t == "lobby" and r.is_host(uid) and r.phase != "lobby":
+        elif t == "lobby" and r.is_host(uid) and r.phase not in ("lobby", "done"):
             r.back_to_lobby(now)
             self.dirty.add(r.code)
         elif t == "loaded":
@@ -403,6 +403,10 @@ class RaceServer:
                 self.all(r.code, ev)
                 if ev["t"] == "results" and self.record:
                     asyncio.get_running_loop().create_task(self._record(r.tenant, dict(ev)))
+            if r.spent(now):
+                self.hub.close(r.tenant)
+                self._shut(r, "the race is over and the room is closed. A new race needs a new room")
+                continue
             if now - self.ping_at.get(r.code, 0) >= PING_EVERY:
                 self.ping_at[r.code] = now
                 self.all(r.code, {"t": "pings", "list": {m.id: m.ping for m in r.members.values() if m.online and m.ping is not None}})

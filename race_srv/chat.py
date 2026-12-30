@@ -96,6 +96,8 @@ def seat(cmd, tenant, url_of, who, garage=None, host=False, q=None, data=None, s
     r = auth.call(cmd, **p)
     if r.get("error"):
         return no_room(mod if cmd == "join" else None) if r["error"] == "no room open" else {"ok": False, "offline": True, "say": "The race server is offline."}
+    if r.get("what") == "over":          # Rennen vorbei, der Raum schließt gerade
+        return no_room(mod)
     url, what, n = url_of(r["room"]["code"]), r.get("what"), who["name"]
     want = p.get("car")
     if want and what in ("joined", "changed", "already") and r.get("id") != want and not r.get("online"):      # Platz ja, Wunschauto nein: sagen, warum
@@ -190,6 +192,8 @@ def run(cmd, tenant, url_of, host=None, **o):
     room = now.get("room") if now.get("ok") else None
     if not room and now.get("error") != "no room open":
         return {"ok": False, "offline": True, "say": "The race server is offline."}
+    if room and room["phase"] == "done" and cmd != "close":      # gefahren: der Raum schließt gleich, open macht einen neuen auf
+        room = None
 
     def out(ok, say, r):
         return {"ok": ok, "say": say, "code": r["code"], "url": url_of(r["code"]), "room": r}

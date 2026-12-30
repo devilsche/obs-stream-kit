@@ -133,9 +133,26 @@ def test_chat_seats_end_with_the_race_but_survive_the_lobby():
         c.finish = 100.0
     r.tick(r.start_at + 1)
     assert r.phase == "done" and "77" not in r.members
-    seat(r, "77")
+
+
+def test_a_finished_race_takes_nobody_and_closes_the_room():
+    r = make(2)
+    r.start(T0, True)
+    for u in ("u0", "u1"):
+        r.loaded(u, r.race_id)
+    r.tick(T0 + 1)
+    r.tick(r.start_at)
+    for c in r.cars.values():
+        c.finish = 100.0
+    end = r.start_at + 1
+    r.tick(end)
+    assert r.phase == "done" and not r.spent(end + rm.CLOSE_AFTER - 1) and r.spent(end + rm.CLOSE_AFTER)
+    assert seat(r, "77", end + 1) == ("over", None) and r.join("u1", {}, end + 1) == (False, rm.OVER)
+    assert r.start(end + 1, True) == (False, rm.OVER) and not r.configure({"laps": 9}, end + 1) and r.auto_at() is None
+    r = make(1)                                 # abgebrochen: der Raum bleibt offen
+    r.start(T0)
     r.back_to_lobby(T0)
-    assert r.members["77"].playing
+    assert not r.spent(T0 + 9999)
 
 
 # ---- Rolle „view“ ----

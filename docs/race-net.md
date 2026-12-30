@@ -64,6 +64,10 @@ Fehlen sie, antwortet der Server, dass es hier nicht eingerichtet ist. Freiwilli
 gilt für Plätze per Chat) und `&target=%targetUserId%&targetName=%targetUser%` (`give` an jemanden, der hier noch nie gefahren ist). Öffnet jemand später den Link und meldet sich an, übernimmt er denselben Platz: vor dem Start zählt
 das Rennen voll, danach gilt es als „mit KI-Hilfe“. Chat-Plätze enden mit einem gefahrenen Rennen, ein Abbruch lässt sie stehen.
 
+**Ein Raum, ein Rennen.** Nach dem Ziel (`done`) nimmt der Raum niemanden mehr an und schließt nach 35 s (`CLOSE_AFTER` in `race_srv/room.py`; nicht kürzer als
+Siegerehrung und Ergebnis der Übertragung). `!gp open` öffnet auch in dieser Zeit schon einen neuen Raum mit neuem Link. Bricht der Host ab, bleibt der Raum offen.
+Strecke, Klasse und Runden ändert vor dem Start nur, wer den Raum leitet: der Streamer in der Lobby, Mods und Streamer mit einem weiteren `!gp open …`.
+
 **Wer rechnet die KI-Autos?** Der Dienst hat keine Physik. Der Reihe nach: ein Fahrer mit offenem Spiel, der Streamer als Zuschauer im Raum, als
 letzte Reserve die OBS-Quelle „Race live“ (beide `mode`). Mit laufender Quelle reichen also `!gp open`, `!gp join` und `!gp start`, ohne dass jemand
 das Spiel öffnet. Kommt oder geht ein Browser mitten im Rennen, wechselt die Zuständigkeit nach höchstens 3 s ohne Meldung. Ist weder ein Spiel noch

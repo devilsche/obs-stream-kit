@@ -232,3 +232,20 @@ def test_too_slow_client_is_closed_once():
         await asyncio.sleep(0.05)
         assert closed == [(4410, "too slow")]
     asyncio.run(go())
+
+
+def test_room_closes_by_itself_after_the_race(monkeypatch):
+    monkeypatch.setattr(rm, "CLOSE_AFTER", 0.4)
+
+    async def body(srv, room, port):
+        a = await enter(port, room, "a", role="host")
+        room.phase, room.phase_at = "done", srv.clock()
+        await a.tell(t="lobby")                             # auch der Host holt den Raum nicht zurück
+        m = await a.want("closed")
+        assert "new room" in m["msg"] and room.phase == "done"
+        with pytest.raises(ConnectionClosed):
+            await a.want("never")
+        assert srv.hub.of_tenant(7) is None and srv.internal("status", {"tenant": "7"})["error"] == "no room open"
+        new = srv.internal("open", {"tenant": "7", "cls": "bus"})["room"]
+        assert new["code"] != room.code and new["phase"] == "lobby"
+    serve_test(body)

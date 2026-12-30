@@ -16,7 +16,7 @@ import { card, winners, LENGTH } from './podium.js';
 const FULL = P.get('mode') !== 'panel', POLL = 4000, RESULTS = 14000, LAST = 3500, FRESH = 5, CLASS = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG', nice: 'Armed cruisers' }, STATUS = { dnf: 'Did not finish', invalid: 'Not counted' };
 const PIP = P.get('pip') === '1', API = (window.__SERVE_BASE__ || '/') + 'api/race/live', live = $('live'), later = new Set(); let T = build(), M = createModel(T);
 const after = (ms, f) => { const t = setTimeout(() => { later.delete(t); f(); }, ms); later.add(t); return t; }, quiet = () => { later.forEach(clearTimeout); later.clear(); };
-let net = null, code = '', url = '', room = null, race = null, startAt = null, view = 'off', shown = null, over = '', gone = null, linkAt = 0, dents = [], armLog = [];
+let net = null, code = '', url = '', room = null, race = null, startAt = null, view = 'off', shown = null, over = '', linkAt = 0, dents = [], armLog = [];
 live.dataset.mode = FULL ? 'full' : 'panel'; live.dataset.side = P.get('side') === 'right' ? 'right' : 'left'; live.dataset.pip = PIP ? 'on' : 'off';
 const put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; }, laps = (n) => n + (n === 1 ? ' lap' : ' laps'), carName = (id) => SPECS[id]?.name || id || '';
 const show = (v) => { if (v === view) return; view = v; live.dataset.view = v; }, pic = (on) => { live.dataset.pic = on ? 'on' : 'off'; if (on) live.dataset.load = 'off'; };
@@ -49,22 +49,20 @@ function course(id) { if (!id || id === T.id) return; if (!known(id)) { console.
 
 /* ---------- Ablauf ---------- */
 function off() { live.dataset.load = 'off'; quiet(); C.hide(); show('off'); pic(false); race = null; startAt = null; dents = []; shown = null; $('flash').classList.remove('show'); $('lights').classList.remove('show'); }
-function closeRoom() { off(); helpOff(); room = null; gone = null; over = ''; code = ''; if (net) net.close(); net = null; setTimeout(() => { if (!room) { M.clear(); closeStage(); stage.fails = 0; } }, 1300); }   // erst ausblenden, dann freigeben
-// Was in der Lobby steht: ändert es sich nach einem Rennen, kommt die Tafel wieder
-const sign = (r) => JSON.stringify([r.settings.cls, r.settings.track, r.settings.laps, r.list.filter((m) => m.playing).map((m) => [m.id, m.chat])]);
+function closeRoom() { off(); helpOff(); room = null; over = ''; code = ''; if (net) net.close(); net = null; setTimeout(() => { if (!room) { M.clear(); closeStage(); stage.fails = 0; } }, 1300); }   // erst ausblenden, dann freigeben
 function lobby(m) {
   if (m.phase === 'lobby' || !race) course(m.settings.track);
   if (stage.api && room?.settings.cls !== m.settings.cls) stage.api.warm(m.settings.cls);
-  room = m; if (m.phase === 'lobby') { gone = null; live.dataset.load = 'off'; if (race) { race = null; startAt = null; quiet(); C.hide(); pic(false); setTimeout(() => { if (!race) endStage(); }, 1300); } drawLobby(); show('lobby'); openStage(); }
-  else if (m.phase === 'done' && !race) { if (gone === null) gone = sign(m); if (sign(m) !== gone) { gone = ''; drawLobby(); show('lobby'); openStage(); } } else drawLobby();
+  room = m; if (m.phase === 'lobby') { live.dataset.load = 'off'; if (race) { race = null; startAt = null; quiet(); C.hide(); pic(false); setTimeout(() => { if (!race) endStage(); }, 1300); } drawLobby(); show('lobby'); openStage(); }
+  else if (m.phase !== 'done' || race) drawLobby();
 }
 function started(m) {
   const fresh = !race || race.race_id !== m.race_id; if (m.race_id === over) return; course(m.track); race = m; startAt = m.start_at; M.begin(m); if (!fresh) { m.armLog = armLog; if (m.arms) { const s = { k: 'sync', ...m.arms }; armLog.push(s); if (stage.api) stage.api.arm(s); } if (stage.api) stage.api.own(m.own); board(); return; }
-  quiet(); C.hide(); armLog = []; m.armLog = armLog; dents = []; gone = null; shown = null; $('bdBest').hidden = true; if (PIP) { shrink = performance.now(); live.dataset.load = 'on'; } board(); if (FULL && !stage.api) openStage(); if (stage.api) startStage(); if (!FULL || stage.fails > 2) show('race'); else { drawLobby(); show('lobby'); }
+  quiet(); C.hide(); armLog = []; m.armLog = armLog; dents = []; shown = null; $('bdBest').hidden = true; if (PIP) { shrink = performance.now(); live.dataset.load = 'on'; } board(); if (FULL && !stage.api) openStage(); if (stage.api) startStage(); if (!FULL || stage.fails > 2) show('race'); else { drawLobby(); show('lobby'); }
 }
 function results(m) {
   if (!race || race.race_id !== m.race_id || over === m.race_id) return; over = m.race_id; drawResults(m);
-  const top = winners(m.list), tail = () => { show('results'); after(RESULTS, () => { show('off'); pic(false); race = null; startAt = null; dents = []; gone = room ? sign(room) : null; setTimeout(() => { if (!race) endStage(); }, 1300); }); };
+  const top = winners(m.list), tail = () => { show('results'); after(RESULTS, () => { show('off'); pic(false); race = null; startAt = null; dents = []; setTimeout(() => { if (!race) endStage(); }, 1300); }); };
   after(pic_on() ? LAST : 800, () => { if (!top.length) { tail(); return; } if (pic_on()) try { stage.api.podium(top); } catch (e) { console.error('Siegerehrung:', e); } show('podium'); C.show(top); after(LENGTH * 1000, () => { C.hide(); tail(); }); });
 }
 const C = card(live, carName), pic_on = () => live.dataset.pic === 'on';

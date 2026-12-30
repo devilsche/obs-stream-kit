@@ -3,7 +3,7 @@
 Ein Raum je Tenant (Code aus 6 Zeichen), bis MAX_CARS Autos plus Zuschauer.
 
 Phasen:  lobby → load (alle laden Strecke und Autos) → countdown (gemeinsamer Start zur Server-Zeit start_at)
-         → race → done (Ergebnis) → lobby
+         → race → done (Ergebnis, nimmt niemanden mehr an) → nach CLOSE_AFTER schließt der Dienst den Raum
 
 Jedes Auto hat einen Startplatz (slot) und genau einen Rechner, der es fährt (owner). Menschen fahren ihr eigenes Auto,
 der Träger (carrier: der Host, sonst ein anderer Fahrer) rechnet die KI-Autos und jedes Auto, dessen Fahrer weg ist.
@@ -52,6 +52,7 @@ HELPER_REST = 15.0       # Übertragung, die nichts mehr meldet, wird so lange �
 HOLD, HOLD_START = 45.0, 20.0      # nach einem Streckenwechsel lädt jede Seite neu: so lange bleibt der Platz; so lange lässt sich nicht starten
 EMPTY_END = 20.0         # Rennen ohne einen Fahrer (getrennt oder ausgestiegen) endet nach dieser Zeit
 ROOM_TTL = 1800.0
+CLOSE_AFTER = 35.0       # nach dem Rennen: Siegerehrung und Ergebnis der Übertragung (LAST, LENGTH, RESULTS in race/js/live.js) laufen noch durch
 STAMP_BACK, STAMP_AHEAD = 3.0, 0.15
 SPEED_MARGIN, SPEED_SLACK = 1.2, 6.0      # im Windschatten geht es bis zu 20 % schneller (TOW in race/js/physics.js)
 JUMP_MAX, RESET_MAX, OFF_MAX = 6.0, 40.0, 8.0
@@ -61,6 +62,7 @@ BUMP_SLACK = 5.0
 BUMP_RATE, BUMP_BURST = 12.0, 12.0
 DENTS_KEEP = 10
 DAMAGE = (0.0, 0.45, 1.0)
+OVER = "the race is over, this room is closing"
 LEVELS = (0.2, 0.6, 1.0)
 WHO = ("man", "hippie", "duck")
 def paint_gap(a, b):
@@ -188,7 +190,7 @@ class Room:
 
     def auto_at(self):
         """Zeitpunkt, an dem das Rennen von selbst startet, oder None."""
-        ok = self.phase in ("lobby", "done") and self.last_join is not None and self.viewers() >= max(1, MIN_VIEWERS)
+        ok = self.phase == "lobby" and self.last_join is not None and self.viewers() >= max(1, MIN_VIEWERS)
         return self.last_join + AUTO_START if ok else None
 
     def settings(self):
@@ -285,8 +287,8 @@ class Room:
         m = self.members.get(uid)
         if not m:
             return False, "not in this room"
-        if self.phase not in ("lobby", "done"):
-            return False, "race running, join the next one"
+        if self.phase != "lobby":
+            return False, OVER if self.phase == "done" else "race running, join the next one"
         if not m.playing and sum(x.playing for x in self.members.values()) >= MAX_CARS:
             return False, "grid full"
         cars = self.choices(m)
@@ -327,10 +329,12 @@ class Room:
         return bool(m)
 
     def seat(self, ident, now, car=None, sub=None):
-        """Platz für jemanden, der nur im Chat schreibt. → (Ergebnis joined | changed | already | running | full, Member | None)"""
+        """Platz für jemanden, der nur im Chat schreibt. → (Ergebnis joined | changed | already | running | over | full, Member | None)"""
         m = self.members.get(str(ident["id"]))
         if m and sub is not None:
             m.sub = sub
+        if self.phase == "done":
+            return "over", m
         if self.phase not in ("lobby", "done"):
             return ("already" if str(ident["id"]) in {c.uid for c in self.cars.values()} else "running"), m
         if m and m.playing:
@@ -371,7 +375,7 @@ class Room:
 
     def ready(self, uid, on):
         m = self.members.get(uid)
-        if not m or not m.playing or self.phase not in ("lobby", "done"):
+        if not m or not m.playing or self.phase != "lobby":
             return False
         m.ready = bool(on)
         return True
@@ -382,7 +386,7 @@ class Room:
 
     def configure(self, msg, now):
         """Einstellungen des Hosts; Unbekanntes wird übergangen, ein Klassenwechsel setzt alle Fahrer neu."""
-        if self.phase not in ("lobby", "done"):
+        if self.phase != "lobby":
             return False
         self.active = now
         # Strecke nur für bestimmte Klassen: die gewählte Strecke zieht die Klasse mit, eine andere Klasse führt zurück auf eine offene Strecke
@@ -432,8 +436,8 @@ class Room:
 
     # ---- Ablauf ----
     def start(self, now, force=False):
-        if self.phase not in ("lobby", "done"):
-            return False, "race already running"
+        if self.phase != "lobby":
+            return False, OVER if self.phase == "done" else "race already running"
         ms = sorted((m for m in self.members.values() if m.playing and (m.online or m.chat)), key=lambda m: m.joined)
         # Wer ausdrücklich startet, bekommt sein Rennen, auch allein oder nur mit KI; die Mindestzahl gilt nur für den Start von selbst (auto_at)
         if not any(m.online for m in ms) and not any(m.host and m.online for m in self.members.values()) and not self.helpers:
@@ -443,10 +447,7 @@ class Room:
             return False, "drivers are loading the track"
         if wait and not force:
             return False, "waiting for " + ", ".join(wait)
-        # nach einem Rennen startet der Letzte vorn, sonst gilt die Reihenfolge der Anmeldung; KI füllt hinten auf
-        if self.results:
-            pos = {r["uid"]: k for k, r in enumerate(self.results["list"])}
-            ms.sort(key=lambda m: -pos.get(m.id, -1))
+        # Startplätze in der Reihenfolge der Anmeldung; KI füllt hinten auf
         self.cars = {}
         for m in ms:
             self.cars[len(self.cars)] = Car(len(self.cars), m.id, m, m.car, m.color, m.name, self.level)
@@ -592,6 +593,10 @@ class Room:
             c.helped = c.finish is None or c.helped
             self._owners(now)
         return True
+
+    def spent(self, now):
+        """Rennen gefahren und Ergebnis gezeigt: der Raum kann zu. Für das nächste Rennen wird ein neuer geöffnet."""
+        return self.phase == "done" and now - self.phase_at >= CLOSE_AFTER
 
     def tick(self, now):
         """Phasen und Besitz weiterschieben. → Nachrichten an alle."""

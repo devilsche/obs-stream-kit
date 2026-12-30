@@ -62,6 +62,11 @@ def test_open_keeps_the_link_of_an_open_room(monkeypatch):
     seen = fake(monkeypatch, {"ok": True, "room": room("race")})
     r = chat.run("open", 1, url, cls="bus")
     assert not r["ok"] and "running" in r["say"] and len(seen) == 1      # laufendes Rennen bleibt unberührt
+    seen = fake(monkeypatch, {"ok": True, "room": room("done")})
+    assert chat.run("open", 1, url, cls="bus")["ok"] and seen[-1][0] == "open"      # gefahren: neuer Raum, neuer Link
+    assert chat.run("start", 1, url, host=True)["say"].startswith("No race room is open.") and chat.run("close", 1, url)["ok"]
+    fake(monkeypatch, {}, join={"ok": False, "what": "over", "room": room("done")})
+    assert chat.seat("join", 1, url, {"id": "5", "name": "Ann"})["say"] == "No race room is open. Wait for the host to open one."
 
 
 def test_start_close_link_and_offline(monkeypatch):
