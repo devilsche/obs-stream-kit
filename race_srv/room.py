@@ -178,7 +178,7 @@ class Room:
         self.last_join = None       # letzter neuer Platz seit dem vorigen Rennen; ohne ihn startet nichts von selbst
         self.bumps = {}
         self.drops, self.zone = True, None      # Redzone und Kisten erlaubt? · laufendes Rennen (zone.py)
-        self.weapons, self.arms = False, None   # Waffen auch in anderen Klassen? · laufendes Rennen (arms.py)
+        self.weapons, self.arms = None, None    # Waffen: Wahl des Hosts, None = wie die Klasse es vorgibt · laufendes Rennen (arms.py)
         self.helpers = {}           # Übertragungen, die KI-Autos rechnen können: ID → {loaded, bad}
 
     # ---- Auskunft ----
@@ -195,7 +195,7 @@ class Room:
         return {"cls": self.cls, "track": self.track, "laps": self.laps, "damage": self.damage, "level": self.level,
                 "fill": self.fill, "classes": self.data.classes(), "cars": self.data.of_class(self.cls), "free": self.data.free(self.cls),
                 "tracks": list(self.data.tracks), "max": MAX_CARS, "drops": self.drops if self._zoned() else None,
-                "weapons": self.weapons if self.data.arms and not self._always() else None, "armed": self._armed()}
+                "weapons": self._armed() if self.data.arms else None, "armed": self._armed()}
 
     def info(self):
         host = next((m.name for m in self.members.values() if m.host), None)
@@ -206,11 +206,12 @@ class Room:
         return {"t": "lobby", "phase": self.phase, "settings": self.settings(), "viewers": self.viewers(), "need": MIN_VIEWERS, "auto_at": self.auto_at(), "list": [m.public() for m in self.members.values() if m.online or m.playing]}
 
     def _always(self):
+        """Klasse, die von sich aus mit Waffen fährt."""
         return bool(self.data.arms and self.cls == self.data.arms.get("cls"))
 
     def _armed(self):
-        """Fahren hier Waffen mit? In ihrer eigenen Klasse immer, sonst wenn der Host es will; dann ohne Redzone."""
-        return self._always() or bool(self.data.arms and self.weapons)
+        """Fahren hier Waffen mit? Der Host entscheidet, sonst die Klasse; mit Waffen ohne Redzone."""
+        return self._always() if self.weapons is None else bool(self.data.arms and self.weapons)
 
     def _hurt(self):
         return max(self.damage, self.data.arms["least"]) if self._armed() else self.damage
@@ -394,7 +395,10 @@ class Room:
             else:
                 msg["track"] = next(t for t in self.data.tracks if self.data.fits(t, cls))
         if msg.get("cls") in self.data.classes() and msg["cls"] != self.cls:
+            was = self._always()
             self.cls = msg["cls"]
+            if was != self._always():
+                self.weapons = None         # die Wahl galt für die andere Art Klasse
             for m in self.members.values():
                 if m.playing:
                     cars = self.choices(m)

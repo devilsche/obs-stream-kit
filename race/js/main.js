@@ -55,7 +55,8 @@ async function show() {
   if (state !== 'menu') return; const n = ++shows, o = menu.choice(), spec = SPECS[o.id]; if (viewer) viewer.choose(o.id); let tpl;
   try { [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); } catch (e) { console.warn('Modell fehlt:', o.id, e.message); if (n === shows && state === 'menu') { menu.ready(); say('That vehicle could not be loaded.'); } return; }
   if (state !== 'menu' || n !== shows) return; if (cleanSay) say('Ready'); const same = stage && stage.tpl === tpl;
-  if (same) stage.setColor(o.color); else { unstage(); stageCar = W.add(spec, tpl, { i: 4, q: 0.5 }); stage = make(tpl, menu.choice().color, spec); stage.spec = spec; stage.v = {}; world.scene.add(stage.root); GA.trim([o.id], 3); if (spec.cls === GA.ARMED) race.showroom({ model: stage, dims: stageCar.dims }); }
+  if (same) stage.setColor(o.color); else { unstage(); stageCar = W.add(spec, tpl, { i: 4, q: 0.5 }); stage = make(tpl, menu.choice().color, spec); stage.spec = spec; stage.v = {}; world.scene.add(stage.root); GA.trim([o.id], 3); }
+  if (spec.cls === GA.ARMED) race.showroom({ model: stage, dims: stageCar.dims }, menu.options().nice);
   const s = stage; await GA.board(s, tpl, spec, o, 0, R, world.scene.environment, () => s === stage && n === shows);
 }
 function unstage() { if (stage) stage.free(); if (stageCar) stageCar.remove(); stage = stageCar = null; }
@@ -72,7 +73,7 @@ let lastRun = null;
 async function start() {
   if (state !== 'menu') return; const o = menu.choice(), p = menu.options(), slot = Math.min(p.opp, Math.ceil(p.opp * 0.7)), foes = rivals(o, p.opp);
   const cars = Array.from({ length: p.opp + 1 }, (_, k) => { const mine = k === slot, e = mine ? { id: o.id, color: o.color, name: 'You', who: o.who, outfit: o.outfit, stick: o.stick, deco: o.deco } : foes.pop(); return { ...e, slot: k, mine, skill: p.level - k * 0.05 }; });
-  lastRun = { cars, cls: o.cls, laps: p.laps, damage: p.damage, zone: $('zone').value !== '0', nice: p.nice || o.cls === GA.ARMED }; await begin(lastRun).catch(() => {});
+  lastRun = { cars, cls: o.cls, laps: p.laps, damage: p.damage, zone: $('zone').value !== '0', nice: p.nice }; await begin(lastRun).catch(() => {});
 }
 let halt = false;   // stop() während des Ladens
 async function begin(o) {

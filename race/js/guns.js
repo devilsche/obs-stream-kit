@@ -8,7 +8,7 @@
  *   tell: { k: 'shot', c, to, hit: Auto | null } · 'rocket' · 'boom' (x, y, z, by) · 'take' (c, w) · 'drop' (c, w) · 'kill' (c, by) */
 import { spots } from './zone.js';
 export const ARMS = {
-  cls: 'nice', least: 0.45,                                                                               // Klasse, die immer bewaffnet ist; kleinster Schadensfaktor, sonst wären die Waffen wirkungslos
+  cls: 'nice', least: 0.45,                                                                               // Klasse, die von sich aus bewaffnet ist (abschaltbar); kleinster Schadensfaktor, sonst wären die Waffen wirkungslos
   gun: { every: 0.1, range: 95, hurt: 0.013, wide: 1.1, cone: 0.075, hot: 3.2, cool: 2.2 },            // s je Schuss, Reichweite, Schaden je Treffer, Zielhilfe (m + Anteil der Entfernung), s bis überhitzt, s zum Abkühlen
   belt: { every: 0.05, shots: 170 },                                                                        // Schnellfeuer: doppelte Folge ohne Überhitzen
   rocket: { n: 3, fast: 52, life: 3.2, turn: 1.5, reach: 5.5, blow: 13.5 },                               // Vorsprung auf das eigene Tempo (m/s), Lenkung zum Ziel (rad/s), Wirkkreis (m), Wucht (m/s, siehe W.hurt)

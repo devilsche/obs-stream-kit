@@ -9,7 +9,7 @@ from tests.fx.test_race_net_room import DATA, T0, make, rec
 FOREST = DATA.tracks["forest"]
 
 
-def go(n=2, cls="nice", weapons=False):
+def go(n=2, cls="nice", weapons=None):
     r = make(n, cls=cls)
     r.configure({"track": "forest", "cls": cls, "weapons": weapons}, T0)
     for i in range(n):
@@ -29,12 +29,25 @@ def at(r, slot, s, t, q=0.0, flags=0):
     return [e for e in ev if e["t"] == "arm"]
 
 
-def test_weapons_belong_to_their_class_or_the_host_switch():
+def test_weapons_follow_the_class_until_the_host_switches():
     assert go().race_msg()["arms"]["pick"] and go().race_msg()["damage"] >= DATA.arms["least"]
     assert go(cls="classic").race_msg()["arms"] is None
     r = go(cls="classic", weapons=True)
     assert r.race_msg()["arms"] and r.settings()["weapons"] is True and r.settings()["armed"]
-    assert go().settings()["weapons"] is None
+    assert go().settings()["weapons"] is True and go(cls="classic").settings()["weapons"] is False
+    r = go(weapons=False)
+    assert r.race_msg()["arms"] is None and not r.settings()["armed"]
+
+
+def test_switching_to_the_armed_class_brings_the_weapons_back():
+    r = make(2, cls="classic")
+    r.configure({"weapons": False}, T0)
+    r.configure({"cls": "nice"}, T0)
+    assert r.settings()["armed"]
+    r.configure({"weapons": False}, T0)
+    r.configure({"cls": "sport"}, T0)
+    assert not r.settings()["armed"]
+    r = go(cls="classic", weapons=True)
     json.dumps(r.race_msg())
 
 

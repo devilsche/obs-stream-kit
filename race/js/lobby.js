@@ -68,7 +68,7 @@ export async function mount(game, place) {
   }
   function drop() { if (inRace()) { net.send({ t: 'quit' }); game.stop(); } stopSync(); if (net) net.close(); net = room = race = null; me = null; mySlot = -1; seat = false; game.lockTrack(null); game.lockClass(null); goText(); draw(); }
   // Im Menü sind nur die Autos wählbar, die man hier fahren darf: freie und eigene; der Host fährt alles
-  function fence() { if (room) game.lockClass(room.settings.cls, me?.garage ? [...(room.settings.free || []), ...me.garage] : null); }
+  function fence() { if (room) game.lockClass(room.settings.cls, me?.garage ? [...(room.settings.free || []), ...me.garage] : null, room.settings.armed); }
   function join() { const c = game.choice(), key = JSON.stringify(c); if (!net || !idle() || key === sentPick) return; sentPick = key; net.send({ t: 'join', car: c.id, color: Math.max(0, game.SPECS[c.id].colors.indexOf(c.color)), who: c.who, outfit: c.outfit, stick: !!c.stick, deco: c.deco }); }
   game.on('choice', () => { if (net && room && playing()) join(); }); game.on('state', (s) => { if (s === 'menu') { stopSync(); goText(); if (net && room && idle()) follow(room.settings.track); } });
   game.on('item', () => { if (S && net) net.send({ t: 'use' }); });

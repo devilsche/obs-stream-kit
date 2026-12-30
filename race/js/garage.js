@@ -10,7 +10,7 @@ import { load, unload } from './cars.js';
 import * as DR from './driver.js';
 import { DESIGNS, deal, seedOf, wrap } from './livery.js';
 export const CLASSES = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG', nice: 'Armed cruisers' };
-export const ARMED = 'nice';   // Klasse, in der die Waffen immer an sind (Fahrmodus „Have a nice day“)
+export const ARMED = 'nice';   // Klasse, die mit Waffen beginnt (Fahrmodus „Have a nice day“); ohne Waffen bleibt der Motoraufbau
 export const DRIVERS = { man: 'Racing driver', hippie: 'Hippie', duck: 'Duck' };
 export const homeCrew = (cls) => (cls === 'bus' ? 'hippie' : 'man');   // wer in der Klasse von sich aus fährt
 

@@ -8,7 +8,7 @@ import * as GA from './garage.js';
 const num = (x) => Math.round(x).toLocaleString('en-US');
 
 export function createMenu(on) { const { track } = on;
-  const form = $('menu'), key = (k) => k + '.' + cls; let cls = store.get('cls', 'classic'), id = null, locked = null, may = null, crew = {}, listed = false;
+  const form = $('menu'), key = (k) => k + '.' + cls; let cls = store.get('cls', 'classic'), id = null, locked = null, armed = true, may = null, crew = {}, listed = false;
 
   /* ---------- Klassen ---------- */
   function classes() {
@@ -51,8 +51,8 @@ export function createMenu(on) { const { track } = on;
 
   /* ---------- Optionen ---------- */
   for (const [k, d] of [['mode', 'race'], ['opp', '3'], ['laps', '3'], ['level', '0.6'], ['hurt', '1'], ['vol', '60'], ['blur', still ? '0' : '60'], ['names', '1'], ['storm', '1'], ['war', '1'], ['zone', '1']]) { const e = $(k); e.value = P.get(k) ?? store.get(k, d); if (e.value === '') e.value = d; e.addEventListener('change', () => store.set(k, e.value)); }
-  // In der bewaffneten Klasse sind die Waffen immer an, die eigene Wahl kommt beim Wechsel zurück
-  let mode = $('mode').value; const modeNote = () => { const a = cls === GA.ARMED && !locked, m = $('mode'); m.disabled = a; m.value = a ? 'nice' : mode; $('modeNote').hidden = m.value !== 'nice'; }; modeNote(); $('mode').addEventListener('change', () => { mode = $('mode').value; modeNote(); });
+  // Die bewaffnete Klasse merkt sich ihre eigene Wahl und beginnt mit Waffen; in einem Raum entscheidet der Host (lock)
+  const modes = { [GA.ARMED]: P.get('mode') === 'race' ? 'race' : store.get('mode.nice', 'nice'), other: $('mode').value }, kind = () => (cls === GA.ARMED ? cls : 'other'), modeNote = () => { const m = $('mode'); m.value = modes[kind()]; $('modeNote').hidden = m.value !== 'nice'; }; modeNote(); $('mode').addEventListener('change', () => { modes[kind()] = $('mode').value; store.set('mode', modes.other); store.set('mode.nice', modes[GA.ARMED]); modeNote(); if (cls === GA.ARMED) on.show(); });
   $('gfx').addEventListener('change', () => { store.set('gfx', $('gfx').value); location.reload(); }); $('vol').addEventListener('input', () => on.volume($('vol').value / 100)); $('blur').addEventListener('input', () => on.blur($('blur').value / 60));
   const dialog = (d, b) => { for (const x of document.querySelectorAll(b)) x.addEventListener('click', () => $(d).showModal()); }; dialog('settings', '.bSettings'); dialog('controls', '.bControls'); for (const b of document.querySelectorAll('.shut')) b.addEventListener('click', () => b.closest('dialog').close());
   form.addEventListener('submit', (e) => { e.preventDefault(); on.start(); });
@@ -73,9 +73,9 @@ export function createMenu(on) { const { track } = on;
   const choice = () => ({ cls, id, color: color(), who: crew.who, outfit: crew.outfit, stick: crew.stick, deco: crew.deco });
   return {
     ready() { list(); classes(); setClass(cls); }, choice, setClass, results, pause: openPause, closePause() { act = () => {}; if (pause.open) pause.close(); act = null; },
-    // l = Autos, die man in diesem Raum fahren darf (null = alle)
-    lock(c, l = null) { const was = String(may); locked = c && c in GA.CLASSES ? c : null; may = locked ? l : null; classes(); if ((locked && cls !== locked) || String(may) !== was) setClass(locked || cls); },
-    options: () => ({ opp: +$('opp').value, laps: +$('laps').value, level: +$('level').value, damage: +$('hurt').value, nice: $('mode').value === 'nice' }),
+    // l = Autos, die man in diesem Raum fahren darf (null = alle), arms = fahren dort Waffen mit?
+    lock(c, l = null, arms = true) { const old = armed; armed = !!arms; if (c && old !== armed && locked === c) on.show(); const was = String(may); locked = c && c in GA.CLASSES ? c : null; may = locked ? l : null; classes(); if ((locked && cls !== locked) || String(may) !== was) setClass(locked || cls); },
+    options: () => ({ opp: +$('opp').value, laps: +$('laps').value, level: +$('level').value, damage: +$('hurt').value, nice: locked ? armed : $('mode').value === 'nice' }),
     open() { form.hidden = false; $('results').hidden = true; }, close() { form.hidden = true; $('results').hidden = true; }, busy(t) { $('go').disabled = !!t; $('go').textContent = t || 'Start race'; }
   };
 }

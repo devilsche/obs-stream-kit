@@ -1,5 +1,5 @@
 /* Race – sucht der Waffe eines Autos ihren Platz und baut die Stützen („Have a nice day“).
- *   plan(id, model, box, side) → { units: [{ name, paint, x, y, z, k, flip }], pod, struts, podStruts, tips, cam }   einmal je Auto, alles in Autoachsen
+ *   plan(id, model, box, side, bare) → { units: [{ name, paint, x, y, z, k, flip }], pod, struts, podStruts, tips [{ n Waffe, k Lauf, p }], cam }   einmal je Auto, alles in Autoachsen
  * Grundlage ist eine Höhenkarte der Karosserie samt Scheibe, Wischern und Anbauten (Feld 2 cm): Jede Waffe steht so hoch, dass nichts von ihr im Blech oder im
  * Glas steckt, und jede Stütze reicht bis aufs Blech, nie auf der Scheibe (ein flaches Glasdach trägt). Gesucht wird der Platz mit den kürzesten Stützen, bei dem die Mündung möglichst nicht über die Nase ragt. */
 import * as THREE from 'three';
@@ -62,15 +62,16 @@ function bar(K, H, N, b, units, crates) {
 }
 
 const plans = new Map();
-export function plan(id, model, box, side) {
-  if (plans.has(id)) return plans.get(id); const [name, o] = GUNS[id] || ['gatling', {}], b = { x0: -box.x, x1: box.x, ...box }, [tri, pane] = triangles(model), H = relief(tri, [0, 2, 1], -box.x - 0.3, box.x + 0.3, b.z0 - 0.1, b.z1 + 0.1), W = relief(pane, [0, 2, 1], -box.x - 0.3, box.x + 0.3, b.z0 - 0.1, b.z1 + 0.1), nose = b.z1, taken = [], units = [], paint = o.paint || 'olive', K = kit(paint), Q = kit(paint);
+export function plan(id, model, box, side, bare = false) {   // bare = ohne Waffen, nur der Motoraufbau
+  const key = id + (bare ? ' bare' : ''); if (plans.has(key)) return plans.get(key); const [name, o] = GUNS[id] || ['gatling', {}], b = { x0: -box.x, x1: box.x, ...box }, [tri, pane] = triangles(model), H = relief(tri, [0, 2, 1], -box.x - 0.3, box.x + 0.3, b.z0 - 0.1, b.z1 + 0.1), W = relief(pane, [0, 2, 1], -box.x - 0.3, box.x + 0.3, b.z0 - 0.1, b.z1 + 0.1), nose = b.z1, taken = [], units = [], paint = o.paint || 'olive', K = kit(paint), Q = kit(paint);
   const place = (n, set, X, k, want, out, need) => { const t = TYPES[n]; let s = null; for (const [on, long] of [[want, 0.2], [want, 0.32], ...(n === 'rockets' ? [['tail', 0.2]] : []), [want === 'hood' ? 'roof' : 'hood', 0.3], ['any', 0.3], ['any', 0.6]]) { s = seat(H, W, nose, b, t, k, set, X, on, taken, long); if (s || need) break; } if (!s) return null; taken.push(...s.spots); for (const m of set) { const u = { name: n, x: s.x * m.d, y: s.y, z: s.z, k, flip: m.f }; out.push(u); legs(out === units ? K : Q, H, t, u); } return s; };
-  const one = [{ d: side, f: side }], k = o.k || 1; if (o.plus) place(o.plus, one, 0, 1, 'hood', units, false); let main = null;
-  if (name === 'bar') { const c = []; const s = place('crates', one, 0, 0.95, 'hood', c, true); if (s) { units.push(...c); legs(K, H, TYPES.crates, c[0]); } bar(K, H, relief(tri, [0, 1, 2], -box.x - 0.1, box.x + 0.1, b.y0 - 0.1, b.y1 + 0.1), b, units, c[0]); main = s; }
+  const one = [{ d: side, f: side }], k = o.k || 1; const top = o.plus || (bare && o.bare); if (top) place(top, one, 0, 1, 'hood', units, false); let main = null;
+  if (bare) main = null;
+  else if (name === 'bar') { const c = []; const s = place('crates', one, 0, 0.95, 'hood', c, true); if (s) { units.push(...c); legs(K, H, TYPES.crates, c[0]); } bar(K, H, relief(tri, [0, 1, 2], -box.x - 0.1, box.x + 0.1, b.y0 - 0.1, b.y1 + 0.1), b, units, c[0]); main = s; }
   else if (SETS[name]) { const [n, X] = SETS[name][0]; for (const f of [1, 0.88, 0.76, 0.64, 0.52]) { main = place(n, [{ d: 1, f: 1 }, { d: -1, f: -1 }], X * f, k, 'hood', units, true); if (main) break; } if (!main) main = place(n, one, 0, k, 'roof', units); }
   else main = place(name, one, o.x || 0, k, o.on || TYPES[name].on || 'hood', units);
-  const pods = [], loads = units.some((u) => TYPES[u.name].loads); if (!loads && !(b.y1 > 1.85 && place('rockets', one, 0, 1.3, 'roof', pods, true))) place('rockets', one, 0, 1, o.rockets || 'roof', pods);
+  const pods = [], loads = units.some((u) => TYPES[u.name].loads); if (!loads && !bare && !(b.y1 > 1.85 && place('rockets', one, 0, 1.3, 'roof', pods, true))) place('rockets', one, 0, 1, o.rockets || 'roof', pods);
   const mesh = (kk) => { try { return kk.done(false); } catch { return null; } }, low = units.filter((u) => (u.y - b.y0) / (b.y1 - b.y0) < 0.8 && u.name !== 'stub');
-  const tips = units.flatMap((u, n) => (TYPES[u.name].tips || []).map((p) => ({ n, p: new THREE.Vector3(u.x + p[0] * u.k * u.flip, u.y + p[1] * u.k, u.z + p[2] * u.k) }))), inner = tips.filter((_, i) => i % 2 === 0), order = SETS[name] || name === 'bar' || name === 'twin' || name === 'scoop' ? tips : [...inner, ...tips.filter((_, i) => i % 2)];
-  const r = { units: units.map((u) => ({ ...u, paint })), pod: pods[0] || null, struts: units.some((u) => TYPES[u.name].legs?.length) || name === 'bar' ? mesh(K) : null, podStruts: pods[0] ? mesh(Q) : null, tips: order, cam: low.length ? [max(...low.map((u) => u.y + TYPES[u.name].top * u.k)) - 0.34, min(...low.map((u) => u.z - 0.27 * u.k)) + 0.25] : null, ok: !!main || name === 'bar', leg: main ? main.cost : null, relief: H }; plans.set(id, r); return r;
+  const tips = units.flatMap((u, n) => (TYPES[u.name].tips || []).map((p, k) => ({ n, k, p: new THREE.Vector3(u.x + p[0] * u.k * u.flip, u.y + p[1] * u.k, u.z + p[2] * u.k) }))), inner = tips.filter((_, i) => i % 2 === 0), order = SETS[name] || name === 'bar' || name === 'twin' || name === 'scoop' ? tips : [...inner, ...tips.filter((_, i) => i % 2)];
+  const r = { units: units.map((u) => ({ ...u, paint })), pod: pods[0] || null, struts: units.some((u) => TYPES[u.name].legs?.length) || (name === 'bar' && !bare) ? mesh(K) : null, podStruts: pods[0] ? mesh(Q) : null, tips: order, cam: low.length ? [max(...low.map((u) => u.y + TYPES[u.name].top * u.k)) - 0.34, min(...low.map((u) => u.z - 0.27 * u.k)) + 0.25] : null, ok: !!main || name === 'bar', leg: main ? main.cost : null, relief: H }; plans.set(key, r); return r;
 }
