@@ -45,10 +45,10 @@ Alles läuft über `!gp`; `!race` und `!drive` des früheren Spiels gibt es nich
 
 | Chat | Wer | Wirkung |
 |---|---|---|
-| `!gp open <class> [laps] [track]` | Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, ändern sich nur Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast`, `dustline` (nur PUBG-Klasse; ohne Klassenangabe wird sie passend gesetzt), `ridge` (auch `mountain`, `gravel`, `schotter`) |
+| `!gp open <class> [laps] [track]` | alle; ändern nur Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, bekommen Zuschauer nur den Link, bei Mods ändern sich Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast`, `dustline` (nur PUBG-Klasse; ohne Klassenangabe wird sie passend gesetzt), `ridge` (auch `mountain`, `gravel`, `schotter`) |
 | `!gp start` | Mods, Kanal | Rennen starten, ohne auf „Ready“ zu warten. Geht immer, auch allein; ist niemand gemeldet, fährt die KI unter sich. Es muss nur ein Rechner da sein, der das Rennen rechnet (offener Raum im Browser oder die OBS-Quelle „Race live“). Von selbst startet es ab einem Zuschauer mit Platz (der Streamer zählt nicht mit), wenn 60 s niemand dazukommt (`MIN_VIEWERS`, `AUTO_START` in `race_srv/room.py`, Umgebungsvariable `RACE_MIN_VIEWERS`, 0 = ohne Mindestzahl) |
 | `!gp close` | Mods, Kanal | Raum schließen, auch mitten im Rennen |
-| `!gp link` oder `!gp` | alle | Link des offenen Raums; ist keiner offen, bekommen Mods den Befehl zum Öffnen genannt |
+| `!gp link` oder `!gp` | alle | Link des offenen Raums; ist keiner offen, kommt der Befehl zum Öffnen |
 | `!gp join` | alle | Platz in der Startaufstellung; die KI fährt unter dem eigenen Namen (eigenes Auto, sonst eins der zwei freien der Klasse) |
 | `!gp join <car>` | alle | dasselbe mit Wunschauto (`m3`, `918`, `mustang mach`); gehört es einem nicht, sagt die Antwort den Preis |
 | `!gp leave` | alle | Platz wieder freigeben, solange das Rennen nicht läuft |
@@ -66,7 +66,8 @@ das Rennen voll, danach gilt es als „mit KI-Hilfe“. Chat-Plätze enden mit e
 
 **Ein Raum, ein Rennen.** Nach dem Ziel (`done`) nimmt der Raum niemanden mehr an und schließt nach 35 s (`CLOSE_AFTER` in `race_srv/room.py`; nicht kürzer als
 Siegerehrung und Ergebnis der Übertragung). `!gp open` öffnet auch in dieser Zeit schon einen neuen Raum mit neuem Link. Bricht der Host ab, bleibt der Raum offen.
-Strecke, Klasse und Runden ändert vor dem Start nur, wer den Raum leitet: der Streamer in der Lobby, Mods und Streamer mit einem weiteren `!gp open …`.
+Kommt, geht oder ändert in der Lobby 5 Minuten lang niemand etwas (`LOBBY_MAX`), schließt sie auch ohne Rennen.
+Strecke, Klasse und Runden ändert vor dem Start nur, wer den Raum leitet: der Streamer in der Lobby, Mods und Streamer mit einem weiteren `!gp open …`. Öffnen darf jeder, auch wer den Raum geöffnet hat, ändert ihn danach nicht.
 
 **Wer rechnet die KI-Autos?** Der Dienst hat keine Physik. Der Reihe nach: ein Fahrer mit offenem Spiel, der Streamer als Zuschauer im Raum, als
 letzte Reserve die OBS-Quelle „Race live“ (beide `mode`). Mit laufender Quelle reichen also `!gp open`, `!gp join` und `!gp start`, ohne dass jemand

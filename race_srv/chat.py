@@ -16,10 +16,10 @@ TRACK_OF = {w: t for t, ws in _TRACK_WORDS.items() for w in ws.split()}
 CLASS_OF = {w: c for c, ws in _WORDS.items() for w in ws.split()}
 HOST_ROLE = 3          # Streamer.bot %role%: 1 Zuschauer, 2 VIP, 3 Mod, 4 Kanal
 PURSE = ("coins", "cars", "buy", "give", "top", "stats")
-ANYONE = ("link", "join", "leave", "coins", "cars", "buy", "top", "stats")      # Befehle für alle
+ANYONE = ("open", "link", "join", "leave", "coins", "cars", "buy", "top", "stats")      # Befehle für alle; eine offene Lobby umstellen darf mit open nur ein Mod (run)
 _SAME = {"garage": "cars", "shop": "cars", "wallet": "coins", "points": "top", "ranking": "top", "me": "stats", "cancel": "leave"}
 GIVE_MAX = 100000
-HELP = "Use !gp join [car], leave, link, coins, cars, buy <car>, top or stats. Mods: !gp open <class> [laps] [track], start, close, give <user> <coins>. Classes: " + ", ".join(NAMES) + ". Tracks: " + ", ".join(TRACKS)
+HELP = "Use !gp open <class> [laps] [track], join [car], leave, link, coins, cars, buy <car>, top or stats. Mods: !gp start, close, give <user> <coins>. Classes: " + ", ".join(NAMES) + ". Tracks: " + ", ".join(TRACKS)
 BUSY = ("load", "countdown", "race")
 
 
@@ -28,7 +28,7 @@ def parse(text):
     w = (text or "").lower().replace("%rawinput%", "").split()       # Streamer.bot lässt den Platzhalter ohne Zusatz stehen
     cmd, o = (w[0] if w else "link"), {}
     cmd = _SAME.get(cmd, cmd)
-    if cmd not in ("open", "start", "close", "give") + ANYONE:
+    if cmd not in ("start", "close", "give") + ANYONE:
         return None, {}, HELP
     if cmd in ("join", "cars", "buy", "give", "top") and len(w) > 1:
         o["q"] = " ".join(w[1:])[:80]
@@ -64,9 +64,9 @@ def may(cmd, role):
     return role.isdecimal() and len(role) < 4 and int(role) >= HOST_ROLE
 
 
-def no_room(host=None):
-    """Antwort, wenn kein Raum offen ist. host: True = darf öffnen, False = Zuschauer, None = ohne Hinweis (Dashboard)."""
-    return {"ok": False, "say": "No race room is open." + ("" if host is None else " Open one with !gp open pubg 3 dustline" if host else " Wait for the host to open one.")}
+def no_room(hint=False):
+    """Antwort, wenn kein Raum offen ist. hint = dazu sagen, wie man einen öffnet."""
+    return {"ok": False, "say": "No race room is open." + (" Open one with !gp open pubg 3 dustline" if hint else "")}
 
 
 def user(uid, name):
@@ -81,8 +81,8 @@ def _miss(data, q, near):
     return "I do not know the car \"%s\"." % q[:30] + (" Did you mean %s?" % " or ".join(data.cars[k]["name"] for k in near[:3]) if near else " !gp cars shows them.")
 
 
-def seat(cmd, tenant, url_of, who, garage=None, host=False, q=None, data=None, sub=None, mod=False):
-    """!gp join [Auto] | leave. who = user(…), garage(id) → Autos der Person, sub = Sub-Stufe für die Coins, mod = darf Räume öffnen. Antwort wie run()."""
+def seat(cmd, tenant, url_of, who, garage=None, host=False, q=None, data=None, sub=None):
+    """!gp join [Auto] | leave. who = user(…), garage(id) → Autos der Person, sub = Sub-Stufe für die Coins. Antwort wie run()."""
     if not who:
         return {"ok": False, "say": "Joining by chat is not set up here. Use !gp link."}
     p = {"tenant": tenant, "id": who["id"]}
@@ -95,9 +95,9 @@ def seat(cmd, tenant, url_of, who, garage=None, host=False, q=None, data=None, s
             p["car"] = want
     r = auth.call(cmd, **p)
     if r.get("error"):
-        return no_room(mod if cmd == "join" else None) if r["error"] == "no room open" else {"ok": False, "offline": True, "say": "The race server is offline."}
+        return no_room(cmd == "join") if r["error"] == "no room open" else {"ok": False, "offline": True, "say": "The race server is offline."}
     if r.get("what") == "over":          # Rennen vorbei, der Raum schließt gerade
-        return no_room(mod)
+        return no_room(cmd == "join")
     url, what, n = url_of(r["room"]["code"]), r.get("what"), who["name"]
     want = p.get("car")
     if want and what in ("joined", "changed", "already") and r.get("id") != want and not r.get("online"):      # Platz ja, Wunschauto nein: sagen, warum
@@ -187,7 +187,7 @@ def purse(cmd, conn, tenant, data, who, q=None, target=None, cls=None):
 
 
 def run(cmd, tenant, url_of, host=None, **o):
-    """open | start | close | link für einen Tenant. url_of(code) → Adresse. → dict mit ok, say, bei offenem Raum code, url, room."""
+    """open | start | close | link für einen Tenant. url_of(code) → Adresse. host: True = Mod oder Streamer, False = Zuschauer (öffnen ja, eine offene Lobby ändern nein), None = Dashboard. → dict mit ok, say, bei offenem Raum code, url, room."""
     now = auth.call("status", tenant=tenant)
     room = now.get("room") if now.get("ok") else None
     if not room and now.get("error") != "no room open":
@@ -203,12 +203,16 @@ def run(cmd, tenant, url_of, host=None, **o):
         return "%s, %s, %d %s. Type !gp join to take part or drive yourself: %s" % (TRACKS.get(s.get("track"), s.get("track") or "Forest circuit"), NAMES.get(s["cls"], s["cls"]), s["laps"], "lap" if s["laps"] == 1 else "laps", url_of(r["code"]))
     if cmd == "open":
         if room and room["phase"] in BUSY:
-            return out(False, "A race is running. Wait for the finish or use !gp close.", room)
+            return out(False, "A race is running. Wait for the finish%s." % ("" if host is False else " or use !gp close"), room)
+        if room and host is False:
+            return out(False, "A room is already open, only mods can change it. " + invite(room), room)
         # Ein offener Raum bekommt nur neue Einstellungen: der Link im Chat bleibt gültig
-        r = auth.call("set" if room else "open", tenant=tenant, **o)
+        r = auth.call("set" if room else "open", tenant=tenant, **o, **({"keep": 1} if host is False else {}))
+        if r.get("error") == "room open":      # jemand war im selben Moment schneller
+            return out(False, "A room is already open, only mods can change it. " + invite(r["room"]), r["room"])
         return out(True, invite(r["room"]), r["room"]) if r.get("ok") else {"ok": False, "say": "The room could not be opened."}
     if not room:
-        return no_room(None if cmd == "close" else host)
+        return no_room(host is not None and cmd != "close")
     if cmd == "link":
         return out(True, invite(room), room)
     if cmd == "close":

@@ -52,6 +52,7 @@ HELPER_REST = 15.0       # Übertragung, die nichts mehr meldet, wird so lange �
 HOLD, HOLD_START = 45.0, 20.0      # nach einem Streckenwechsel lädt jede Seite neu: so lange bleibt der Platz; so lange lässt sich nicht starten
 EMPTY_END = 20.0         # Rennen ohne einen Fahrer (getrennt oder ausgestiegen) endet nach dieser Zeit
 ROOM_TTL = 1800.0
+LOBBY_MAX = 300.0        # so lange tut sich in der Lobby nichts (niemand kommt, geht oder stellt um): Raum zu
 CLOSE_AFTER = 35.0       # nach dem Rennen: Siegerehrung und Ergebnis der Übertragung (LAST, LENGTH, RESULTS in race/js/live.js) laufen noch durch
 STAMP_BACK, STAMP_AHEAD = 3.0, 0.15
 SPEED_MARGIN, SPEED_SLACK = 1.2, 6.0      # im Windschatten geht es bis zu 20 % schneller (TOW in race/js/physics.js)
@@ -138,6 +139,7 @@ class Car:
         self.bot = bool(member and member.chat and not member.online)   # Platz per Chat, noch niemand am Steuer
         self.ai = not self.human or self.bot    # fährt gerade die KI?
         self.helped = False         # ein Mensch, für den die KI einen Teil gefahren ist
+        self.idle = False           # verbunden, drückt aber nichts: sein eigener Rechner lässt die KI fahren
         self.at = None              # Empfangszeit der letzten Meldung
         self.ts = 0.0
         self.last = None            # (t, x, z, s, i)
@@ -574,8 +576,18 @@ class Room:
         c = next((c for c in self.cars.values() if c.uid == uid), None)
         if not m or not c or not c.human or not c.ai or not m.online or m.loaded != self.race_id or self.phase != "race":
             return False
-        c.ai, c.owner, c.at = False, uid, now
+        c.ai, c.owner, c.at, c.idle = False, uid, now, False
         self._owners(now)
+        return True
+
+    def idle(self, uid, on):
+        """Fahrer drückt nichts mehr, die KI fährt auf seinem Rechner (main.js REST), bis er wieder eingreift: zählt als KI-Hilfe."""
+        c = next((c for c in self.cars.values() if c.uid == uid), None)
+        if not c or not c.human or self.phase != "race" or c.finish is not None:
+            return False
+        c.idle = bool(on)
+        if on:
+            c.helped = c.lap_ai = True
         return True
 
     def quit(self, uid, now):
@@ -597,6 +609,10 @@ class Room:
     def spent(self, now):
         """Rennen gefahren und Ergebnis gezeigt: der Raum kann zu. Für das nächste Rennen wird ein neuer geöffnet."""
         return self.phase == "done" and now - self.phase_at >= CLOSE_AFTER
+
+    def stale(self, now):
+        """In der Lobby passiert nichts mehr, es sind nicht genug für ein Rennen gekommen: der Raum kann zu."""
+        return self.phase == "lobby" and now - max(self.active, self.phase_at) >= LOBBY_MAX
 
     def tick(self, now):
         """Phasen und Besitz weiterschieben. → Nachrichten an alle."""
@@ -718,7 +734,7 @@ class Room:
             c.lap += 1
             ok = not c.lap_bad
             c.laps.append((round(lt, 3), ok, c.lap_ai))
-            c.lap_t0, c.lap_bad, c.lap_ai = at, False, c.ai
+            c.lap_t0, c.lap_bad, c.lap_ai = at, False, c.ai or c.idle
             ev = {"t": "lap", "slot": c.slot, "lap": c.lap, "time": round(lt, 3), "ok": ok}
             if c.lap >= self.laps:
                 c.finish = round(at, 3)

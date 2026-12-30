@@ -135,6 +135,20 @@ def test_chat_seats_end_with_the_race_but_survive_the_lobby():
     assert r.phase == "done" and "77" not in r.members
 
 
+def test_idle_driver_keeps_his_car_but_the_lap_counts_as_helped():
+    r = make(2)
+    r.start(T0, True)
+    for u in ("u0", "u1"):
+        r.loaded(u, r.race_id)
+    r.tick(T0 + 1)
+    assert not r.idle("u0", True)               # vor dem Start
+    r.tick(r.start_at)
+    c = next(c for c in r.cars.values() if c.uid == "u0")
+    assert r.idle("u0", True) and c.owner == "u0" and not c.ai and c.helped and c.lap_ai
+    assert r.idle("u0", False) and not c.idle and c.lap_ai and c.helped      # die angefangene Runde bleibt mit Hilfe
+    assert not r.idle("fremd", True) and not any(x.helped for x in r.cars.values() if x.uid == "u1")
+
+
 def test_a_finished_race_takes_nobody_and_closes_the_room():
     r = make(2)
     r.start(T0, True)
@@ -149,6 +163,12 @@ def test_a_finished_race_takes_nobody_and_closes_the_room():
     assert r.phase == "done" and not r.spent(end + rm.CLOSE_AFTER - 1) and r.spent(end + rm.CLOSE_AFTER)
     assert seat(r, "77", end + 1) == ("over", None) and r.join("u1", {}, end + 1) == (False, rm.OVER)
     assert r.start(end + 1, True) == (False, rm.OVER) and not r.configure({"laps": 9}, end + 1) and r.auto_at() is None
+    r = make(1)                                 # Lobby, in der nichts passiert, schließt; jeder Beitritt verlängert
+    assert not r.stale(T0 + rm.LOBBY_MAX - 1) and r.stale(T0 + rm.LOBBY_MAX)
+    seat(r, "77", T0 + 200)
+    assert not r.stale(T0 + rm.LOBBY_MAX + 100) and r.stale(T0 + 200 + rm.LOBBY_MAX)
+    r.start(T0 + 210, True)
+    assert not r.stale(T0 + 9999)
     r = make(1)                                 # abgebrochen: der Raum bleibt offen
     r.start(T0)
     r.back_to_lobby(T0)
@@ -250,8 +270,8 @@ def test_chat_answers(monkeypatch):
         r = chat.seat("join", 1, url, me)
         assert not r["ok"] and word in r["say"]
     answer(ok=False, error="no room open")
-    assert chat.seat("join", 1, url, me)["say"].endswith("Wait for the host to open one.")
-    assert "!gp open" in chat.seat("join", 1, url, me, mod=True)["say"] and chat.seat("leave", 1, url, me)["say"] == "No race room is open."
+    assert chat.seat("join", 1, url, me)["say"].endswith("Open one with !gp open pubg 3 dustline")
+    assert chat.seat("leave", 1, url, me)["say"] == "No race room is open."
     answer(ok=False, error="race service offline")
     assert chat.seat("leave", 1, url, me)["offline"] and not chat.seat("join", 1, url, None)["ok"]
 

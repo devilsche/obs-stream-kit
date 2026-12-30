@@ -248,4 +248,15 @@ def test_room_closes_by_itself_after_the_race(monkeypatch):
         assert srv.hub.of_tenant(7) is None and srv.internal("status", {"tenant": "7"})["error"] == "no room open"
         new = srv.internal("open", {"tenant": "7", "cls": "bus"})["room"]
         assert new["code"] != room.code and new["phase"] == "lobby"
+        late = srv.internal("open", {"tenant": "7", "cls": "super", "keep": "1"})      # ein Zuschauer verdrängt ihn nicht
+        assert late["error"] == "room open" and late["room"]["code"] == new["code"] and late["room"]["settings"]["cls"] == "bus"
+    serve_test(body)
+
+
+def test_lobby_without_enough_drivers_closes(monkeypatch):
+    monkeypatch.setattr(rm, "LOBBY_MAX", 0.6)
+
+    async def body(srv, room, port):
+        a = await enter(port, room, "a", role="host")
+        assert "nobody else joined" in (await a.want("closed"))["msg"] and srv.hub.of_tenant(7) is None
     serve_test(body)

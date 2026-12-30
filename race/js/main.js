@@ -154,14 +154,20 @@ function crashes() {
   W.dents.length = 0;
 }
 
+// Mehrspieler: wer REST Sekunden nichts drückt, für den fährt die KI, bis er wieder eingreift (zählt als KI-Hilfe, lobby.js meldet es)
+const REST = 5; let last = 0, pilot = false;
+function idle() {
+  const on = !!race.opt.net && !!me?.mine && !me.done && race.clock > 0; if (!on || input.active()) last = on ? race.clock : 0; const p = on && race.clock - last >= REST;
+  if (p !== pilot) { pilot = p; if (p) { me.input.fire = me.input.horn = false; } else input.clear(true); bus.emit('idle', p); } if (p) hud.big('AI is driving\nSteer or accelerate to take over', true, 0.5);
+}
 function tickFrame(dt, t, raw) {
   if (grow) { grow = false; size(); }
   const t0 = performance.now(), racing = state === 'race', cars = race ? race.cars : []; let hv = 0, slide = 0;
   if (racing) {
     if (!me || !cars.includes(me)) me = cars.find((c) => c.mine) || race.order()[0] || null; if (me && !me.mine && (slowT -= dt) < 0) { slowT = 3; const a = race.order()[0]; if (a !== me) { seat(false); me = a; seat(view.cockpit); view.cut(); } }
-    race.before(dt); if (me?.mine && !me.done && !auto) input.drive(me, dt);
+    race.before(dt); idle(); if (me?.mine && !me.done && !auto && !pilot) input.drive(me, dt);
   }
-  if (state !== 'pause') W.step(dt, (d) => { if (!racing) return; race.step(d); race.run(d, auto); });
+  if (state !== 'pause') W.step(dt, (d) => { if (!racing) return; race.step(d); race.run(d, auto || pilot); });
   if (racing) {
     race.after(); if (race.opt.net && race.clock < -4 && !race.cars.some((c) => c.speed > 3)) hud.big('Waiting for the others', true, 0.5); for (const h of W.hits) { if (h.a === me || h.b === me) { hv = Math.max(hv, h.v); slide = Math.max(slide, h.slide); } if (!h.soft && (h.v > 1.6 || h.slide > 9) && Math.random() < 0.5) { const o = h.a || h.b; fx.sparks(h.x, h.y, h.z, o.cur.vx, 0, o.cur.vz, Math.min(10, 1 + h.v)); } } W.hits.length = 0;
     if (hv > 1) { view.jolt(hv * 0.12); hitFx = Math.min(1, hitFx + hv * 0.06); } hitFx = Math.max(0, hitFx - dt * 3);

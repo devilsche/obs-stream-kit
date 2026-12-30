@@ -322,7 +322,7 @@ def gp(token):
     who = chat.user(a.get("id"), a.get("user"))
     if cmd in ("join", "leave"):
         sub = race_shop.tier(a["sub"], a.get("tier")) if a.get("sub") else None
-        return _json(chat.seat(cmd, tid, _url, who, lambda uid: garage_of(tid, uid), bool(who) and _owner(tid) == who["id"], o.get("q"), trk.load(), sub, chat.may("open", a.get("role"))))
+        return _json(chat.seat(cmd, tid, _url, who, lambda uid: garage_of(tid, uid), bool(who) and _owner(tid) == who["id"], o.get("q"), trk.load(), sub))
     if cmd in chat.PURSE:
         now = auth.call("status", tenant=tid) if cmd == "cars" and not o.get("q") else {}
         cls = now["room"]["settings"]["cls"] if now.get("ok") else None
@@ -334,7 +334,7 @@ def gp(token):
         if out.get("garage") is not None:
             auth.call("garage", timeout=1.0, tenant=tid, id=who["id"], garage=",".join(out.pop("garage")))
         return _json(out)
-    return _json(chat.run(cmd, g.tenant_id, _url, host=chat.may("open", a.get("role")), **o))
+    return _json(chat.run(cmd, g.tenant_id, _url, host=chat.may("start", a.get("role")), **o))
 
 
 @bp_race_net.route("/s/<token>/api/race/live")

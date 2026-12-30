@@ -103,6 +103,9 @@ class RaceServer:
         except ValueError:
             return {"ok": False, "error": "bad tenant"}
         if cmd == "open":
+            r = self.hub.of_tenant(tid)
+            if r and q.get("keep") and r.phase != "done":      # Zuschauer verdrängen keinen offenen Raum
+                return {"ok": False, "error": "room open", "room": r.info()}
             r, old = self.hub.open(tid, now)
             self._configure(r, q, now)
             if old:
@@ -392,6 +395,8 @@ class RaceServer:
                 self.all(r.code, {"t": "own", "list": r.own_list()})
             else:
                 self._send([cl], dumps({"t": "denied", "msg": "the race goes on without you"}))
+        elif t == "idle":
+            r.idle(uid, m.get("on") is True)
         elif t == "quit":
             if r.quit(uid, now):
                 self.all(r.code, {"t": "own", "list": r.own_list()})
@@ -403,9 +408,9 @@ class RaceServer:
                 self.all(r.code, ev)
                 if ev["t"] == "results" and self.record:
                     asyncio.get_running_loop().create_task(self._record(r.tenant, dict(ev)))
-            if r.spent(now):
+            if r.spent(now) or r.stale(now):
                 self.hub.close(r.tenant)
-                self._shut(r, "the race is over and the room is closed. A new race needs a new room")
+                self._shut(r, "the race is over and the room is closed. A new race needs a new room" if r.phase == "done" else "nobody else joined, the room is closed")
                 continue
             if now - self.ping_at.get(r.code, 0) >= PING_EVERY:
                 self.ping_at[r.code] = now

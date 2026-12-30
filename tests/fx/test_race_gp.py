@@ -31,8 +31,8 @@ def test_tracks_are_the_same_in_chat_and_game_and_an_unknown_one_is_named():
 
 
 def test_roles():
-    assert chat.may("link", "1") and chat.may("open", "3") and chat.may("open", "4") and chat.may("open", None)
-    assert not any(chat.may("open", r) for r in ("1", "2", "", "%role%"))
+    assert chat.may("link", "1") and chat.may("open", "1") and chat.may("start", "3") and chat.may("start", "4") and chat.may("start", None)
+    assert not any(chat.may("start", r) for r in ("1", "2", "", "%role%"))
 
 
 def fake(monkeypatch, status, **more):
@@ -66,14 +66,27 @@ def test_open_keeps_the_link_of_an_open_room(monkeypatch):
     assert chat.run("open", 1, url, cls="bus")["ok"] and seen[-1][0] == "open"      # gefahren: neuer Raum, neuer Link
     assert chat.run("start", 1, url, host=True)["say"].startswith("No race room is open.") and chat.run("close", 1, url)["ok"]
     fake(monkeypatch, {}, join={"ok": False, "what": "over", "room": room("done")})
-    assert chat.seat("join", 1, url, {"id": "5", "name": "Ann"})["say"] == "No race room is open. Wait for the host to open one."
+    assert chat.seat("join", 1, url, {"id": "5", "name": "Ann"})["say"] == "No race room is open. Open one with !gp open pubg 3 dustline"
+
+
+def test_everyone_opens_but_only_mods_change_an_open_room(monkeypatch):
+    seen = fake(monkeypatch, {"ok": False, "error": "no room open"})
+    assert chat.run("open", 1, url, host=False, cls="bus")["ok"] and seen[-1] == ("open", {"tenant": 1, "cls": "bus", "keep": 1})
+    fake(monkeypatch, {"ok": False, "error": "no room open"}, open={"ok": False, "error": "room open", "room": room()})
+    assert "already open" in chat.run("open", 1, url, host=False, cls="bus")["say"]      # zwei im selben Moment
+    seen = fake(monkeypatch, {"ok": True, "room": room()})
+    r = chat.run("open", 1, url, host=False, cls="super")
+    assert not r["ok"] and "only mods can change it" in r["say"] and "!gp join" in r["say"] and len(seen) == 1
+    assert chat.run("open", 1, url, host=True, cls="super")["ok"] and seen[-1] == ("set", {"tenant": 1, "cls": "super"})
+    fake(monkeypatch, {"ok": True, "room": room("race")})
+    assert chat.run("open", 1, url, host=False)["say"] == "A race is running. Wait for the finish."
 
 
 def test_start_close_link_and_offline(monkeypatch):
     fake(monkeypatch, {"ok": False, "error": "no room open"})
     assert all(chat.run(c, 1, url)["say"] == "No race room is open." for c in ("start", "close", "link"))
     assert all(chat.run(c, 1, url, host=True)["say"] == "No race room is open. Open one with !gp open pubg 3 dustline" for c in ("start", "link"))
-    assert chat.run("link", 1, url, host=False)["say"] == "No race room is open. Wait for the host to open one."
+    assert chat.run("link", 1, url, host=False)["say"] == "No race room is open. Open one with !gp open pubg 3 dustline"
     assert chat.run("close", 1, url, host=True)["say"] == "No race room is open."
     assert chat.parse("open pubg 3 dustline")[2] is None      # der Vorschlag muss selbst gültig sein
     fake(monkeypatch, {"ok": True, "room": room()}, start={"ok": False, "msg": "nobody to run the race", "room": room()})
@@ -152,7 +165,7 @@ def test_record_tries_again_when_the_database_is_away(monkeypatch):
 
 def test_chat_numbers_that_python_cannot_read_are_answered():
     assert chat.parse("open bus \u00b2")[2] and chat.parse("open bus " + "9" * 5000)[2]
-    assert not chat.may("open", "\u00b2") and not chat.may("open", "9" * 5000) and chat.may("open", " 3 ")
+    assert not chat.may("start", "\u00b2") and not chat.may("start", "9" * 5000) and chat.may("start", " 3 ")
 
 
 def test_a_track_for_one_class_only_says_so_and_matches_the_game():

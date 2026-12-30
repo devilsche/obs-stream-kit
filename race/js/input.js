@@ -1,5 +1,5 @@
 /* Race – Eingaben: Tastatur, Gamepad (Fahren, Umschauen, Menüs), rechte Maustaste zum Umschauen.
- *   createInput({ driving(), armed(), action(name) })  → { drive(c, dt), look(), menu(dt), clear() }
+ *   createInput({ driving(), armed(), action(name) })  → { drive(c, dt), active(), look(), menu(dt), clear() }
  * action: 'view' | 'reset' | 'item' | 'second' | 'pause' | 'info'
  * armed() = Fahrmodus mit Waffen: F oder LB halten feuert (input.fire), G oder RB nimmt die zweite Waffe; die Handbremse liegt dann nur auf A */
 import { $, clamp, ease } from './core.js';
@@ -38,6 +38,8 @@ export function createInput({ driving, armed = () => false, action }) {
     const to = (k, v, up, dn) => { soft[k] += clamp(v - soft[k], -dn * dt, up * dt); return soft[k]; };
     c.input.throttle = to('t', t, 7, 12); c.input.brake = to('b', b, 7, 14); c.input.steer = clamp(ease(wheel, s, an ? 38 : 12.5, dt), -1, 1); c.input.hand = h; c.input.fast = false; c.input.horn = beep > 0; c.input.fire = armed() && (keys.has('fire') || !!g?.buttons[4]?.pressed);
   }
+  // Greift gerade jemand ein? Gehaltene Fahrtaste, Pedal, Lenkung oder Knopf; Umschauen zählt nicht
+  const active = () => { if (['u', 'd', 'l', 'r', 'h', 'horn', 'fire'].some((k) => keys.has(k))) return true; const g = pad(); return !!g && (Math.abs(g.axes[0]) > 0.2 || [0, 2, 4, 5, 6, 7].some((n) => g.buttons[n].pressed || g.buttons[n].value > 0.1)); };
   // Knöpfe während der Fahrt (auch für Zuschauer)
   function buttons() { const g = pad(); edges(g); if (!g) { if (used) { used = false; action('pause'); } return; } if (hit[3]) action('view'); if (hit[1]) action('reset'); if (hit[4]) action('item'); if (hit[5]) action('second'); if (hit[9]) action('pause'); }   // Gamepad abgezogen oder leer: anhalten
 
@@ -64,5 +66,5 @@ export function createInput({ driving, armed = () => false, action }) {
     for (const e of all) { if (e === cur) continue; const [u, v] = at(e), f = (u - x) * dir[0] + (v - y) * dir[1], s = Math.abs((u - x) * dir[1]) + Math.abs((v - y) * dir[0]); if (f < 4) continue; const d = f + s * 2.2; if (d < bd) { bd = d; best = e; } } if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); }
   }
   addEventListener('keydown', () => document.body.classList.remove('pad'), true); addEventListener('pointerdown', () => document.body.classList.remove('pad'), true);
-  return { drive, buttons, look, menu, clear() { let_go(); used = false; soft.t = soft.b = wheel.x = wheel.v = 0; } };
+  return { drive, active, buttons, look, menu, clear(keep) { if (!keep) let_go(); used = false; soft.t = soft.b = wheel.x = wheel.v = 0; } };
 }
