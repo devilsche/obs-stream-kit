@@ -51,7 +51,7 @@ export function boost(sp, skill) { const f = Math.round(clamp((skill - 0.6) / 0.
 /* Gegner nach dem Spieler richten: lap = seine beste fliegende Runde mit dem Auto ref, skill = Stufe. Easy fährt knapp 4 % langsamer, Medium gut 1 %, Hard gut 1 % schneller.
  * → { skill, k } für createDriver und level; über das Können der KI hinaus (skill 1) hilft ein stärkeres Auto (k). Ohne Runde gilt die Stufe selbst. */
 export function match(T, ref, skill, lap) {
-  if (!lap) return { skill, k: 1 }; const calc = lapTime(T, ref), want = lap * (1.012 - (skill - 0.6) * 0.065), [a, b] = T.def?.sand ? [1.002, 0.969] : [0.989, 0.954], s = 0.6 + (a - want / calc) / (a - b) * 0.4;   // a, b = gemessene Runde auf Medium und Hard ohne Zugabe, geteilt durch die gerechnete
+  if (!lap) return { skill, k: 1 }; const calc = lapTime(T, ref), want = lap * (1.012 - (skill - 0.6) * 0.065), [a, b] = T.def?.pace || (T.def?.sand ? [1.002, 0.969] : [0.989, 0.954]), s = 0.6 + (a - want / calc) / (a - b) * 0.4;   // a, b = gemessene Runde auf Medium und Hard ohne Zugabe, geteilt durch die gerechnete
   return s <= 1 ? { skill: Math.max(-0.4, s), k: 1 } : { skill: 1, k: Math.max(0.8, Math.round(want / (calc * b) * 100) / 100) };
 }
 
@@ -97,6 +97,6 @@ export function createDriver(T, car, skill, seed) {
     if (!c.held && v < 1.5 && back <= 0) { stuck += dt; if (stuck > 1.8) { back = 1.5; stuck = 0; const far = Math.abs(c.loc.s - (c.stuckS ?? -99)); c.stuckN = far < 12 ? (c.stuckN || 0) + 1 : 1; c.stuckS = c.loc.s; } } else if (v > 4) stuck = 0;
     if (!c.held && !c.done && v < 5) { crawl += dt; if (crawl > 9) { c.stuckN = 3; crawl = 0; } } else crawl = Math.max(0, crawl - 2 * dt);   // kriecht nur noch (schwer beschädigt): wie festgefahren behandeln
     if (back > 0) { back -= dt; I.noReverse = false; I.throttle = 0; I.brake = 1; I.steer = -I.steer; }
-    if (c.stuckN > 2 || c.uy < 0.3) { c.place(i, clamp(c.loc.q, -4, 4)); c.stuckN = 0; if (c.dmg.total) { c.repair(); if (c.model) c.model.heal(); } if (c.onReset) c.onReset(c); }
+    if (c.stuckN > 2 || c.over > 3) { c.place(i, clamp(c.loc.q, -4, 4)); c.stuckN = 0; if (c.dmg.total) { c.repair(); if (c.model) c.model.heal(); } if (c.onReset) c.onReset(c); }
   };
 }

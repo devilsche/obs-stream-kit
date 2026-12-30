@@ -5,7 +5,7 @@
  * Autos mit c.remote gehören einem anderen Rechner: sie bekommen hier keine KI, kein Zurücksetzen und keine Bergung (race/js/net.js führt sie).
  * zone: true = Redzone und Kisten mit eigenem Schiedsrichter (allein), Liste = Protokoll des Servers (race/js/zone.js), sonst aus; .use(c) setzt ein Powerup ein
  * nice: true = Fahrmodus „Have a nice day“ (race/js/guns.js; dann ohne Redzone), im Mehrspieler arms: { start, log, send } vom Raum; .second(c) setzt die zweite Waffe ein
- * Ereignisse über core.js bus: 'arms' (ereignis), 'zone' (ereignis, alt), 'go', 'count' (n), 'lap' (c, n, zeit, beste), 'finish' (c, zeit, beste), 'wreck' (c), 'reset' (c). */
+ * Ereignisse über core.js bus: 'arms' (ereignis), 'zone' (ereignis, alt), 'go', 'count' (n), 'lap' (c, n, zeit, beste), 'finish' (c, zeit, beste), 'wreck' (c), 'over' (c, liegt auf dem Dach: ja/nein), 'reset' (c). */
 import * as THREE from 'three';
 import { SPECS } from './specs.js';
 import { make } from './cars.js';
@@ -73,6 +73,8 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
       if (!c.remote) {
         if (c.wait > 0 && (c.wait -= dt) <= 0 && clock > 0) c.held = false; c.moved = c.speed > 3 ? c.moved + dt : c.moved;
         if (c.cur.y < c.loc.y - 5) { revive(c); c.held = true; c.wait = 0.8; }   // über die Planke hinaus abgestürzt
+        if (c.over > 0.8 && !c.rolled && !c.dmg.wreck) { c.rolled = true; bus.emit('over', c, true); } else if (!c.over && c.rolled) { c.rolled = false; bus.emit('over', c, false); }
+        if (c.over > 2.8 && !c.dmg.wreck) { revive(c); c.held = true; c.wait = 0.8; }   // liegt auf Dach oder Seite
         if (c.dmg.wreck) { if (!c.wreckT) bus.emit('wreck', c); c.wreckT += dt; if (c.wreckT > (arms ? 3.5 : 5)) { revive(c); c.held = true; c.wait = 0.8; } }
       }
       let d = c.loc.s - c.lastS; if (d > T.length / 2) d -= T.length; if (d < -T.length / 2) d += T.length; c.prog += d; c.lastS = c.loc.s;

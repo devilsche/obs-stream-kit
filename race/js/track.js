@@ -3,16 +3,17 @@
  * Dateien anlegen, hier in TRACKS eintragen, dann scripts/build_race_net.mjs laufen lassen.
  *   Definition: { id, name, short, about, pts: [[x, z, Höhe], …] }  und, wo sie vom Üblichen abweicht:
  *     edge(T, i, side, k)  Abstand Mitte → Leitplanke;  ground(T) → f(x, z) Geländehöhe;  tube { x, z, r, a0, a1 } Tunnel auf einem Kreisbogen;  wall(T, i, side) → 0 Leitplanke, 1 Mauer, 2 Tunnelwand
- *     dirt(T, i) → 0…1 Schotterfahrbahn (weniger Halt, Staub, keine Randsteine);  lift [[s, halbe Länge, Höhe], …] Sprungkuppen;  sand  neben der Bahn Sand statt Gras;  only [Klassen]
+ *     dirt(T, i) → 0…1 Schotterfahrbahn (weniger Halt, Staub, keine Randsteine);  lift [[s, halbe Länge, Höhe], …] Sprungkuppen;  sand  neben der Bahn Sand statt Gras;  dust [r, g, b] Farbe der Staubfahne;  tyres  Krümmung, ab der Reifenstapel stehen;  wild  kein Fangzaun außerhalb der Zielgeraden;  pace [Medium, Hard] gemessene KI-Runde durch gerechnete (ai.js match);  only [Klassen]
  * Richtung: s wächst in Fahrtrichtung; q = seitlicher Abstand zur Mitte in Metern, + = rechts.
  */
 import forest from './tracks/forest.js';
 import coast from './tracks/coast.js';
 import dustline from './tracks/dustline.js';
+import ridge from './tracks/ridge.js';
 export const HALF = 6.5;          // halbe Fahrbahnbreite
 export const KERB = 1.1;          // Breite der Randsteine
 export const STEP = 2;            // Abstand der Stützpunkte in Metern
-export const TRACKS = { forest, coast, dustline };
+export const TRACKS = { forest, coast, dustline, ridge };
 export const LOOSE = 0.78;        // Halt auf Schotter gegenüber Asphalt; geländegängige Autos haben in specs.js einen eigenen Wert (loose)
 export const fits = (id, cls) => !TRACKS[id]?.only || TRACKS[id].only.includes(cls);   // darf diese Klasse hier fahren?
 export const known = (id) => Object.prototype.hasOwnProperty.call(TRACKS, id);
@@ -69,7 +70,7 @@ export function build(id = 'forest') {
   if (D.tube) { const c = D.tube; for (let i = 0; i < N; i++) { let a = Math.atan2(Z[i] - c.z, X[i] - c.x); if (a < 0) a += 2 * Math.PI; if (a > c.a0 + 0.03 && a < c.a1 - 0.03 && Math.abs(Math.hypot(X[i] - c.x, Z[i] - c.z) - c.r) < 2) { T.tunnel ||= { a: i, b: i }; T.tunnel.b = i; } } }
 
   // Reifenstapel außen in den engen Kurven, dicht an dicht vor der Leitplanke (Bild und Physik nutzen dieselbe Liste)
-  T.stackList = () => { const l = []; for (let i = 0; i < N; i++) for (const sd of [-1, 1]) if (Math.abs(K[i]) > 0.013 && K[i] * sd < 0) for (const u of [0, 0.68, 1.36]) { const a = sd * (T.rail(i, sd) - 0.42); l.push({ x: X[i] - TZ[i] * a + TX[i] * u, y: T.surf(i, a), z: Z[i] + TX[i] * a + TZ[i] * u, c: Math.floor(i / 4) % 2 ? 0 : Math.floor(i / 8) % 2 ? 1 : 2, r: (i * 2.399 + u) % 6.28 }); } return l; };
+  T.stackList = () => { const l = []; for (let i = 0; i < N; i++) for (const sd of [-1, 1]) if (Math.abs(K[i]) > (D.tyres ?? 0.013) && K[i] * sd < 0) for (const u of [0, 0.68, 1.36]) { const a = sd * (T.rail(i, sd) - 0.42); l.push({ x: X[i] - TZ[i] * a + TX[i] * u, y: T.surf(i, a), z: Z[i] + TX[i] * a + TZ[i] * u, c: Math.floor(i / 4) % 2 ? 0 : Math.floor(i / 8) % 2 ? 1 : 2, r: (i * 2.399 + u) % 6.28 }); } return l; };
 
   // Gitter für die schnelle Suche nach dem nächsten Punkt
   const G = 24, cells = new Map();

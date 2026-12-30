@@ -376,7 +376,7 @@ def test_track_change_holds_the_seats_until_the_pages_have_reloaded():
     r = make(3)
     r.configure({"track": "nowhere"}, T0)
     r.configure({"track": ["coast"]}, T0)
-    assert r.track == "forest" and r.settings()["tracks"] == ["forest", "coast", "dustline"] and r.members["u1"].ready
+    assert r.track == "forest" and r.settings()["tracks"] == ["forest", "coast", "dustline", "ridge"] and r.members["u1"].ready
     r.configure({"track": "coast"}, T0)
     assert r.track == "coast" and not r.members["u1"].ready
     r.exit("u1", T0 + 1)

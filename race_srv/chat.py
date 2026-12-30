@@ -9,8 +9,8 @@ NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": 
 _WORDS = {"classic": "classic classics oldtimer old", "muscle": "muscle", "sport": "sport sports", "super": "super supercar supercars hypercar",
           "tuning": "tuning tuner tuned stance jdm", "small": "small smalltuning mini minis tiny kleinwagen",
           "bus": "bus buses busses bulli bullis vw van vans", "truck": "truck trucks lkw lorry", "pubg": "pubg battlegrounds", "nice": "nice niceday armed cruiser cruisers chevy"}
-TRACKS = {"forest": "Forest circuit", "coast": "Coast circuit", "dustline": "Dustline"}      # wie TRACKS in race/js/track.js
-_TRACK_WORDS = {"forest": "forest wood woods wald", "coast": "coast coastal sea seaside beach harbour harbor", "dustline": "dustline desert dust canyon wüste"}
+TRACKS = {"forest": "Forest circuit", "coast": "Coast circuit", "dustline": "Dustline", "ridge": "Ridge pass"}      # wie TRACKS in race/js/track.js
+_TRACK_WORDS = {"forest": "forest wood woods wald", "coast": "coast coastal sea seaside beach harbour harbor", "dustline": "dustline desert dust canyon wüste", "ridge": "ridge mountain mountains alps gravel berg berge schotter"}
 ONLY = {"dustline": ("pubg",)}      # Strecken nur für bestimmte Klassen, wie only in race/js/tracks/<id>.js
 TRACK_OF = {w: t for t, ws in _TRACK_WORDS.items() for w in ws.split()}
 CLASS_OF = {w: c for c, ws in _WORDS.items() for w in ws.split()}

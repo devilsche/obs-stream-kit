@@ -151,6 +151,7 @@ def test_chat_numbers_that_python_cannot_read_are_answered():
 
 
 def test_a_track_for_one_class_only_says_so_and_matches_the_game():
+    assert chat.parse("open muscle 3 ridge") == ("open", {"cls": "muscle", "track": "ridge", "laps": 3}, None) and chat.parse("open schotter")[1] == {"track": "ridge"}
     assert chat.parse("open dustline 2") == ("open", {"track": "dustline", "laps": 2}, None)
     assert chat.parse("open pubg desert")[2] is None
     assert chat.parse("open bus dustline")[2] == "Dustline is for the PUBG class only."

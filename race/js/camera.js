@@ -31,11 +31,12 @@ export function createCamera({ cam, T, input, post, seat, view = 0 }) {
     } else if (!V.chase) {
       tmp.set(...(V.cockpit ? me.spec.eye : (b.y1 > 1.8 ? [0, b.y0 + (b.y1 - b.y0) * 0.6, b.z1 + 0.06] : [0, b.y0 + (b.y1 - b.y0) * (b.y1 < 1.35 ? 0.83 : 0.76), b.z1 * (b.y1 < 1.35 ? 0.5 : 0.42)]))); if (V.hood && me.gun && b.y1 <= 1.8) { tmp.y = Math.max(tmp.y, me.gun[0] + 0.44); tmp.z = Math.min(tmp.z, me.gun[1] - 0.5); } tmp.applyQuaternion(q); cam.position.set(v.x, v.y, v.z).add(tmp); up.set(0, 1, 0).applyQuaternion(q);
       tmp.set((V.cockpit ? -0.02 : 0) - Math.sin(into.x) * (V.cockpit ? 0.55 : 0.25), (V.cockpit ? -0.13 : -0.05) - ax * 0.002, 1); if (turnV || turnH) { tmp.y += turnH; tmp.applyAxisAngle(Y1, -turnV); }
-      tmp.applyQuaternion(q); cam.position.y += ny; cam.up.copy(up); cam.lookAt(tmp.multiplyScalar(20).add(cam.position)); f = V.cockpit ? 62 + k * 7 : 62 + k * 20;
+      tmp.applyQuaternion(q); cam.position.y += ny; cam.up.copy(up); if (still && me.uy < 0.7) cam.up.copy(Y1);   // reduzierte Bewegung: der Horizont rollt beim Überschlag nicht mit
+      cam.lookAt(tmp.multiplyScalar(20).add(cam.position)); f = V.cockpit ? 62 + k * 7 : 62 + k * 20;
     } else {
       const [d0, h0, a0] = chase(me.spec, b), d = V.far ? d0 * 1.52 : d0, h = V.far ? h0 * 1.55 : h0;
       // Blickrichtung zwischen Nase und Fahrtrichtung: beim Driften sieht man, wohin es geht
-      tmp.set(me.fx, 0, me.fz); if (sp > 4) tmp.lerp(up.set(me.cur.vx, 0, me.cur.vz).normalize().multiplyScalar(me.fwd < -1 ? -1 : 1), clamp((sp - 4) / 14, 0, 0.62)); tmp.normalize(); if (snap) { dirv.copy(tmp); pushy = 0; roll = 0; }
+      tmp.set(me.fx, 0, me.fz); if (me.uy < 0.4 && !snap) tmp.copy(dirv); if (sp > 4) tmp.lerp(up.set(me.cur.vx, 0, me.cur.vz).normalize().multiplyScalar(me.fwd < -1 ? -1 : 1), clamp((sp - 4) / 14, 0, 0.62)); tmp.normalize(); if (snap) { dirv.copy(tmp); pushy = 0; roll = 0; }
       dirv.lerp(tmp, 1 - Math.exp(-dt * (5.5 + k * 5))).normalize(); vd.copy(dirv).applyAxisAngle(Y1, back ? Math.PI : -turnV);
       pushy += (clamp(ax * 0.045, -0.75, 0.5) - pushy) * Math.min(1, dt * 4); const D = (back ? d + b.z1 + b.z0 : d) + pushy + k * 0.55 + 0.65, H = h - k * 0.32; roll += (clamp(-me.cur.wy * sp * 0.0011, -0.035, 0.035) - roll) * Math.min(1, dt * 4);
       // Bezugspunkt ist die Hinterachse: beim Einlenken schwenkt die Nase, das Heck bleibt im Bild stehen

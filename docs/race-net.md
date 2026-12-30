@@ -45,7 +45,7 @@ Alles läuft über `!gp`; `!race` und `!drive` des früheren Spiels gibt es nich
 
 | Chat | Wer | Wirkung |
 |---|---|---|
-| `!gp open <class> [laps] [track]` | Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, ändern sich nur Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast`, `dustline` (nur PUBG-Klasse; ohne Klassenangabe wird sie passend gesetzt) |
+| `!gp open <class> [laps] [track]` | Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, ändern sich nur Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast`, `dustline` (nur PUBG-Klasse; ohne Klassenangabe wird sie passend gesetzt), `ridge` (auch `mountain`, `gravel`, `schotter`) |
 | `!gp start` | Mods, Kanal | Rennen starten, ohne auf „Ready“ zu warten. Geht immer, auch allein; ist niemand gemeldet, fährt die KI unter sich. Es muss nur ein Rechner da sein, der das Rennen rechnet (offener Raum im Browser oder die OBS-Quelle „Race live“). Von selbst startet es ab einem Zuschauer mit Platz (der Streamer zählt nicht mit), wenn 60 s niemand dazukommt (`MIN_VIEWERS`, `AUTO_START` in `race_srv/room.py`, Umgebungsvariable `RACE_MIN_VIEWERS`, 0 = ohne Mindestzahl) |
 | `!gp close` | Mods, Kanal | Raum schließen, auch mitten im Rennen |
 | `!gp link` oder `!gp` | alle | Link des offenen Raums; ist keiner offen, bekommen Mods den Befehl zum Öffnen genannt |

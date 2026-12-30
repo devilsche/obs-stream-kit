@@ -22,7 +22,7 @@ export function createFx(scene, T) {
     const l = last.get(key); if (al < 0.03) { last.delete(key); return; } if (!l) { last.set(key, [x, y, z, rx, rz, al]); return; } const d = Math.hypot(x - l[0], z - l[2]); if (d < 0.35) return; if (d > 4) { last.set(key, [x, y, z, rx, rz, al]); return; }
     const o = kh * 12, h = w / 2; kp.set([l[0] - l[3] * h, l[1], l[2] - l[4] * h, l[0] + l[3] * h, l[1], l[2] + l[4] * h, x - rx * h, y, z - rz * h, x + rx * h, y, z + rz * h], o); ka.set([l[5], l[5], al, al], kh * 4); kpA.addUpdateRange(o, 12); kaA.addUpdateRange(kh * 4, 4); kh = (kh + 1) % K; last.set(key, [x, y, z, rx, rz, al]); dirty = true;
   }
-  const SMOKE = [0.78, 0.8, 0.84], DUST = [0.42, 0.35, 0.25], GRASS = T?.def.sand ? [0.60, 0.40, 0.25] : [0.2, 0.21, 0.1], CLOUD = [0.66, 0.45, 0.29]; let acc = 0;
+  const SMOKE = [0.78, 0.8, 0.84], DUST = [0.42, 0.35, 0.25], GRASS = T?.def.sand ? [0.60, 0.40, 0.25] : [0.2, 0.21, 0.1], CLOUD = T?.def.dust || [0.66, 0.45, 0.29]; let acc = 0;
   // Aufstandspunkte je Rad, einmal aus den Maßen: [z, seitlicher Versatz, Spurbreite, Kennung]. Doppelachse = zwei Räder hintereinander,
   // Zwillingsreifen (Rad deutlich breiter als das gelenkte) = zwei Spuren nebeneinander
   const feet = new WeakMap(); function spots(d) {

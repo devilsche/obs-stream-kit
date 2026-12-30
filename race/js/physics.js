@@ -24,6 +24,7 @@ export const DT = 1 / 120;
 // Windschatten: Reichweite hinter dem Vordermann (m, Stoßstange zu Stoßstange), halbe Breite und größter Anteil, um den der Luftwiderstand sinkt.
 // 0.42 bringt höchstens 20 % mehr Endtempo; der Raumserver muss das zulassen (SPEED_MARGIN in race_srv/room.py)
 const TOW = { far: 45, wide: 2.2, drag: 0.42 };
+const DIG = { from: 9, soft: [0, 0, 0.5, 1, 0.3], push: 1.5, max: 22 };   // quer rutschende Räder graben sich ein: ab diesem Quertempo (m/s), je Untergrund (Asphalt, Randstein, Gras, Kies, Schotterfahrbahn), Kraft je m/s darüber und höchstens (m/s²)
 const DRIFT = 0.35;   // Restdämpfung des Gierens im Drift
 const OIL = { hold: 1.8, loss: [0.5, 0.7], swing: 0.6, angle: 0.3 };   // Ölfilm am Reifen: Dauer (s), Gripverlust vorn/hinten; so lange (s) und so weit (rad) bricht das Heck aus
 const IDS = ['FL', 'FR', 'RL', 'RR'], clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -115,7 +116,8 @@ export function createWorld(J, T) {
     const A = J.wrapPointer(b1p, J.Body), B = J.wrapPointer(b2p, J.Body), M = J.wrapPointer(mp, J.ContactManifold), S = J.wrapPointer(sp, J.ContactSettings);
     const ca = byId.get(A.GetID().GetIndexAndSequenceNumber()), cb = byId.get(B.GetID().GetIndexAndSequenceNumber());
     const pa = byProp.get(A.GetID().GetIndexAndSequenceNumber()), pb = byProp.get(B.GetID().GetIndexAndSequenceNumber()), soft = pa || pb, ia = A.GetID().GetIndexAndSequenceNumber(), ib = B.GetID().GetIndexAndSequenceNumber(), wood = boxes.has(ia) || boxes.has(ib), rim2 = rims.has(ia) || rims.has(ib); if (soft) { if (ca || cb || (pa && pb)) { wake(pa); wake(pb); } if (!ca && !cb) return; }
-    S.mCombinedFriction = soft ? 0.5 : ca && cb ? 0.22 : 0.12; S.mCombinedRestitution = ca && cb ? 0.12 : 0.08;
+    S.mCombinedFriction = soft ? 0.5 : ca && cb ? 0.22 : (ca || cb).uy < 0.5 ? 0.5 : 0.12;   // auf Dach oder Seite kratzt Blech über den Boden
+    S.mCombinedRestitution = ca && cb ? 0.12 : 0.08;
     const n = M.mWorldSpaceNormal, nx = n.GetX(), ny = n.GetY(), nz = n.GetZ(), p = M.GetWorldSpaceContactPointOn1(0), x = p.GetX(), y = p.GetY(), z = p.GetZ();
     const va = vel(ca, x, y, z, [0, 0, 0]), vb = vel(cb, x, y, z, [0, 0, 0]), dx = va[0] - vb[0], dy = va[1] - vb[1], dz = va[2] - vb[2];
     const vn = dx * nx + dy * ny + dz * nz, sl = Math.hypot(dx - vn * nx, dy - vn * ny, dz - vn * nz);
@@ -156,7 +158,7 @@ export function createWorld(J, T) {
     bs.mFriction = 0.2; bs.mLinearDamping = 0; bs.mAngularDamping = 0.05; bs.mMotionQuality = J.EMotionQuality_LinearCast; bs.mAllowSleeping = false; bs.mEnhancedInternalEdgeRemoval = true;
     const body = bodies.CreateBody(bs);
 
-    const vs = new J.VehicleConstraintSettings(); vs.mMaxPitchRollAngle = 1.1;
+    const vs = new J.VehicleConstraintSettings(); vs.mMaxPitchRollAngle = Math.PI;   // keine Grenze: Autos dürfen sich überschlagen
     vs.mWheels.clear();
     const maxS = 0.62, disc = [];   // disc = Bremse je Rad: { w, m }, das ABS regelt darüber jedes Rad für sich
     ids.forEach((k, n) => {
@@ -197,11 +199,11 @@ export function createWorld(J, T) {
 
     const S0 = () => ({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, susp: [0, 0, 0, 0], rot: [0, 0, 0, 0], steer: 0 });
     const car = {
-      spec, dims, body, con, ctl, wheels, disc, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, tow: 0, haz, boost: 0, fleet: 0, grip: [1, 1, 1, 1], film: [0, 0, 0, 0], oily: 0, swing: 0, lean: 0, surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
+      spec, dims, body, con, ctl, wheels, disc, wb, zc: wh.RL.z + wb * spec.front, input: { throttle: 0, brake: 0, steer: 0, hand: 0 }, tow: 0, haz, boost: 0, fleet: 0, grip: [1, 1, 1, 1], film: [0, 0, 0, 0], oily: 0, swing: 0, over: 0, dig: 0, lean: 0, surf: [0, 0, 0, 0], slip: [0, 0, 0, 0], slide: [0, 0, 0, 0], dmg: fresh(), peak: 0, load: [0, 0, 0, 0],
       prev: S0(), cur: S0(), loc: { i, s: 0, q: 0, y: 0 }, steer: 0, speed: 0, fwd: 0, beta: 0, rpm: spec.rpm[0], gear: 1, gas: 0, brake: 0, air: false, id: body.GetID().GetIndexAndSequenceNumber(),
       attach: ids.map((k, n) => { const st = 9.81 / Math.pow(2 * Math.PI * spec.spring[n < 2 ? 0 : 1], 2), free = spec.travel[1] + 0.02; return wh[k].y + Math.max(spec.travel[0], free - (spec.sag?.[n < 2 ? 0 : 1] ?? st)); }), held: true
     };
-    car.place = (i2, q2) => { car.film.fill(0); car.oily = car.swing = 0;
+    car.place = (i2, q2) => { car.film.fill(0); car.oily = car.swing = car.over = car.dig = 0;
       for (const h of haz) if (h.k === 'crate' && h.on && Math.abs(((i2 - h.i + T.N * 1.5) % T.N) - T.N / 2) * T.ds < 5 && Math.abs(h.q - q2) < 2.2) q2 = h.q > 0 ? h.q - 2.9 : h.q + 2.9;   // nicht in eine Kiste setzen
       const p = T.point(i2, q2), k = ((i2 % T.N) + T.N) % T.N, a = Math.atan2(T.TX[k], T.TZ[k]) / 2, r = new J.RVec3(p[0], T.surf(k, q2) + 0.12, p[2]), q = new J.Quat(0, Math.sin(a), 0, Math.cos(a));
       bodies.SetPositionRotationAndVelocity(body.GetID(), r, q, F.Set(0, 0, 0) || F, F2.Set(0, 0, 0) || F2); J.destroy(r); J.destroy(q);
@@ -278,6 +280,12 @@ export function createWorld(J, T) {
     c.swing = OIL.swing; c.lean = -way * OIL.angle * clamp((Math.abs(c.fwd) - 8) / 18, 0, 1);
   }
   function swing(c) { c.swing -= DT; if (c.air || c.fwd < 8) return; push(c, 0, 0, 0, clamp((c.lean - c.beta) * 5 - c.cur.wy, -2, 2) * 0.08); }
+  // Rutscht ein Auto schnell quer durch Kies oder Gras, graben sich die vorauslaufenden Räder ein. Die Kraft greift unten am Boden an, der Schwerpunkt
+  // schiebt darüber hinweg: Bei genug Quertempo überschlägt es sich, sonst bremst es nur
+  function dig(c, touch) {
+    const s = c.cur, e = Math.abs(c.side) - DIG.from, a = c.side > 0 ? 1 : 0; let k = 0; if (touch && e > 0) for (const n of [a, a + 2]) if (c.wheels[n].HasContact()) k += DIG.soft[c.surf[n]] / 2;   // Räder 1 und 3 sind rechts
+    c.dig += (Math.min(1, k * e * 0.25) - c.dig) * 0.1; if (!k) return; const f = -Math.sign(c.side) * Math.min(DIG.max, e * DIG.push) * k * c.spec.mass; F.Set(c.rx * f, 0, c.rz * f); FP.Set(s.x, s.y, s.z); c.body.AddForce(F, FP);
+  }
   function drive(c) {
     const I = c.input, sp = c.spec, s = c.cur, v = Math.abs(c.fwd);
     T.locate(s.x, s.z, c.loc.i, c.loc);
@@ -328,17 +336,20 @@ export function createWorld(J, T) {
     if ((c.boost || c.fleet) && touch > 2 && c.gas > 0 && c.fwd > -1) { const P = sp.power * 735.5, top = (sp.vmax || Math.cbrt(P * 0.93 / sp.drag)) * (1 + (c.fleet || 0)), k = sp.mass * (c.boost || 0.2) * Math.min(P / (sp.mass * Math.max(8, v)), 6) * c.gas * clamp((top - v) / 6, 0, 1); F.Set(c.fx * k, c.fy * k, c.fz * k); c.body.AddForce(F); }
     // Drehdämpfung: hält das Auto beim Rutschen fangbar, ohne es festzunageln; in der Luft ausgerichtet bleiben
     const yaw = s.wy, calm = I.hand > 0.5 ? 1 : 1 - clamp((Math.abs(c.beta) - 0.12) * 3, 0, 0.8) * sp.stab, ref = touch ? -calm * clamp(c.fwd * Math.tan(c.steer) / c.wb, -aLat / Math.max(6, v), aLat / Math.max(6, v)) : 0, I0 = sp.mass * (sp.yaw || 1.6);
-    // Drift: ab knapp 5° Schwimmwinkel zieht beim Menschen nichts mehr das Heck gerade, fangen muss er es selbst
-    const loose = c.loose = I.fast || v < 5 ? 0 : clamp((Math.abs(c.beta) - 0.08) * 9, 0, 1), k = touch ? (1 - loose) * ((I.hand > 0.5 ? 0.3 : 1.7 + clamp((Math.abs(c.beta) - 0.09) * 16, 0, 3.4) * sp.stab) + (I.hand < 0.5 && yaw * ref >= 0 && Math.abs(yaw) > Math.abs(ref) ? 26 * sp.stab * clamp((Math.abs(yaw) - Math.abs(ref)) * 12, 0, 1) + 6 : 0)) + loose * DRIFT : 0.6; let M = clamp((ref - yaw) * k * I0, -I0 * 5, I0 * 5);
+    // Drift: ab knapp 5° Schwimmwinkel zieht beim Menschen nichts mehr das Heck gerade, fangen muss er es selbst. Auf Öl bleibt die Hälfte der Dämpfung, sonst hilft auch rechtzeitiges Gegenlenken nicht mehr
+    const loose = c.loose = I.fast || v < 5 ? 0 : clamp((Math.abs(c.beta) - 0.08) * 9, 0, 1) * (c.oily > 0 ? 0.5 : 1), k = touch ? (1 - loose) * ((I.hand > 0.5 ? 0.3 : 1.7 + clamp((Math.abs(c.beta) - 0.09) * 16, 0, 3.4) * sp.stab) + (I.hand < 0.5 && yaw * ref >= 0 && Math.abs(yaw) > Math.abs(ref) ? 26 * sp.stab * clamp((Math.abs(yaw) - Math.abs(ref)) * 12, 0, 1) + 6 : 0)) + loose * DRIFT : 0.6; let M = clamp((ref - yaw) * k * I0, -I0 * 5, I0 * 5);
     // Was am Drehen fehlt, zieht die Vorderachse herein; was zu viel ist, hält die Hinterachse. So schwenkt die Nase um das
     // Heck statt des ganzen Autos um seine Mitte. Nur der Rest, den eine Achse nicht aufbringen könnte, bleibt Drehmoment.
     if (touch > 2 && v > 4) {
       const sense = Math.abs(ref) > 0.02 ? Math.sign(ref) : Math.sign(yaw), fr = M * sense > 0, zc = c.zc, arm = fr ? c.dims.wheels.FL.z - zc : zc - c.dims.wheels.RL.z, N = clamp(Math.abs(M) / arm, 0, sp.mass * 1.5), z = fr ? c.dims.wheels.FL.z : c.dims.wheels.RL.z;
       F.Set(-c.rx * sense * N, 0, -c.rz * sense * N); FP.Set(s.x + c.fx * z, s.y + sp.com, s.z + c.fz * z); c.body.AddForce(F, FP); M -= (fr ? 1 : -1) * sense * N * arm;
     }
-    F.Set(touch ? 0 : -s.wx * I0 * 1.5, M, touch ? 0 : -s.wz * I0 * 1.5); c.body.AddTorque(F);
+    // In der Luft bleibt ein ruhiger Sprung ausgerichtet; wer sich schon dreht oder schräg liegt, rollt weiter
+    const spinning = Math.hypot(s.wx, s.wz), level = touch ? 0 : 0.05 + 0.95 * clamp((c.uy - 0.75) * 6, 0, 1) * clamp(2.4 - spinning, 0, 1);
+    F.Set(-s.wx * I0 * 1.5 * level, M, -s.wz * I0 * 1.5 * level); c.body.AddTorque(F);
+    dig(c, touch); c.over = c.uy > 0.6 ? 0 : c.uy < 0.45 ? c.over + DT * (c.speed < 2.5 ? 1 : 0.3) : c.over;   // over = Zeit auf Dach oder Seite (race.js birgt)
     // Hohe Fahrzeuge: bis etwa 6° Wankwinkel frei, darüber hält ein Moment gegen das Umkippen in der Kurve; nach einem Überschlag wirkt es nicht mehr
-    if (sp.upright && touch && c.uy > 0.6) { const w = s.wx * c.fx + s.wy * c.fy + s.wz * c.fz, a = Math.sign(c.ry) * Math.max(0, Math.abs(c.ry) - 0.1), t = sp.mass * (a * 55 * sp.upright - (Math.abs(c.ry) > 0.05 ? w * 5 * sp.upright : 0)); F.Set(c.fx * t, c.fy * t, c.fz * t); c.body.AddTorque(F); }
+    if (sp.upright && touch && c.uy > 0.6) { const w = s.wx * c.fx + s.wy * c.fy + s.wz * c.fz, a = Math.sign(c.ry) * Math.max(0, Math.abs(c.ry) - 0.1), t = (1 - c.dig) * clamp(2.6 - Math.abs(w), 0, 1) * sp.mass * (a * 55 * sp.upright - (Math.abs(c.ry) > 0.05 ? w * 5 * sp.upright : 0)); F.Set(c.fx * t, c.fy * t, c.fz * t); c.body.AddTorque(F); }
   }
 
   let acc = 0;

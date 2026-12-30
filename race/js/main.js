@@ -103,6 +103,7 @@ bus.on('count', (n) => { hud.big(String(n)); sound(() => audio.beep()); });
 bus.on('go', () => { hud.big('Go', false, 1); sound(() => audio.go()); });
 bus.on('lap', (c, n, t, rec) => { if (c !== me) return; if (n < race.opt.laps) hud.big(fmt(t) + (rec && n > 1 ? '\nBest lap' : ''), true, 2.6); sound(() => audio.lap(rec)); race.net?.lap?.(c.uid, n, t, c.best); });
 bus.on('wreck', (c) => { if (c === me && !c.done) hud.big('Wrecked\nVehicle is being recovered', true, 0); });
+bus.on('over', (c, on) => { if (c === me && !c.done && !c.dmg.wreck) hud.big(on ? 'Rolled over\nVehicle is being recovered' : '', on, 0); });
 bus.on('reset', (c) => { if (c !== me) return; hud.big(''); view.cut(); });
 bus.on('finish', (c) => { if (c !== me || !c.mine) return; hud.big(nth(race.order().indexOf(c) + 1) + ' place', false, 3); tail = 3; perf.report('finish'); });
 // Redzone, Kisten, Powerups (zone.js); old = schon länger her (später dazugekommen): nicht mehr melden
