@@ -42,7 +42,7 @@ const script = (src) => new Promise((ok, no) => { const s = document.createEleme
 const ready = (async () => {
   if (loud) for (const f of ['car-race-sound', 'car-engine-audio', 'car-drive-sounds']) await script(`js/${f}.js`).catch(() => console.warn('Klang fehlt:', f));
   const scan = GA.scan(); W = createPhysics(await initJolt({ locateFile: (f) => 'vendor/' + f }), T); world = await createWorld(R, T, ideal(T, SPECS.sf90), { ...Q, px: 1 });
-  post = createPost(R, { ...Q, blur: 0.55 }); fx = createFx(world.scene, T); debris = createDebris(world.scene, T); race = createRace({ T, W, world, fx, debris, R }); tags = createTags(T); D = createDirector({ T, scene: world.scene, cam, mode: P.get('cam') || 'auto', view: P.get('view') || 'tv', side: Math.min(0.3, Math.max(0, +P.get('side') || 0)) });
+  post = createPost(R, { ...Q, blur: 0.55 }); post.look(world); fx = createFx(world.scene, T, world.air && world.SUN); debris = createDebris(world.scene, T); race = createRace({ T, W, world, fx, debris, R }); tags = createTags(T); D = createDirector({ T, scene: world.scene, cam, mode: P.get('cam') || 'auto', view: P.get('view') || 'tv', side: Math.min(0.3, Math.max(0, +P.get('side') || 0)) });
   if (!await scan) throw new Error('no vehicles found'); size(); if (!manual) requestAnimationFrame(frame);
 })();
 ready.catch((e) => console.error('Übertragung:', e));

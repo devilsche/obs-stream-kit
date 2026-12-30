@@ -43,10 +43,11 @@ export function createWorld(J, T) {
   const cars = [], byId = new Map(), hits = [], dents = [], haz = [], boxes = new Set(), rims = new Set(), near = [];
 
   /* ---------- Strecke ---------- */
-  function strip(qa, friction) {     // qa(i) = Liste seitlicher Abstände an Punkt i
+  function strip(qa, friction, fine) {     // fine: auf Schotter mit Relief das feine Netz aus track.js; qa(i) = Liste seitlicher Abstände an Punkt i
     const n = T.N, tri = [];
     const pt = (i, q) => [T.X[i % n] - T.TZ[i % n] * q, T.surf(i, q), T.Z[i % n] + T.TX[i % n] * q];
     for (let i = 0; i < n; i++) {
+      if (fine && T.rough(i)) { const S = T.sub, C = T.cols; let p = C.map((q) => T.fine(i, 0, q)); for (let u = 1; u <= S; u++) { const r = C.map((q) => (u === S ? T.fine(i + 1, 0, q) : T.fine(i, u / S, q))); for (let k = 0; k + 1 < C.length; k++) tri.push(p[k], p[k + 1], r[k], p[k + 1], r[k + 1], r[k]); p = r; } continue; }
       const A = qa(i), B = qa((i + 1) % n);
       for (let k = 0; k + 1 < A.length; k++) { const p = pt(i, A[k]), r = pt(i, A[k + 1]), s = pt(i + 1, B[k]), t = pt(i + 1, B[k + 1]); tri.push(p, r, s, r, t, s); }
     }
@@ -57,16 +58,17 @@ export function createWorld(J, T) {
     for (let i = 0; i < tri.length; i += 3) {
       const t = list.at(i / 3); [[a, 0], [b, 1], [c, 2]].forEach(([f, k]) => { f.x = tri[i + k][0]; f.y = tri[i + k][1]; f.z = tri[i + k][2]; t.set_mV(k, f); });
     }
-    const s = new J.MeshShapeSettings(list), res = s.Create();
+    const s = new J.MeshShapeSettings(list); [list, a, b, c].forEach(J.destroy); const res = s.Create();   // Liste vorher weg, sonst liegt beim Bauen alles doppelt im Speicher
     if (res.HasError()) throw new Error('Streckennetz: ' + res.GetError().c_str());
-    [list, a, b, c].forEach(J.destroy); return res.Get();
+    const sh = res.Get(); sh.AddRef(); J.destroy(s); return sh;   // Baudaten gleich wieder freigeben (mehrere MB je Strecke)
   }
   function fixed(shape, friction) {
     const p = new J.RVec3(0, 0, 0), q = new J.Quat(0, 0, 0, 1), s = new J.BodyCreationSettings(shape, p, q, J.EMotionType_Static, 0);
-    s.mFriction = friction; s.mRestitution = 0; const b = bodies.CreateBody(s); bodies.AddBody(b.GetID(), J.EActivation_DontActivate); [p, q, s].forEach(J.destroy); return b;
+    s.mFriction = friction; s.mRestitution = 0; const b = bodies.CreateBody(s); shape.Release();   // der Körper hält die Form
+    bodies.AddBody(b.GetID(), J.EActivation_DontActivate); [p, q, s].forEach(J.destroy); return b;
   }
   const K1 = HALF + KERB * 0.4, K2 = HALF + KERB * 0.8, K3 = HALF + KERB, grid = [-HALF, -3, 0, 3, HALF];
-  strip(() => [-K3, -K2, -K1, ...grid, K1, K2, K3], 1);
+  strip(() => [-K3, -K2, -K1, ...grid, K1, K2, K3], 1, true);
   strip((i) => [-T.rail(i, -1) - 2, -9, -K3], 1); strip((i) => [K3, 9, T.rail(i, 1) + 2], 1);
   // Leitplanken: gerade Kästen, je 3 Streckenpunkte
   [-1, 1].forEach((sd) => {
@@ -80,7 +82,7 @@ export function createWorld(J, T) {
       [half, p, q].forEach(J.destroy);
     }
     const r = comp.Create(); if (r.HasError()) throw new Error('Leitplanke: ' + r.GetError().c_str());
-    fixed(r.Get(), 0.12).rail = true;
+    const rs = r.Get(); rs.AddRef(); fixed(rs, 0.12).rail = true;
   });
 
   // Reifenstapel: vier verschraubte Reifen als loser Körper. Sie schlafen, bis jemand sie trifft

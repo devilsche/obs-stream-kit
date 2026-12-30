@@ -62,9 +62,14 @@ export async function createWorld(renderer, T, best, opts) {
   function band(cross, mat, o = {}) {
     for (let r = 0; r < rows; r++) {
       const i0 = r * CH, i1 = Math.min(N, i0 + CH), P = [], A = [], I = []; let w = 0;
-      for (let i = i0; i <= i1; i++) { const k = i % N, c = cross(k); w = c.length; for (const [q, h] of c) { P.push(T.X[k] - T.TZ[k] * q, T.surf(k, q) + (h || 0), T.Z[k] + T.TX[k] * q); A.push(q, i * T.ds, idealQ[k], o.w ? o.w(k) : T.gravel(k, q < 0 ? -1 : 1)); } }
-      for (let i = 0; i < i1 - i0; i++) for (let j = 0; j < w - 1; j++) { const a = i * w + j, b = a + 1, c = a + w, d = c + 1; I.push(a, b, c, b, d, c); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('a', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I); g.computeVertexNormals();
+      // Schotter mit Relief: feines Netz wie in der Physik (T.fine); a.w = Höhe in dm (Loch −, Wall +) für den Shader
+      let fine = false; if (o.fine && T.bump) for (let i = i0; i < i1; i++) fine ||= T.rough(i); if (fine) {
+        const C = T.cols.filter((q) => q >= o.fine[0] && q <= o.fine[1]), S = T.sub; w = C.length; for (let n = 0; n <= (i1 - i0) * S; n++) { const i = i0 + Math.floor(n / S), f = n % S / S, k = i % N, m = (k + 1) % N; for (const q of C) { const p = T.fine(i, f, q), s = (i + f) * T.ds; P.push(...p); A.push(q, s, idealQ[k] * (1 - f) + idealQ[m] * f, T.loose(k) > 0 ? T.bump((k + f) * T.ds, q) * 10 : o.w ? 0 : T.gravel(k, q < 0 ? -1 : 1)); } }
+        for (let i = 0; i < (i1 - i0) * S; i++) for (let j = 0; j < w - 1; j++) { const a = i * w + j, b = a + 1, c = a + w, d = c + 1; I.push(a, b, c, b, d, c); }
+      } else for (let i = i0; i <= i1; i++) { const k = i % N, c = cross(k); w = c.length; for (const [q, h] of c) { P.push(T.X[k] - T.TZ[k] * q, T.surf(k, q) + (h || 0), T.Z[k] + T.TX[k] * q); A.push(q, i * T.ds, idealQ[k], o.w ? o.w(k) : T.gravel(k, q < 0 ? -1 : 1)); } }
+      if (!fine) for (let i = 0; i < i1 - i0; i++) for (let j = 0; j < w - 1; j++) { const a = i * w + j, b = a + 1, c = a + w, d = c + 1; I.push(a, b, c, b, d, c); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('a', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I); g.computeVertexNormals(); if (fine) { const n = g.attributes.normal; for (let i = 0; i < n.count; i++) { const x = n.getX(i) * 1.9, y = n.getY(i), z = n.getZ(i) * 1.9, l = Math.hypot(x, y, z); n.setXYZ(i, x / l, y / l, z / l); } }   // Relief im Licht betonen
+     
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = !!o.cast; m.renderOrder = 1; scene.add(m);
     }
   }
@@ -117,8 +122,8 @@ export async function createWorld(renderer, T, best, opts) {
     float side = vA.x < 0. ? -1. : 1., use = smoothstep(4.2, 1.6, abs(vA.x - vA.z)); float rub = smoothstep(.4, .85, n2) * (1. - .7 * t) * (.35 + .65 * use); col = mix(col, vec3(.045, .043, .042), rub * .78); col = mix(col, vec3(.12, .105, .07), smoothstep(.7, 1.05, t + (n1 - .5) * .4) * .7); ro = mix(.7, .55, rub);
     nm = vec3((texture2D(asN, u).xy - .5) * .9, 0.) * smoothstep(60., 15., far); nm.xy += vec2(sin(s * 15.7) * .10) * smoothstep(40., 10., far);${moreK?.body || ''}`, { asD: { value: asD }, asN: { value: asN }, ...moreK?.uni });
   const R = HALF, K = KERB, prof = [0, 0.05, 0.05 * Math.sin(Math.PI * 0.75), 0];
-  band(() => [[-R, 0], [-4.2, 0], [-1.6, 0], [1.6, 0], [4.2, 0], [R, 0]], road, { w: (k) => { let b = 0; for (let j = -10; j <= 10; j++) { const a = (k + j + N) % N, c = (a + 4) % N; b += Math.max(0, best.v[a] - best.v[c]) / 21; } return Math.min(1, b * 0.9); } });
-  band(() => [[-R - K, -0.06], [-R - K * 0.8, 0], [-R - K * 0.4, 0], [-R, 0.004]], kerb); band(() => [[R, 0.004], [R + K * 0.4, 0], [R + K * 0.8, 0], [R + K, -0.06]], kerb);
+  band(() => [[-R, 0], [-4.2, 0], [-1.6, 0], [1.6, 0], [4.2, 0], [R, 0]], road, { fine: [-R, R], w: (k) => { let b = 0; for (let j = -10; j <= 10; j++) { const a = (k + j + N) % N, c = (a + 4) % N; b += Math.max(0, best.v[a] - best.v[c]) / 21; } return Math.min(1, b * 0.9); } });
+  band(() => [[-R - K, -0.06], [-R - K * 0.8, 0], [-R - K * 0.4, 0], [-R, 0.004]], kerb, { fine: [-R - K, -R] }); band(() => [[R, 0.004], [R + K * 0.4, 0], [R + K * 0.8, 0], [R + K, -0.06]], kerb, { fine: [R, R + K] });
   const [bx0, bz0, bx1, bz1] = T.bounds, loc = {};
 
   /* ---------- Leitplanken ---------- */
@@ -210,6 +215,7 @@ export async function createWorld(renderer, T, best, opts) {
   kick(scene); kt.dispose();
   /* ---------- Fernschatten einmal rechnen ---------- */
   const farBytes = bake(renderer, scene, sun, new THREE.Box3(new THREE.Vector3(bx0 - 70, own.box[0], bz0 - 70), new THREE.Vector3(bx1 + 70, own.box[1], bz1 + 70)), opts.far || 4096);
+  own.after?.(renderer);   // was das fertige Bild der Landschaft braucht (Spiegelung im See)
   const v = new THREE.Vector3(); let nt = 0;
   function update(dt, cam, focus) { time.value += dt; follow(focus); scenery.update(dt, cam); own.update?.(dt, cam); stand.userData.lod(stand.position.distanceTo(cam.position)); if ((nt -= dt) < 0) { nt = 0.2; for (const [o, f] of small) o.visible = o.boundingSphere.center.distanceTo(cam.position) - o.boundingSphere.radius < f; for (const m of near) { const d = v.copy(m.geometry.boundingSphere.center).distanceTo(cam.position) - m.geometry.boundingSphere.radius; m.visible = d < m.userData.near; m.geometry.instanceCount = Math.ceil(m.userData.n * Math.min(1, (d < 38 ? 1 : d < 78 ? 1.12 - 0.5 * soften(20, 60, d - 18) : 0.62 - 0.32 * soften(60, 100, d - 18)))); } } }
   // Flugzeug, Kisten und Redzone der PUBG-Klasse: „Dustline“ hat sie schon in ihrer Schau, sonst entstehen sie beim ersten solchen Rennen
@@ -217,5 +223,5 @@ export async function createWorld(renderer, T, best, opts) {
     if (show) return; const [{ createShow }, { mergeGeometries }] = await Promise.all([import('./tracks/dustline-show.js'), import('three/addons/utils/BufferGeometryUtils.js')]); if (show) return;
     show = createShow({ T, scene, gnd, merge: mergeGeometries, SUN, plain: true, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })), flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })) });
   }
-  return { scene, sun, SUN, update, stack, airdrop, eye: own.eye || (() => 1), inside: own.inside || (() => 0), get show() { return show; }, trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
+  return { scene, sun, SUN, air: S.air && { ...S.air, sun: SUN, fog: FOG, warm: S.warm.map(Number) }, bloom: S.bloom, update, stack, airdrop, eye: own.eye || (() => 1), inside: own.inside || (() => 0), get show() { return show; }, trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
 }

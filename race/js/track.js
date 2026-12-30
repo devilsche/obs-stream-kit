@@ -3,7 +3,7 @@
  * Dateien anlegen, hier in TRACKS eintragen, dann scripts/build_race_net.mjs laufen lassen.
  *   Definition: { id, name, short, about, pts: [[x, z, Höhe], …] }  und, wo sie vom Üblichen abweicht:
  *     edge(T, i, side, k)  Abstand Mitte → Leitplanke;  ground(T) → f(x, z) Geländehöhe;  tube { x, z, r, a0, a1 } Tunnel auf einem Kreisbogen;  wall(T, i, side) → 0 Leitplanke, 1 Mauer, 2 Tunnelwand
- *     dirt(T, i) → 0…1 Schotterfahrbahn (weniger Halt, Staub, keine Randsteine);  lift [[s, halbe Länge, Höhe], …] Sprungkuppen;  sand  neben der Bahn Sand statt Gras;  dust [r, g, b] Farbe der Staubfahne;  tyres  Krümmung, ab der Reifenstapel stehen;  wild  kein Fangzaun außerhalb der Zielgeraden;  pace [Medium, Hard] gemessene KI-Runde durch gerechnete (ai.js match);  only [Klassen]
+ *     dirt(T, i) → 0…1 Schotterfahrbahn (weniger Halt, Staub, keine Randsteine);  relief(s, q) → m Höhe von Wellen, Löchern und Wällen darauf, WET = ab dieser Tiefe steht Wasser;  lift [[s, halbe Länge, Höhe], …] Sprungkuppen;  sand  neben der Bahn Sand statt Gras;  dust [r, g, b] Farbe der Staubfahne;  tyres  Krümmung, ab der Reifenstapel stehen;  wild  kein Fangzaun außerhalb der Zielgeraden;  pace [Medium, Hard] gemessene KI-Runde durch gerechnete (ai.js match);  only [Klassen]
  * Richtung: s wächst in Fahrtrichtung; q = seitlicher Abstand zur Mitte in Metern, + = rechts.
  */
 import forest from './tracks/forest.js';
@@ -12,6 +12,7 @@ import dustline from './tracks/dustline.js';
 import ridge from './tracks/ridge.js';
 export const HALF = 6.5;          // halbe Fahrbahnbreite
 export const KERB = 1.1;          // Breite der Randsteine
+export const WET = 0.052;         // Schlaglöcher ab dieser Tiefe (m) sind Pfützen (nur Strecken mit relief)
 export const STEP = 2;            // Abstand der Stützpunkte in Metern
 export const TRACKS = { forest, coast, dustline, ridge };
 export const LOOSE = 0.78;        // Halt auf Schotter gegenüber Asphalt; geländegängige Autos haben in specs.js einen eigenen Wert (loose)
@@ -107,10 +108,15 @@ export function build(id = 'forest') {
 
   T.wall = (i, side) => (D.wall ? D.wall(T, ((i % N) + N) % N, side) : 0);
 
+  // Relief der Schotterfahrbahn (D.relief: Wellen, Schlaglöcher, Fahrspuren, Wall am Rand) in Metern an Stelle s, Abstand q. Bild und Physik bauen
+  // dort dasselbe feine Netz (T.fine auf den Querlinien T.cols, T.sub Reihen je Stützpunkt): Räder stehen in den Löchern, nicht darüber
+  T.bump = D.relief ? (s, q) => { const u = s / ds, i = Math.floor(u), l = T.loose(i) * (1 - u + i) + T.loose(i + 1) * (u - i); return l > 0 ? l * D.relief(s, q) : 0; } : null;
+  T.sub = 2; T.cols = [-HALF - KERB, -HALF - KERB / 2]; for (let k = -13; k <= 13; k++) T.cols.push(k / 2); T.cols.push(HALF + KERB / 2, HALF + KERB); T.rough = (i) => !!T.bump && (T.loose(i) > 0 || T.loose(i + 1) > 0);
+  T.fine = (i, f, q) => { const a = ((i % N) + N) % N, b = (a + 1) % N, y = (k) => T.surf(k, q) - T.bump(k * ds, q); return [(X[a] - TZ[a] * q) * (1 - f) + (X[b] - TZ[b] * q) * f, y(a) * (1 - f) + y(b) * f + T.bump((a + f) * ds, q), (Z[a] + TX[a] * q) * (1 - f) + (Z[b] + TX[b] * q) * f]; };
   // Oberfläche im Streckenstreifen: Fahrbahn, Randstein-Wulst, Auslauf fällt leicht ab
   T.surf = function (i, q) {
     i = ((i % N) + N) % N; const a = Math.abs(q), b = Math.max(-9, Math.min(9, q)) * BANK[i], t = (a - HALF) / KERB;
-    const lo = LO[i]; return Y[i] - b - 0.012 * Math.max(0, a - 9) + (lo ? lo * 0.05 * (noise(i * 0.37 + 3, q * 0.45) - 0.5) : 0) + (t > 0 && t < 1 ? (1 - lo) * 0.05 * Math.sin(Math.PI * Math.min(1, t * 1.25)) * (t < 0.8 ? 1 : 0) : 0);
+    const lo = LO[i]; return Y[i] - b - 0.012 * Math.max(0, a - 9) + (T.bump ? T.bump(i * ds, q) : lo ? lo * 0.05 * (noise(i * 0.37 + 3, q * 0.45) - 0.5) : 0) + (t > 0 && t < 1 ? (1 - lo) * 0.05 * Math.sin(Math.PI * Math.min(1, t * 1.25)) * (t < 0.8 ? 1 : 0) : 0);
   };
 
   // Gelände: nahe der Strecke auf Fahrbahnhöhe, außen Hügel
@@ -145,7 +151,7 @@ function path(T, M) {
 }
 export function line(T, mu, aero, amax, brake, vmax, margin = 1.7, loose = LOOSE) {
   const N = T.N, q = path(T, HALF - margin), P = [0, 0, 0], A = [0, 0, 0], B = [0, 0, 0];
-  const v = new Float64Array(N), k = new Float64Array(N), hold = (i) => 1 - (1 - loose) * T.loose(i);
+  const v = new Float64Array(N), k = new Float64Array(N), hold = (i) => 1 - (1 - loose * (T.bump ? 0.94 : 1)) * T.loose(i);   // auf Wellen und Löchern fehlt immer wieder kurz Bodenkontakt
   for (let i = 0; i < N; i++) {
     const s = 4; T.point(i - s, q[(i - s + N) % N], A); T.point(i, q[i], P); T.point(i + s, q[(i + s) % N], B);
     const ax = P[0] - A[0], az = P[2] - A[2], bx = B[0] - P[0], bz = B[2] - P[2], la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);

@@ -4,13 +4,14 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { FAR, FARLIT } from './shade.js';
 const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }', MAX = 6, WH = 6, STORM_R = '230., 95., 210.';   // Halbachsen wie STORM in tracks/dustline-show.js: quer, hoch, längs
 
 export function createPost(R, opts) {
   const HF = THREE.HalfFloatType; let w = 0, h = 0, rt, mb;
   const box = { c: [], b: [], i: [], p: [], m: [], wc: [], wa: [], wt: new Array(MAX).fill(0) }; for (let k = 0; k < MAX * WH; k++) { box.wc.push(new THREE.Vector4()); box.wa.push(new THREE.Vector4()); } for (let k = 0; k < MAX; k++) box.m.push(new THREE.Matrix4()); for (let k = 0; k < MAX; k++) { box.c.push(new THREE.Vector3()); box.b.push(new THREE.Vector3()); box.i.push(new THREE.Matrix4()); box.p.push(new THREE.Matrix4()); }
-  const blur = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { S: opts.blurSamples }, uniforms: { t: { value: null }, d: { value: null }, iVP: { value: new THREE.Matrix4() }, pVP: { value: new THREE.Matrix4() }, n: { value: 0 }, bc: { value: box.c }, bb: { value: box.b }, bi: { value: box.i }, bp: { value: box.p }, bm: { value: box.m }, wc: { value: box.wc }, wa: { value: box.wa }, wt: { value: box.wt }, amt: { value: 1 }, asp: { value: 1 }, fr: { value: 0 }, eyeP: { value: new THREE.Vector3() }, sk: { value: new THREE.Vector4() }, sc: { value: new THREE.Vector3() }, st: { value: new THREE.Vector3(0, 0, 1) } }, vertexShader: VS,
-    fragmentShader: `varying vec2 v; uniform vec3 eyeP, sc, st; uniform vec4 sk; uniform sampler2D t, d; uniform mat4 iVP, pVP, bi[${MAX}], bp[${MAX}], bm[${MAX}]; uniform vec4 wc[${MAX * WH}], wa[${MAX * WH}]; uniform vec3 bc[${MAX}], bb[${MAX}]; uniform float wt[${MAX}]; uniform int n; uniform float amt, asp, fr;
+  const blur = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { S: opts.blurSamples }, uniforms: { t: { value: null }, d: { value: null }, iVP: { value: new THREE.Matrix4() }, pVP: { value: new THREE.Matrix4() }, n: { value: 0 }, bc: { value: box.c }, bb: { value: box.b }, bi: { value: box.i }, bp: { value: box.p }, bm: { value: box.m }, wc: { value: box.wc }, wa: { value: box.wa }, wt: { value: box.wt }, amt: { value: 1 }, asp: { value: 1 }, fr: { value: 0 }, eyeP: { value: new THREE.Vector3() }, sk: { value: new THREE.Vector4() }, sc: { value: new THREE.Vector3() }, st: { value: new THREE.Vector3(0, 0, 1) }, ray: { value: null }, mi: { value: new THREE.Vector4() }, mc: { value: new THREE.Vector3() }, ms: { value: new THREE.Vector3() }, sunD: { value: new THREE.Vector3(0, 1, 0) } }, vertexShader: VS,
+    fragmentShader: `varying vec2 v; uniform sampler2D ray; uniform vec4 mi; uniform vec3 mc, ms, sunD; uniform vec3 eyeP, sc, st; uniform vec4 sk; uniform sampler2D t, d; uniform mat4 iVP, pVP, bi[${MAX}], bp[${MAX}], bm[${MAX}]; uniform vec4 wc[${MAX * WH}], wa[${MAX * WH}]; uniform vec3 bc[${MAX}], bb[${MAX}]; uniform float wt[${MAX}]; uniform int n; uniform float amt, asp, fr;
       vec3 world(vec2 u){ float z = texture2D(d, u).r; vec4 p = iVP * vec4(vec3(u, z) * 2. - 1., 1.); return p.xyz / p.w; }
       // Räder (außen knapp, da sitzt der Kotflügel; innen weiter, damit der Blick durch die Felge dazugehört): wc = Mitte und Halbmesser, wa = Achse (x, z), halbe Breite, Drehwinkel des Bildes
       bool on(vec4 c, vec4 w, vec3 l){ vec3 q = l - c.xyz; if (dot(q.yz, q.yz) > c.w * c.w * 1.1) return false; vec3 a = vec3(w.x, 0., w.y); float x = dot(q, a), o = c.x < 0. ? -x : x; return o < w.z + .008 && o > -w.z - .28 && length(q - a * x) < c.w + .004; }
@@ -19,7 +20,13 @@ export function createPost(R, opts) {
       // Sandsturm (Strecke „Dustline“): Staubkörper als Ellipsoid, Weg des Sehstrahls darin bis zur Szene; der Staub kreist um die senkrechte Achse durch die Mitte und steigt dabei; sk = Stärke, Zeit, –, –
       float h3(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
       float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(h3(i), h3(i+vec3(1,0,0)), f.x), mix(h3(i+vec3(0,1,0)), h3(i+vec3(1,1,0)), f.x), f.y), mix(mix(h3(i+vec3(0,0,1)), h3(i+vec3(1,0,1)), f.x), mix(h3(i+vec3(0,1,1)), h3(i+vec3(1,1,1)), f.x), f.y), f.z); }
-      vec3 storm(vec3 c, vec3 p){ if (sk.x < .01) return c; vec3 r = p - eyeP; float len = length(r); r /= len; vec3 sd = vec3(st.z, 0., -st.x), R = vec3(${STORM_R}), o = eyeP - sc, a = vec3(dot(o, sd), o.y, dot(o, st)) / R, b = vec3(dot(r, sd), r.y, dot(r, st)) / R; float A = dot(b, b), B = dot(a, b), C = dot(a, a) - 1., D = B * B - A * C; if (D <= 0.) return c; D = sqrt(D); float t0 = max(0., (-B - D) / A), t1 = min(len, (-B + D) / A); if (t1 <= t0) return c;
+      // Luft (Strecken mit „air“): Dunst nimmt mit der Höhe ab, Strahlen kommen fertig aus dem kleinen Bild ray; mi = Dichte, Grund, Höhe, an
+      vec3 airy(vec3 c, vec3 p){
+        #ifdef AIR
+        vec3 r = p - eyeP; float len = length(r); r /= len; len = min(len, 2600.); float k = r.y / mi.z; k = abs(k) < 1e-5 ? 1e-5 : k; float m = 1. - exp(-mi.x * exp(-max(eyeP.y - mi.y, 0.) / mi.z) * (1. - exp(-clamp(k * len, -8., 30.))) / k); c = mix(c, mix(mc, ms, pow(max(dot(r, sunD), 0.), 5.) * .7), clamp(m, 0., .8)); c += texture2D(ray, v).rgb;
+        #endif
+        return c; }
+      vec3 storm(vec3 c, vec3 p){ c = airy(c, p); if (sk.x < .01) return c; vec3 r = p - eyeP; float len = length(r); r /= len; vec3 sd = vec3(st.z, 0., -st.x), R = vec3(${STORM_R}), o = eyeP - sc, a = vec3(dot(o, sd), o.y, dot(o, st)) / R, b = vec3(dot(r, sd), r.y, dot(r, st)) / R; float A = dot(b, b), B = dot(a, b), C = dot(a, a) - 1., D = B * B - A * C; if (D <= 0.) return c; D = sqrt(D); float t0 = max(0., (-B - D) / A), t1 = min(len, (-B + D) / A); if (t1 <= t0) return c;
         float dl = min(t1 - t0, 190.) / 7., j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453), tr = 1.; vec3 s = vec3(0.);
         for (int k = 0; k < 7; k++) { float z = t0 + (float(k) + j) * dl; vec3 w = eyeP + r * z, e = a + b * z; float out1 = 1. - dot(e, e); vec3 g = w - sc; float an = sk.y * .085; vec3 m = vec3(g.x * cos(an) - g.z * sin(an), g.y - sk.y * 3.2, g.x * sin(an) + g.z * cos(an)) * .017; float n = n3(m) * .55 + n3(m * 2.3 + 5.) * .28 + n3(m * 5.1 + 9.) * .17, de = smoothstep(0., .34, out1 + (n - .62) * .85) * (.35 + 1.1 * n) * .034, q = 1. - exp(-de * dl); vec3 col = mix(vec3(.15, .072, .034), vec3(.66, .38, .19), clamp(e.y * .75 + n * 1.5 - .52, 0., 1.)); s += tr * q * col; tr *= 1. - q; }
         return mix(c, c * tr + s, sk.x); }
@@ -41,11 +48,24 @@ export function createPost(R, opts) {
       void main(){ vec2 c = v - .5; float ca = hit * .006; vec3 o = g(v); if (ca > 0.) { o.r = g(v + c * ca).r; o.b = g(v - c * ca).b; }
         vec3 n = (g(v + vec2(px.x, 0.)) + g(v - vec2(px.x, 0.)) + g(v + vec2(0., px.y)) + g(v - vec2(0., px.y))) * .25; o = clamp(o + (o - n) * sh, 0., 1.);
         o = mix(vec3(dot(o, vec3(.2126, .7152, .0722))), o, 1.1); o *= 1. - .26 * smoothstep(.25, .85, dot(c, c) * 1.9); gl_FragColor = vec4(mix(o * 12.92, 1.055 * pow(o, vec3(1. / 2.4)) - .055, step(.0031308, o)), 1.); }` });
+  // Sonnenstrahlen: der Sehstrahl fragt unterwegs die Schattenkarte der Strecke ab; kleines Bild, danach weichgezogen
+  const RD = 0.4, beam = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { farMap: FAR.farMap, farM: FAR.farM, d: { value: null }, iVP: blur.uniforms.iVP, eyeP: blur.uniforms.eyeP, sunD: blur.uniforms.sunD, li: { value: new THREE.Vector3() }, fr: blur.uniforms.fr }, vertexShader: VS,
+    fragmentShader: `varying vec2 v; uniform sampler2D d; uniform mat4 iVP; uniform vec3 eyeP, sunD, li; uniform float fr; ${FARLIT}
+      void main(){ vec4 q = iVP * vec4(vec3(v, texture2D(d, v).r) * 2. - 1., 1.); vec3 r = q.xyz / q.w - eyeP; float len = length(r); r /= len; len = min(len, 150.); float mu = dot(r, sunD), ph = .10 + 2.2 * pow(max(mu, 0.), 7.), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), s = 0.; if (mu < -.2) { gl_FragColor = vec4(0., 0., 0., 1.); return; }
+        for (int k = 0; k < 14; k++) { float z = len * (float(k) + j) / 14.; s += farLit(eyeP + r * z) * exp(-z * .012); } gl_FragColor = vec4(li * ph * smoothstep(-.2, .1, mu) * s * len / 14., 1.); }` });
+  const soft = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, px: { value: new THREE.Vector2() } }, vertexShader: VS, fragmentShader: 'varying vec2 v; uniform sampler2D t; uniform vec2 px; void main(){ vec3 s = vec3(0.); for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) s += texture2D(t, v + (vec2(x, y) - .5) * px).rgb; gl_FragColor = vec4(s / 16., 1.); }' });
+  const qr = new FullScreenQuad(beam), qs = new FullScreenQuad(soft); let r1, r2, air = null;
+  /** Luft und Leuchten der Strecke (sky.air, sky.bloom in <Strecke>-world.js); auf kleiner Grafik aus */
+  function look(world) {
+    if (world.bloom && bloom) [bloom.strength, bloom.radius, bloom.threshold] = world.bloom; if (!world.air || !opts.bloom) return;
+    air = world.air; const u = blur.uniforms; blur.defines.AIR = 1; blur.needsUpdate = true; u.sunD.value.set(...(air.sun.toArray ? air.sun.toArray() : air.sun)).normalize(); u.mi.value.set(air.mist, air.base, air.high, 1); u.mc.value.set(air.fog.r, air.fog.g, air.fog.b); u.ms.value.set(...air.warm); beam.uniforms.li.value.set(...air.light).multiplyScalar(air.rays); first = true;
+  }
   const qb = new FullScreenQuad(blur), qo = new FullScreenQuad(out), bloom = opts.bloom ? new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.5, 1.6) : null;
   const pVP = new THREE.Matrix4(), VP = new THREE.Matrix4(); let first = true, fr = 0;
   function size(W, H) {
     if (W === w && H === h) return; w = W; h = H; if (rt) { rt.depthTexture.dispose(); rt.dispose(); mb.dispose(); }
     rt = new THREE.WebGLRenderTarget(w, h, { type: HF, samples: opts.msaa, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); mb = new THREE.WebGLRenderTarget(w, h, { type: HF, depthBuffer: false });
+    if (r1) { r1.dispose(); r2.dispose(); } const a = Math.ceil(w * RD), b = Math.ceil(h * RD); r1 = new THREE.WebGLRenderTarget(a, b, { type: HF, depthBuffer: false }); r2 = r1.clone(); soft.uniforms.px.value.set(1 / a, 1 / b);
     if (bloom) bloom.setSize(w, h); out.uniforms.px.value.set(1 / w, 1 / h); blur.uniforms.asp.value = w / h; first = true;
   }
   // Vorwärmen hinter dem Ladebild: Shader hängen vom Ziel ab (linearer Puffer, nicht Bildschirm), darum hier und nicht mit R.compileAsync allein.
@@ -62,10 +82,11 @@ export function createPost(R, opts) {
     u.amt.value = first ? 0 : Math.min(1.6, (1 / 75) / Math.max(dt, 0.004)) * opts.blur;
     cars.slice(0, MAX).forEach((c, k) => { const b = c.tpl.box; box.c[k].set(0, (b.y1 + b.y0) / 2 + 0.03, (b.z0 + b.z1) / 2); box.b[k].set(b.x + 0.08, (b.y1 - b.y0) / 2 + 0.1, (b.z1 - b.z0) / 2 + 0.1); box.i[k].copy(c.now).invert(); box.p[k].copy(c.prev); box.m[k].multiplyMatrices(VP, c.now);
       box.wt[k] = -9; for (let j = 0; j < WH; j++) { const s = c.spin?.[j], i = k * WH + j; if (!s) { box.wc[i].w = 0; break; } box.wc[i].set(s.x, s.y, s.z, s.r); box.wt[k] = Math.max(box.wt[k], s.y + s.r + 0.01); box.wa[i].set(s.ax, s.az, s.w, Math.max(-1.15, Math.min(1.15, s.turn * u.amt.value))); } });
+    if (air) { beam.uniforms.d.value = rt.depthTexture; R.setRenderTarget(r1); qr.render(R); soft.uniforms.t.value = r1.texture; R.setRenderTarget(r2); qs.render(R); u.ray.value = r2.texture; }
     R.setRenderTarget(mb); qb.render(R); if (bloom) bloom.render(R, null, mb, dt, false); pVP.copy(VP); first = false;
     out.uniforms.t.value = mb.texture; out.uniforms.hit.value = hit; R.setRenderTarget(null); qo.render(R);
   }
   const bytes = () => w * h * (8 * (opts.msaa || 1) + 4 * (opts.msaa || 1) + 8 + 4 + 8 + (bloom ? 8 * 0.7 * 2 : 0));
   function storm(s, dt) { const k = blur.uniforms; k.sk.value.x = s ? s.k : 0; k.sk.value.y = (k.sk.value.y + dt) % 900; if (s) { k.sc.value.copy(s.c); k.st.value.copy(s.t); } }
-  return { size, render, warm, bytes, storm, eye: (k) => { out.uniforms.ex.value = 0.98 * k; }, cut: () => { first = true; }, opts };
+  return { size, render, warm, look, bytes, storm, eye: (k) => { out.uniforms.ex.value = 0.98 * k; }, cut: () => { first = true; }, opts };
 }

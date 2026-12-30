@@ -16,12 +16,24 @@ const PTS = [
 ];
 export const DIRT = [[300, 1590], [1800, 1994], [2326, 4010]], GORGE = 2262;      // GORGE = Mitte der Holzbrücke
 export const loose = (s) => Math.max(...DIRT.map(([a, b]) => smooth(a - 6, a + 6, s) * (1 - smooth(b - 6, b + 6, s))));
+// Mitte der ausgefahrenen Spuren (gleiche Formel im Shader, ridge-world.js)
+export const lane = (s) => 0.9 * Math.sin(s * 0.021) + 0.5 * Math.sin(s * 0.0537 + 1);
+const FLAT = [[810, 900], [1190, 1240], [2650, 2800], [3010, 3100], [3430, 3530]];      // Bremszonen der schnellsten Kehren sind glatter gewalzt, sonst springen starke Autos geradeaus
+/** Relief der Schotterfahrbahn in Metern: lange und kurze Wellen, eingefahrene Spuren, Schlaglöcher (die tiefen stehen voll Wasser), Wall aus losem Kies am Rand */
+export function relief(s, q) {
+  const a = Math.abs(q), sd = q < 0 ? 1 : 2, r = (Math.abs(q - lane(s)) - 0.82) / 0.42;
+  let h = 0.095 * (noise(s * 0.10, q * 0.14 + 9) - 0.5) + 0.034 * (noise(s * 0.31, q * 0.36 + 30) - 0.5) - 0.022 * Math.exp(-r * r); h += 0.10 * smooth(4.9, 6.2, a) * (1 - smooth(6.6, 7.5, a)) * (0.25 + 1.1 * noise(s * 0.13, sd * 11));
+  const ci = Math.floor(s / 6.5), cj = Math.floor((q + 6.5) / 2.6); for (let i = ci - 1; i <= ci + 1; i++) for (let j = Math.max(0, cj - 1); j <= Math.min(4, cj + 1); j++) {
+    const p = noise(i, j + 50), area = noise(i * 0.09 + 5, 71); if (p > 0.27 + 0.48 * area) continue; const wet = noise(i, j + 90) < 0.42 * smooth(0.42, 0.62, noise(i * 0.045 + 2, 33)), z = noise(i, j + 130), x = (s - (i + 0.25 + 0.5 * noise(i, j + 170)) * 6.5) / ((wet ? 1.5 : 0.9) + 0.8 * z), y = (q + 6.5 - (j + 0.25 + 0.5 * noise(i, j + 210)) * 2.6) / ((wet ? 0.85 : 0.6) + 0.4 * z), d = x * x + y * y;
+    if (d < 2.2) h -= (wet ? 0.076 : 0.034 + 0.030 * z) * (1 - smooth(0.15, 1, d)) - 0.010 * Math.exp(-(((d - 1.35) / 0.4) ** 2)); }
+  return h * (1 - smooth(6.9, 7.6, a)) * (1 - 0.7 * Math.max(...FLAT.map((f) => inside(s, f, 30))));
+}
 /* Felsanschnitte an der Bergseite: [von, bis, Seite, Höhe]; + = rechts */
 export const CUTS = [[560, 760, -1, 11], [890, 1090, 1, 13], [1270, 1440, -1, 10], [1650, 1780, 1, 8], [1890, 2010, -1, 13], [2520, 2680, -1, 10], [2810, 2960, 1, 11], [3130, 3290, -1, 9]];
 export const cut = (T, i, sd) => { const s = i * T.ds; let m = 0; for (const [a, b, d, h] of CUTS) if (d === sd) m = Math.max(m, inside(s, [a, b], 34) * h * (0.72 + 0.56 * noise(i * 0.05, sd * 3 + 5))); return m; };
 export default {
   id: 'ridge', name: 'Ridge pass', short: 'Ridge', about: 'Gravel mountain road, hairpins and long drops', pts: PTS, tube: TUBE,
-  dirt: (T, i) => loose(i * T.ds),
+  dirt: (T, i) => loose(i * T.ds), relief,
   // Bergstraße: Schienen und Mauern stehen nah, nur in den Kehren und im Tal ist etwas Auslauf
   edge: (T, i, side, k) => { const s = i * T.ds; if (T.under(i - 6) || T.under(i + 6)) return HALF + KERB + 1.5; if (Math.abs(s - GORGE) < 46) return HALF + KERB + 0.9; const low = Math.max(1 - smooth(260, 420, s), smooth(T.length - 900, T.length - 700, s)); return HALF + KERB + 1.9 + 3.2 * low + (4.5 + 4 * low) * smooth(0.006, 0.02, k); },
   wall: (T, i, sd) => (T.under(i) ? 2 : barrier(T, i, sd) === 'rail' ? 0 : 1),

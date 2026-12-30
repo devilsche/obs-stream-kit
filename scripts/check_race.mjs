@@ -8,7 +8,7 @@ import { createWorld, DT } from '../race/js/physics.js';
 import { createDriver, ideal } from '../race/js/ai.js';
 import { SPECS } from '../race/js/specs.js';
 const root = new URL('../race/vendor/', import.meta.url), init = (await import(new URL('jolt-physics.wasm.js', root))).default;
-const J = await init({ wasmBinary: readFileSync(new URL('jolt-physics.wasm.wasm', root)) });
+const fresh = async () => init({ wasmBinary: readFileSync(new URL('jolt-physics.wasm.wasm', root)) }); let J = await fresh();   // frischer Speicher: eine Welt belegt rund 24 von 134 MB
 const dir = process.argv[2] || new URL('../data/race', import.meta.url).pathname;
 const dims = (id) => { const b = readFileSync(`${dir}/${id}.glb`), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))); return j.scenes[0].extras; };
 const TRACK = process.env.TRACK || 'forest'; if (!known(TRACK)) throw new Error('Strecke unbekannt: ' + TRACK); const T = build(TRACK); let bad = 0; const ok = (n, c, t) => { if (!c) bad++; console.log((c ? 'ok    ' : 'FEHLER') + ' ' + n + ': ' + t); };
@@ -85,9 +85,11 @@ if (!only || only === 'edge') { // Ränder: gemischtes volles Feld eine Runde, s
   { const W = createWorld(J, T), cs = kinds.map((id, n) => W.add(SPECS[id], D[id], { i: Math.floor(T.N - 8 - n * 7), q: n % 2 ? 2.6 : -2.6 })), dr = cs.map((c, n) => createDriver(T, c, 0.95, n)), prog = cs.map(() => 0), last = cs.map((c) => c.loc.s); let out = 0, low = 9, wr = 0, resets = 0; cs.forEach((c) => { c.onReset = () => resets++; }); run(W, 0.5); cs.forEach((c) => { c.held = false; });
     run(W, 260, () => { dr.forEach((d) => d(DT, W.cars)); cs.forEach((c, n) => { if (c.dmg.wreck) { wr++; c.repair(); c.place(c.loc.i, 0); } let d = c.loc.s - last[n]; if (d < -T.length / 2) d += T.length; if (d > T.length / 2) d -= T.length; prog[n] += d; last[n] = c.loc.s; out = Math.max(out, Math.abs(c.loc.q) - T.rail(c.loc.i, c.loc.q < 0 ? -1 : 1)); low = Math.min(low, c.cur.y - c.loc.y); }); });
     ok('Gemischtes Feld', prog.every((p) => p > T.length) && out < 0.6 && low > -1, `${kinds.join('/')} ${prog.map((p) => (p / T.length).toFixed(2)).join('/')} Runden, weitester Punkt zur Planke ${out.toFixed(2)} m, tiefster ${low.toFixed(2)} m, Totalschäden ${wr}, Rücksetzen ${resets}`); }
+  J = await fresh();
   { let thru = 0, worst = -9, n = 0; for (const id of ['m3', 'fhr', 't1'].filter((k) => D[k])) { const W = createWorld(J, T); W.damage = 0; const c = W.add(SPECS[id], D[id], { i: 0, q: 0 }); run(W, 0.3);
       for (let i = 0; i < T.N; i += 23) for (const sd of [-1, 1]) { c.place(i, 0); run(W, 0.05); c.held = false; const v = id === 'm3' ? 42 : 24, V = new J.Vec3(c.fx * v * 0.8 + c.rx * sd * v * 0.6, 0, c.fz * v * 0.8 + c.rz * sd * v * 0.6); c.body.SetLinearVelocity(V); J.destroy(V); run(W, 1.4); n++; const o = Math.abs(c.loc.q) - T.rail(c.loc.i, c.loc.q < 0 ? -1 : 1); worst = Math.max(worst, o); if (o > 0.6 || c.cur.y < c.loc.y - 1) { thru++; console.log('  durch', id, 'bei', (i * T.ds).toFixed(0), 'Seite', sd, o.toFixed(1), (c.cur.y - c.loc.y).toFixed(1)); } } }
     ok('Ränder halten', !thru, `${n} Einschläge mit 37°, weiteste Mitte ${worst.toFixed(2)} m zur Planke, durchbrochen ${thru}`); }
+  J = await fresh();
   { const W = createWorld(J, T), id = D.fhr ? 'fhr' : 'm3', c = W.add(SPECS[id], D[id], { i: 0, q: 0 }); let worst = 0, tilt = 1; for (let i = 0; i < T.N; i += 11) for (const q of [-4, 4]) { c.place(i, q); run(W, 0.35); worst = Math.max(worst, Math.abs(c.cur.y - T.surf(c.loc.i, c.loc.q))); tilt = Math.min(tilt, c.uy); } ok('Rücksetzen überall', worst < 0.35 && tilt > 0.95, `${id}: größte Abweichung in der Höhe ${(worst * 100).toFixed(0)} cm, Neigung ${tilt.toFixed(3)}`); }
 }
 if (!only || only === 'tow') { // Windschatten: gleiche Autos mit Vollgas auf dem geradesten Stück, das hintere mit und ohne Vordermann; dazu die Obergrenze des Raumservers

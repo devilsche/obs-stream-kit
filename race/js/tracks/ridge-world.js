@@ -1,15 +1,17 @@
 /* Race – Aussehen der Strecke „Ridge pass“: klare Bergluft am Vormittag, Almwiesen, Nadelwald bis zur Baumgrenze, grauer Fels, Geröll, Schnee auf den Gipfeln, See.
  * Bauten (Almhütten, Holzstapel, Seilbahn, Steg) stehen in ridge-plan.js. Texturen: die von Forest, Fels und Bruchstein von Coast, Schotter und Bretter von Dustline. */
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, KERB, noise, smooth } from '../track.js';
-import { DIRT, GORGE, LAKE, TUBE, barrier, cut, gorge, lake } from './ridge.js';
+import { HALF, KERB, WET, noise, smooth } from '../track.js';
+import { DIRT, GORGE, LAKE, TUBE, barrier, cut, gorge, lake, lane } from './ridge.js';
 import { PLAN, ZONES } from './ridge-plan.js';
-const SUN = [0.553, 0.743, 0.377], HW = 9.1, SPRING = 3.3, CROWN = 7.3, LAMP = 14;
+const SUN = [0.7213, 0.4848, 0.4946], HW = 9.1, SPRING = 3.3, CROWN = 7.3, LAMP = 14;
 export const sky = {
-  sun: SUN, warm: ['.84', '.80', '.72'], fog: [0.50, 0.62, 0.78], density: 0.00030, light: 0xfff2de, power: 4.9, env: 0.95, cap: 14, dome: 'assets/sky.jpg', hdr: 'assets/sky.hdr',
+  sun: SUN, warm: ['1.02', '.86', '.62'], fog: [0.46, 0.58, 0.74], density: 0.00034, light: 0xffe3b8, power: 5.6, env: 0.82, cap: 14, dome: 'assets/sky.jpg', hdr: 'assets/sky.hdr',
   grade: 'c = c * c * .55 + c * .74; c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1.02) * vec3(.98, 1.01, 1.03);', rise: 'smoothstep(-.02, .16, n.y)',
-  disc: `c += vec3(1., .95, .86) * pow(max(dot(n, vec3(${SUN.join(', ')})), 0.), 900.) * 14.;`,
-  leaf: [['5.6', '5.2', '4.5'], ['1.6', '1.9', '2.3']], blade: [['5.', '4.7', '4.'], ['1.35', '1.6', '1.9'], ['.46', '.54', '.52'], ['.78', '.68', '.60']]
+  disc: `{ float sd = max(dot(n, vec3(${SUN.join(', ')})), 0.); c += vec3(1., .88, .66) * (pow(sd, 1500.) * 18. + pow(sd, 60.) * .35); }`,
+  // Luft (post.js): Dunst liegt im Tal, Sonnenstrahlen zwischen den Bäumen; Leuchten kräftiger als sonst
+  air: { mist: 0.0010, base: LAKE, high: 14, rays: 0.0050, light: [1.0, 0.80, 0.52] }, bloom: [0.24, 0.6, 2.2],
+  leaf: [['6.4', '5.5', '4.1'], ['1.35', '1.65', '2.1']], blade: [['5.7', '4.9', '3.6'], ['1.15', '1.4', '1.75'], ['.46', '.54', '.52'], ['.78', '.68', '.60']]
 };
 // Tunnel für die Licht-Bausteine (shade.js): Bogen, Fahrbahnhöhe an beiden Enden, halbe Breite, Lampenabstand
 export const tube = (T) => { const { a, b } = T.tunnel, A = (i) => { const w = Math.atan2(T.Z[i] - TUBE.z, T.X[i] - TUBE.x); return w < 0 ? w + 2 * Math.PI : w; }; return { x: TUBE.x, z: TUBE.z, r: TUBE.r, a0: A(a), a1: A(b), y0: T.Y[a], y1: T.Y[b], hw: HW + 1.4, top: CROWN + 0.6, lamp: LAMP }; };
@@ -28,19 +30,30 @@ const f2 = (x) => x.toFixed(2), U = (o) => Object.fromEntries(Object.entries(o).
 const LOOSE = (s) => DIRT.map(([a, b]) => `smoothstep(${f2(a - 6)}, ${f2(a + 6)}, ${s} + 5. * (vn(vW.xz * .5) - .5)) * (1. - smoothstep(${f2(b - 6)}, ${f2(b + 6)}, ${s} + 5. * (vn(vW.xz * .5) - .5)))`).reduce((a, b) => `max(${a}, ${b})`);
 const DECK = (s) => `(1. - smoothstep(37.9, 38.1, abs(${s} - ${f2(GORGE)})))`, GREY = 'vec3(1.02, 1.50, 2.12)';
 const PLANKS = (s, q) => `vec2 bv = vec2(${q} / 2.4, ${s} / .28), bf = vec2(0., fract(bv.y)); float bn = floor(bv.y), bj = smoothstep(.06, .0, min(bf.y, 1. - bf.y)) * smoothstep(70., 12., far); vec3 bd = pow(texture2D(plk, vec2(${s} / .28 * .12 + bn * .37, ${q} / 2.6 + bn * .61)).rgb, vec3(.8)) * vec3(2.5, 2.3, 2.05) * (.62 + .5 * h2(vec2(bn, 3.))); bd *= 1. - .75 * bj; bd *= .84 + .3 * vn(vec2(${q} * 1.3, bn * .7));`;
-/** Schotterfahrbahn: grauer Bruch, zwei helle ausgefahrene Spuren, grober Rand, Pfützenreste; auf der Brücke Bohlen quer. Hängt sich an die Fahrbahn an (world.js). */
-export const road = (F) => ({ uni: U({ trk: F.trk, trkN: F.trkN, peb: F.peb, plk: F.plank }), body: `
+// Loser Schotter: zwei Körnungen, Steine heben sich durch Kontrast und eigene Normalen ab. Setzt st (Farbe), sn (Normale), sh (Höhe 0…1)
+const STONES = `vec2 su = vW.xz / 1.35, sv = mat2(.8, .6, -.6, .8) * vW.xz / 3.1; float sk = smoothstep(.40, .66, vn(vW.xz * .9) * .6 + vn(vW.xz * .27 + 4.) * .4); vec3 sa = texture2D(peb, su).rgb, sb = texture2D(peb, sv).rgb, st = mix(sa, sb, sk); float sh = clamp((dot(st, vec3(.33)) - .13) / .30, 0., 1.); st = mix(vec3(dot(st, vec3(.33))), st, .8) * (.45 + 1.15 * sh) * vec3(1.03, 1.0, .95); vec2 sn = mix(texture2D(pebN, su).xy, texture2D(pebN, sv).xy, sk) * 2. - 1.; sn.y = -sn.y;`;
+/** Schotterfahrbahn: festgefahrene, dunkle Spuren, dazwischen und am Rand loser Bruch, Schlaglöcher mit nassem Grund oder Wasser (Relief: ridge.js, vA.w = Höhe in dm); auf der Brücke Bohlen quer. Hängt sich an die Fahrbahn an (world.js). */
+export const road = (F) => ({ uni: U({ trk: F.trk, trkN: F.trkN, peb: F.peb, pebN: F.pebN, plk: F.plank }), body: `
   { float s2 = vA.y, q2 = vA.x, lo = ${LOOSE('s2')}, a1 = vn(vW.xz * .31), a2 = vn(vW.xz * 1.7), a3 = vn(vec2(s2 * .06, q2 * .9)), dk = ${DECK('s2')};
     float gt = smoothstep(.62, .84, a1 * .3 + a3 * .25 + a2 * .2 + .30 * smoothstep(3.8, 6.6, abs(q2))) * .6; vec3 p1 = texture2D(peb, vW.xz / 1.7).rgb * vec3(1.02, 1., .95); col = mix(col, p1 * .8, gt * (1. - lo)); ro = mix(ro, 1., gt);
-    if (lo > 0.) { vec3 g1 = texture2D(trk, vW.xz / 2.6).rgb, g2 = texture2D(trk, vW.zx / 8.3 + .4).rgb; vec3 gr = mix(g1, g2, .4) * ${GREY}; gr = mix(vec3(dot(gr, vec3(.33))), gr, .55) * .74; float dq2 = q2 - vA.z, rut = exp(-pow((abs(dq2) - .8) / .5, 2.)) * .8 + exp(-pow((abs(q2 - .5) - 1.05) / .6, 2.)) * .4, rim = smoothstep(2.8, 5.9, abs(q2 - .35 * vA.z));
-      gr *= .80 + .36 * a1; gr = mix(gr, p1 * (.80 + .4 * a2), clamp(rim * .75 * (.45 + a3), 0., 1.)); gr *= 1. + .30 * rut * (.5 + .7 * a3) - .22 * (1. - rut) * smoothstep(3.4, 0., abs(dq2)); gr *= .86 + .28 * vn(vW.xz * 9.);
-      gr = mix(gr, vec3(.19, .16, .12) * (.7 + .5 * a2), smoothstep(.60, .78, vn(vec2(s2 * .045, q2 * .5) + 7.) * .7 + a2 * .3) * .55);   // feuchte Erde
-      float pb = step(.78, vn(vW.xz * 11.)) * smoothstep(40., 10., far); gr = mix(gr, vec3(.42, .41, .39) * (.6 + .7 * a2), pb * .5 * (.35 + .65 * rim)); col = mix(col, gr, lo); ro = mix(ro, .98, lo);
-      vec2 tn = texture2D(trkN, vW.xz / 2.6).xy * 2. - 1.; nm = mix(nm, vec3(tn.x * 1.3, -tn.y * 1.3 + .08 * sin(s2 * 9.) * rut, 0.) * smoothstep(80., 12., far), lo); }
+    if (lo > 0.) { ${STONES} float h = vA.w * .1, ln = .9 * sin(s2 * .021) + .5 * sin(s2 * .0537 + 1.), jt = .22 * (vn(vec2(s2 * .35, q2 * .3)) - .5);
+      // Spuren: ein festes Paar und eins entlang der Ideallinie, streckenweise zugeschüttet
+      float r1 = (abs(q2 - ln + jt) - .82) / .36, r2 = (abs(q2 - vA.z * .8 - jt) - .82) / .42, pk = max(exp(-r1 * r1), .85 * exp(-r2 * r2)) * smoothstep(.12, .42, a3 + .25 * a1), rim = smoothstep(3.9, 6.0, abs(q2) + 1.2 * (a1 - .5));
+      vec3 e1 = texture2D(trk, vW.xz / 2.2).rgb, e2 = texture2D(trk, vW.zx / 7.1 + .4).rgb, ea = mix(e1, e2, .45) * ${GREY}; ea = mix(vec3(dot(ea, vec3(.33))), ea, .35) * vec3(.80, .77, .72) * (.75 + .5 * a2); ea = mix(ea, st * .62, .38);
+      float hard = clamp(pk * 1.25 + .34 * (a1 - .35) - rim * .9, 0., 1.), m = .88 * smoothstep(.02, .95, hard * 1.2 - (sh - .35) * 1.1 + .55 * (a2 - .5) + .5 * (vn(vW.xz * 4.7) - .5));
+      vec3 gr = mix(st * (.80 + .35 * a1) * (1. + .22 * rim), ea, m); gr *= 1. - .22 * pk * (1. - m); gr *= vec3(.80, .81, .82) * clamp(1. + h * 11., .45, 1.25);   // Mulden dunkler, Kuppen heller: das Relief liest sich auch bei Sonne von oben
+      vec2 nn = mix(sn * 1.5, (texture2D(trkN, vW.xz / 2.2).xy * 2. - 1.) * vec2(.9, -.9), m);
+      // querende Waschbrettwellen vor den Kehren sind im Gegenlicht zu sehen
+      float wb = smoothstep(.55, .75, vn(vec2(s2 * .021, 5.))) * sin(s2 * 9.5 + 1.5 * a1 * 6.) * smoothstep(45., 12., far);
+      // Löcher: feuchter Lehm am Grund, tiefe stehen voll Wasser
+      float dp = -h + .010 * (a2 - .5) + .004 * (sh - .5), wt = smoothstep(.022, .046, dp), wa = smoothstep(${WET.toFixed(3)}, ${(WET + 0.006).toFixed(3)}, dp); gr = mix(gr, mix(gr * .45, vec3(.075, .058, .040), .5), wt * .85); float mud = smoothstep(.60, .80, vn(vec2(s2 * .045, q2 * .5) + 7.) * .7 + a2 * .3); gr = mix(gr, gr * vec3(.62, .57, .50), mud);
+      gr = mix(gr, vec3(.020, .018, .014), wa); float rg = mix(.97, .55, max(wt * .7, mud * .3)); rg = mix(rg, .03, wa); col = mix(col, gr, lo); ro = mix(ro, rg, lo);
+      vec2 gx = dFdx(vW.xz), gy = dFdy(vW.xz); float de = gx.x * gy.y - gy.x * gx.y; vec2 gq = abs(de) > 1e-9 ? vec2(dFdx(vA.y) * gy.y - dFdy(vA.y) * gx.y, dFdy(vA.y) * gx.x - dFdx(vA.y) * gy.x) / de : vec2(0.);   // Richtung der Straße im Bild der Welt
+      nm = mix(nm, vec3((nn * smoothstep(75., 10., far) + gq * wb * .12) * (1. - wa), 0.), lo); }
     if (dk > 0.) { ${PLANKS('s2', 'q2')} float wr = exp(-pow((abs(q2 - vA.z * .5) - .9) / .7, 2.)); bd = mix(bd, bd * 1.25 + .02, wr * .5); col = mix(col, bd, dk); ro = mix(ro, .9, dk); nm = mix(nm, vec3(0.), dk); } }` });
-export const kerb = (F) => ({ uni: U({ peb: F.peb, turf: F.turf, plk: F.plank }), body: `
-  { float lo = max(${LOOSE('vA.y')}, smoothstep(330., 344., vA.y) * (1. - smoothstep(${f2(4010)}, 4024., vA.y))), a2 = vn(vW.xz * 1.7), dk = ${DECK('vA.y')}; vec3 pk = texture2D(peb, vW.xz / 1.5).rgb * vec3(1., .97, .90) * (.72 + .4 * a2); pk = mix(pk, texture2D(turf, vW.xz / 1.7).rgb * vec3(1.6, 1.75, 1.7), smoothstep(.35, .75, t + (a2 - .5) * .9) * .85); col = mix(col, pk, lo); ro = mix(ro, 1., lo); nm *= 1. - lo;
-    if (dk > 0.) { ${PLANKS('vA.y', 'vA.x')} col = mix(col, bd, dk); ro = mix(ro, .92, dk); } }` });
+export const kerb = (F) => ({ uni: U({ peb: F.peb, pebN: F.pebN, turf: F.turf, plk: F.plank }), body: `
+  { float lo = max(${LOOSE('vA.y')}, smoothstep(330., 344., vA.y) * (1. - smoothstep(${f2(4010)}, 4024., vA.y))), a2 = vn(vW.xz * 1.7), a4 = vn(vW.xz * .55 + 9.), dk = ${DECK('vA.y')}; ${STONES} vec3 pk = st * (.85 + .4 * a2); float gs = smoothstep(.38, .62, t * .75 + (a2 - .5) * .7 + (a4 - .5) * 1.1); pk = mix(pk, texture2D(turf, vW.xz / 1.7).rgb * vec3(1.6, 1.75, 1.5), gs * .9 * smoothstep(.95, .45, sh * (1. - .4 * gs))); col = mix(col, pk, lo); ro = mix(ro, 1., lo); nm = mix(nm, vec3(sn * 1.4 * smoothstep(60., 10., far), 0.), lo);
+    if (dk > 0.) { ${PLANKS('vA.y', 'vA.x')} col = mix(col, bd, dk); ro = mix(ro, .92, dk); nm *= 1. - dk; } }` });
 
 export function build(kit) {
   const { THREE, T, N, scene, opts, rich, files: F, loc, gnd, rand, soften, shade, band, ground, inst, trees, cards, time, FOG, HAZE, NOISE, CH, rows } = kit, R = HALF, K = KERB, V = (x, y, z) => new THREE.Vector3(x, y, z); kit.merge = mergeGeometries;
@@ -124,15 +137,29 @@ export function build(kit) {
       one([colored(new THREE.ExtrudeGeometry(S, { depth: 1.5, bevelEnabled: false }).translate(0, 0, dir > 0 ? -1 : -0.5)), colored(new THREE.ExtrudeGeometry(ring, { depth: 0.35, bevelEnabled: false }).translate(0, 0, dir > 0 ? 0.42 : -0.77), [1.3, 1.3, 1.28]), colored(new THREE.BoxGeometry(25, 0.5, 2.3).translate(0, hh + 0.2, dir * 0.1), [1.25, 1.25, 1.22])]);
       const sg = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 0.95), kit.sign(dir < 0 ? 'SUMMIT TUNNEL  2014 m' : 'RIDGE PASS', 7.4, 0.95, '#1d3a2c', '#f3efe2')); sg.applyMatrix4(M.clone().multiply(new THREE.Matrix4().compose(V(0, 9.45, dir > 0 ? 0.53 : -0.53), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), dir > 0 ? 0 : Math.PI), V(1, 1, 1)))); scene.add(sg); } }
 
-  /* ---------- See: spiegelt den Himmel, am Ufer klar und grün ---------- */
+  /* ---------- See: spiegelt Berge, Wald und Himmel (einmal beim Laden aufgenommen, after()), Windfelder, Sonnenglitzern, am Ufer klar ---------- */
+  const MID = V(205, LAKE + 2, -60), mirror = new THREE.WebGLCubeRenderTarget(rich ? 1024 : 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); let water;
   { const x0 = 20, x1 = 440, z0 = -500, z1 = 380, nx = 70, nz = 146, P = [], D = [], I = []; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz; P.push(x, LAKE, z); D.push(LAKE - gnd(x, z)); }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, c = a + nx + 1; if (Math.max(D[a], D[a + 1], D[c], D[c + 1]) > -0.3) I.push(a, c, a + 1, a + 1, c, c + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('d', new THREE.Float32BufferAttribute(D, 1)); g.setIndex(I);
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, uniforms: { w: { value: F.water }, m: { value: kit.sky }, time, f: { value: FOG } }, vertexShader: 'attribute float d; varying vec3 vW, vV; varying float vD; void main(){ vD = d; vW = position; vec4 mv = viewMatrix * vec4(vW, 1.); vV = mv.xyz; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: `uniform sampler2D w, m; uniform float time; uniform vec3 f; varying vec3 vW, vV; varying float vD; ${HAZE} void main(){ float D = length(vV), t = time; vec3 v = normalize(vW - cameraPosition); vec2 p = vW.xz; vec2 n = texture2D(w, p / 9.3 + vec2(-.013, .009) * t).xy + texture2D(w, p.yx / 23. + vec2(.008, -.010) * t).xy + texture2D(w, p / 71. + vec2(-.004, .002) * t).xy - 1.5;
-        vec3 N = normalize(vec3(n.x * .13, 1., n.y * .13)); N = normalize(mix(N, vec3(0., 1., 0.), .5 * smoothstep(100., 700., D))); vec3 r = reflect(v, N); r.y = abs(r.y) + .03; r = normalize(r); float fr = .03 + .97 * pow(1. - max(dot(-v, N), 0.), 5.); vec2 u = vec2(atan(r.z, r.x) / 6.2831853 + .5, asin(clamp(r.y, -1., 1.)) / 3.14159265 + .5); vec3 c = textureGrad(m, vec2(u.x, (u.y - (1. - 1200. / 2048.)) / (1200. / 2048.)), vec2(0.), vec2(0.)).rgb; c = c * c * .55 + c * .74;
-        // die Berge am Horizont spiegeln sich als dunkles Band
-        c = mix(vec3(.10, .15, .12), c, smoothstep(.10, .30, r.y + n.x * .05)); vec3 deep = mix(vec3(.075, .20, .175), vec3(.008, .050, .062), smoothstep(.1, 4.5, vD)); vec3 o = mix(deep, c, min(fr, .75)); o += vec3(1., .94, .82) * min(pow(max(dot(r, vec3(${SUN.join(', ')})), 0.), 420.) * 9., 4.);
-        float al = smoothstep(-.02, .55, vD) * .93; al = max(al, fr); al *= smoothstep(-.04, .05, vD); gl_FragColor = vec4(mix(o, haze(f, vV), 1. - exp(-D * D * ${(sky.density ** 2).toExponential(3)})), al); }` })); m.renderOrder = 3; m.userData.sea = true; scene.add(m); }
+    water = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, uniforms: { w: { value: F.water }, m: { value: mirror.texture }, farMap: kit.FAR.farMap, farM: kit.FAR.farM, time, f: { value: FOG } }, vertexShader: 'attribute float d; varying vec3 vW, vV; varying float vD; void main(){ vD = d; vW = position; vec4 mv = viewMatrix * vec4(vW, 1.); vV = mv.xyz; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `uniform sampler2D w; uniform samplerCube m; uniform float time; uniform vec3 f; varying vec3 vW, vV; varying float vD; ${kit.FARLIT} ${HAZE} void main(){ float D = length(vV), t = time; vec3 v = normalize(vW - cameraPosition), S = vec3(${SUN.join(', ')}); vec2 p = vW.xz;
+        // Windfelder: glatte Flächen neben gekräuselten; weit weg mitteln sich die Wellen heraus, dafür streut die Spiegelung breiter
+        float wind = smoothstep(.40, .62, texture2D(w, p / 260. + vec2(.0016, .0011) * t).x * .6 + texture2D(w, p.yx / 97. - vec2(.002, .003) * t).y * .4), amp = mix(.022, .105, wind);
+        vec2 n = texture2D(w, p / 9.3 + vec2(-.013, .009) * t).xy + texture2D(w, p.yx / 23. + vec2(.008, -.010) * t).xy + texture2D(w, p / 71. + vec2(-.004, .002) * t).xy - 1.5, n2 = texture2D(w, p / 2.7 + vec2(.05, .031) * t).xy + texture2D(w, p.yx / 4.1 - vec2(.037, .046) * t).xy - 1.;
+        vec3 N = normalize(vec3(n.x * amp, 1., n.y * amp)); N = normalize(mix(N, vec3(0., 1., 0.), .55 * smoothstep(80., 500., D))); vec3 r = reflect(v, N); r.y = abs(r.y) + .004; r = normalize(r);
+        vec3 o0 = vW - vec3(${f2(205)}, ${f2(LAKE)}, ${f2(-60)}); float b = dot(o0, r), c0 = dot(o0, o0) - 640. * 640.; vec3 q = o0 + r * (-b + sqrt(max(b * b - c0, 0.)));   // Aufnahmeort ist die Seemitte: Strahl auf eine Kugel ums Tal
+        vec3 rf = textureLod(m, q, 1. + 2.2 * wind).rgb; float fr = .02 + .98 * pow(1. - max(dot(-v, N), 0.), 5.), sunny = farLit(vW + vec3(0., .4, 0.));
+        vec3 deep = mix(vec3(.060, .105, .080), vec3(.004, .022, .027), smoothstep(.05, 3.6, vD)) * (.55 + .45 * sunny), o = mix(deep, rf, min(fr * 1.15, .96));
+        // Glitzern: viele kleine Wellenflächen, von denen immer nur einzelne die Sonne treffen
+        vec3 G = normalize(vec3((n.x * .16 + n2.x * .34) * (.5 + .7 * wind), 1., (n.y * .16 + n2.y * .34) * (.5 + .7 * wind))); vec3 rg = reflect(v, G); float sd = max(dot(rg, S), 0.), gl = pow(sd, 420.) * 34. + pow(sd, 40.) * .22; o += vec3(1., .90, .72) * min(gl, 14.) * sunny;
+        float foam = smoothstep(.16, .02, vD) * smoothstep(.45, .7, n2.x + .5 + .25 * sin(t * .9 + p.x * .3 + p.y * .2)) * .35; o = mix(o, vec3(.55, .60, .60), foam);
+        float al = smoothstep(-.02, .45, vD) * .95; al = max(al, min(fr * 1.15, 1.)); al *= smoothstep(-.04, .05, vD); gl_FragColor = vec4(mix(o, haze(f, vV), 1. - exp(-D * D * ${(sky.density ** 2).toExponential(3)})), al); }` })); water.renderOrder = 3; water.userData.sea = true; scene.add(water); }
+  const after = (R) => { const c = new THREE.CubeCamera(1, 5200, mirror); c.position.copy(MID); water.visible = false; time.value = 1; scene.add(c); c.updateMatrixWorld(true); c.update(R, scene); scene.remove(c); water.visible = true; };
+
+  /* ---------- Lose Steine auf der Schotterfahrbahn: am Rand dicht, zwischen den Spuren einzelne ---------- */
+  const gravel = () => { const rn = rand(4711), kinds = [0, 1, 2].map((k) => { const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = 0.72 + 0.5 * noise(x * 2.3 + k * 9, y * 2.1 + z * 3.7 + k); p.setXYZ(i, x * f * 1.15, y * f * 0.7, z * f); } g.computeVertexNormals(); return g; }), L = [[], [], []], e = new THREE.Euler(), qt = new THREE.Quaternion();
+    const per = rich > 1 ? 16 : rich ? 9 : 4; for (let i = 0; i < N; i++) { if (T.loose(i) < 0.9) continue; for (let n = 0; n < per; n++) { const f = rn(), mid = rn() < 0.16, sd = rn() < 0.5 ? -1 : 1, q = mid ? (rn() - 0.5) * 9 : sd * (4.9 + 3.6 * Math.pow(rn(), 0.8)); if (mid && Math.abs(Math.abs(q - lane((i + f) * T.ds)) - 0.82) < 0.4) continue; if (Math.abs(q) > T.rail(i, sd) - 0.2) continue; const p = T.fine(i, f, q), s = mid ? 0.018 + 0.028 * rn() : 0.022 + 0.085 * Math.pow(rn(), 2.6); e.set(rn() * 0.8, rn() * 6.28, rn() * 0.8); L[Math.floor(rn() * 3)].push(new THREE.Matrix4().compose(V(p[0], p[1] + s * 0.25, p[2]), qt.setFromEuler(e), V(s, s, s))); } }
+    [[0.40, 0.385, 0.36], [0.27, 0.265, 0.26], [0.52, 0.50, 0.46]].forEach((c, k) => { const m = shade(new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true })); m.color.setRGB(...c); inst(kinds[k], m, L[k], false, 60, rich ? 75 : 45); }); };
 
   /* ---------- Bach in der Klamm: fließt über Geröll, wo es steiler wird, weiß ---------- */
   { const i = Math.round(GORGE / T.ds), a = T.TX[i], b = T.TZ[i], P = [], A = [], I = []; let s = 0; for (let v = -120; v <= 120; v += 2) { const c = -9 * (noise(v * 0.03, 4) - 0.5) * smooth(8, 40, Math.abs(v)), hw = 2.6 + 2.2 * noise(v * 0.08, 21), row = [-1, -0.4, 0.4, 1].map((q) => { const u = c + q * hw; return [T.X[i] + u * a - v * b, T.Z[i] + u * b + v * a]; }), y = Math.max(...row.map(([x, z]) => gnd(x, z))) + 0.12; row.forEach(([x, z], j) => { P.push(x, y, z); A.push([-1, -0.4, 0.4, 1][j], v, Math.max(0, Math.abs(v) - 90) / 30); }); if (v < 120) for (let j = 0; j < 3; j++) { const k = s * 4 + j; I.push(k, k + 1, k + 4, k + 1, k + 5, k + 4); } s++; }
@@ -160,7 +187,7 @@ export function build(kit) {
 
   /* ---------- Augen: im Tunnel gewöhnen sie sich ans Dunkel, draußen blendet es kurz ---------- */
   let ex = 1, dark = 0; const deep = (p) => { T.locate(p.x, p.z, -1, loc); const t = T.tunnel; if (!T.under(loc.i) || Math.abs(loc.q) > HW || p.y > loc.y + CROWN || p.y < loc.y - 1) return 0; return soften(0, 16, Math.min(loc.i - t.a, t.b - loc.i) * T.ds); };
-  const plan = PLAN(mats), extra = plan.extra; plan.extra = (k) => { k.placed = taken; const f = extra(k); place(); rocks(); grass(); trees(F.fir, F.firN, firs, 5.38, 10.76, 0.008, '1.12, 1.36, 1.02'); trees(F.fir2, F.fir2N, firs2, 4.35, 8.71, 0.008, '1.20, 1.36, .94'); trees(F.leaf, F.leafN, leaves, 4.56, 4.56, 0, '.80, .84, .56'); return f; };
-  return { get trees() { return firs.length + firs2.length + leaves.length; }, box: [-4, 150], stand: { i: 26, q: T.rail(26, 1) + 15, title: 'RIDGE GP', tone: ['#1d3a2c', '#f0c14b'] }, scenery: plan,
+  const plan = PLAN(mats), extra = plan.extra; plan.extra = (k) => { k.placed = taken; const f = extra(k); place(); rocks(); gravel(); grass(); trees(F.fir, F.firN, firs, 5.38, 10.76, 0.008, '1.12, 1.36, 1.02'); trees(F.fir2, F.fir2N, firs2, 4.35, 8.71, 0.008, '1.20, 1.36, .94'); trees(F.leaf, F.leafN, leaves, 4.56, 4.56, 0, '.80, .84, .56'); return f; };
+  return { after, get trees() { return firs.length + firs2.length + leaves.length; }, box: [-4, 150], stand: { i: 26, q: T.rail(26, 1) + 15, title: 'RIDGE GP', tone: ['#1d3a2c', '#f0c14b'] }, scenery: plan,
     update(dt, cam) { dark = deep(cam.position); const want = 1 + 1.15 * dark; ex += (want - ex) * Math.min(1, dt * (want > ex ? 1.6 : 2.6)); }, eye: () => ex, inside: (p) => deep(p) };
 }
