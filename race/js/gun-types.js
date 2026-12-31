@@ -176,11 +176,13 @@ export const GUNS = {
   // Klassiker
   m3: ['scoop', { paint: 'snow' }], e190: ['mg', { x: 0.34, paint: 'navy' }], b2002: ['twin', { paint: 'chrome' }], s30: ['pods', { paint: 'snow' }], capri: ['blower', { paint: 'red' }], delta: ['drum', { x: 0.3, paint: 'snow' }], gtv6: ['fenders', { paint: 'rust' }],
   // Supersportwagen
-  sf90: ['pods', { paint: 'red' }], p918: ['coil', { paint: 'snow', x: 0.22 }], f849: ['pods', { paint: 'chrome' }], one1: ['coil', { paint: 'black' }], revuelto: ['gatling', { paint: 'black', k: 0.85, x: 0.25 }], f40: ['cannon', { paint: 'red', k: 0.85 }],
+  sf90: ['pods', { paint: 'red' }], p918: ['coil', { paint: 'snow', x: 0.22 }], f849: ['pods', { paint: 'chrome' }], one1: ['coil', { paint: 'black' }], revuelto: ['gatling', { paint: 'black', k: 0.85, x: 0.25 }], f40: ['cannon', { paint: 'red', k: 0.85 }], laferrari: ['drum', { paint: 'chrome', k: 0.85, x: 0.25 }],
+  // Rennwagen
+  gt3r: ['gatling', { paint: 'navy', k: 0.8, x: 0.3 }], a4dtm: ['shield', { paint: 'black', x: 0.15 }], f296: ['twin', { paint: 'snow', x: 0.2, k: 0.9 }], p917: ['mg', { paint: 'chrome', x: 0.2, k: 0.85 }],
   // Muscle
   stang: ['blower', { paint: 'black' }], vette: ['scoop', { paint: 'red' }], mach1: ['cannon', { paint: 'navy' }], firebird: ['blower', { paint: 'hazard' }], charger: ['blower', { paint: 'chrome' }], camaro: ['twin', { paint: 'black' }], cuda: ['shield', { paint: 'rust', x: 0.1 }],
   // Sportwagen
-  e92: ['scoop', { paint: 'black' }], c911: ['pods', { paint: 'black' }], m2: ['mg', { paint: 'red', x: 0.36 }], g81: ['turret', { paint: 'black', k: 0.85 }], r35: ['coil', { paint: 'navy', x: 0.25 }], gt4: ['drum', { paint: 'snow', x: 0.28 }], nissanz: ['fenders', { paint: 'black' }],
+  e92: ['scoop', { paint: 'black' }], c911: ['pods', { paint: 'black' }], m2: ['mg', { paint: 'red', x: 0.36 }], g81: ['turret', { paint: 'black', k: 0.85 }], r35: ['coil', { paint: 'navy', x: 0.25 }], gt4: ['drum', { paint: 'snow', x: 0.28 }], nissanz: ['fenders', { paint: 'black' }], evo9: ['gatling', { paint: 'hazard', k: 0.85, x: 0.25 }],
   // Lkw
   fhr: ['turret', { paint: 'navy', k: 1.3 }], naftal: ['flak', { paint: 'snow', on: 'roof', k: 1.15 }], ct680: ['cannon', { paint: 'sand', on: 'roof', k: 1.35 }], ural: ['shield', { paint: 'olive', on: 'roof', k: 1.4 }], xf95: ['bar', { paint: 'navy' }], scania: ['box', { paint: 'red', on: 'roof', k: 1.6 }], vnl: ['blower', { paint: 'chrome', k: 1.3 }],
   // Busse
@@ -192,7 +194,7 @@ export const GUNS = {
   // PUBG
   zima: ['shield', { paint: 'snow' }], mirado: ['blower', { paint: 'rust' }], pbuggy: ['mg', { paint: 'rust', on: 'roof', x: 0 }], rony: ['turret', { paint: 'rust', k: 0.9 }], dacia: ['fenders', { paint: 'sand' }], foodtrk: ['box', { paint: 'hazard', on: 'roof', k: 1.45 }], couperb: ['pods', { paint: 'olive' }], blanc: ['cannon', { paint: 'olive', x: 0.15 }], pubgpick: ['gatling', { paint: 'sand' }], uaz: ['shield', { paint: 'olive' }], ponyc: ['scoop', { paint: 'rust' }], porter: ['flak', { paint: 'olive', on: 'roof', k: 1.3 }], brdm: ['turret', { paint: 'olive' }], picobus: ['twin', { paint: 'rust', on: 'roof', k: 1.3 }], tukshai: ['mg', { paint: 'hazard', on: 'roof', x: 0, k: 0.8 }],
   // Armed cruisers: dazu ein Motoraufbau in Chrom (plus)
-  belair: ['fenders', { paint: 'chrome', plus: 'huff' }], hotrod: ['gatling', { paint: 'chrome', x: 0.3, k: 0.8 }], chevelle: ['blower', { paint: 'chrome', bare: 'huff' }], elcamino: ['flak', { paint: 'rust', on: 'roof', k: 0.95, plus: 'turbos', rockets: 'hood' }], impala: ['fenders', { paint: 'black', plus: 'stacks' }], eldorado: ['cannon', { paint: 'chrome', x: 0.42, k: 0.85, plus: 'ram' }],
+  belair: ['fenders', { paint: 'chrome', plus: 'huff' }], bonneville: ['twin', { paint: 'red', x: 0.42, k: 0.9, plus: 'ram' }], hotrod: ['gatling', { paint: 'chrome', x: 0.3, k: 0.8 }], chevelle: ['blower', { paint: 'chrome', bare: 'huff' }], elcamino: ['flak', { paint: 'rust', on: 'roof', k: 0.95, plus: 'turbos', rockets: 'hood' }], impala: ['fenders', { paint: 'black', plus: 'stacks' }], eldorado: ['cannon', { paint: 'chrome', x: 0.42, k: 0.85, plus: 'ram' }],
 };
 // mehrere gleiche Teile je Auto: [Bauteil, x, gespiegelt]
 export const SETS = { fenders: [['mg', 0.56, false], ['mg', -0.56, true]], pods: [['pod', 0.42, false], ['pod', -0.42, true]] };

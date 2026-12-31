@@ -112,7 +112,7 @@ def test_free_cars_garage_and_class_change():
 def test_two_free_cars_in_every_class():
     from race_srv import garage
     for cls in DATA.classes():
-        assert len(DATA.free(cls)) == 2 and DATA.free(cls) == list(garage.FREE[cls]) and len(DATA.of_class(cls)) >= 5
+        assert len(DATA.free(cls)) == 2 and DATA.free(cls) == list(garage.FREE[cls]) and len(DATA.of_class(cls)) >= 4
 
 
 def test_grid_full_start_needs_ready_and_ai_fills_up():

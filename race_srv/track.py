@@ -11,7 +11,7 @@ from race_srv.garage import FREE
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join(ROOT, "race", "net.json")
-CLASSES = ("classic", "muscle", "sport", "super", "tuning", "small", "bus", "truck", "pubg", "nice")
+CLASSES = ("classic", "muscle", "sport", "super", "gt", "tuning", "small", "bus", "truck", "pubg", "nice")
 CELL = 24.0
 
 

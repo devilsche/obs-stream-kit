@@ -4,6 +4,7 @@
  *   gtPanel(kind, spec, x) → paint(car);  sidePanel(kind) → { group, draw(car), free } oder null
  *   car.lapT = laufende Runde, car.best, car.last in Sekunden (race.js); ohne Rennen stehen Striche */
 import * as THREE from 'three';
+import { RACE } from './dash-race.js';   // Rennwagen
 const TAU = Math.PI * 2, F = '"DM Sans", Arial, sans-serif', DIM = '#8b929e', OFF = '#3b404a', W = 1024, H = 512;
 const txt = (g, t, x, y, size, col = '#ffffff', w = 700, al = 'center') => { g.font = w + ' ' + size + 'px ' + F; g.fillStyle = col; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(t, x, y); };
 const time = (s) => (s > 0 ? Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0') : '-:--.-'), kmh = (c) => String(Math.round(Math.abs(c.fwd) * 3.6)), gear = (c) => (c.held ? 'N' : c.gear < 0 ? 'R' : String(Math.max(1, c.gear))), rev = (c) => (c.dmg.wreck ? 0 : c.rpm / 1000);
@@ -68,7 +69,7 @@ const MAKE = {
   }
 };
 export function gtPanel(kind, spec, x) {
-  const max = Math.max(8, Math.ceil(spec.rpm[1] / 1000 + 0.3)), bg = document.createElement('canvas'); bg.width = W; bg.height = H; const b = bg.getContext('2d'); b.fillStyle = '#030406'; b.fillRect(0, 0, W, H); const f = (MAKE[kind] || MAKE.sf90)(b, max, spec.rpm[1] / 1000); return (car) => { x.drawImage(bg, 0, 0); f(x, car); };
+  const max = Math.max(8, Math.ceil(spec.rpm[1] / 1000 + 0.3)), bg = document.createElement('canvas'); bg.width = W; bg.height = H; const b = bg.getContext('2d'); b.fillStyle = '#030406'; b.fillRect(0, 0, W, H); const f = (MAKE[kind] || RACE[kind] || MAKE.sf90)(b, max, spec.rpm[1] / 1000); return (car) => { x.drawImage(bg, 0, 0); f(x, car); };
 }
 // Beifahrerdisplay: Lage, Blickrichtung, Breite, Höhe (Meter)
 const SIDE = { revuelto: { at: [-0.3745, 0.6715, 0.7665], n: [-0.08, 0.34, -0.94], w: 0.224, h: 0.055 } };

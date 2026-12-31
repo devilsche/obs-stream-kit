@@ -39,7 +39,9 @@ def test_every_car_has_a_price_and_every_key_leads_back():
 
 def test_find():
     assert shop.find(DATA, "M3")[0] == "m3" and shop.find(DATA, "918")[0] == "p918" and shop.find(DATA, "naftal")[0] == "naftal"
-    assert shop.find(DATA, "ferrari") [0] is None and set(shop.find(DATA, "ferrari")[1]) == {i for i, c in DATA.cars.items() if "Ferrari" in c["name"]} >= {"sf90", "f849"}
+    hit, near = shop.find(DATA, "ferrari")      # mehrere Treffer: höchstens vier Vorschläge, damit die Chat-Antwort kurz bleibt
+    assert hit is None and len(near) == 4 and set(near) <= {i for i, c in DATA.cars.items() if "Ferrari" in c["name"]}
+    assert shop.find(DATA, "296")[0] == "f296" and shop.find(DATA, "laferrari")[0] == "laferrari" and shop.find(DATA, "917")[0] == "p917"
     assert shop.find(DATA, "raumschiff") == (None, [])
 
 

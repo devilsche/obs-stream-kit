@@ -106,6 +106,8 @@
  *           dem Bild an den Koordinaten des Netzes; Reliefbilder auf anderen Koordinatensätzen fallen weg
  *   solid   Muster der Netze, deren Material fälschlich als durchsichtig gespeichert ist: Deckkraft des Bildes zählt nicht
  *   tex     größte Kantenlänge der Bilder, keep = Anteil der Dreiecke in lod0 (sonst 0.42)
+ * level = Radmitten links und rechts angleichen: ein paar Millimeter Höhenunterschied belasten bei hartem Fahrwerk die Räder ungleich,
+ *           das Auto zieht dann beim Bremsen zur Seite (f296).
  */
 import { createRequire } from 'node:module';
 import { readFileSync, mkdirSync, statSync } from 'node:fs';
@@ -556,6 +558,7 @@ for (const car of cars) {
   let twin; if (wh.RL2) { twin = {}; for (const s of ['RL', 'RR']) { const a = wh[s], b = wh[s + '2']; twin[s] = [[s, a.z], [s + '2', b.z]]; a.z = (a.z + b.z) / 2; delete wh[s + '2']; } }
   const B = groups.body.filter((g) => g.name !== 'kit_antenne').reduce((b, g) => { for (let i = 0; i < 3; i++) { b.lo[i] = Math.min(b.lo[i], g.lo[i]); b.hi[i] = Math.max(b.hi[i], g.hi[i]); } return b; }, { lo: [9, 9, 9], hi: [-9, -9, -9] });
   const box = { x: B.hi[0], y0: B.lo[1] - ground, y1: B.hi[1] - ground, z0: B.lo[2] - mid, z1: B.hi[2] - mid };
+  if (car.level) for (const [l, r] of [['FL', 'FR'], ['RL', 'RR']]) { for (const k of ['y', 'z', 'r', 'w']) wh[l][k] = wh[r][k] = (wh[l][k] + wh[r][k]) / 2; const x = (wh[l].x - wh[r].x) / 2; wh[l].x = x; wh[r].x = -x; }
   scene.setExtras({ wheels: wh, box, ...(twin ? { twin } : {}), ...info });
   if (car.real) {   // Endmaß: alles andere (Bausatz, Punkte in cars.json) bleibt im alten Maß; Räder und Lenkrad bleiben rund
     const s = car.real, u = s[0], ex = scene.getExtras(), at = (p) => p.map((v, k) => v * s[k]), v = [];

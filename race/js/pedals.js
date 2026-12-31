@@ -40,12 +40,14 @@ export const PEDALS = {
   g81: { t: 'A', f: 0.285, r: [0.545, 0.31, 0.75, 0.43, 0.91], b: [0.39, 0.415, 0.743, 0.465, 0.757], g: [0.265, 0.325, 0.74, 0.465, 0.796] },
   r35: two('D', 0.3, 0.7, -0.255, -0.375, -0.485),
   gt4: { t: 'H', f: 0.23, c: [0.36, 0.395, 0.751, 0.445, 0.777], b: [0.24, 0.395, 0.751, 0.445, 0.78], g: [0.145, 0.315, 0.79, 0.445, 0.815] },
+  evo9: { t: 'H', f: 0.245, c: [-0.297, 0.285, 0.665, 0.323, 0.69], b: [-0.441, 0.287, 0.665, 0.325, 0.69], g: [-0.553, 0.285, 0.684, 0.335, 0.72] },
   nissanz: { t: 'H', f: 0.28, c: [0.481, 0.415, 0.683, 0.465, 0.703], b: [0.371, 0.415, 0.65, 0.475, 0.678], g: [0.246, 0.295, 0.639, 0.495, 0.712] },
   /* Supercars */
   sf90: { t: 'D', f: 0.18, r: [0.44, 0.19, 1.06, 0.31, 1.1], b: [0.27, 0.96], g: [0.165, 0.96], cut: [[0.185, 0.305, 0.315, 0.6, 1.06, 1.18], [0.084, 0.19, 0.164, 0.4, 1.07, 1.2]] },
   p918: { t: 'D', f: 0.155, r: [0.45, 0.17, 1.01, 0.31, 1.07], b: [0.29, 0.92], g: [0.185, 0.17, 1.04, 0.31, 1.06], cut: [[0.222, 0.295, 0.335, 0.65, 1.02, 1.155], [0.2, 0.28, 0.412, 0.65, 1.02, 1.155]] },
   f849: { t: 'D', f: 0.165, r: [0.43, 0.18, 1.05, 0.3, 1.1], b: [0.245, 0.95], g: [0.14, 0.95], cut: [[0.18, 0.31, 0.3, 0.53, 1.055, 1.16], [0.09, 0.195, 0.155, 0.385, 1.065, 1.2]] },
   one1: { t: 'D', at: 0.92, f: 0.1, r: [0.49, 0.8], b: [0.33, 0.285, 0.878, 0.355, 0.886], g: [0.22, 0.285, 0.878, 0.355, 0.886] },
+  laferrari: { t: 'D', f: 0.125, r: [0.36, 0.185, 0.765, 0.31, 0.815], b: [0.234, 0.265, 0.853, 0.352, 0.863], g: [0.127, 0.24, 0.85, 0.345, 0.868], cut: [[0.17, 0.3, 0.255, 0.36, 0.83, 0.875], [0.09, 0.16, 0.235, 0.35, 0.83, 0.88]] },
   revuelto: { t: 'D', f: 0.14, r: [0.45, 0.16, 0.99, 0.3, 1.04], b: [0.3, 0.97], g: [0.185, 0.16, 0.99, 0.3, 1.04], cut: [[0.3, 0.385, 0.3, 0.615, 1.005, 1.125]] },
   f40: { t: 'H', f: 0.18, c: [0.337, 0.285, 0.83, 0.355, 0.842], b: [0.207, 0.285, 0.83, 0.355, 0.842], g: [0.09, 0.2, 0.86, 0.375, 0.88] },
   /* Tuning */
@@ -108,7 +110,12 @@ export const PEDALS = {
   impala: { t: 'H', f: 0.26, c: [0.5, 0.365, 0.808, 0.415, 0.846], b: [0.375, 0.365, 0.808, 0.415, 0.846], g: [0.27, 0.265, 0.835, 0.455, 0.915] },
   chevelle: { t: 'H', f: 0.25, c: [0.464, 0.365, 0.73, 0.42, 0.778], b: [0.288, 0.352, 0.777, 0.396, 0.823], g: [0.157, 0.313, 0.797, 0.453, 0.857] },
   elcamino: { t: 'H', f: 0.2, c: [0.463, 0.322, 0.76, 0.376, 0.808], b: [0.287, 0.309, 0.807, 0.353, 0.853], g: [0.157, 0.27, 0.827, 0.41, 0.887] },
-  eldorado: { t: 'A', f: 0.33, r: [0.52, 0.76], b: [0.397, 0.49, 0.81, 0.53, 0.842], g: [0.248, 0.335, 0.848, 0.52, 0.85] }
+  eldorado: { t: 'A', f: 0.33, r: [0.52, 0.76], b: [0.397, 0.49, 0.81, 0.53, 0.842], g: [0.248, 0.335, 0.848, 0.52, 0.85] },
+  bonneville: { t: 'A', f: 0.26, r: [0.5, 0.74], b: [0.357, 0.365, 0.739, 0.413, 0.78], g: [0.2275, 0.253, 0.645, 0.422, 0.788] },
+  p917: { t: 'H', f: 0.105, c: [-0.125, 0.93], b: [-0.215, 0.93], g: [-0.3, 0.93], cut: [[-0.34, -0.05, 0.12, 0.42, 0.985, 1.11]] },
+  gt3r: { t: 'D', f: 0.234, r: [0.44, 0.29, 0.815, 0.44, 0.885], b: [0.305, 0.37, 0.815, 0.475, 0.837], g: [0.172, 0.31, 0.808, 0.45, 0.844] },
+  a4dtm: { t: 'D', f: 0.093, r: [0.31, 0.4], b: [0.21, 0.4], g: [0.12, 0.385] },
+  f296: { t: 'D', f: 0.165, r: [0.465, 0.22, 1.082, 0.395, 1.114], b: [0.325, 0.335, 1.04, 0.43, 1.057], g: [0.195, 0.34, 1.042, 0.435, 1.063] }
 };
 PEDALS.idbuzz = PEDALS.picobus;
 export const manual = (id) => PEDALS[id]?.t === 'H';
@@ -161,7 +168,7 @@ function plate(w, h, d, r, c) { const s = new THREE.Shape(), x = w / 2, y = h / 
 const WIDE = { c: 0.066, b: 0.07, g: 0.056, r: 0.085 };
 export function pedals(id) {
   const P = PEDALS[id]; if (!P) return null; const S = pads(id), keys = Object.keys(S).filter((k) => S[k].foot); if (!keys.length) return null;
-  const root = new THREE.Group(), metal = /^(super|sport|tuning|small)$/.test(SPECS[id].cls), still = [], move = {}, geo = []; root.name = 'pedals'; RUBBER ||= shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, envMapIntensity: 0.35 })); METAL ||= shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55, envMapIntensity: 0.5 })); const mat = metal ? METAL : RUBBER;
+  const root = new THREE.Group(), metal = /^(super|gt|sport|tuning|small)$/.test(SPECS[id].cls), still = [], move = {}, geo = []; root.name = 'pedals'; RUBBER ||= shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, envMapIntensity: 0.35 })); METAL ||= shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55, envMapIntensity: 0.5 })); const mat = metal ? METAL : RUBBER;
   const mesh = (parts) => { const g = mergeGeometries(parts); g.computeVertexNormals(); geo.push(g); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.userData.ped = true; return m; };
   for (const k of keys) {
     const [x, y0, z0, y1, z1] = S[k].p, h = Math.hypot(y1 - y0, z1 - z0), a = Math.atan2(y1 - y0, z1 - z0), w = k === 'b' && P.t !== 'H' ? 0.1 : WIDE[k], out = [plate(w, h, 0.008, 0.009, metal ? COL.alu : COL.pad)];

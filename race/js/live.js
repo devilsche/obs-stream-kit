@@ -13,7 +13,7 @@ import { SPECS } from './specs.js';
 import { createModel } from './live-model.js';
 import { card, winners, LENGTH } from './podium.js';
 
-const FULL = P.get('mode') !== 'panel', POLL = 4000, RESULTS = 14000, LAST = 3500, FRESH = 5, CLASS = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG', nice: 'Armed cruisers' }, STATUS = { dnf: 'Did not finish', invalid: 'Not counted' };
+const FULL = P.get('mode') !== 'panel', POLL = 4000, RESULTS = 14000, LAST = 3500, FRESH = 5, CLASS = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', gt: 'Race cars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG', nice: 'Armed cruisers' }, STATUS = { dnf: 'Did not finish', invalid: 'Not counted' };
 const PIP = P.get('pip') === '1', API = (window.__SERVE_BASE__ || '/') + 'api/race/live', live = $('live'), later = new Set(); let T = build(), M = createModel(T);
 const after = (ms, f) => { const t = setTimeout(() => { later.delete(t); f(); }, ms); later.add(t); return t; }, quiet = () => { later.forEach(clearTimeout); later.clear(); };
 let net = null, code = '', url = '', room = null, race = null, startAt = null, view = 'off', shown = null, over = '', linkAt = 0, dents = [], armLog = [];

@@ -22,12 +22,12 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), SND = new URL('../assets
 const ALIAS = { i6: 'i6t', v6t: 'i6t', v8t: 'v8m', v10: 'v8p', v12: 'v8p', f1: 'v8p', dsl: 'd4' }, OLD = { v8h: 'v8f', v8p: 'v8f', i6t: 'i6', b4a: 'i4', b4w: 'i4', d4: 'dsl', d6: 'dsl' };
 export const engineOf = (sp) => { const t = sp.engine === 'v8h' && sp.rpm[1] > 8800 ? 'v8p' : sp.engine; return DATA[t] || t === 'ev' ? t : ALIAS[t] || 'i4'; };
 // Dämmung im Cockpit: Höhen (dB ab 1,1 kHz), Tiefpass (Hz), Dröhnen (dB bei 85 Hz), Pegel von außen; Reifen: Tonlage und Schärfe
-const CABIN = { classic: [-9, 5200, 4, 0.62], muscle: [-10, 4600, 5, 0.6], sport: [-12, 4200, 3, 0.5], super: [-9, 5600, 3, 0.55], tuning: [-8, 5400, 4, 0.6], small: [-7, 5200, 5, 0.62], bus: [-7, 4800, 5, 0.62], truck: [-12, 3600, 6, 0.5], pubg: [-7, 5000, 6, 0.66], nice: [-9, 4800, 5, 0.62] }, TYRE = { classic: [1.02, 1], muscle: [0.94, 1.05], sport: [1.03, 0.85], super: [1.06, 0.7], tuning: [1.05, 0.9], small: [1.08, 0.85], bus: [0.88, 0.95], truck: [0.7, 0.8], pubg: [0.92, 1], nice: [0.92, 1.05] };
+const CABIN = { classic: [-9, 5200, 4, 0.62], muscle: [-10, 4600, 5, 0.6], sport: [-12, 4200, 3, 0.5], super: [-9, 5600, 3, 0.55], gt: [-5, 7200, 2, 0.5], tuning: [-8, 5400, 4, 0.6], small: [-7, 5200, 5, 0.62], bus: [-7, 4800, 5, 0.62], truck: [-12, 3600, 6, 0.5], pubg: [-7, 5000, 6, 0.66], nice: [-9, 4800, 5, 0.62] }, TYRE = { classic: [1.02, 1], muscle: [0.94, 1.05], sport: [1.03, 0.85], super: [1.06, 0.7], gt: [1.08, 0.55], tuning: [1.05, 0.9], small: [1.08, 0.85], bus: [0.88, 0.95], truck: [0.7, 0.8], pubg: [0.92, 1], nice: [0.92, 1.05] };
 const pitch = (sp) => { const [a, b] = TYRE[sp.cls] || TYRE.sport, [c, d] = (TYRES[sp.tyre] || TYRES.road).squeal; return [a * c, b * d]; };   // Quietschen: Klasse mal Reifentyp
 
 // Hupe: Töne (Hz, gerade Zahlen: die Schleife ist 0,5 s lang) und Schärfe; die Autos einer Art liegen ein paar Prozent auseinander
 const HORN = { duo: [[420, 510], 1], high: [[494, 622], 1.15], low: [[330, 415], 0.85], mini: [[466], 1.3], bus: [[294, 370], 0.8], air: [[156, 196, 234], 0.7], reed: [[262, 330], 1.5] };
-const TOOT = { classic: 'low', muscle: 'low', sport: 'duo', super: 'high', tuning: 'duo', small: 'mini', bus: 'bus', truck: 'air', pubg: 'duo', nice: 'low' }, TOOTS = { tukshai: 'reed', foodtrk: 'air', brdm: 'air', idbuzz: 'duo', daily: 'duo', sprinter: 'duo' };
+const TOOT = { classic: 'low', muscle: 'low', sport: 'duo', super: 'high', gt: 'high', tuning: 'duo', small: 'mini', bus: 'bus', truck: 'air', pubg: 'duo', nice: 'low' }, TOOTS = { tukshai: 'reed', foodtrk: 'air', brdm: 'air', idbuzz: 'duo', daily: 'duo', sprinter: 'duo' };
 
 export function createAudio(vol, o = {}) {
   const S = window.CarRaceSound && window.CarRaceSound.create({ enabled: true, volume: vol }); if (!S) return null;

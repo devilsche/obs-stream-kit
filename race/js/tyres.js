@@ -14,7 +14,7 @@ export const TYRES = {
   offroad: { name: 'Off-road', road: 0.97, hold: [1, 0.97, 0.72, 0.66, 0.92, 0.87, 0.70, 0.74], sink: 0.55, hum: 1, squeal: [0.84, 0.7], tread: 2 },
   truck: { name: 'Truck', road: 1, hold: [1, 0.96, 0.60, 0.54, 0.82, 0.74, 0.55, 0.58], sink: 0.85, hum: 0.45, squeal: [1, 1], tread: 3 }
 };
-const OF = { classic: 'sport', muscle: 'road', sport: 'sport', super: 'slick', tuning: 'slick', small: 'sport', bus: 'road', truck: 'truck', pubg: 'road', nice: 'road' };
+const OF = { classic: 'sport', muscle: 'road', sport: 'sport', super: 'slick', gt: 'slick', tuning: 'slick', small: 'sport', bus: 'road', truck: 'truck', pubg: 'road', nice: 'road' };
 export const DRAG = [0, 0, 0.7, 1.6, 0.12, 0.45, 1.5, 1.05];      // weicher Boden bremst, je Rad (physics.js)
 export const isGravel = (sf) => sf === 4 || sf === 5, isSoft = (sf) => sf > 1;
 export function fit(specs) { for (const s of Object.values(specs)) { s.tyre ||= OF[s.cls] || 'road'; const t = TYRES[s.tyre]; s.grip *= t.road; s.loose = t.hold[4]; } return specs; }

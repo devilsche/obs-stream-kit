@@ -6,7 +6,7 @@ Ohne altes Gegenstück: t1, t2, t3, fhr, naftal; solche Autos kauft man im neuen
 """
 NEW = "gp:"
 # Darf jeder ohne Kauf fahren, zwei je Klasse, das erste ist die Vorgabe. Neue Klasse → hier eine Zeile, sonst gelten ihre zwei schwächsten Autos
-FREE = {"classic": ("b2002", "e190"), "muscle": ("stang", "firebird"), "sport": ("m2", "c911"), "super": ("f40", "one1"), "tuning": ("golf1", "civic"),
+FREE = {"classic": ("b2002", "e190"), "muscle": ("stang", "firebird"), "sport": ("m2", "c911"), "super": ("f40", "one1"), "gt": ("a4dtm", "gt3r"), "tuning": ("golf1", "civic"),
         "small": ("f126", "mini"), "bus": ("t2", "sprinter"), "truck": ("ct680", "xf95"), "pubg": ("dacia", "tukshai"), "nice": ("belair", "hotrod")}
 MAP = {
     "1990-bmw-m3-sport-evolution": "m3",
@@ -25,6 +25,8 @@ MAP = {
     "trolza-5265-00-megapolis": "sprinter",
     "caterpillar-ct680": "ct680",
     "ural-4320-soviet-army-truck": "ural",
+    "2024-porsche-992-gt3-r": "gt3r", "audi-a4-r9-dtm-a": "a4dtm", "ferrari-296-gt3-verstappen": "f296", "porsche-917k-lm-red": "p917",
+    "ferrari-laferrari": "laferrari", "mitsubishi-lancer-evo-ix": "evo9",
 }
 
 

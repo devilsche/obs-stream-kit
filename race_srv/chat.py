@@ -6,9 +6,9 @@ rules() viewers, maxlaps (was Zuschauer öffnen dürfen: race_srv/prefs.py)
 from fx import race_db, race_shop
 from race_srv import auth, prefs, results, room as rm, shop
 
-NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": "Supercars", "tuning": "Tuning", "small": "Small tuning", "bus": "Bus race", "truck": "Trucks", "pubg": "PUBG", "nice": "Armed cruisers"}      # wie CLASSES in race/js/garage.js
+NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": "Supercars", "gt": "Race cars", "tuning": "Tuning", "small": "Small tuning", "bus": "Bus race", "truck": "Trucks", "pubg": "PUBG", "nice": "Armed cruisers"}      # wie CLASSES in race/js/garage.js
 _WORDS = {"classic": "classic classics oldtimer old", "muscle": "muscle", "sport": "sport sports", "super": "super supercar supercars hypercar",
-          "tuning": "tuning tuner tuned stance jdm", "small": "small smalltuning mini minis tiny kleinwagen",
+          "gt": "gt gt3 dtm racecar racecars racing lemans", "tuning": "tuning tuner tuned stance jdm", "small": "small smalltuning mini minis tiny kleinwagen",
           "bus": "bus buses busses bulli bullis vw van vans", "truck": "truck trucks lkw lorry", "pubg": "pubg battlegrounds", "nice": "nice niceday armed cruiser cruisers chevy"}
 TRACKS = {"forest": "Forest circuit", "coast": "Coast circuit", "dustline": "Dustline", "ridge": "Ridge pass"}      # wie TRACKS in race/js/track.js
 _TRACK_WORDS = {"forest": "forest wood woods wald", "coast": "coast coastal sea seaside beach harbour harbor", "dustline": "dustline desert dust canyon wüste", "ridge": "ridge mountain mountains alps gravel berg berge schotter"}

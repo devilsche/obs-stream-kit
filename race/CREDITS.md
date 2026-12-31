@@ -60,6 +60,9 @@
 - Koenigsegg One Pro (One:1) von Allay Design (Alister.Dsa), Sketchfab, CC BY: https://sketchfab.com/3d-models/koenigsegg-one-pro-26d50f742f3241f5a36081d93205c764
 - Lamborghini Revuelto von Anatolian Studios (AnatolianStudios), Sketchfab, CC BY: https://sketchfab.com/3d-models/lamborghini-revuelto-099b60042519463ead19ce054d479724
 - Ferrari f40 von Black Snow (BlackSnow02), Sketchfab, CC BY: https://sketchfab.com/3d-models/ferrari-f40-52a66c41cfcd4f999fb1b1c49bf24d70
+- „2024 Porsche 992 GT3 R“ von Tyler_Dave, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-b76c9b2ae2d548c3869426eac4ab8a19 – verändert, Lack einfarbig
+- „Audi A4 DTM R14 Redbull“ von Tyler_Dave, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-240267258f81480eb4263c83bf674ad9 – verändert, Lack einfarbig ohne Aufdrucke
+- „Ferrari 296 GT3 VERSTAPPEN“ von heynic (www.vecarz.com), Sketchfab, CC BY-NC: https://sketchfab.com/3d-models/none-cd9e1436a1a2471ea4106490f2ec8955 – verändert, Lack einfarbig ohne Aufdrucke
 - „Volkswagen Golf mk1 [Tuning]“ von Black Snow, Sketchfab, CC BY: https://sketchfab.com/3d-models/191d4905f1274cee8539a39a0a672fd9 – verändert; Breitbau, Schürzen, Räder und Käfig selbst gebaut
 - „1992 Volkswagen Golf GTI Mk2“ von ddiaz-design, Sketchfab, CC BY-NC-SA: https://sketchfab.com/3d-models/1fb8f26b105445fbaa98ca2577f7067e – verändert; Breitbau, Schürzen, Flügel, Räder und Innenraum selbst gebaut
 - „Volkswagen Golf 3“ von romanian_guy_0069, Sketchfab, CC BY: https://sketchfab.com/3d-models/a12437e63b5240529ae8f0cdcf4337c2 – verändert; Breitbau, Schürzen, Flügel, Räder, Sitze und Käfig selbst gebaut
@@ -76,6 +79,10 @@
 - 1957 Chevrolet Bel Air von OUTPISTON, Sketchfab, CC BY-NC-SA (verändert: Rammbügel, Waffenhalter, Räder, Auspuff): https://sketchfab.com/3d-models/none-8fb413aa63f5485b9ae7ac3b6d08db82
 - 1964 Chevrolet Impala SS 409 von OUTPISTON, Sketchfab, CC BY-NC-SA (verändert: Rammbügel, Waffenhalter, Räder, Auspuff): https://sketchfab.com/3d-models/none-aafa31c3864641a38cb040d337c793e3
 - 1959 Cadillac Eldorado Biarritz Convertible von OUTPISTON, Sketchfab, CC BY-NC-SA (verändert: Rammbügel, Waffenhalter, Räder, Auspuff): https://sketchfab.com/3d-models/none-49d115809f8649de9fcd06d8d88d4c21
+- 1958 Pontiac Bonneville hardtop von everhard, Sketchfab, CC BY (verändert: tiefer, breite Hinterräder, Rammbügel, Seitenrohre, eigene Räder): https://sketchfab.com/3d-models/none-409f32dbd8a1482db928a5610aa21274
+- Mitsubishi Lancer Evo IX von heynic (vecarz.com), Sketchfab, CC BY-NC (verändert: Außenhaut auf Originalbreite, Räder versetzt, Schriftzug entfernt, gekürzt): https://sketchfab.com/3d-models/none-a2b8c329bb76426ab0081f77ba852c0f
+- Ferrari Laferrari von heynic (vecarz.com), Sketchfab, CC BY-NC-SA (verändert: eigene Reifen und Radkästen, Innenraumfarben, gekürzt): https://sketchfab.com/3d-models/none-979f7085012e4d6399f38de3f9c39012
+- Porsche 917k LM Red von heynic (vecarz.com), Sketchfab, CC BY (verändert: Werbung entfernt, Außenhaut schmaler, Sitz, Lenkrad, Uhren und Schalthebel dazugebaut): https://sketchfab.com/3d-models/none-1b0f1751a3064ea1a015cdfceebf7918
 - 1934 Ford Hot Rod: „Ford 1934 Hot Rod | www.vecarz.com“ von heynic, Sketchfab, CC BY-NC-SA (verändert: gestrafft, Rammbügel, Waffenhalter neben dem Kompressor, Lenkrad, Himmel, Farben): https://sketchfab.com/3d-models/none-d7fee300d390421ab810b5df3a43581b
 - 1970 Chevrolet Chevelle SS 454 von OUTPISTON, Sketchfab, CC BY-NC-SA (verändert: Rammschutz, Streifen, Waffenhalter, Räder, Radhäuser, Auspuff): https://sketchfab.com/3d-models/none-b848e9a2e11540ecb205019c8780b3cc
 - 1970 Chevrolet El Camino SS 454 von OUTPISTON, Sketchfab, CC BY-NC-SA (verändert: offene Ladefläche mit Ladung, Rammbalken, Waffenhalter, Räder, Radhäuser, Auspuff): https://sketchfab.com/3d-models/none-6a269faa5e04403bbb7c91a683dc0499

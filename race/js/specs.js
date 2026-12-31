@@ -3,7 +3,7 @@
  * tyre = Reifentyp (tyres.js, sonst nach Klasse), travel = Federweg [voll eingefedert, frei] in m, sag = Einfederung im Stand in m (sonst gerechnet), room = Platz über dem Rad vorn und hinten (nur Bild),
  * hands = Griff am Kranz, Winkel über der Waagerechten (sonst aus dem Fahrermodell),
  * body = 'bus': Bulli in einer anderen Klasse (hoher Schwerpunkt für die KI, Motorklang von hinten, Blech wie bei den Bussen),
- * cls = Klasse (classic, muscle, sport, super, tuning, bus, truck, pubg, nice), hood = Mitte und Größe des Aufklebers auf der Haube (Meter, Autoachsen: +x links, +z vorn). */
+ * cls = Klasse (classic, muscle, sport, super, gt, tuning, bus, truck, pubg, nice), hood = Mitte und Größe des Aufklebers auf der Haube (Meter, Autoachsen: +x links, +z vorn). */
 import { fit } from './tyres.js';
 export const SPECS = {
   m3: {
@@ -160,6 +160,13 @@ export const SPECS = {
     grip: 1.295, stab: 0.9, hood: [1.4, 0.6], man: [-0.02, 0, 0.98], eye: [0.366, 1.085, -0.3], com: 0.41, front: 0.54, spring: [2.4, 2.5], damp: 0.66, roll: [15500, 12000], brake: 3150, bias: 0.59,
     drag: 0.44, aero: 0.8, travel: [0.045, 0.14], colors: ['#1c4fb4', '#e3bd14', '#a8141c', '#e9eaeb', '#6d7278', '#0e0f12']
   },
+  evo9: { // Rechtslenker. Serie: 280 PS, 400 Nm, 1410 kg; hier die Ausbaustufe der britischen FQ-Reihe mit rund 380 PS, Sechsgang von Hand, klebrige Straßenreifen
+    cls: 'sport', name: 'Mitsubishi Lancer Evolution IX', year: 2006, engine: 't4', drive: 'All-wheel drive', power: 380, mass: 1410,
+    torque: 470, rpm: [900, 7600], curve: [[0, 0.36], [0.25, 0.6], [0.44, 1], [0.78, 0.98], [0.92, 0.88], [1, 0.74]], inertia: 0.17,
+    gears: [2.91, 1.94, 1.43, 1.1, 0.87, 0.69], final: 4.58, shift: 0.13, up: 7350, down: 4500, split: [0.45, 0.55], lsd: 1.3,
+    grip: 1.255, stab: 0.9, hood: [1.3, 0.5], man: [0.01, -0.02, 0.98], eye: [-0.395, 1.12, -0.14], com: 0.43, front: 0.58, spring: [2.4, 2.4], damp: 0.66, roll: [15000, 12500], brake: 2900, bias: 0.6,
+    drag: 0.46, aero: 0.85, travel: [0.05, 0.15], colors: ['#a90d15', '#1b4fb0', '#eceded', '#d9a514', '#101216', '#8a9096']
+  },
   fhr: { // leichtester und wendigster Truck; Luftmengenbegrenzer (1000 PS) und harte Reifen gleichen das aus
     cls: 'truck', name: 'Volvo FH Racing Truck', year: 2014, engine: 'd6', drive: 'Rear-wheel drive', power: 1000, mass: 5500,
     torque: 4900, rpm: [650, 2600], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 3.6,
@@ -244,6 +251,41 @@ export const SPECS = {
     gears: [2.77, 1.86, 1.4, 1.11, 0.92], final: 3.2, shift: 0.12, up: 7750, down: 4700, split: [0, 1], lsd: 1.35,
     grip: 1.43, stab: 1, mid: true, hood: [1.7, 0.56], man: [0, 0, 0.94], eye: [0.317, 0.93, 0], com: 0.35, front: 0.43, spring: [2.7, 2.8], damp: 0.68, roll: [16000, 13000], brake: 3500, bias: 0.57,
     drag: 0.46, aero: 1.6, travel: [0.04, 0.13], colors: ['#c0100a', '#e8b90c', '#e8e9ea', '#101114', '#173f94', '#7f858b']
+  },
+  laferrari: { // V12 mit 800 PS und Elektromotor mit 163 PS, zusammen 963 PS, über 900 Nm; 1255 kg trocken, fahrfertig mit Fahrer rund 1500 kg
+    cls: 'super', name: 'Ferrari LaFerrari', year: 2013, engine: 'v12', drive: 'Rear-wheel drive', power: 963, mass: 1500,
+    torque: 900, rpm: [1100, 9250], curve: [[0, 0.66], [0.3, 0.92], [0.6, 0.99], [0.78, 1], [1, 0.84]], inertia: 0.18,
+    gears: [3.08, 2.19, 1.63, 1.29, 1.03, 0.84, 0.69], final: 4.4, shift: 0.06, up: 9000, down: 5300, split: [0, 1], lsd: 1.35,
+    grip: 1.405, stab: 1, mid: true, hood: [1.75, 0.5], man: [0.04, -0.045, 0.94], eye: [0.324, 0.91, 0.03], com: 0.34, front: 0.42, spring: [2.7, 2.8], damp: 0.68, roll: [21000, 17500], brake: 4300, bias: 0.57,
+    drag: 0.48, aero: 2, travel: [0.04, 0.13], colors: ['#c0100a', '#e9bd12', '#121316', '#e8e9ea', '#14429c', '#5c6066']
+  },
+  gt3r: { // FIA GT3: 4,2-l-Sauger mit 565 PS, 470 Nm (hier 490), 1250 kg ohne Fahrer, sequenziell mit sechs Gängen, Slicks
+    cls: 'gt', name: 'Porsche 911 GT3 R (992)', year: 2024, engine: 'f6', drive: 'Rear-wheel drive', power: 565, mass: 1330,
+    torque: 490, rpm: [1500, 9250], curve: [[0, 0.6], [0.35, 0.86], [0.68, 1], [0.86, 0.98], [1, 0.9]], inertia: 0.13,
+    gears: [3.0, 2.2, 1.72, 1.4, 1.17, 1.0], final: 4.35, shift: 0.05, up: 9000, down: 5900, split: [0, 1], lsd: 1.35,
+    grip: 1.65, stab: 1, mid: true, hood: [1.5, 0.5], man: [-0.01, 0.03, 0.965], eye: [0.303, 1.01, -0.275], com: 0.34, front: 0.43, spring: [2.9, 3.0], damp: 0.7, roll: [22000, 19000], brake: 3700, bias: 0.57,
+    drag: 0.6, aero: 4.8, travel: [0.03, 0.1], colors: ['#3fa535', '#f1f1ee', '#e9b60c', '#c4161c', '#1560b8', '#17181b']
+  },
+  a4dtm: { // DTM 2008: 4,0-l-V8 mit Luftmengenbegrenzer, rund 470 PS und 500 Nm, 1070 kg mit Fahrer, sequenziell mit sechs Gängen, Kohlefaserbremsen
+    cls: 'gt', name: 'Audi A4 DTM (R14)', year: 2008, engine: 'v8f', drive: 'Rear-wheel drive', power: 470, mass: 1070,
+    torque: 500, rpm: [1500, 8500], curve: [[0, 0.62], [0.35, 0.88], [0.62, 1], [0.84, 0.94], [1, 0.8]], inertia: 0.12,
+    gears: [2.8, 2.1, 1.66, 1.36, 1.14, 0.98], final: 3.9, shift: 0.05, up: 8200, down: 5400, split: [0, 1], lsd: 1.35,
+    grip: 1.625, stab: 1, hood: [1.6, 0.5], man: [-0.03, 0.05, 0.98], eye: [0.205, 0.96, -0.595], com: 0.33, front: 0.5, spring: [2.9, 3.0], damp: 0.7, roll: [21000, 19000], brake: 3300, bias: 0.58,
+    drag: 0.55, aero: 3.6, travel: [0.03, 0.1], colors: ['#c4161c', '#d8dadd', '#0f4fc4', '#f2b705', '#ff5a1f', '#141518']
+  },
+  f296: { // FIA GT3: 3,0-l-V6 mit zwei Turboladern, rund 600 PS und 710 Nm (hier 600), 1250 kg ohne Fahrer, sequenziell mit sechs Gängen, Slicks
+    cls: 'gt', name: 'Ferrari 296 GT3', year: 2023, engine: 'v6t', drive: 'Rear-wheel drive', power: 600, mass: 1330,
+    torque: 600, rpm: [1500, 8000], curve: [[0, 0.6], [0.35, 0.95], [0.6, 1], [0.85, 0.95], [1, 0.82]], inertia: 0.08,
+    gears: [2.6, 2.05, 1.65, 1.38, 1.17, 1.0], final: 3.6, shift: 0.05, up: 7700, down: 5100, split: [0, 1], lsd: 1.35,
+    grip: 1.59, stab: 1, mid: true, hood: [1.6, 0.5], man: [-0.01, 0.03, 0.965], eye: [0.326, 0.935, 0.02], com: 0.33, front: 0.39, spring: [2.4, 2.5], damp: 0.7, roll: [22000, 19000], brake: 3700, bias: 0.57,
+    drag: 0.6, aero: 4.4, travel: [0.03, 0.1], colors: ['#d40f14', '#f6c400', '#f2f2ef', '#1c4fd0', '#8f959c', '#15161a']
+  },
+  p917: { // Rechtslenker. 917K von 1970: luftgekühlter 4,5-l-Zwölfzylinder, 580 PS, 510 Nm, 800 kg leer (hier 890 mit Fahrer und Sprit), Handschaltung mit fünf Gängen, Slicks
+    cls: 'gt', name: 'Porsche 917K', year: 1970, engine: 'v12', drive: 'Rear-wheel drive', power: 580, mass: 890,
+    torque: 510, rpm: [1400, 8600], curve: [[0, 0.5], [0.35, 0.8], [0.66, 1], [0.86, 0.98], [1, 0.86]], inertia: 0.13,
+    gears: [2.6, 1.85, 1.45, 1.18, 0.98], final: 3.7, shift: 0.12, up: 8350, down: 5300, split: [0, 1], lsd: 1.35,
+    grip: 1.46, stab: 1, mid: true, hood: [1.55, 0.4], man: [0, 0, 0.83], eye: [-0.215, 0.742, 0.235], com: 0.31, front: 0.38, spring: [2.9, 3.0], damp: 0.7, roll: [17000, 15000], brake: 2900, bias: 0.54,
+    drag: 0.5, aero: 2.5, travel: [0.03, 0.1], colors: ['#c4121a', '#79b8e0', '#f1f1ec', '#f0b41a', '#1c6a3c', '#e8641b']
   },
   golf1: { // Umbau: 2,8-l-VR6 mit Turbolader statt 110 PS, Sperre, Breitbau (1,84 m) mit aufgesetzten Kotflügeln, Splitter, Diffusor, Käfig
     cls: 'tuning', name: 'VW Golf 1 VR6 Turbo', year: 1983, engine: 'i6t', drive: 'Front-wheel drive', power: 300, mass: 1040,
@@ -587,6 +629,13 @@ export const SPECS = {
     gears: [2.54, 1.89, 1.51, 1.0], final: 3.3, shift: 0.24, up: 5550, down: 3200, split: [0, 1], lsd: 1.4,
     grip: 1.14, stab: 0.75, hood: [1.7, 0.6], man: [0.03, 0.04, 0.98], eye: [0.4, 1.2, -0.2], com: 0.42, front: 0.54, spring: [1.65, 1.75], damp: 0.58, roll: [12500, 7000], brake: 2750, bias: 0.6,
     drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#e58fa6', '#0f1013', '#a5101a', '#7fc4bd', '#efe9d8', '#3b4f8c']
+  },
+  bonneville: { // Umbau: 370er mit drei Doppelvergasern (ab Werk 330 PS nach alter Norm), auf 7,0 l aufgebohrt und mit Kompressor rund 435 PS, Scheibenbremsen, breite Hinterreifen, Rammbügel und Waffe; Reserverad im Continental-Kit hinten
+    cls: 'nice', name: 'Pontiac Bonneville', year: 1958, engine: 'v8m', drive: 'Rear-wheel drive', power: 435, mass: 1780,
+    torque: 680, rpm: [750, 5900], curve: [[0, 0.74], [0.3, 0.95], [0.55, 1], [0.81, 0.9], [1, 0.72]], inertia: 0.31,
+    gears: [2.54, 1.89, 1.51, 1.0], final: 3.36, shift: 0.23, up: 5650, down: 3300, split: [0, 1], lsd: 1.4,
+    grip: 1.13, stab: 0.75, hood: [1.6, 0.6], man: [0.02, 0.02, 0.98], eye: [0.36, 1.11, -0.28], com: 0.42, front: 0.55, spring: [1.68, 1.78], damp: 0.58, roll: [12200, 6900], brake: 2650, bias: 0.6,
+    drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#0f6a4b', '#101114', '#a80f1a', '#e8b13a', '#2b3f9c', '#ece5d3']
   }
 };
 fit(SPECS);
