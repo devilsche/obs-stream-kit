@@ -69,9 +69,11 @@ export function base(B) {
   return (x, z) => { const y = form(x, z), k = smooth(110, 420, out(x, z)); if (k <= 0) return y; const e = 14, gx = (form(x + e, z) - y) / e, gz = (form(x, z + e) - y) / e; return y + carve(x, z, gx, gz) * k * smooth(0.12, 0.7, Math.hypot(gx, gz)); };
 }
 // Klamm unter der Holzbrücke: quer zur Straße, läuft nach beiden Seiten aus
+// Oben endet sie an einer Felsstufe, über die der Bach stürzt: lip = Kante, foot = Aufschlag (Meter quer zur Straße, − = links), u(v) = Bachmitte
+export const fall = { lip: -78, foot: -66, u: (v) => -9 * (noise(v * 0.03, 4) - 0.5) * smooth(8, 40, Math.abs(v)) };
 export function gorge(T) {
   const i = Math.round(GORGE / T.ds), X = T.X[i], Z = T.Z[i], a = T.TX[i], b = T.TZ[i], Y = T.Y[i];
-  return (x, z) => { const p = x - X, q = z - Z, u = p * a + q * b, v = -p * b + q * a, c = u + 9 * (noise(v * 0.03, 4) - 0.5) * smooth(8, 40, Math.abs(v)), w = (1 - smooth(9, 27 + 5 * noise(v * 0.06, 9), Math.abs(c))) * (1 - smooth(70, 165, Math.abs(v))); return { w, y: Y - 27 - 0.05 * v + 2.4 * noise(x * 0.11, z * 0.11), v }; };
+  return (x, z) => { const p = x - X, q = z - Z, u = p * a + q * b, v = -p * b + q * a, c = u + 9 * (noise(v * 0.03, 4) - 0.5) * smooth(8, 40, Math.abs(v)), w = (1 - smooth(9, 27 + 5 * noise(v * 0.06, 9), Math.abs(c))) * (v < 0 ? 1 - smooth(-fall.foot + 2, -fall.lip, -v) : 1 - smooth(70, 165, v)); return { w, y: Y - 27 - 0.05 * v + 2.4 * noise(x * 0.11, z * 0.11), v }; };
 }
 function ground(T) {
   const { N, X, Y, Z, BANK } = T, M = Math.floor(N / 4), PX = new Float64Array(M), PY = new Float64Array(M), PZ = new Float64Array(M), L = {}; let land = null, gg = null;
