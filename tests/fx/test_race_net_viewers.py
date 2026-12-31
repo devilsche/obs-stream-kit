@@ -79,3 +79,33 @@ def test_chat_says_what_is_missing(r, monkeypatch):
     assert chat.seat("join", 1, url, who)["say"].endswith("2 more viewers needed.")
     seat(r, 2, T0), seat(r, 3, T0)
     assert chat.seat("join", 1, url, who)["say"].endswith("The race starts in 60 s if nobody else joins.")
+
+
+def test_held_lobby_waits_for_the_host_and_stays_open(r):
+    for k in (1, 2, 3):
+        seat(r, k, T0)
+    assert r.configure({"held": True}, T0 + 10) and r.settings()["held"]
+    assert r.auto_at() is None and not r.tick(T0 + 500) and r.phase == "lobby"
+    assert not r.stale(T0 + 10 + rm.LOBBY_MAX) and r.stale(T0 + 10 + rm.KEEP_MAX)
+    assert r.configure({"held": False}, T0 + 600) and r.auto_at() == T0 + 600 + rm.AUTO_START      # die Minute beginnt neu
+    r.configure({"held": True}, T0 + 610)
+    assert r.start(T0 + 620, True)[0] and not r.held      # gilt nur bis zum Start
+
+
+def test_hold_by_chat(monkeypatch):
+    assert chat.parse("hold") == ("hold", {"on": True}, None) and chat.parse("hold off")[1] == {"on": False} and chat.parse("hold on me")[1] == {"on": True} and chat.parse("hold it")[0] is None
+    assert not chat.may("hold", "1") and chat.may("hold", "3") and not chat.owner("3") and chat.owner("4") and chat.owner(None) and not chat.owner("%role%")
+    x, calls = rm.Room("ABCDEF", 1, DATA, T0), []
+
+    def call(cmd, **k):
+        calls.append(cmd)
+        if cmd == "set":
+            x.configure({"held": k["held"] == 1}, T0)
+        return {"ok": True, "room": x.info()}
+    monkeypatch.setattr(chat.auth, "call", call)
+    run = lambda cmd, boss, **o: chat.run(cmd, 1, lambda c: "u", host=True, boss=boss, **o)
+    assert run("hold", False, on=True)["ok"] and x.held
+    assert "Only the streamer" in run("start", False)["say"] and "start" not in calls
+    assert not run("hold", False, on=False)["ok"] and x.held
+    assert run("start", True)["ok"] and "start" in calls
+    assert run("hold", True, on=False)["ok"] and not x.held

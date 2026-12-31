@@ -47,6 +47,8 @@ Alles läuft über `!gp`; `!race` und `!drive` des früheren Spiels gibt es nich
 |---|---|---|
 | `!gp open <class> [laps] [track]` | alle; ändern nur Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, bekommen Zuschauer nur den Link, bei Mods ändern sich Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast`, `dustline` (nur PUBG-Klasse; ohne Klassenangabe wird sie passend gesetzt), `ridge` (auch `mountain`, `gravel`, `schotter`) |
 | `!gp start` | Mods, Kanal | Rennen starten, ohne auf „Ready“ zu warten. Geht immer, auch allein; ist niemand gemeldet, fährt die KI unter sich. Es muss nur ein Rechner da sein, der das Rennen rechnet (offener Raum im Browser oder die OBS-Quelle „Race live“). Von selbst startet es ab einem Zuschauer mit Platz (der Streamer zählt nicht mit), wenn 60 s niemand dazukommt (`MIN_VIEWERS`, `AUTO_START` in `race_srv/room.py`, Umgebungsvariable `RACE_MIN_VIEWERS`, 0 = ohne Mindestzahl) |
+| `!gp hold` | Mods, Kanal | offene Lobby anhalten: kein Start von selbst, kein Schließen nach 5 Minuten (erst nach 4 h ohne jede Regung, `KEEP_MAX`). Starten kann dann nur der Streamer, mit `!gp start` oder in der Lobby. Gilt bis zum Start |
+| `!gp hold off` | Mods, Kanal | wieder loslassen (eine angehaltene Lobby: nur der Streamer); die 60 s bis zum Start von selbst beginnen neu |
 | `!gp close` | Mods, Kanal | Raum schließen, auch mitten im Rennen |
 | `!gp link` oder `!gp` | alle | Link des offenen Raums; ist keiner offen, kommt der Befehl zum Öffnen |
 | `!gp join` | alle | Platz in der Startaufstellung; die KI fährt unter dem eigenen Namen (eigenes Auto, sonst eins der zwei freien der Klasse) |
@@ -66,7 +68,7 @@ das Rennen voll, danach gilt es als „mit KI-Hilfe“. Chat-Plätze enden mit e
 
 **Ein Raum, ein Rennen.** Nach dem Ziel (`done`) nimmt der Raum niemanden mehr an und schließt nach 35 s (`CLOSE_AFTER` in `race_srv/room.py`; nicht kürzer als
 Siegerehrung und Ergebnis der Übertragung). `!gp open` öffnet auch in dieser Zeit schon einen neuen Raum mit neuem Link. Bricht der Host ab, bleibt der Raum offen.
-Kommt, geht oder ändert in der Lobby 5 Minuten lang niemand etwas (`LOBBY_MAX`), schließt sie auch ohne Rennen.
+Kommt, geht oder ändert in der Lobby 5 Minuten lang niemand etwas (`LOBBY_MAX`), schließt sie auch ohne Rennen. „Hold lobby“ in der Lobby oder `!gp hold` hält sie offen, bis der Streamer startet.
 Strecke, Klasse und Runden ändert vor dem Start nur, wer den Raum leitet: der Streamer in der Lobby, Mods und Streamer mit einem weiteren `!gp open …`. Öffnen darf jeder, auch wer den Raum geöffnet hat, ändert ihn danach nicht.
 
 **Wer rechnet die KI-Autos?** Der Dienst hat keine Physik. Der Reihe nach: ein Fahrer mit offenem Spiel, der Streamer als Zuschauer im Raum, als

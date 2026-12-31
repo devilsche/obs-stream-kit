@@ -53,6 +53,7 @@ HOLD, HOLD_START = 45.0, 20.0      # nach einem Streckenwechsel lädt jede Seite
 EMPTY_END = 20.0         # Rennen ohne einen Fahrer (getrennt oder ausgestiegen) endet nach dieser Zeit
 ROOM_TTL = 1800.0
 LOBBY_MAX = 300.0        # so lange tut sich in der Lobby nichts (niemand kommt, geht oder stellt um): Raum zu
+KEEP_MAX = 4 * 3600.0     # angehaltene Lobby: erst nach dieser Zeit ohne jede Regung zu, damit eine vergessene nicht ewig offen bleibt
 CLOSE_AFTER = 35.0       # nach dem Rennen: Siegerehrung und Ergebnis der Übertragung (LAST, LENGTH, RESULTS in race/js/live.js) laufen noch durch
 STAMP_BACK, STAMP_AHEAD = 3.0, 0.15
 SPEED_MARGIN, SPEED_SLACK = 1.2, 6.0      # im Windschatten geht es bis zu 20 % schneller (TOW in race/js/physics.js)
@@ -179,6 +180,7 @@ class Room:
         self.cls = "classic" if "classic" in cl else cl[0]
         self.created = self.active = now
         self.empty_at = None
+        self.held = False           # angehalten: startet nur auf Ansage des Streamers und schließt nicht nach LOBBY_MAX
         self.last_join = None       # letzter neuer Platz seit dem vorigen Rennen; ohne ihn startet nichts von selbst
         self.bumps = {}
         self.drops, self.zone = True, None      # Redzone und Kisten erlaubt? · laufendes Rennen (zone.py)
@@ -192,14 +194,14 @@ class Room:
 
     def auto_at(self):
         """Zeitpunkt, an dem das Rennen von selbst startet, oder None."""
-        ok = self.phase == "lobby" and self.last_join is not None and self.viewers() >= max(1, MIN_VIEWERS)
+        ok = self.phase == "lobby" and not self.held and self.last_join is not None and self.viewers() >= max(1, MIN_VIEWERS)
         return self.last_join + AUTO_START if ok else None
 
     def settings(self):
         return {"cls": self.cls, "track": self.track, "laps": self.laps, "damage": self.damage, "level": self.level,
                 "fill": self.fill, "classes": self.data.classes(), "cars": self.data.of_class(self.cls), "free": self.data.free(self.cls),
                 "tracks": list(self.data.tracks), "max": MAX_CARS, "drops": self.drops if self._zoned() else None,
-                "weapons": self._armed() if self.data.arms else None, "armed": self._armed()}
+                "weapons": self._armed() if self.data.arms else None, "armed": self._armed(), "held": self.held}
 
     def info(self):
         host = next((m.name for m in self.members.values() if m.host), None)
@@ -428,6 +430,10 @@ class Room:
             self.drops = msg["drops"]
         if isinstance(msg.get("weapons"), bool):
             self.weapons = msg["weapons"]
+        if isinstance(msg.get("held"), bool) and msg["held"] != self.held:
+            self.held = msg["held"]
+            if not self.held and self.last_join is not None:
+                self.last_join = now        # losgelassen: die Minute beginnt neu, statt sofort zu starten
         return True
 
     def _paint(self, car, used=None):
@@ -468,6 +474,7 @@ class Room:
         self.race_id = "race-%s-%s" % (self.code, secrets.token_hex(5))
         self.phase, self.phase_at, self.start_at = "load", now, None
         self.first_finish = self.results = self.empty_at = self.last_join = None
+        self.held = False
         self.bumps = {}
         tr = self.data.tracks[self.track]
         self.zone = zone.Zone(tr, self.data.zone, self.laps, self.rng) if self.drops and self._zoned() else None
@@ -612,7 +619,7 @@ class Room:
 
     def stale(self, now):
         """In der Lobby passiert nichts mehr, es sind nicht genug für ein Rennen gekommen: der Raum kann zu."""
-        return self.phase == "lobby" and now - max(self.active, self.phase_at) >= LOBBY_MAX
+        return self.phase == "lobby" and now - max(self.active, self.phase_at) >= (KEEP_MAX if self.held else LOBBY_MAX)
 
     def tick(self, now):
         """Phasen und Besitz weiterschieben. → Nachrichten an alle."""

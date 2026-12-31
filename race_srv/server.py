@@ -162,6 +162,8 @@ class RaceServer:
                 m[k] = float(q[k])
             except (KeyError, ValueError):
                 pass
+        if q.get("held") in ("0", "1"):
+            m["held"] = q["held"] == "1"
         ok = r.configure(m, now)
         self.dirty.add(r.code)
         return ok
