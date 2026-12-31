@@ -337,7 +337,7 @@ def gp(token):
         if out.get("garage") is not None:
             auth.call("garage", timeout=1.0, tenant=tid, id=who["id"], garage=",".join(out.pop("garage")))
         return _json(out)
-    return _json(chat.run(cmd, g.tenant_id, _url, host=chat.may("start", a.get("role")), boss=chat.owner(a.get("role")), **o))
+    return _json(chat.run(cmd, g.tenant_id, _url, host=chat.may("start", a.get("role")), boss=chat.owner(a.get("role")) or bool(who) and _owner(tid) == who["id"], **o))      # Streamer.bot meldet den Streamer als Mod (role=3): seine Twitch-ID zählt
 
 
 @bp_race_net.route("/s/<token>/api/race/live")

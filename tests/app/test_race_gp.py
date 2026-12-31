@@ -117,6 +117,11 @@ def test_chat_command(two):
     assert c.get(path % two["tok_b"], query_string={"q": "link", "role": "1"}).json["ok"]
     assert c.get(path % two["tok_a"], query_string={"q": "link", "role": "1"}).json["say"] == "No race room is open. Open one with !gp open pubg 3 dustline"
     assert c.get(path % two["tok_a"], query_string={"role": "3"}).json["say"].endswith("Open one with !gp open pubg 3 dustline")
+    # Streamer.bot meldet den Streamer nur als Mod: für seine Befehle zählt die Twitch-ID
+    two["rooms"][two["b"]]["settings"]["held"] = True
+    for cmd in ("start", "again"):
+        assert "Only the streamer" in c.get(path % two["tok_b"], query_string={"q": cmd, "role": "3", "id": "5", "user": "Mod"}).json["say"]
+        assert c.get(path % two["tok_b"], query_string={"q": cmd, "role": "3", "id": "777", "user": "B"}).json["ok"]
     assert c.get(path % "tok_nix", query_string={"q": "link"}).status_code == 404
 
 

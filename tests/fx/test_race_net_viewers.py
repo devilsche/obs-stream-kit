@@ -89,7 +89,7 @@ def test_held_lobby_waits_for_the_host_and_stays_open(r):
     assert not r.stale(T0 + 10 + rm.LOBBY_MAX) and r.stale(T0 + 10 + rm.KEEP_MAX)
     assert r.configure({"held": False}, T0 + 600) and r.auto_at() == T0 + 600 + rm.AUTO_START      # die Minute beginnt neu
     r.configure({"held": True}, T0 + 610)
-    assert r.start(T0 + 620, True)[0] and not r.held      # gilt nur bis zum Start
+    assert r.start(T0 + 620, True)[0] and r.held      # bleibt auch nach dem Rennen offen
 
 
 def test_hold_by_chat(monkeypatch):
@@ -109,3 +109,59 @@ def test_hold_by_chat(monkeypatch):
     assert not run("hold", False, on=False)["ok"] and x.held
     assert run("start", True)["ok"] and "start" in calls
     assert run("hold", True, on=False)["ok"] and not x.held
+
+
+def finish(r, now):
+    r.help_in("obs")
+    r.help_loaded("obs", r.race_id)
+    r.loaded("h", r.race_id, now)
+    for m in [x for x in r.members.values() if x.online]:
+        r.loaded(m.id, r.race_id, now)
+    r.tick(now + 1)
+    r.tick(r.start_at)
+    for c in r.cars.values():
+        c.finish = 100.0
+    end = r.start_at + 1
+    r.tick(end)
+    assert r.phase == "done"
+    return end
+
+
+def test_host_runs_the_race_again_with_the_same_drivers(r):
+    seat(r, 1, T0)
+    r.start(T0 + 1, True)
+    first, end = r.race_id, finish(r, T0 + 1)
+    assert "1" not in r.members
+    assert r.again(end + 5)[0] and r.phase == "load" and r.race_id != first and {"h", "1"} <= {c.uid for c in r.cars.values()}
+    second = r.race_id
+    assert r.again(end + 9)[0] and r.race_id != second and "1" in {c.uid for c in r.cars.values()}      # mitten im Rennen: neu starten
+
+
+def test_held_room_goes_back_to_the_lobby_after_the_race(r):
+    seat(r, 1, T0)
+    r.configure({"held": True}, T0)
+    r.start(T0 + 1, True)
+    end = finish(r, T0 + 1)
+    assert not r.spent(end + 999)
+    out = r.tick(end + rm.CLOSE_AFTER)
+    assert r.phase == "lobby" and r.held and out[-1]["t"] == "lobby" and r.members["1"].chat and r.auto_at() is None
+    r.start(end + 100, True)
+    assert r.configure({"held": False}, end + 101) and not r.configure({"laps": 9}, end + 101)      # im Rennen geht nur das Loslassen
+    end = finish(r, end + 101)
+    assert r.spent(end + rm.CLOSE_AFTER)
+
+
+def test_again_by_chat_is_for_the_streamer(monkeypatch):
+    assert chat.parse("restart")[0] == chat.parse("again")[0] == "again" and not chat.may("again", "1")
+    calls, room = [], {"code": "ABCDEF", "phase": "done", "settings": {"cls": "bus", "laps": 1, "held": False}}
+
+    def call(cmd, **k):
+        calls.append(cmd)
+        return {"ok": True, "room": room}
+    monkeypatch.setattr(chat.auth, "call", call)
+    run = lambda cmd, boss=True, **o: chat.run(cmd, 1, lambda c: "u", host=True, boss=boss, **o)
+    assert "Only the streamer" in run("again", False)["say"] and calls == ["status"]
+    assert run("again")["ok"] and calls[-1] == "again"
+    assert run("start")["say"].startswith("No race room is open.")
+    room["settings"]["held"] = True
+    assert not run("open")["ok"] and run("start")["ok"] and calls[-1] == "again" and not run("start", False)["ok"]

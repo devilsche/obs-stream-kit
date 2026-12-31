@@ -180,7 +180,8 @@ class Room:
         self.cls = "classic" if "classic" in cl else cl[0]
         self.created = self.active = now
         self.empty_at = None
-        self.held = False           # angehalten: startet nur auf Ansage des Streamers und schließt nicht nach LOBBY_MAX
+        self.held = False           # angehalten: startet nur auf Ansage des Streamers, schließt nicht nach LOBBY_MAX und bleibt auch nach dem Rennen offen
+        self.grid = []              # Plätze per Chat im gefahrenen Rennen: bei einer Wiederholung sitzen sie wieder
         self.last_join = None       # letzter neuer Platz seit dem vorigen Rennen; ohne ihn startet nichts von selbst
         self.bumps = {}
         self.drops, self.zone = True, None      # Redzone und Kisten erlaubt? · laufendes Rennen (zone.py)
@@ -390,6 +391,12 @@ class Room:
 
     def configure(self, msg, now):
         """Einstellungen des Hosts; Unbekanntes wird übergangen, ein Klassenwechsel setzt alle Fahrer neu."""
+        if isinstance(msg.get("held"), bool) and msg["held"] != self.held:      # auch während des Rennens: soll der Raum danach bleiben?
+            self.held, self.active = msg["held"], now
+            if not self.held and self.last_join is not None:
+                self.last_join = now        # losgelassen: die Minute beginnt neu, statt sofort zu starten
+            if self.phase != "lobby":
+                return True
         if self.phase != "lobby":
             return False
         self.active = now
@@ -430,10 +437,6 @@ class Room:
             self.drops = msg["drops"]
         if isinstance(msg.get("weapons"), bool):
             self.weapons = msg["weapons"]
-        if isinstance(msg.get("held"), bool) and msg["held"] != self.held:
-            self.held = msg["held"]
-            if not self.held and self.last_join is not None:
-                self.last_join = now        # losgelassen: die Minute beginnt neu, statt sofort zu starten
         return True
 
     def _paint(self, car, used=None):
@@ -474,7 +477,6 @@ class Room:
         self.race_id = "race-%s-%s" % (self.code, secrets.token_hex(5))
         self.phase, self.phase_at, self.start_at = "load", now, None
         self.first_finish = self.results = self.empty_at = self.last_join = None
-        self.held = False
         self.bumps = {}
         tr = self.data.tracks[self.track]
         self.zone = zone.Zone(tr, self.data.zone, self.laps, self.rng) if self.drops and self._zoned() else None
@@ -495,10 +497,21 @@ class Room:
                 self._owners(now if now is not None else self.active)
         return True
 
+    def again(self, now):
+        """Dasselbe noch einmal, mit denselben Fahrern: nach dem Ziel, mitten im Rennen oder aus der Lobby. → wie start()"""
+        if self.phase != "lobby":
+            self.back_to_lobby(now)
+        return self.start(now, True)
+
     def back_to_lobby(self, now):
+        grid, self.grid = self.grid if self.phase == "done" else [], []
         self.phase, self.phase_at, self.start_at = "lobby", now, None
         self.cars, self.zone, self.arms = {}, None, None
         self._tidy()
+        for m in grid:
+            if m.id not in self.members:
+                self.members[m.id] = m
+                m.playing = m.chat = True
 
     def _tidy(self, over=False):
         """Niemand ist mehr bereit, wer weg ist, gibt seinen Platz frei. over = Rennen gefahren: auch die Plätze per Chat enden."""
@@ -615,7 +628,7 @@ class Room:
 
     def spent(self, now):
         """Rennen gefahren und Ergebnis gezeigt: der Raum kann zu. Für das nächste Rennen wird ein neuer geöffnet."""
-        return self.phase == "done" and now - self.phase_at >= CLOSE_AFTER
+        return self.phase == "done" and not self.held and now - self.phase_at >= CLOSE_AFTER
 
     def stale(self, now):
         """In der Lobby passiert nichts mehr, es sind nicht genug für ein Rennen gekommen: der Raum kann zu."""
@@ -633,6 +646,9 @@ class Room:
         at = self.auto_at()
         if at is not None and now >= at and self.start(now, True)[0]:      # klappt es noch nicht (Strecke lädt, kein Rechner da), wieder beim nächsten Takt
             return out + [self.race_msg(), self.lobby_msg()]
+        if self.phase == "done" and self.held and now - self.phase_at >= CLOSE_AFTER:      # angehaltener Raum: zurück in die Lobby statt zu
+            self.back_to_lobby(now)
+            return out + [self.lobby_msg()]
         if self.phase == "load":
             ds = [self.members.get(c.uid) for c in self.cars.values() if c.human and not c.bot]
             ds = [m for m in ds if m and m.online and not m.away] or [m for m in [self._spare()] if m]
@@ -670,6 +686,7 @@ class Room:
                 self.results = self._results()
                 self.phase, self.phase_at = "done", now
                 out.append(dict(self.results, t="results"))
+                self.grid = [m for m in self.members.values() if m.chat and m.playing and not m.online]
                 self._tidy(True)
                 out.append(self.lobby_msg())
         return out

@@ -58,7 +58,7 @@ function lobby(m) {
 }
 function started(m) {
   const fresh = !race || race.race_id !== m.race_id; if (m.race_id === over) return; course(m.track); race = m; startAt = m.start_at; M.begin(m); if (!fresh) { m.armLog = armLog; if (m.arms) { const s = { k: 'sync', ...m.arms }; armLog.push(s); if (stage.api) stage.api.arm(s); } if (stage.api) stage.api.own(m.own); board(); return; }
-  quiet(); C.hide(); armLog = []; m.armLog = armLog; dents = []; shown = null; $('bdBest').hidden = true; if (PIP) { shrink = performance.now(); live.dataset.load = 'on'; } board(); if (FULL && !stage.api) openStage(); if (stage.api) startStage(); if (!FULL || stage.fails > 2) show('race'); else { drawLobby(); show('lobby'); }
+  quiet(); C.hide(); if (pic_on()) pic(false); armLog = []; m.armLog = armLog; dents = []; shown = null; $('bdBest').hidden = true; if (PIP) { shrink = performance.now(); live.dataset.load = 'on'; } board(); if (FULL && !stage.api) openStage(); if (stage.api) startStage(); if (!FULL || stage.fails > 2) show('race'); else { drawLobby(); show('lobby'); }
 }
 function results(m) {
   if (!race || race.race_id !== m.race_id || over === m.race_id) return; over = m.race_id; drawResults(m);

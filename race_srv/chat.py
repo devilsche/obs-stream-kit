@@ -1,6 +1,6 @@
 """Race: Chatbefehl „!gp …“ lesen und Räume steuern. Dashboard (POST /race/net/room) und Chat nutzen dieselbe Funktion run().
 
-run()   open, start, hold, close, link    seat()  join, leave    purse()  coins, cars, buy, give, top, stats (Coins, Garage, Wertung: Datenbank)
+run()   open, start, again, hold, close, link    seat()  join, leave    purse()  coins, cars, buy, give, top, stats (Coins, Garage, Wertung: Datenbank)
 """
 from fx import race_db, race_shop
 from race_srv import auth, results, room as rm, shop
@@ -17,9 +17,9 @@ CLASS_OF = {w: c for c, ws in _WORDS.items() for w in ws.split()}
 HOST_ROLE, OWNER_ROLE = 3, 4          # Streamer.bot %role%: 1 Zuschauer, 2 VIP, 3 Mod, 4 Kanal
 PURSE = ("coins", "cars", "buy", "give", "top", "stats")
 ANYONE = ("open", "link", "join", "leave", "coins", "cars", "buy", "top", "stats")      # Befehle für alle; eine offene Lobby umstellen darf mit open nur ein Mod (run)
-_SAME = {"garage": "cars", "shop": "cars", "wallet": "coins", "points": "top", "ranking": "top", "me": "stats", "cancel": "leave", "wait": "hold"}
+_SAME = {"garage": "cars", "shop": "cars", "wallet": "coins", "points": "top", "ranking": "top", "me": "stats", "cancel": "leave", "wait": "hold", "restart": "again", "rematch": "again", "repeat": "again"}
 GIVE_MAX = 100000
-HELP = "Use !gp open <class> [laps] [track], join [car], leave, link, coins, cars, buy <car>, top or stats. Mods: !gp start, hold, close, give <user> <coins>. Classes: " + ", ".join(NAMES) + ". Tracks: " + ", ".join(TRACKS)
+HELP = "Use !gp open <class> [laps] [track], join [car], leave, link, coins, cars, buy <car>, top or stats. Mods: !gp start, hold, close (streamer: again), give <user> <coins>. Classes: " + ", ".join(NAMES) + ". Tracks: " + ", ".join(TRACKS)
 BUSY = ("load", "countdown", "race")
 
 
@@ -28,7 +28,7 @@ def parse(text):
     w = (text or "").lower().replace("%rawinput%", "").split()       # Streamer.bot lässt den Platzhalter ohne Zusatz stehen
     cmd, o = (w[0] if w else "link"), {}
     cmd = _SAME.get(cmd, cmd)
-    if cmd not in ("start", "hold", "close", "give") + ANYONE:
+    if cmd not in ("start", "again", "hold", "close", "give") + ANYONE:
         return None, {}, HELP
     if cmd in ("join", "cars", "buy", "give", "top") and len(w) > 1:
         o["q"] = " ".join(w[1:])[:80]
@@ -106,6 +106,8 @@ def seat(cmd, tenant, url_of, who, garage=None, host=False, q=None, data=None, s
     if r.get("error"):
         return no_room(cmd == "join") if r["error"] == "no room open" else {"ok": False, "offline": True, "say": "The race server is offline."}
     if r.get("what") == "over":          # Rennen vorbei, der Raum schließt gerade
+        if r["room"].get("settings", {}).get("held"):
+            return {"ok": False, "say": "The race just finished. The lobby opens again in a few seconds."}
         return no_room(cmd == "join")
     url, what, n = url_of(r["room"]["code"]), r.get("what"), who["name"]
     want = p.get("car")
@@ -196,12 +198,13 @@ def purse(cmd, conn, tenant, data, who, q=None, target=None, cls=None):
 
 
 def run(cmd, tenant, url_of, host=None, boss=True, **o):
-    """open | start | hold | close | link für einen Tenant. url_of(code) → Adresse. host: True = Mod oder Streamer, False = Zuschauer (öffnen ja, eine offene Lobby ändern nein), None = Dashboard. boss: der Streamer selbst (chat.owner), nur er startet oder löst eine angehaltene Lobby. → dict mit ok, say, bei offenem Raum code, url, room."""
+    """open | start | again | hold | close | link für einen Tenant. url_of(code) → Adresse. host: True = Mod oder Streamer, False = Zuschauer (öffnen ja, eine offene Lobby ändern nein), None = Dashboard. boss: der Streamer selbst (chat.owner), nur er startet oder löst eine angehaltene Lobby. → dict mit ok, say, bei offenem Raum code, url, room."""
     now = auth.call("status", tenant=tenant)
     room = now.get("room") if now.get("ok") else None
     if not room and now.get("error") != "no room open":
         return {"ok": False, "offline": True, "say": "The race server is offline."}
-    if room and room["phase"] == "done" and cmd != "close":      # gefahren: der Raum schließt gleich, open macht einen neuen auf
+    over = bool(room) and room["phase"] == "done"
+    if over and not room["settings"].get("held") and cmd not in ("close", "again", "hold"):      # gefahren: der Raum schließt gleich, open macht einen neuen auf
         room = None
 
     def out(ok, say, r):
@@ -210,6 +213,8 @@ def run(cmd, tenant, url_of, host=None, boss=True, **o):
     def invite(r):
         s = r["settings"]
         return "%s, %s, %d %s. Type !gp join to take part or drive yourself: %s" % (TRACKS.get(s.get("track"), s.get("track") or "Forest circuit"), NAMES.get(s["cls"], s["cls"]), s["laps"], "lap" if s["laps"] == 1 else "laps", url_of(r["code"]))
+    if room and over and cmd == "open":
+        return out(False, "The race just finished. The lobby opens again in a few seconds.", room)
     if cmd == "open":
         if room and room["phase"] in BUSY:
             return out(False, "A race is running. Wait for the finish%s." % ("" if host is False else " or use !gp close"), room)
@@ -229,17 +234,18 @@ def run(cmd, tenant, url_of, host=None, boss=True, **o):
         return {"ok": bool(r.get("ok")), "say": "The race room is closed." if r.get("ok") else "The room could not be closed."}
     held = bool(room["settings"].get("held"))
     if cmd == "hold":
-        if room["phase"] != "lobby":
-            return out(False, "The race is already running.", room)
         if held and not o["on"] and not boss:
             return out(False, "The lobby is on hold. Only the streamer can release it.", room)
         r = auth.call("set", tenant=tenant, held=int(o["on"]))
         if not r.get("ok") or r["room"]["settings"].get("held") is not o["on"]:
             return out(False, "The lobby could not be changed.", room)
-        return out(True, "The lobby is on hold. It stays open until the streamer starts the race." if o["on"] else "The hold is off. The race can start by itself again.", r["room"])
-    if held and not boss and room["phase"] == "lobby":
+        return out(True, ("The room stays open after this race." if room["phase"] != "lobby" else "The lobby is on hold. It stays open until the streamer starts the race.") if o["on"] else
+                   "The room closes after this race." if room["phase"] != "lobby" else "The hold is off. The race can start by itself again.", r["room"])
+    if cmd == "start" and held and not boss and room["phase"] in ("lobby", "done"):
         return out(False, "The lobby is on hold. Only the streamer can start the race.", room)
-    r = auth.call("start", tenant=tenant)
+    if cmd == "again" and not boss:
+        return out(False, "Only the streamer can run the race again.", room)
+    r = auth.call("again" if cmd == "again" or over else "start", tenant=tenant)
     why = r.get("msg") or r.get("error") or ""
     say = "Drivers, take your seats. The race starts in a few seconds." if r.get("ok") else \
         {"nobody to run the race": "Nobody can run the race yet. Show the \"Race live\" source in OBS or open the room in a browser: " + url_of(room["code"]), "race already running": "The race is already running.", "drivers are loading the track": "The drivers are still loading the new track. Try again in a few seconds."}.get(why, "The race could not be started.")

@@ -20,7 +20,8 @@ export function mount(game, place) {
   const say = (t) => { if (note.textContent !== t) note.textContent = t; }; let shown = 0, gone = false;
   const free = () => { if (game.state === 'menu') { shown = 0; return true; } if (game.state !== 'race' || $('results').hidden) { shown = 0; return false; } shown ||= performance.now(); return performance.now() - shown > RESULTS; };
   async function look() {
-    if (!free()) return; let r; try { const a = await fetch(cfg.host, { cache: 'no-store' }); r = { ...await a.json(), status: a.status }; } catch { r = { offline: true }; }
+    // noch im Raum: bleiben, auch nach dem Ziel, denn der Streamer kann ihn behalten oder das Rennen wiederholen
+    if (!free() || (code && window.__raceNet?.room && window.__raceNet.net)) return; let r; try { const a = await fetch(cfg.host, { cache: 'no-store' }); r = { ...await a.json(), status: a.status }; } catch { r = { offline: true }; }
     const p = plan(code, r); if (!p || p.say) { say(p ? p.say : idle); return; } if (!free()) return;
     const u = new URL(p.to ? p.to + '/' : './', base); u.search = location.search; if (p.track) u.searchParams.set('track', p.track);      // gleich mit der Strecke des Raums, sonst lüde die Seite zweimal
     if (p.to) { say('Entering your lobby'); try { sessionStorage.setItem('race.back', 'seat'); } catch { /* dann von Hand */ } } gone = true; location.replace(u);

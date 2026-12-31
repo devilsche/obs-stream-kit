@@ -240,7 +240,6 @@ def test_room_closes_by_itself_after_the_race(monkeypatch):
     async def body(srv, room, port):
         a = await enter(port, room, "a", role="host")
         room.phase, room.phase_at = "done", srv.clock()
-        await a.tell(t="lobby")                             # auch der Host holt den Raum nicht zurück
         m = await a.want("closed")
         assert "new room" in m["msg"] and room.phase == "done"
         with pytest.raises(ConnectionClosed):

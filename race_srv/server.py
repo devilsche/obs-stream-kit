@@ -122,6 +122,9 @@ class RaceServer:
         if cmd == "start":
             ok, msg = self._start(r, True, now)
             return {"ok": ok, "msg": msg, "room": r.info()}
+        if cmd == "again":
+            ok, msg = self._start(r, True, now, True)
+            return {"ok": ok, "msg": msg, "room": r.info()}
         if cmd == "garage":      # nach einem Kauf: gilt sofort, auch im offenen Spiel
             uid, cars = str(q.get("id") or ""), [x for x in q.get("garage", "").split(",") if x]
             if r.grant(uid, cars):
@@ -168,11 +171,11 @@ class RaceServer:
         self.dirty.add(r.code)
         return ok
 
-    def _start(self, r, force, now):
-        ok, msg = r.start(now, force)
+    def _start(self, r, force, now, again=False):
+        ok, msg = r.again(now) if again else r.start(now, force)
+        self.dirty.add(r.code)
         if ok:
             self.all(r.code, r.race_msg())
-            self.dirty.add(r.code)
         return ok, msg
 
     def _shut(self, r, why):
@@ -382,7 +385,11 @@ class RaceServer:
             ok, msg = self._start(r, m.get("force") is True, now)
             if not ok:
                 self._send([cl], dumps({"t": "denied", "msg": msg}))
-        elif t == "lobby" and r.is_host(uid) and r.phase not in ("lobby", "done"):
+        elif t == "again" and r.is_host(uid):
+            ok, msg = self._start(r, True, now, True)
+            if not ok:
+                self._send([cl], dumps({"t": "denied", "msg": msg}))
+        elif t == "lobby" and r.is_host(uid) and r.phase != "lobby":
             r.back_to_lobby(now)
             self.dirty.add(r.code)
         elif t == "loaded":
