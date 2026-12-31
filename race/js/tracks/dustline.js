@@ -28,6 +28,7 @@ export default {
   edge: (T, i, side, k) => { const s = i * T.ds, t = s > T.length / 2 ? s - T.length : s, narrow = Math.max(inside(t, TOWN), inside(s, GORGE), ...spans.map((x) => inside(s, x, 24))); return HALF + KERB + 6.5 - 3.6 * narrow + 8.5 * (1 - 0.65 * narrow) * smooth(0.004, 0.016, k); },
   // 1 = Betonteile in der Stadt, Erdwall am Schotter, Geländer der Brücken; welches davon, sagt barrier()
   wall: (T, i) => (barrier(T, i) ? 1 : 0),
+  solid: (T, i) => ({ truss: 'steel', stone: 'stone', berm: 'dirt', '': 'rail' })[barrier(T, i)] || 'stone',
   ground,
   lift: [[2862, 26, 1.7]],   // hier heben die Autos kurz ab
   sand: 1, stand: 1,

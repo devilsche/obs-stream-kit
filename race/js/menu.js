@@ -77,6 +77,7 @@ export function createMenu(on) { const { track } = on;
     // l = Autos, die man in diesem Raum fahren darf (null = alle), arms = fahren dort Waffen mit?
     lock(c, l = null, arms = true) { const old = nice(); armed = !!arms; const was = String(may); locked = c && c in GA.CLASSES ? c : null; may = locked ? l : null; classes(); if ((locked && cls !== locked) || String(may) !== was) setClass(locked || cls); else if (old !== nice()) on.show(); },
     options: () => ({ opp: +$('opp').value, laps: +$('laps').value, level: +$('level').value, damage: +$('hurt').value, nice: nice() }),
-    open() { form.hidden = false; $('results').hidden = true; }, close() { form.hidden = true; $('results').hidden = true; }, busy(t) { $('go').disabled = !!t; $('go').textContent = t || 'Start race'; }
+    open() { form.hidden = false; $('results').hidden = true; }, close() { form.hidden = true; $('results').hidden = true; }, busy(t) { $('go').disabled = !!t; $('go').textContent = t || 'Start race'; },
+    soon(on) { $('go').disabled = false; $('go').textContent = on ? 'Starts when ready' : 'Start when ready'; }
   };
 }

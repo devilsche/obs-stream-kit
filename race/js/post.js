@@ -7,6 +7,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { FAR, FARLIT } from './shade.js';
 const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }', MAX = 6, WH = 6, STORM_R = '230., 95., 210.';   // Halbachsen wie STORM in tracks/dustline-show.js: quer, hoch, längs
 
+// Warten, bis der Treiber alle bestellten Shader fertig hat, ohne die Seite anzuhalten: jede andere Anfrage an die Grafikkarte (Größe ändern, zeichnen) stünde so lange still
+export async function settle(R, max = 20000) { const t = performance.now(); while (R.info.programs.some((p) => !p.isReady()) && performance.now() - t < max) await new Promise((r) => setTimeout(r, 25)); }
+
 export function createPost(R, opts) {
   const HF = THREE.HalfFloatType; let w = 0, h = 0, rt, mb;
   const box = { c: [], b: [], i: [], p: [], m: [], wc: [], wa: [], wt: new Array(MAX).fill(0) }; for (let k = 0; k < MAX * WH; k++) { box.wc.push(new THREE.Vector4()); box.wa.push(new THREE.Vector4()); } for (let k = 0; k < MAX; k++) box.m.push(new THREE.Matrix4()); for (let k = 0; k < MAX; k++) { box.c.push(new THREE.Vector3()); box.b.push(new THREE.Vector3()); box.i.push(new THREE.Matrix4()); box.p.push(new THREE.Matrix4()); }
@@ -61,6 +64,9 @@ export function createPost(R, opts) {
     air = world.air; const u = blur.uniforms; blur.defines.AIR = 1; blur.needsUpdate = true; u.sunD.value.set(...(air.sun.toArray ? air.sun.toArray() : air.sun)).normalize(); u.mi.value.set(air.mist, air.base, air.high, 1); u.mc.value.set(air.fog.r, air.fog.g, air.fog.b); u.ms.value.set(...air.warm); beam.uniforms.li.value.set(...air.light).multiplyScalar(air.rays); first = true;
   }
   const qb = new FullScreenQuad(blur), qo = new FullScreenQuad(out), bloom = opts.bloom ? new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.5, 1.6) : null;
+  // Die Bildschirm-Shader zuerst in Auftrag geben: der große (Bewegungsunschärfe) wäre sonst der letzte in der Schlange und hielte das erste Bild auf
+  { const t = new THREE.WebGLRenderTarget(4, 4, { type: HF, depthBuffer: false }), sc = new THREE.Scene(), c = new THREE.Camera(), g = new THREE.PlaneGeometry(2, 2).deleteAttribute('normal'), add = (l) => { sc.clear(); for (const m of l) sc.add(new THREE.Mesh(g, m)); };
+    add([blur, ...(bloom ? [bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial] : [])]); R.setRenderTarget(t); R.compile(sc, c); add([out]); R.setRenderTarget(null); R.compile(sc, c); t.dispose(); g.dispose(); }
   const pVP = new THREE.Matrix4(), VP = new THREE.Matrix4(); let first = true, fr = 0;
   function size(W, H) {
     if (W === w && H === h) return; w = W; h = H; if (rt) { rt.depthTexture.dispose(); rt.dispose(); mb.dispose(); }
@@ -69,11 +75,23 @@ export function createPost(R, opts) {
     if (bloom) bloom.setSize(w, h); out.uniforms.px.value.set(1 / w, 1 / h); blur.uniforms.asp.value = w / h; first = true;
   }
   // Vorwärmen hinter dem Ladebild: Shader hängen vom Ziel ab (linearer Puffer, nicht Bildschirm), darum hier und nicht mit R.compileAsync allein.
-  // Danach ein echtes Bild ohne Sichtprüfung: Schatten-Shader, Texturen und Netze liegen dann schon auf der Grafikkarte
-  async function warm(scene, cam) {
-    if (!rt) return void await R.compileAsync(scene, cam);
-    R.setRenderTarget(rt); let p; try { p = R.compileAsync(scene, cam); } finally { R.setRenderTarget(null); } await p; const off = [];
-    scene.traverse((o) => { if (o.frustumCulled && (o.isMesh || o.isPoints || o.isLine)) { off.push(o); o.frustumCulled = false; } }); try { R.setRenderTarget(rt); R.render(scene, cam); } finally { R.setRenderTarget(null); off.forEach((o) => { o.frustumCulled = true; }); }
+  // Danach alles einmal ohne Sichtprüfung zeichnen: Schatten-Shader, Texturen und Netze liegen dann schon auf der Grafikkarte. Beim ersten Zeichnen stellt der Treiber
+  // jeden Shader erst wirklich fertig, das kostet am meisten; deshalb in Portionen mit wenigen neuen Materialien (über eine eigene Ebene), dazwischen lebt die Seite.
+  // tell(0…1) meldet den Fortschritt
+  const STEP = 11, NEW = 3, PART = 60;
+  async function warm(scene, cam, tell) {
+    if (!rt) { await R.compileAsync(scene, cam); scene.userData.finish?.(); return; }
+    R.setRenderTarget(rt); let p; try { p = R.compileAsync(scene, cam); } finally { R.setRenderTarget(null); } await p; await settle(R); scene.userData.finish?.();
+    const all = [], lit = []; scene.traverseVisible((o) => { if (o.isLight) lit.push(o); else if (o.isMesh || o.isPoints || o.isLine || o.isSprite) all.push(o); });
+    const by = new Map(); for (const o of all) { const k = [o.material].flat()[0]; if (!by.has(k)) by.set(k, []); by.get(k).push(o); } lit.forEach((o) => o.layers.enable(STEP));
+    const parts = []; let part = null, mats = 0; for (const l of by.values()) for (let i = 0; i < l.length; i += PART) { if (!part || mats >= NEW || part.length >= PART) { parts.push(part = []); mats = 0; } mats++; part.push(...l.slice(i, i + PART)); }
+    try {
+      for (let i = 0; i < parts.length; i++) {
+        const off = [], mask = cam.layers.mask; for (const o of parts[i]) { o.layers.enable(STEP); if (o.frustumCulled) { off.push(o); o.frustumCulled = false; } }
+        cam.layers.set(STEP); try { R.setRenderTarget(rt); R.render(scene, cam); } finally { R.setRenderTarget(null); cam.layers.mask = mask; off.forEach((o) => { o.frustumCulled = true; }); parts[i].forEach((o) => o.layers.disable(STEP)); }
+        tell?.((i + 1) / parts.length); await new Promise((r) => setTimeout(r));
+      }
+    } finally { lit.forEach((o) => o.layers.disable(STEP)); }
   }
   function render(scene, cam, cars, dt, hit) {
     R.setRenderTarget(rt); R.clear(); R.render(scene, cam); VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const u = blur.uniforms; if (first) pVP.copy(VP);

@@ -26,10 +26,10 @@ function quad(cell, w, h, x, y, z, ry = -Math.PI / 2, k = 1, sx = 1) { const g =
 
 export function createScenery({ T, scene, gnd, asphalt, aniso, rand, q: Q, plan, kit }) {
   const BRANDS = plan.brands, ZONES = plan.zones, glb = plan.pit, N = T.N, r = rand(4711), pick = (l) => l[Math.floor(r() * l.length)], A = sheet(aniso, 4096, plan.sheet), M4 = () => new THREE.Matrix4(), wrap = (i) => ((Math.round(i) % N) + N) % N, SG = BRANDS.map((b) => A.text(b[0], 6, 0.95, b[1], b[2], 820));
-  const glow = (m, k) => shade(Object.assign(m, { onBeforeCompile(s) { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * ${k};`); }, customProgramCacheKey: () => 'glow' + k }));
-  const mat = glow(new THREE.MeshStandardMaterial({ map: A.tex, vertexColors: true, roughness: 0.68, side: THREE.DoubleSide }), '.07');
+  const glow = (m, k) => shade(Object.assign(m, { onBeforeCompile(s) { s.uniforms.glK = { value: k }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float glK;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * glK;'); }, customProgramCacheKey: () => 'glow' }));   // Stärke als Zahl: ein Shader für beide
+  const mat = glow(new THREE.MeshStandardMaterial({ map: A.tex, vertexColors: true, roughness: 0.68, side: THREE.DoubleSide }), 0.07);
   // Innenräume: hängen am Tageslicht nur wenig, die Deckenlampen übernehmen
-  const lit = glow(new THREE.MeshStandardMaterial({ map: A.tex, vertexColors: true, roughness: 0.55, envMapIntensity: 0.5, side: THREE.DoubleSide }), '.42');
+  const lit = glow(new THREE.MeshStandardMaterial({ map: A.tex, vertexColors: true, roughness: 0.55, envMapIntensity: 0.5, side: THREE.DoubleSide }), 0.42);
   // Gestell an Punkt i, Abstand a (immer positiv) auf Seite sd: −x zeigt zur Strecke
   function frame(i, sd, a, dz = 0, turn = 0, y) { i = wrap(i); const q = sd * a, x = T.X[i] - T.TZ[i] * q, z = T.Z[i] + T.TX[i] * q, ry = Math.atan2(T.TX[i], T.TZ[i]) + (sd > 0 ? Math.PI : 0), p = V(0, 0, dz).applyAxisAngle(UP, ry).add(V(x, 0, z)); p.y = y ?? gnd(p.x, p.z); return M4().compose(p, new THREE.Quaternion().setFromAxisAngle(UP, ry + turn), V(1, 1, 1)); }
   const buckets = new Map(); function put(list, m, key) { const g = mergeGeometries(list); g.applyMatrix4(m); const k = key || Math.floor(m.elements[12] / 260) + ',' + Math.floor(m.elements[14] / 260); if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(g); }

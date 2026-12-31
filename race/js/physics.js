@@ -25,7 +25,14 @@ export const DT = 1 / 120;
 // 0.42 bringt höchstens 20 % mehr Endtempo; der Raumserver muss das zulassen (SPEED_MARGIN in race_srv/room.py)
 const TOW = { far: 45, wide: 2.2, drag: 0.42 };
 const DIG = { from: 9, soft: [0, 0, 0.5, 1, 0.3], push: 1.5, max: 22 };   // quer rutschende Räder graben sich ein: ab diesem Quertempo (m/s), je Untergrund (Asphalt, Randstein, Gras, Kies, Schotterfahrbahn), Kraft je m/s darüber und höchstens (m/s²)
-const DRIFT = 0.35;   // Restdämpfung des Gierens im Drift
+// Drift (nur Menschen): die Handbremse nimmt der Hinterachse sofort viel Seitenführung (rear) und lässt die Vorderräder etwas weiter einschlagen (front),
+// das Heck kommt also früh. Dafür wächst der Winkel gebremst: base = Restdämpfung, grow = solange er zunimmt, far = zusätzlich ab at (rad), back = beim Zurückschwenken
+// unter Gegenlenken, sonst pendelt es. Ohne Gegenlenken wirkt nur ein Teil (lazy). gas = so viel Seitenführung hinten kostet Vollgas im Drift: damit hält man ihn.
+const DRIFT = { rear: 0.78, front: 0.1, base: 0.8, grow: 4, far: 9, back: 3, at: 0.3, lazy: 0.35, pull: 0.6, gas: 0.35 };
+function hold(c, yaw, I) {
+  const a = Math.abs(c.beta), far = clamp((a - DRIFT.at) * 3, 0, 1), cs = I.steer * c.beta > 0 ? Math.min(1, Math.abs(I.steer) * 1.5) : 0, hb = I.hand > 0.5;
+  return DRIFT.base + (yaw * c.beta > 0 ? (hb ? DRIFT.pull : 1) * (DRIFT.lazy + (1 - DRIFT.lazy) * cs) * (DRIFT.grow + DRIFT.far * far) : DRIFT.back * cs) + (hb ? 2 * far : 0);
+}
 const OIL = { hold: 1.8, loss: [0.5, 0.7], swing: 0.6, angle: 0.3 };   // Ölfilm am Reifen: Dauer (s), Gripverlust vorn/hinten; so lange (s) und so weit (rad) bricht das Heck aus
 const IDS = ['FL', 'FR', 'RL', 'RR'], clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const RPS = 2 * Math.PI / 60;
@@ -123,7 +130,7 @@ export function createWorld(J, T) {
     const n = M.mWorldSpaceNormal, nx = n.GetX(), ny = n.GetY(), nz = n.GetZ(), p = M.GetWorldSpaceContactPointOn1(0), x = p.GetX(), y = p.GetY(), z = p.GetZ();
     const va = vel(ca, x, y, z, [0, 0, 0]), vb = vel(cb, x, y, z, [0, 0, 0]), dx = va[0] - vb[0], dy = va[1] - vb[1], dz = va[2] - vb[2];
     const vn = dx * nx + dy * ny + dz * nz, sl = Math.hypot(dx - vn * nx, dy - vn * ny, dz - vn * nz);
-    if (hits.length < 160) hits.push({ a: ca || null, b: cb || null, x, y, z, nx, ny, nz, v: Math.max(0, vn) * (soft ? 0.16 : wood ? 0.6 : rim2 ? 0.2 : 1), slide: soft ? 0 : sl, soft: !!soft });
+    if (hits.length < 160) hits.push({ a: ca || null, b: cb || null, x, y, z, nx, ny, nz, v: Math.max(0, vn) * (soft ? 0.16 : wood ? 0.6 : rim2 ? 0.2 : 1), slide: soft ? 0 : sl, soft: !!soft, mat: ca && cb ? 'car' : soft ? 'tyre' : wood ? 'wood' : rim2 ? 'dirt' : null });
   }
   function vel(c, x, y, z, o) {
     if (!c) return o; const s = c.cur, rx = x - s.x, ry = y - s.y, rz = z - s.z;
@@ -195,7 +202,7 @@ export function createWorld(J, T) {
     const tire = new J.WheeledVehicleControllerCallbacksJS();
     tire.OnTireMaxImpulseCallback = (n, res, susp, lonF, latF, lonS, latS) => {
       const r = J.wrapPointer(res, J.TireMaxImpulseCallbackResult), g = car.grip[n], use = clamp(Math.abs(lonS) / 0.22, 0, 1);
-      r.mLongitudinalImpulse = lonF * susp * g; r.mLateralImpulse = latF * susp * g * (1 - (n > 1 && car.input.hand > 0.5 ? 0.52 : 0.4) * use * use);
+      r.mLongitudinalImpulse = lonF * susp * g; r.mLateralImpulse = latF * susp * g * (1 - (n > 1 && car.input.hand > 0.5 ? DRIFT.rear : 0.4) * use * use) * (n > 1 && !car.input.fast ? 1 - DRIFT.gas * (car.loose || 0) * (car.gas || 0) : 1);
     };
     tire.SetWheeledVehicleController(ctl);
 
@@ -231,7 +238,7 @@ export function createWorld(J, T) {
       if (Math.abs(lz) > 0.5 && Math.abs(lx) > b.x * 0.35) { const n = (lz > 0 ? 0 : 2) + (lx > 0 ? 0 : 1); d.wheel[n] = Math.max(0.72, d.wheel[n] - sv * 0.5); if (n < 2) d.pull = clamp(d.pull + (lx > 0 ? 1 : -1) * sv * 0.07, -0.035, 0.035); if (sv > 0.55 && !d.lost[n]) { d.lost[n] = 1; lost = n; rim(c, n, c.dims.wheels[IDS[n]].r * 0.45); } }
       if (d.total >= 1 && !d.wreck) d.wreck = true;
     }
-    if (dents.length < 32) dents.push({ car: c, x: lx, y: ly, z: lz, nx, ny, nz, dv, s: sv, lost });
+    if (dents.length < 32) dents.push({ car: c, x: lx, y: ly, z: lz, nx, ny, nz, dv, s: sv, lost, mat: h.mat || null });
   }
   // Beschuss (guns.js): kleiner fester Schaden auf der Seite, aus der er kommt, ohne Delle; from = Ort des Schützen
   function harm(c, from, sv) {
@@ -312,7 +319,7 @@ export function createWorld(J, T) {
     // Von allein lenkt nur die KI gegen
     // (erst ab knapp 6° Schwimmwinkel: weniger gehört zu jeder schnellen Kurve und darf nicht gegen den Fahrer arbeiten)
     const aLat = sp.grip * (1 - (1 - (sp.loose || LOOSE)) * T.loose(c.loc.i)) * (9.81 + sp.aero * v * v / sp.mass), want = v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1;
-    const lim = Math.min(0.6, want), slip0 = Math.sign(c.beta) * Math.max(0, Math.abs(c.beta) - 0.1), assist = v > 8 ? clamp(slip0 * 1.1, -0.42, 0.42) : 0, room = !I.fast && I.steer * slip0 > 0 ? Math.min(0.42, Math.abs(slip0) * 1.5) : 0, target = clamp(I.steer * (lim + room) + (I.fast ? assist : 0) + dm.pull * Math.min(1, v / 8), -0.6, 0.6);
+    const lim = Math.min(0.6, want + (I.hand > 0.5 && !I.fast ? DRIFT.front : 0)), slip0 = Math.sign(c.beta) * Math.max(0, Math.abs(c.beta) - 0.1), assist = v > 8 ? clamp(slip0 * 1.1, -0.42, 0.42) : 0, room = !I.fast && I.steer * slip0 > 0 ? Math.min(0.42, Math.abs(slip0) * 1.5) : 0, target = clamp(I.steer * (lim + room) + (I.fast ? assist : 0) + dm.pull * Math.min(1, v / 8), -0.6, 0.6);
     // im Schritttempo ist der Einschlag groß, deshalb drehen die Räder dort langsamer ein
     const rate = (Math.abs(target) < Math.abs(c.steer) || target * c.steer < 0 ? 5.5 : 3.4) * (I.fast ? 2.5 : 1) * (0.42 + 0.58 * clamp((v - 4) / 14, 0, 1)); c.steer += clamp(target - c.steer, -rate * DT, rate * DT);
 
@@ -339,7 +346,7 @@ export function createWorld(J, T) {
     // Drehdämpfung: hält das Auto beim Rutschen fangbar, ohne es festzunageln; in der Luft ausgerichtet bleiben
     const yaw = s.wy, calm = I.hand > 0.5 ? 1 : 1 - clamp((Math.abs(c.beta) - 0.12) * 3, 0, 0.8) * sp.stab, ref = touch ? -calm * clamp(c.fwd * Math.tan(c.steer) / c.wb, -aLat / Math.max(6, v), aLat / Math.max(6, v)) : 0, I0 = sp.mass * (sp.yaw || 1.6);
     // Drift: ab knapp 5° Schwimmwinkel zieht beim Menschen nichts mehr das Heck gerade, fangen muss er es selbst. Auf Öl bleibt die Hälfte der Dämpfung, sonst hilft auch rechtzeitiges Gegenlenken nicht mehr
-    const loose = c.loose = I.fast || v < 5 ? 0 : clamp((Math.abs(c.beta) - 0.08) * 9, 0, 1) * (c.oily > 0 ? 0.5 : 1), k = touch ? (1 - loose) * ((I.hand > 0.5 ? 0.3 : 1.7 + clamp((Math.abs(c.beta) - 0.09) * 16, 0, 3.4) * sp.stab) + (I.hand < 0.5 && yaw * ref >= 0 && Math.abs(yaw) > Math.abs(ref) ? 26 * sp.stab * clamp((Math.abs(yaw) - Math.abs(ref)) * 12, 0, 1) + 6 : 0)) + loose * DRIFT : 0.6; let M = clamp((ref - yaw) * k * I0, -I0 * 5, I0 * 5);
+    const loose = c.loose = I.fast || v < 5 ? 0 : clamp((Math.abs(c.beta) - 0.08) * 9, 0, 1) * (c.oily > 0 ? 0.5 : 1), k = touch ? (1 - loose) * ((I.hand > 0.5 ? 0.3 : 1.7 + clamp((Math.abs(c.beta) - 0.09) * 16, 0, 3.4) * sp.stab) + (I.hand < 0.5 && yaw * ref >= 0 && Math.abs(yaw) > Math.abs(ref) ? 26 * sp.stab * clamp((Math.abs(yaw) - Math.abs(ref)) * 12, 0, 1) + 6 : 0)) + loose * hold(c, yaw, I) : 0.6; let M = clamp((ref - yaw) * k * I0, -I0 * 5, I0 * 5);
     // Was am Drehen fehlt, zieht die Vorderachse herein; was zu viel ist, hält die Hinterachse. So schwenkt die Nase um das
     // Heck statt des ganzen Autos um seine Mitte. Nur der Rest, den eine Achse nicht aufbringen könnte, bleibt Drehmoment.
     if (touch > 2 && v > 4) {

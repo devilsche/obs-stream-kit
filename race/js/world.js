@@ -15,11 +15,22 @@ import { patch, haze, shade, bake, link, FAR, FARLIT } from './shade.js';
 const CH = 32, rand = (s) => () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
 const soften = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, v3 = (a) => `vec3(${a.join(', ')})`;
 
+// Nächster Streckenpunkt ohne Anhaltspunkt, genau wie beim Absuchen aller Punkte. Wer um d weiter weg ist als der beste Punkt bisher, kann die nächsten d Meter der Strecke
+// überspringen; angefangen wird beim letzten Ergebnis, denn beim Bauen der Landschaft liegen aufeinanderfolgende Fragen meist dicht beieinander
+export function finder({ X, Z, N }) {
+  let step = 0, last = 0; for (let i = 1; i < N; i++) step = Math.max(step, Math.hypot(X[i] - X[i - 1], Z[i] - Z[i - 1])); step *= 1.0001;
+  return (x, z) => {
+    let b = last, bd = (X[b] - x) ** 2 + (Z[b] - z) ** 2, bs = Math.sqrt(bd);
+    for (let i = 0; i < N;) { const a = X[i] - x, c = Z[i] - z, d = a * a + c * c; if (d < bd || d === bd && i < b) { bd = d; b = i; bs = Math.sqrt(d); i++; } else i += Math.max(1, Math.floor((Math.sqrt(d) - bs) / step)); }
+    return (last = b);
+  };
+}
+
 export async function createWorld(renderer, T, best, opts) {
   const look = await import(`./tracks/${T.id}-world.js`), S = look.sky, SUN = new THREE.Vector3(...S.sun).normalize(), FOG = new THREE.Color(...S.fog), WARM = S.warm.map((x) => String(x)).join(', ');
   patch(SUN, WARM, look.tube?.(T)); const idealQ = best.q, HAZE = haze(SUN, WARM), rich = opts.msaa > 2 ? 2 : opts.grass ? 1 : 0; try { await document.fonts.load('800 40px "DM Sans"'); } catch { /* Ersatzschrift */ }
   // Beim Aufbau wird zehntausendfach weit abseits gesucht: alle Punkte durchgehen ist dort viel schneller als die Feldsuche (gleiches Ergebnis)
-  const nearest = T.nearest; T.nearest = (x, z, hint) => { if (hint >= 0) return nearest(x, z, hint); let b = 0, bd = 1e18; const X = T.X, Z = T.Z, n = T.N; for (let i = 0; i < n; i++) { const a = X[i] - x, c = Z[i] - z, d = a * a + c * c; if (d < bd) { bd = d; b = i; } } return b; };
+  const nearest = T.nearest, near0 = finder(T); T.nearest = (x, z, hint) => hint >= 0 ? nearest(x, z, hint) : near0(x, z);
   const scene = new THREE.Scene(), tl = new THREE.TextureLoader(), aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const tex = async (u, srgb, rep = true) => { const t = await tl.loadAsync(u); t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const glb = (u) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(u);
@@ -216,8 +227,13 @@ export async function createWorld(renderer, T, best, opts) {
   T.nearest = nearest;
   kick(scene); kt.dispose();
   /* ---------- Fernschatten einmal rechnen ---------- */
-  const farBytes = bake(renderer, scene, sun, new THREE.Box3(new THREE.Vector3(bx0 - 70, own.box[0], bz0 - 70), new THREE.Vector3(bx1 + 70, own.box[1], bz1 + 70)), opts.far || 4096);
-  own.after?.(renderer);   // was das fertige Bild der Landschaft braucht (Spiegelung im See)
+  // Erst kurz vor dem ersten Bild (post.js warm), wenn alle Shader fertig sind: hier würde der Aufruf hinter der ganzen Warteschlange stehen und die Seite sekundenlang
+  // anhalten. Bis dahin dazugekommene Autos und Effekte gehören nicht in den festen Schatten
+  const far = opts.far || 4096, farBytes = far * far * 4, land = new Set(scene.children); scene.userData.finish = () => {
+    delete scene.userData.finish; const off = scene.children.filter((o) => !land.has(o) && o.visible), at = [sun.position.clone(), sun.target.position.clone()]; off.forEach((o) => { o.visible = false; });
+    bake(renderer, scene, sun, new THREE.Box3(new THREE.Vector3(bx0 - 70, own.box[0], bz0 - 70), new THREE.Vector3(bx1 + 70, own.box[1], bz1 + 70)), far); own.after?.(renderer);   // was das fertige Bild der Landschaft braucht (Spiegelung im See)
+    off.forEach((o) => { o.visible = true; }); sun.position.copy(at[0]); sun.target.position.copy(at[1]); link(sun);
+  };
   const v = new THREE.Vector3(); let nt = 0;
   function update(dt, cam, focus) { time.value += dt; follow(focus); scenery.update(dt, cam); own.update?.(dt, cam); stand.userData.lod(stand.position.distanceTo(cam.position)); if ((nt -= dt) < 0) { nt = 0.2; for (const [o, f] of small) o.visible = o.boundingSphere.center.distanceTo(cam.position) - o.boundingSphere.radius < f; for (const m of near) { const d = v.copy(m.geometry.boundingSphere.center).distanceTo(cam.position) - m.geometry.boundingSphere.radius; m.visible = d < m.userData.near; m.geometry.instanceCount = Math.ceil(m.userData.n * Math.min(1, (d < 38 ? 1 : d < 78 ? 1.12 - 0.5 * soften(20, 60, d - 18) : 0.62 - 0.32 * soften(60, 100, d - 18)))); } } }
   // Flugzeug, Kisten und Redzone der PUBG-Klasse: „Dustline“ hat sie schon in ihrer Schau, sonst entstehen sie beim ersten solchen Rennen

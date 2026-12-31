@@ -1,8 +1,8 @@
 /* Race – Wächter über Grafikspeicher und Bildrate: führt die Auflösung nach, meldet Einbrüche an /perf, Infofeld (Taste I). */
 import { $, P } from './core.js';
 const BUDGET = 900;   // MB Grafikspeicher: darüber wird gewarnt und die Auflösung gesenkt
-export function createPerf({ R, W, world, post, mirrors, Q, gfx, resize, info }) {
-  const gl = R.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info'), gpu = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'unknown', canvas = R.domElement;
+export function createPerf({ R, W, world, post, mirrors, Q, gfx, resize, info, gpu }) {
+  const gl = R.getContext(), canvas = R.domElement;
   let mem = { tex: 0, geo: 0, rt: 0, all: 0 }, scale = Q.scale, top = Q.scale, upAt = -1e9, was = 0, vain = 0, win = { t: 0, n: 0, max: 0, cpu: 0 }, fps = 0, low = 0, cpu = 0, best = 0, slow = 0, last = -1e9, log = null, calls = 0, tris = 0, wait = 0;
   function memory() {
     const tx = new Set(), ge = new Set(); let t = 0, g = 0; world.scene.traverse((o) => { if (o.geometry) ge.add(o.geometry); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k] && m[k].isTexture) tx.add(m[k]); if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k].value; if (v && v.isTexture) tx.add(v); } } });

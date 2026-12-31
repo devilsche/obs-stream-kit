@@ -86,7 +86,7 @@ const glassDepth = () => { if (!glassShade) { glassShade = new THREE.MeshDepthMa
 let blobTex;
 function blob() { if (blobTex) return blobTex; const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), im = x.createImageData(64, 128); for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) { const u = Math.max(0, Math.abs(i / 31.5 - 1) - 0.42) / 0.58, v = Math.max(0, Math.abs(j / 63.5 - 1) - 0.55) / 0.45, d = Math.max(0, 1 - Math.hypot(u, v)); im.data[(j * 64 + i) * 4 + 3] = 215 * d * d * (3 - 2 * d); } x.putImageData(im, 0, 0); return (blobTex = new THREE.CanvasTexture(c)); }
 
-const HULL = (n) => /^(body|steer|mir|hub)/.test(n), core = new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.85, metalness: 0.3 }), alu = new THREE.MeshStandardMaterial({ color: 0x8b9095, roughness: 0.45, metalness: 0.9 });
+const HULL = (n) => /^(body|steer|mir|hub)/.test(n), core = shade(new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.85, metalness: 0.3 })), alu = shade(new THREE.MeshStandardMaterial({ color: 0x8b9095, roughness: 0.45, metalness: 0.9 }));
 // Kasten um die lackierten Flächen: [z hinten, z vorn, y unten, y oben, halbe Breite]; mask = wo die Seite Blech hat (Bug links, oben zuerst)
 const MW = 160, MH = 64;
 function paintBox(tpl) {
