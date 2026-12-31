@@ -142,8 +142,11 @@ function size() { if (!innerWidth || !innerHeight) return; const p = Math.min(de
 addEventListener('resize', () => post && size());
 let grow = false;   // neue Auflösung erst vor dem nächsten Zeichnen: eine Größenänderung löscht das fertige Bild
 let lastT = 0, redraw = true, slowT = 0, hitFx = 0, skipDraw = false, eye = null; const tmp = new THREE.Vector3(), cw = new THREE.Vector3(), ahead = new THREE.Vector3();
+let dueT = 0;
 function frame(now) {
-  requestAnimationFrame(frame); if (lost) return; const raw = Math.min(0.25, (now - lastT) / 1000) || 0.016; lastT = now;
+  requestAnimationFrame(frame); if (lost) return;
+  const cap = +$('fps').value; if (cap) { if (now < dueT - 1) return; dueT = Math.max(dueT + 1000 / cap, now - 500 / cap); }   // Grenze im Mittel einhalten, auch wenn der Bildschirm kein Vielfaches davon zeigt
+  const raw = Math.min(0.25, (now - lastT) / 1000) || 0.016; lastT = now;
   if (state !== 'race' || document.querySelector('dialog[open]') || !$('results').hidden) input.menu(raw); else input.buttons();
   if (state === 'wait' || (state === 'pause' && !redraw)) return; redraw = false; tickFrame(Math.min(raw, 0.1), now / 1000, raw);
 }

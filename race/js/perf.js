@@ -17,11 +17,11 @@ export function createPerf({ R, W, world, post, mirrors, Q, gfx, resize, info, g
     fps = win.n / win.t; low = 1 / win.max; cpu = win.cpu / win.n; win = { t: 0, n: 0, max: 0, cpu: 0 }; if (!racing || document.hidden) return; best = Math.max(best, fps);
     // Auflösung nachführen: lieber etwas weicher als ruckeln, bei Luft langsam wieder hoch
     // Ob die Grafik bremst, zeigt nur der Versuch (die Rechenzeit steigt mit, wenn der Treiber auf die Grafik wartet): zweimal ohne Wirkung → Schluss und zurück
-    if (fps < 50) slow++; else slow = vain = 0;
+    const cap = Math.min(60, +$('fps').value || 60); if (fps < cap * 0.84) slow++; else slow = vain = 0;
     if (slow >= 2 && scale > 0.55 && vain < 2) {
       slow = 0; if (performance.now() - upAt < 15000) top = Math.max(0.55, scale - 0.05); vain = was && fps < was * 1.04 ? vain + 1 : 0; was = fps;   // was das letzte Anheben nicht verträgt, wird nicht wieder versucht
       scale = vain < 2 ? Math.max(0.55, scale - 0.1) : Math.min(Q.scale, scale + 0.2); resize();
-    } else if (fps > 58 && scale < top && Math.random() < 0.12) { scale = Math.min(top, scale + 0.05); upAt = performance.now(); was = 0; resize(); }
+    } else if (fps > cap * 0.965 && scale < top && Math.random() < 0.12) { scale = Math.min(top, scale + 0.05); upAt = performance.now(); was = 0; resize(); }
     if (fps < 20 && fps < best * 0.5 && performance.now() - last > 20000) { last = performance.now(); report('drop', { fps: +fps.toFixed(1), best: +best.toFixed(1), ...summary() }); }
   }
   function show(dt, me) {
