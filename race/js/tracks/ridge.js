@@ -42,7 +42,7 @@ export default {
   solid: (T, i, sd) => ({ rail: 'rail', timber: 'wood', logs: 'wood', rock: 'stone', stone: 'stone' })[barrier(T, i, sd)],
   ground, stand: 1, wild: 1, tyres: 0.03, pace: [1.006, 0.982], dust: [0.60, 0.55, 0.47],
   lift: [[1700, 24, 1.5], [3560, 26, 1.1]],     // Kuppen: hier heben die Autos kurz ab
-  calm: [[1640, 1770], [2010, 2480], [3500, 3620]]    // Kuppen, Tunnel, Brücke: hier fällt nichts auf die Straße (zone.js)
+  calm: [[660, 720], [1640, 1770], [2010, 2480], [2860, 2920], [3500, 3620]]    // Felsbögen, Kuppen, Tunnel, Brücke: hier fällt nichts auf die Straße (zone.js)
 };
 /** Was am Rand steht: rail = Leitplanke, timber = Brückengeländer, rock = Felsfuß, stone = Bruchsteinmauer (Außenseite der Kehren und Grat), logs = Holzgeländer */
 export function barrier(T, i, sd) {
