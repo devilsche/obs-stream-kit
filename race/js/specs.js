@@ -283,7 +283,7 @@ export const SPECS = {
   p917: { // Rechtslenker. 917K von 1970: luftgekühlter 4,5-l-Zwölfzylinder, 580 PS, 510 Nm, 800 kg leer (hier 890 mit Fahrer und Sprit), Handschaltung mit fünf Gängen, Slicks
     cls: 'gt', name: 'Porsche 917K', year: 1970, engine: 'v12', drive: 'Rear-wheel drive', power: 580, mass: 890,
     torque: 510, rpm: [1400, 8600], curve: [[0, 0.5], [0.35, 0.8], [0.66, 1], [0.86, 0.98], [1, 0.86]], inertia: 0.13,
-    gears: [2.6, 1.85, 1.45, 1.18, 0.98], final: 3.7, shift: 0.12, up: 8350, down: 5300, split: [0, 1], lsd: 1.35,
+    gears: [2.5, 1.7, 1.27, 1.01, 0.84], final: 3.7, shift: 0.12, up: 8350, down: 5300, split: [0, 1], lsd: 1.35,
     grip: 1.46, stab: 1, mid: true, hood: [1.55, 0.4], man: [0, 0, 0.83], eye: [-0.215, 0.742, 0.235], com: 0.31, front: 0.38, spring: [2.9, 3.0], damp: 0.7, roll: [17000, 15000], brake: 2900, bias: 0.54,
     drag: 0.5, aero: 2.5, travel: [0.03, 0.1], colors: ['#c4121a', '#79b8e0', '#f1f1ec', '#f0b41a', '#1c6a3c', '#e8641b']
   },
