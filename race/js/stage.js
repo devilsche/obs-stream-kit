@@ -20,7 +20,7 @@ import { createTags } from './tags.js';
 import { createRace } from './race.js';
 import { createSync } from './netphys.js';
 import { createDirector } from './director.js';
-import { lineup, shot } from './podium.js';
+import { dismiss, lineup, shot } from './podium.js';
 import { ZONED } from './zone.js';
 import * as GA from './garage.js';
 import { cab } from './dustfree.js';
@@ -70,7 +70,7 @@ let deaf = false; const sound = (f) => { if (!audio) return; try { f(); } catch 
 bus.on('arms', (e) => { if (e.k === 'shot' && on && (e.hit || e.at)) { const q = e.hit ? e.hit.cur : e.at, d = Math.hypot(q.x - cam.position.x, q.y - cam.position.y, q.z - cam.position.z); if (d < 90) sound(() => audio.struck(e.hit ? 'car' : e.at.mat, q, d)); } const o = e.c || e, p = o.cur || o, k = { shot: 'mg', rocket: 'whoosh', boom: 'burst' }[e.k]; if (k && on) sound(() => audio.arm(k, p, Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z))); });
 bus.on('zone', (e, old) => { if (e.k === 'boom' && !old && on) fx.blast.boom(e.x, e.y + 0.3, e.z, 1.35, { crater: true }); }); bus.on('count', () => sound(() => audio.beep())); bus.on('go', () => sound(() => audio.go()));
 
-function stop() { on = false; pod = null; sound(() => audio.stop()); D.stop(); if (S) { S.detach(); S = null; } race.end(); fx.clear(); debris.clear(); tags.clear(); link = null; }
+function stop() { on = false; pod = null; dismiss(); sound(() => audio.stop()); D.stop(); if (S) { S.detach(); S = null; } race.end(); fx.clear(); debris.clear(); tags.clear(); link = null; }
 function free() { run++; if (!dead && post) stop(); dead = true; on = false; if (audio && audio.ctx) audio.ctx.close().catch(() => {}); R.dispose(); R.forceContextLoss(); }
 
 // Treffer sichtbar machen: Delle, Splitter, Funken, abfallende Teile (wie crashes() in main.js)

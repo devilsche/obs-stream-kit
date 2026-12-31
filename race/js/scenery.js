@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bus, still } from './core.js';
 import { shade } from './shade.js';
 import { box, rod, ball, tint, crowd, crowdTime, CLOTH, TONE } from './stand.js';
+import { folk as people, ready } from './folk.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TAU = Math.PI * 2;
 
 // Schilderbogen: alle Schilder, Fahnen und Raumbilder in einem Bild; Feld 0 ist weiß für schlichte Flächen
@@ -136,10 +137,12 @@ export async function createScenery({ T, scene, gnd, asphalt, aniso, rand, q: Q,
 
   /* ---------- zusammenfügen ---------- */
   for (const l of buckets.values()) mesh(l, mat); A.done(); const groups = [];
-  folk.forEach((f, kind) => { for (const [k, l] of f) { const far = crowd(kind, l, true), near = k !== 'post' ? crowd(kind, l) : null; far.castShadow = true; scene.add(far); if (near) { near.castShadow = true; scene.add(near); groups.push([near, far]); } } });
+  if (ready()) { const by = new Map(); folk.forEach((f, kind) => { for (const [k, l] of f) { if (!by.has(k)) by.set(k, []); by.get(k).push(...l.map((p) => ({ ...p, kind, post: k === 'post' }))); } });   // echte Figuren: alle Haltungen einer Gruppe zusammen
+    for (const l of by.values()) { const far = people(l, true), near = people(l); scene.add(near, far); groups.push([near, far]); } }
+  else folk.forEach((f, kind) => { for (const [k, l] of f) { const far = crowd(kind, l, true), near = k !== 'post' ? crowd(kind, l) : null; far.castShadow = true; scene.add(far); if (near) { near.castShadow = true; scene.add(near); groups.push([near, far]); } } });
   let t = 0, nt = 0;
   function update(dt, cam) {
-    if (!still) t += dt; wind.value = t; crowdTime(t); if (lampOff > 0 && (lampOff -= dt) <= 0) lights(0);
+    if (!still) t += dt; wind.value = t; crowdTime(t, cam.position); if (lampOff > 0 && (lampOff -= dt) <= 0) lights(0);
     crane.rotation.y = crane.userData.ry + Math.sin(t * 0.17) * 0.7; crane.rotation.z = -0.36 + Math.sin(t * 0.11) * 0.12;
     air.forEach((o, i) => { o.position.y = o.userData.y + Math.sin(t * 0.07 + i * 2) * 7; }); const a = t * 0.075; const [hx, hy, hz] = plan.heli; heli.position.set(cx + Math.cos(a) * hx, hy + Math.sin(a * 3) * 9, cz + Math.sin(a) * hz); heli.rotation.set(0.14, Math.atan2(-Math.sin(a) * hx, Math.cos(a) * hz), 0.16, 'YXZ'); rot.rotation.y = t * 30; own?.(dt, t, cam);
     if ((nt -= dt) < 0) { nt = 0.25; for (const [n, f] of groups) { const d = f.boundingSphere.center.distanceTo(cam.position) - f.boundingSphere.radius, x = d < 28; n.visible = x; f.visible = !x && d < 620; } }

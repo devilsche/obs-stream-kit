@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { HALF, KERB, blotGL } from './track.js';
 import { createStand } from './stand.js';
 import { createScenery } from './scenery.js';
+import { ready, setFolk } from './folk.js';
 import { breathe } from './core.js';
 import { patch, haze, shade, bake, link, FAR, FARLIT } from './shade.js';
 
@@ -35,6 +36,7 @@ export async function createWorld(renderer, T, best, opts) {
   const scene = new THREE.Scene(), tl = new THREE.TextureLoader(), aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const tex = async (u, srgb, rep = true) => { const t = await tl.loadAsync(u); t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const glb = (u) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(u);
+  const guests = ready() ? null : glb('assets/folk.glb').then(setFolk).catch((e) => console.warn('Ohne Zuschauerfiguren:', e));   // dann stehen dort die einfachen Figuren
   const [guest, asD, asN, asR, sky, hdr, files] = await Promise.all([opts.early ? opts.early().catch((e) => { console.warn('Vorab-Auto:', e.message); return null; }) : null,
     tex('assets/textures/track/asphalt_track_diff_1k.jpg', 1), tex('assets/textures/track/asphalt_track_nor_gl_1k.jpg'), tex('assets/textures/track/asphalt_track_rough_1k.jpg'),
     tex(S.dome, 1), new HDRLoader().loadAsync(S.hdr), look.load({ tex, glb, aniso, rich })]);
@@ -211,6 +213,7 @@ export async function createWorld(renderer, T, best, opts) {
   kick(scene); const own = await look.build(kit); kick(scene);
 
   /* ---------- Tribüne; alles Übrige am Streckenrand steht in scenery.js ---------- */
+  await guests;
   const stand = createStand(T, own.stand.i, own.stand.q, { mt, sign, rand, title: own.stand.title, tone: own.stand.tone }); scene.add(stand);
   await breathe(); const scenery = await createScenery({ T, scene, gnd, asphalt: asD, aniso, rand, q: { people: [0.55, 0.8, 1][rich] }, plan: own.scenery, kit });
   // ein Reifenstapel an seine Lage aus der Physik (x, y, z = Schwerpunkt)
@@ -237,7 +240,7 @@ export async function createWorld(renderer, T, best, opts) {
     off.forEach((o) => { o.visible = true; }); sun.position.copy(at[0]); sun.target.position.copy(at[1]); link(sun);
   };
   const v = new THREE.Vector3(); let nt = 0;
-  function update(dt, cam, focus, reach) { time.value += dt; follow(focus, reach); scenery.update(dt, cam); own.update?.(dt, cam); stand.userData.lod(stand.position.distanceTo(cam.position)); if ((nt -= dt) < 0) { nt = 0.2; for (const [o, f] of small) o.visible = o.boundingSphere.center.distanceTo(cam.position) - o.boundingSphere.radius < f; for (const m of near) { const d = v.copy(m.geometry.boundingSphere.center).distanceTo(cam.position) - m.geometry.boundingSphere.radius; m.visible = d < m.userData.near; m.geometry.instanceCount = Math.ceil(m.userData.n * Math.min(1, (d < 38 ? 1 : d < 78 ? 1.12 - 0.5 * soften(20, 60, d - 18) : 0.62 - 0.32 * soften(60, 100, d - 18)))); } } }
+  function update(dt, cam, focus, reach) { time.value += dt; follow(focus, reach); scenery.update(dt, cam); own.update?.(dt, cam); stand.userData.lod(stand.position.distanceTo(cam.position), cam.position); if ((nt -= dt) < 0) { nt = 0.2; for (const [o, f] of small) o.visible = o.boundingSphere.center.distanceTo(cam.position) - o.boundingSphere.radius < f; for (const m of near) { const d = v.copy(m.geometry.boundingSphere.center).distanceTo(cam.position) - m.geometry.boundingSphere.radius; m.visible = d < m.userData.near; m.geometry.instanceCount = Math.ceil(m.userData.n * Math.min(1, (d < 38 ? 1 : d < 78 ? 1.12 - 0.5 * soften(20, 60, d - 18) : 0.62 - 0.32 * soften(60, 100, d - 18)))); } } }
   // Flugzeug, Kisten und Redzone der PUBG-Klasse: „Dustline“ hat sie schon in ihrer Schau, sonst entstehen sie beim ersten solchen Rennen
   let show = own.show; async function airdrop() {
     if (show) return; const [{ createShow }, { mergeGeometries }] = await Promise.all([import('./tracks/dustline-show.js'), import('three/addons/utils/BufferGeometryUtils.js')]); if (show) return;

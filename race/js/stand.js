@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shade } from './shade.js';
+import { folk, folkTime, ready } from './folk.js';
 import { still } from './core.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const L = 96, ROWS = 14, D = 0.86, H = 0.46, Y0 = 1.5, BAY = 12, TOP = Y0 + ROWS * H, BACK = ROWS * D + 1.6;
@@ -30,7 +31,7 @@ function person(kind, low) {
 }
 const SHAPES = new Map(), TIME = { value: 0 }; let crowdMat = null;
 export const CLOTH = [0x4a2a5c, 0xc9cacd, 0xb88a20, 0x1f2126, 0x8a2323, 0x2f4d80, 0x7a7166, 0x3c5540, 0xe4e2da, 0x4f6f8f, 0x9a4a22, 0x26282e], TONE = [0xd9a583, 0xc98f6b, 0xe3b597, 0x8d5a3c, 0x5d3a28, 0xcf9d7c];
-export const crowdTime = (t) => { TIME.value = still ? 0 : t; };
+export const crowdTime = (t, at) => { TIME.value = still ? 0 : t; folkTime(TIME.value, at); };
 /* Leute einer Haltung in einem Aufruf: list = [{ m: Matrix4, shirt, skin, rest }]; sie wippen leicht, Jubelnde werfen die Arme */
 export function crowd(kind, list, low = false) {
   if (!crowdMat) { crowdMat = shade(Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), { onBeforeCompile(s) { s.uniforms.ct = TIME; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float part; attribute vec3 cA, cB; uniform float ct;').replace('#include <color_vertex>', 'vColor.rgb = part < .5 ? cA : part < 1.5 ? cB : color * (.7 + .8 * cA.g);')
@@ -73,7 +74,7 @@ export function createStand(T, k, q, { mt, sign, rand, title = 'FOREST GP', tone
   // Zuschauer in Grüppchen: dichter in der Mitte der Blöcke, nach oben dünner
   const sets = [[], [], [], [], []]; let warm = 0; for (const s of spots) { warm = warm * 0.8 + (r() - 0.5) * 0.7; if (warm + 0.24 - s[3] * 0.012 < 0) continue; const x = r(); sets[x < 0.36 ? 0 : x < 0.5 ? 1 : x < 0.78 ? 2 : x < 0.88 ? 3 : 4].push(s); }
   const Q = new THREE.Quaternion(), S = V(), P = V(), near = [], far = [];
-  sets.forEach((list, kind) => { if (!list.length) return; const l = list.map(([x, y, z]) => { const s = 0.92 + r() * 0.16; return { m: new THREE.Matrix4().compose(P.set(x - (kind > 2 ? 0.26 : 0.04), y + (kind > 2 ? 0 : 0.455), z + (r() - 0.5) * 0.06), Q.setFromAxisAngle(UP, (r() - 0.5) * 0.7), S.set(s, kind > 2 ? s : 0.97 + r() * 0.07, s * (0.95 + r() * 0.16))), shirt: CLOTH[Math.floor(r() * CLOTH.length)], skin: TONE[Math.floor(r() * TONE.length)] }; }); near.push(crowd(kind, l)); far.push(crowd(kind, l, true)); });
-  G.add(...near, ...far); G.userData.lod = (d) => { const n = d < 70; for (const o of near) o.visible = n; for (const o of far) o.visible = !n; }; G.userData.lod(999);
+  const all = []; sets.forEach((list, kind) => { if (!list.length) return; const l = list.map(([x, y, z]) => { const s = 0.92 + r() * 0.16; return { m: new THREE.Matrix4().compose(P.set(x - (kind > 2 ? 0.26 : 0.04), y + (kind > 2 ? 0 : 0.455), z + (r() - 0.5) * 0.06), Q.setFromAxisAngle(UP, (r() - 0.5) * 0.7), S.set(s, kind > 2 ? s : 0.97 + r() * 0.07, s * (0.95 + r() * 0.16))), shirt: CLOTH[Math.floor(r() * CLOTH.length)], skin: TONE[Math.floor(r() * TONE.length)] }; }); if (ready()) { all.push(...l.map((p) => ({ ...p, kind }))); return; } near.push(crowd(kind, l)); far.push(crowd(kind, l, true)); }); const blocks = []; if (all.length) for (let b = 0; b < 4; b++) { const l = all.filter((p) => Math.min(3, Math.floor((p.m.elements[14] / L + 0.5) * 4)) === b); if (l.length) { const o = [folk(l), folk(l, true)]; G.add(...o); blocks.push(o); } }   // je Block eigene Feinheit
+  if (near.length) G.add(...near, ...far); G.userData.lod = (d, at) => { const n = d < 70; for (const o of near) o.visible = n; for (const o of far) o.visible = !n; if (at) { P.copy(at); G.worldToLocal(P); } for (const [a, b] of blocks) { const f = !!at && a.boundingSphere.center.distanceTo(P) - a.boundingSphere.radius < 14; a.visible = f; b.visible = !f; } }; G.userData.lod(999);
   return G;
 }
