@@ -9,7 +9,7 @@ import { rod, box, ball, tint } from '../stand.js';
 import { ZONES } from './dustline-plan.js';
 import { face } from './dustline.js';
 const { sin, cos, min, max, abs, PI, random, hypot, floor, round, atan2 } = Math, V = (x, y, z) => new THREE.Vector3(x, y, z), pick = (l) => l[floor(random() * l.length)];
-export const SITES = [[735, 'road'], [1205, 'road'], [1620, 'road'], [1960, 'rim'], [2185, 'rim'], [2405, 'rim'], [2690, 'road'], [3065, 'road']];
+export const SITES = [[1205, 'road'], [1620, 'road'], [1960, 'rim'], [2185, 'rim'], [2405, 'rim'], [2690, 'road'], [3065, 'road']];
 const NEAR = 430, POSE = ['stand', 'kneel', 'runA', 'runB'], TEAM = [[[0.235, 0.27, 0.145], [0.75, 0.10, 0.06]], [[0.50, 0.37, 0.21], [0.07, 0.22, 0.62]]];   // Uniform und Armbinde
 const DUST = [0.62, 0.40, 0.24], GREY = [0.42, 0.38, 0.35], BLACK = [0.075, 0.07, 0.068], FIRE = [9, 3.6, 0.9], FLASH = [14, 8, 2.6], GREEN = [0.16, 0.5, 0.2];
 

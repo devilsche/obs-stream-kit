@@ -8,7 +8,7 @@
 import { SPECS } from './specs.js';
 import { load, unload } from './cars.js';
 import * as DR from './driver.js';
-import { DESIGNS, deal, seedOf, wrap } from './livery.js';
+import { DESIGNS, DUCKS, deal, seedOf, wrap } from './livery.js';
 export const CLASSES = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG', nice: 'Armed cruisers' };
 export const ARMED = 'nice';   // Klasse, die mit Waffen beginnt (Fahrmodus „Have a nice day“); ohne Waffen bleibt der Motoraufbau
 export const DRIVERS = { man: 'Racing driver', hippie: 'Hippie', duck: 'Duck' };
@@ -29,10 +29,16 @@ export async function outfits() { RD = await DR.loadDuck(); return RD.OUTFITS.ma
 const hippie = () => (DR.loadHippie ? DR.loadHippie().catch((e) => { console.warn('Hippie fehlt:', e.message); return null; }) : null);
 export async function crewReady(crew) { if (crew.who === 'duck' || crew.stick) RD ||= await DR.loadDuck(); if (crew.who === 'hippie') await hippie(); await DR.loadDriver(); }
 export const DECOS = DESIGNS;
+// Bilder für die Enten-Designs: vorn die eigene Ente, bei der Bande sieben weitere, je Startplatz andere
+function gang(key, own, no, pic) {
+  const L = [own]; if (key === 'ducks') { const R = RD.OUTFITS.filter((k) => k !== own && k !== 'none'); for (let i = 0; i < 7 && R.length; i++) L.push(R.splice((no * 5 + i * 11) % R.length, 1)[0]); }
+  return { id: L.join(), pics: L.map(pic) };
+}
 export async function board(model, tpl, spec, crew, tone, renderer, env, ok = () => true) {
-  await crewReady(crew); const outfit = RD && RD.OUTFITS.includes(crew.outfit) ? crew.outfit : 'none', T = DR.TONES[tone % DR.TONES.length], worn = (model.worn ||= {});
-  const H = crew.who === 'hippie' && await hippie(), D = crew.who !== 'duck' && await DR.loadDriver(), film = await wrap(crew.deco === 'mix' ? deal([{ cls: spec.cls }], seedOf(spec.name))[0] : crew.deco || 'none', model.skin, crew.no, crew.paint || crew.color);
-  if (!ok()) return; const who = crew.who + (crew.who === 'duck' ? outfit : '') + tone, stick = crew.stick ? outfit : null;
+  await crewReady(crew); const key = crew.deco === 'mix' ? deal([{ cls: spec.cls }], seedOf(spec.name))[0] : crew.deco || 'none', art = DUCKS.has(key); if (art) RD ||= await DR.loadDuck();
+  const outfit = RD && RD.OUTFITS.includes(crew.outfit) ? crew.outfit : art && !crew.outfit ? RD.OUTFITS[(crew.no || 0) * 7 % RD.OUTFITS.length] : 'none', T = DR.TONES[tone % DR.TONES.length], worn = (model.worn ||= {});
+  const H = crew.who === 'hippie' && await hippie(), D = crew.who !== 'duck' && await DR.loadDriver(), film = await wrap(key, model.skin, crew.no, crew.paint || crew.color, art && gang(key, outfit, crew.no || 0, (o) => DR.sticker(renderer, o, env).image));
+  if (!ok()) return; const who = crew.who + (crew.who === 'duck' ? outfit : '') + tone, stick = crew.stick || art ? outfit : null;
   if (worn.who !== who) { model.drive(crew.who === 'duck' ? DR.seatDuck(tpl, spec, outfit) : H ? (DR.seatHippie || DR.seatMan)(H, tpl, spec, T, tone) : DR.seatMan(D, tpl, spec, T)); worn.who = who; }
   if (worn.stick !== stick) { model.sticker(stick ? DR.sticker(renderer, outfit, env) : null); worn.stick = stick; }
   model.wrap(film);

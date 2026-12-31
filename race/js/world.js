@@ -46,9 +46,10 @@ export async function createWorld(renderer, T, best, opts) {
   hdr.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(hdr).texture; pm.dispose(); hdr.dispose();
   scene.environment = env; scene.environmentIntensity = S.env; scene.fog = new THREE.FogExp2(FOG, S.density);
   const sun = new THREE.DirectionalLight(S.light, S.power); sun.castShadow = true; sun.shadow.mapSize.set(opts.shadow, opts.shadow); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
-  const SR = 62; Object.assign(sun.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 10, far: 420 }); scene.add(sun, sun.target);
+  let SR = 62; Object.assign(sun.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 10, far: 420 }); scene.add(sun, sun.target);
   const sx = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize(), sy = new THREE.Vector3().crossVectors(SUN, sx);
-  function follow(p) {  // Schattenbereich in ganzen Schatten-Pixeln verschieben, sonst flimmern die Kanten
+  function follow(p, r = 62) {  // Schattenbereich in ganzen Schatten-Pixeln verschieben, sonst flimmern die Kanten; r = halbe Kantenlänge in Metern, kleiner = schärfer
+    if (r !== SR) { SR = r; Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r }); sun.shadow.camera.updateProjectionMatrix(); }
     const u = 2 * SR / opts.shadow, a = Math.round(p.dot(sx) / u) * u, b = Math.round(p.dot(sy) / u) * u, c = p.dot(SUN);
     sun.target.position.set(0, 0, 0).addScaledVector(sx, a).addScaledVector(sy, b).addScaledVector(SUN, c); sun.position.copy(sun.target.position).addScaledVector(SUN, 200); link(sun); dome.position.copy(p);
   }
@@ -236,7 +237,7 @@ export async function createWorld(renderer, T, best, opts) {
     off.forEach((o) => { o.visible = true; }); sun.position.copy(at[0]); sun.target.position.copy(at[1]); link(sun);
   };
   const v = new THREE.Vector3(); let nt = 0;
-  function update(dt, cam, focus) { time.value += dt; follow(focus); scenery.update(dt, cam); own.update?.(dt, cam); stand.userData.lod(stand.position.distanceTo(cam.position)); if ((nt -= dt) < 0) { nt = 0.2; for (const [o, f] of small) o.visible = o.boundingSphere.center.distanceTo(cam.position) - o.boundingSphere.radius < f; for (const m of near) { const d = v.copy(m.geometry.boundingSphere.center).distanceTo(cam.position) - m.geometry.boundingSphere.radius; m.visible = d < m.userData.near; m.geometry.instanceCount = Math.ceil(m.userData.n * Math.min(1, (d < 38 ? 1 : d < 78 ? 1.12 - 0.5 * soften(20, 60, d - 18) : 0.62 - 0.32 * soften(60, 100, d - 18)))); } } }
+  function update(dt, cam, focus, reach) { time.value += dt; follow(focus, reach); scenery.update(dt, cam); own.update?.(dt, cam); stand.userData.lod(stand.position.distanceTo(cam.position)); if ((nt -= dt) < 0) { nt = 0.2; for (const [o, f] of small) o.visible = o.boundingSphere.center.distanceTo(cam.position) - o.boundingSphere.radius < f; for (const m of near) { const d = v.copy(m.geometry.boundingSphere.center).distanceTo(cam.position) - m.geometry.boundingSphere.radius; m.visible = d < m.userData.near; m.geometry.instanceCount = Math.ceil(m.userData.n * Math.min(1, (d < 38 ? 1 : d < 78 ? 1.12 - 0.5 * soften(20, 60, d - 18) : 0.62 - 0.32 * soften(60, 100, d - 18)))); } } }
   // Flugzeug, Kisten und Redzone der PUBG-Klasse: „Dustline“ hat sie schon in ihrer Schau, sonst entstehen sie beim ersten solchen Rennen
   let show = own.show; async function airdrop() {
     if (show) return; const [{ createShow }, { mergeGeometries }] = await Promise.all([import('./tracks/dustline-show.js'), import('three/addons/utils/BufferGeometryUtils.js')]); if (show) return;

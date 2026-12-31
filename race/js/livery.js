@@ -1,13 +1,14 @@
 /* Race – Folierungen: ein gezeichnetes Bild läuft über Seiten, Haube, Dach und Heck, die Lackfarbe bleibt der Grund.
  *   DESIGNS                      Schlüssel → Beschriftung (auch race_srv/room.py: DECOS)
- *   wrap(key, box, no, lack)     → Promise<Textur | null>; box = [z0, z1, y0, y1, x] der lackierten Flächen in Metern, no = Startnummer
+ *   wrap(key, box, no, lack, art) → Promise<Textur | null>; art = { id, pics } Entenbilder für DUCKS (oben klebt dort der Aufkleber, garage.js); box = [z0, z1, y0, y1, x] der lackierten Flächen in Metern, no = Startnummer
  *   deal(liste, seed)            Designs für ein Startfeld auslosen (KI und alle mit „Mixed“)
  * Aufbau des Bildes: drei Zeilen – linke Seite, rechte Seite, Aufsicht. Gezeichnet wird in Metern, Bug links; die rechte Seite ist gespiegelt,
  * Schrift und Bilder (g.pic, g.word) drehen sich dort zurück, damit sie lesbar bleiben. */
 import * as THREE from 'three';
-export const DESIGNS = { none: 'Plain paint', twotone: 'Two-tone', accent: 'Pinstripes', luckor: 'LuCKoR HD', entry: 'Entry', luke: 'Luke', sunset: 'Sunset', surf: 'Surf', flower: 'Flower power', stripes: 'Racing stripes', flames: 'Flames', skull: 'Skull', mix: 'Surprise, new every race' };
+export const DESIGNS = { none: 'Plain paint', twotone: 'Two-tone', accent: 'Pinstripes', luckor: 'LuCKoR HD', entry: 'Entry', luke: 'Luke', sunset: 'Sunset', surf: 'Surf', flower: 'Flower power', stripes: 'Racing stripes', flames: 'Flames', skull: 'Skull', duck: 'My duck', ducks: 'Duck squad', mix: 'Surprise, new every race' };
 // Die gewählte Lackfarbe bleibt immer sichtbar, Designs liegen nur darauf. Mischung je Rennen: gut die Hälfte auffällig, der Rest dezent oder einfarbig, nichts doppelt
-const LOUD = { nice: ['flames', 'skull', 'stripes', 'luckor', 'luke'], bus: ['sunset', 'surf', 'flower', 'luke', 'luckor'], muscle: ['flames', 'stripes', 'luckor', 'entry'], truck: ['luckor', 'entry', 'flames', 'luke'], tuning: ['luckor', 'flames', 'stripes', 'entry', 'luke'], small: ['stripes', 'luckor', 'luke', 'flames', 'entry'], pubg: ['luckor', 'stripes', 'luke', 'flames', 'entry'] }, ANY = ['luckor', 'stripes', 'entry', 'flames', 'luke'], CALM = ['twotone', 'none', 'accent'];
+const LOUD = { nice: ['flames', 'skull', 'stripes', 'luckor', 'luke'], bus: ['sunset', 'surf', 'flower', 'luke', 'luckor', 'ducks'], muscle: ['flames', 'stripes', 'luckor', 'entry'], truck: ['luckor', 'entry', 'flames', 'luke'], tuning: ['luckor', 'flames', 'stripes', 'entry', 'luke', 'duck'], small: ['stripes', 'luckor', 'luke', 'flames', 'entry', 'ducks', 'duck'], pubg: ['luckor', 'stripes', 'luke', 'flames', 'entry'] }, ANY = ['luckor', 'stripes', 'entry', 'flames', 'luke'], CALM = ['twotone', 'none', 'accent'];
+export const DUCKS = new Set(['duck', 'ducks']);
 export const seedOf = (t) => { let h = 7; for (const c of t) h = (h * 31 + c.codePointAt(0)) % 2147483629; return h + 1; };
 // list = [{ cls, deco }] in Startreihenfolge → Design je Platz; gleicher seed, gleiches Ergebnis (alle Mitspieler sehen dasselbe)
 export function deal(list, seed) {
@@ -95,6 +96,21 @@ const DRAW = {
     const R = rnd(53), tongue = (y, l, h, f) => shape(g, f, [[-0.1, y - h], [l * 0.35, y - h * 1.15, l * 0.42, y - h * 0.1, l * 0.62, y - h * 0.5], [l * 0.78, y - h * 0.8, l * 0.86, y - h * 0.35, l, y - h * 0.55], [l * 0.86, y + h * 0.1, l * 0.7, y + h * 0.05, l * 0.55, y + h * 0.35], [l * 0.42, y + h * 0.62, l * 0.3, y + h * 0.4, -0.1, y + h]]);
     for (const [k, a, b] of [[1.1, '#c81e0a', '#ff4a12'], [0.92, '#ff5a12', '#ff9a1c'], [0.7, '#ffa01c', '#ffd84a'], [0.42, '#ffe27a', '#fff6c8']]) { const n = top ? 6 : 4, r2 = rnd(29); for (let i = 0; i < n; i++) { const y = D * (i + 0.5) / n, l = L * (0.42 + 0.3 * r2()) * k; tongue(y, l, D / n * 0.62 * Math.sqrt(k), fade(g, 0, 0, l, 0, [0, b], [1, a])); } } void R;
   },
+  // eigene Ente groß auf der Tür: Goldscheibe, Bugwelle nach hinten, Spritzer
+  duck(g, L, D, top, e) {
+    const deep = e.light ? '#5e2a79' : '#7d3fa3', foam = 'rgba(255,255,255,.9)'; if (top) return;
+    const s = e.spot(1, D * 1.05), r = Math.max(s.w, D * 0.5) * 0.62, R = rnd(83); wave(g, D * 0.80, D * 0.035, L * 0.26, foam, L, D, 0.1); wave(g, D * 0.83, D * 0.035, L * 0.26, deep, L, D, 0.1); wave(g, D * 0.93, D * 0.03, L * 0.19, '#f2b705', L, D, 0.3);
+    for (let i = 0; i < 5; i++) { const y = s.y - r * 0.62 + i * r * 0.31, l = L - s.x - r * 0.4; shape(g, i % 2 ? '#f2b705' : deep, [[s.x + r * 0.5, y - r * 0.09], [s.x + r * 0.5 + l * (0.95 - 0.13 * Math.abs(i - 2)), y - r * 0.01 - r * 0.12], [s.x + r * 0.5, y + r * 0.09]]); }
+    disc(g, s.x, s.y, r * 1.05, foam); disc(g, s.x, s.y, r, '#f2b705'); disc(g, s.x, s.y, r * 0.9, deep); for (let i = 0; i < 16; i++) { const a = Math.PI * (0.08 + 0.84 * R()), q = r * (1.12 + 0.5 * R()); disc(g, s.x + Math.cos(a) * q, s.y + Math.sin(a) * q * 0.75, r * (0.025 + 0.05 * R()), i % 3 ? foam : '#f2b705'); }
+    e.duck(0, s.x, s.y - r * 0.04, r * 1.95, 0.05);
+  },
+  // Entenbande: alle schwimmen auf der Welle nach vorn, die eigene Ente vornweg und auf der Haube
+  ducks(g, L, D, top, e) {
+    const deep = e.light ? '#5e2a79' : '#7d3fa3'; if (top) return;
+    const top0 = D * 0.66, h = Math.min(D * 0.5, L / (e.n + 0.6) * 1.25), step = (L * 0.94 - h) / (e.n - 1 || 1); wave(g, top0 - D * 0.02, D * 0.035, L * 0.2, 'rgba(255,255,255,.9)', L, D); wave(g, top0 + D * 0.015, D * 0.035, L * 0.2, deep, L, D);
+    for (let i = e.n - 1; i >= 0; i--) { const x = L * 0.03 + h / 2 + i * step, k = i ? 0.86 + 0.14 * ((i * 7) % 3) / 2 : 1.12; e.duck(i, x, top0 - h * k * 0.30 + Math.sin(i * 2.1) * D * 0.02, h * k, Math.sin(i * 1.7) * 0.09); }
+    wave(g, top0 + D * 0.10, D * 0.03, L * 0.16, '#f2b705', L, D, 0.2); wave(g, top0 + D * 0.135, D * 0.03, L * 0.16, deep, L, D, 0.2);
+  },
   // Totenkopf mit gekreuzten Schraubenschlüsseln auf Tür und Haube, dahinter Risse im Lack
   skull(g, L, D, top, e) {
     const bone = '#ece6d6', ink = '#0d0d10', s = top ? { x: L * 0.2, y: D * 0.5, w: D * 0.42 } : e.spot(1, D * 1.05), r = Math.min(s.w, top ? 9 : D * 0.95) * 0.42, R = rnd(37);
@@ -120,14 +136,16 @@ function spot(mask, L, D, a, max) {
   return pick || base;
 }
 const CACHE = new Map();
-export async function wrap(key, box, no = 7, paint = '#888888') {
+export async function wrap(key, box, no = 7, paint = '#888888', art = null) {
   const light = [1, 3, 5].reduce((s, k, i) => s + parseInt(paint.slice(k, k + 2), 16) * [0.3, 0.59, 0.11][i], 0) > 150;
-  if (!DRAW[key]) return null; const id = key + box.map((v) => v.toFixed(2)) + (key === 'stripes' ? no : '') + light; const c = CACHE.get(id); if (c) { CACHE.delete(id); CACHE.set(id, c); return c; }
+  if (!DRAW[key] || (DUCKS.has(key) && !art)) return null; const id = key + (art ? art.id : '') + box.map((v) => v.toFixed(2)) + (key === 'stripes' ? no : '') + light; const c = CACHE.get(id); if (c) { CACHE.delete(id); CACHE.set(id, c); return c; }
   const img = PIC[key] ? await image(key) : null, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), L = box[1] - box[0], hs = box[3] - box[2], wd = box[4] * 2;
   for (let row = 0; row < 3; row++) {
     const top = row === 2, D = top ? wd : hs, flip = row === 1; g.save(); g.beginPath(); g.rect(0, row * ROW, W, ROW); g.clip(); g.translate(flip ? W : 0, row * ROW); g.scale((flip ? -1 : 1) * W / L, ROW / D);
     const back = (x, y, rot, f) => { g.save(); g.translate(x, y); if (flip) g.scale(-1, 1); g.rotate(rot); f(); g.restore(); };
-    DRAW[key](g, L, D, top, { no, light, spot: (a, max) => spot(box.mask, L, hs, a, max), pic: (k, x, y, w, rot) => img && back(x, y, rot, () => { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 12; g.drawImage(img, -w / 2, -w / 4, w, w / 2); }), word: (t, x, y, s, c2) => back(x, y, 0, () => { g.scale(0.01, 0.01); g.font = `800 ${s * 100}px "DM Sans", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c2; g.fillText(t, 0, s * 6); }) }); if (MURAL[key] && !top) mural(g, L, D); g.restore();
+    DRAW[key](g, L, D, top, { no, light, n: art ? art.pics.length : 0,
+      // Enten schauen auf beiden Seiten nach vorn; das Bild selbst schaut nach rechts
+      duck: (k, x, y, w, rot = 0) => { g.save(); g.translate(x, y); g.rotate(rot); g.scale(-1, 1); g.drawImage(art.pics[k % art.pics.length], -w / 2, -w / 2, w, w); g.restore(); }, spot: (a, max) => spot(box.mask, L, hs, a, max), pic: (k, x, y, w, rot) => img && back(x, y, rot, () => { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 12; g.drawImage(img, -w / 2, -w / 4, w, w / 2); }), word: (t, x, y, s, c2) => back(x, y, 0, () => { g.scale(0.01, 0.01); g.font = `800 ${s * 100}px "DM Sans", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c2; g.fillText(t, 0, s * 6); }) }); if (MURAL[key] && !top) mural(g, L, D); g.restore();
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; CACHE.set(id, t); if (CACHE.size > 14) { const [k, o] = CACHE.entries().next().value; CACHE.delete(k); o.dispose(); } return t;
 }

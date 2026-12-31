@@ -74,7 +74,7 @@ def paint_gap(a, b):
     return ((2 + m / 256) * (r - x) ** 2 + 4 * (g - y) ** 2 + (2 + (255 - m) / 256) * (u - z) ** 2) ** 0.5
 
 
-DECOS = ("mix", "none", "twotone", "accent", "luckor", "entry", "luke", "sunset", "surf", "flower", "stripes", "flames", "skull")      # wie DESIGNS in race/js/livery.js
+DECOS = ("mix", "none", "twotone", "accent", "luckor", "entry", "luke", "sunset", "surf", "flower", "stripes", "flames", "skull", "duck", "ducks")      # wie DESIGNS in race/js/livery.js
 NAMES = ("Rossi", "Lang", "Weber", "Costa", "Novak", "Berg", "Moreau", "Kelly", "Sato", "Lund", "Pires", "Voss")
 _OUTFIT = re.compile(r"^[a-zA-Z0-9_-]{1,40}$")
 

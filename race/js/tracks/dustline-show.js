@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { createZoneView } from './dustline-zone.js';
 import { createWar } from './dustline-war.js';
+import { createBattle } from './dustline-battle.js';
+import { CAB, CABIN } from '../dustfree.js';
 const { sin, cos, min, max, abs, PI, sqrt, random, hypot } = Math, V = (x, y, z) => new THREE.Vector3(x, y, z), step = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /* Sturm: Front beginnt BACK Meter hinter dem Führenden, ab FROM Sekunden; Halbachsen des Staubkörpers */
 export const STORM = { from: 55, every: 150, hold: 24, back: 330, len: 210, wide: 230, high: 95 };
@@ -14,9 +16,9 @@ export function createShow({ T, scene, gnd, merge, mat, flat, SUN, plain = false
   const N = T.N, L = {}, paint = (g, hex) => { const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(hex), a = new Float32Array(q.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set([c.r, c.g, c.b], i); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; }, box = (c, w, h, d, x, y, z) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c), mesh = (l) => { const m = new THREE.Mesh(merge(l), mat); m.castShadow = true; m.visible = false; scene.add(m); return m; };
 
   /* ---------- Rauch, Staub und Feuer: ein Vorrat aus Punkten ---------- */
-  const M = field ? 480 : 260, P = new Float32Array(M * 3), A = new Float32Array(M * 4), C = new Float32Array(M * 4), puffs = Array.from({ length: M }, () => ({ t: 1, life: 0 })); let next = 0, busy = 0;
+  const M = field?.army ? 900 : field ? 480 : 260, P = new Float32Array(M * 3), A = new Float32Array(M * 4), C = new Float32Array(M * 4), puffs = Array.from({ length: M }, () => ({ t: 1, life: 0 })); let next = 0, busy = 0;
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(P, 3)); pg.setAttribute('s', new THREE.BufferAttribute(A, 4)); pg.setAttribute('c', new THREE.BufferAttribute(C, 4)); const size = { value: 700 };
-  const smoke = new THREE.Points(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { size }, vertexShader: 'attribute vec4 s, c; varying vec4 vC; varying vec2 vS; uniform float size; void main(){ vC = c; vS = s.yz; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = min(420., s.x * size / max(1., -p.z)); }',
+  const smoke = new THREE.Points(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { size, ...CAB }, vertexShader: CABIN + 'attribute vec4 s, c; varying vec4 vC; varying vec2 vS; uniform float size; void main(){ vC = c; vS = s.yz; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * vec4(outside(p.xyz), 1.); gl_PointSize = min(420., s.x * size / max(1., -p.z)); }',
     fragmentShader: 'varying vec4 vC; varying vec2 vS; float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); } void main(){ vec2 u = gl_PointCoord * 2. - 1.; float r = length(u), k = n(u * 2.2 + vS.x * 37.) * .6 + n(u * 5. + vS.x * 91.) * .4; float a = smoothstep(1., .25, r + (k - .5) * .7) * vC.a; if (a < .004) discard; vec3 c = vC.rgb * (.72 + .5 * k - .22 * u.y); gl_FragColor = vec4(c * a, a * (1. - vS.y)); }' })); smoke.frustumCulled = false; smoke.visible = false; smoke.renderOrder = 6; scene.add(smoke);
   const puff = (x, y, z, vx, vy, vz, s0, s1, life, col, a, glow = 0, drag = 1.1) => { const p = puffs[next]; next = (next + 1) % M; Object.assign(p, { x, y, z, vx, vy, vz, s0, s1, life, col, a, glow, drag, t: 0, r: random() }); busy = max(busy, life + 0.1); };
   const DUST = [0.62, 0.40, 0.24], GREY = [0.42, 0.38, 0.35], FIRE = [9, 3.6, 0.9], RED = [14, 1.4, 0.7];
@@ -32,11 +34,12 @@ export function createShow({ T, scene, gnd, merge, mat, flat, SUN, plain = false
   // Platz neben der Strecke, der von keinem Streckenteil aus gefährlich wird
   function site(s, lo, hi) { for (let n = 0; n < 12; n++) { const i = ((Math.round(s / T.ds) + Math.floor(random() * 20)) % N + N) % N, sd = random() < 0.5 ? -1 : 1, q = sd * (T.rail(i, sd) + lo + random() * (hi - lo)), x = T.X[i] - T.TZ[i] * q, z = T.Z[i] + T.TX[i] * q; T.locate(x, z, -1, L); if (Math.hypot(x - T.X[L.i], z - T.Z[L.i]) < T.rail(L.i, L.q < 0 ? -1 : 1) + lo * 0.8) continue; const y = gnd(x, z); if (abs(y - T.Y[i]) > 9 || abs(gnd(x + 3, z) - gnd(x - 3, z)) + abs(gnd(x, z + 3) - gnd(x, z - 3)) > 3.5) continue; return [x, y, z, i]; } return null; }
 
-  const ev = [], say = (k, x, y, z) => { if (ev.length < 12) ev.push({ k, p: [x, y, z] }); };   // für den Ton (audio-show.js)
+  const ev = [], say = (k, x, y, z) => { if (ev.length < 16) ev.push({ k, p: [x, y, z] }); };   // für den Ton (audio-show.js)
   const over = createZoneView({ SUN, T, scene, merge, mat, flat, paint, box, crate, canopy, puff, say });
   const war = field && createWar({ T, scene, gnd, merge, mat, puff, say, ...field });   // Gefechte am Rand (dustline-war.js)
+  const battle = field?.army ? createBattle({ T, scene, gnd, g: field.army, sun: { x: SUN[0] ?? SUN.x, y: SUN[1] ?? SUN.y, z: SUN[2] ?? SUN.z }, land: field.land, mat, merge, puff, say, rich: field.rich }) : null;   // Panzerschlacht in der Ebene (dustline-battle.js)
   let planeT = 24, plane = null, rocketT = 12, front = null, on = 0, last = 0, wind = 0; const storm = { c: V(0, 0, 0), t: V(0, 0, 1), k: 0, wind: 0 };
-  function reset() { planeT = 22; rocketT = 11; plane = null; if (war) war.reset(); fly.visible = false; front = null; on = 0; ev.length = 0; for (const d of drops) { d.on = 0; d.box.visible = d.sail.visible = false; } for (const r of rockets) { r.on = 0; r.m.visible = false; } for (const p of puffs) p.t = p.life = 0; }
+  function reset() { planeT = 22; rocketT = 11; plane = null; if (war) war.reset(); if (battle) battle.reset(); fly.visible = false; front = null; on = 0; ev.length = 0; for (const d of drops) { d.on = 0; d.box.visible = d.sail.visible = false; } for (const r of rockets) { r.on = 0; r.m.visible = false; } for (const p of puffs) p.t = p.life = 0; }
 
   function planes(dt, me, spin) {
     if (!plane && (planeT -= dt) < 0) { planeT = 55 + random() * 30; const v = max(28, me.speed || 0), s = me.loc.s + v * 11 + 60, at = site(s, 14, 34); if (at) { const i = at[3], a = Math.atan2(T.TX[i], T.TZ[i]) + (random() - 0.5) * 0.7; plane = { x: at[0], z: at[2], y: at[1] + 105, dx: sin(a), dz: cos(a), t: -9, n: 0, at }; fly.visible = true; } }
@@ -69,14 +72,14 @@ export function createShow({ T, scene, gnd, merge, mat, flat, SUN, plain = false
   const show = function (dt, o) {
     const { cars, me } = o; if (!me || o.clock < last - 1 || !cars.length) reset(); last = me ? o.clock : 0; wind = 1.6 + sin(o.clock * 0.13);
     let s = null; if (me && dt > 0) { if (o.clock > 0) { if (o.zone) carry(dt, o.zone, o.clock); else if (!plain) planes(dt, me); if (!plain) flares(dt, me); } s = plain ? null : dust(dt, cars, o); } if (!s) storm.k = 0; if (dt > 0 || !me) over.show(dt, me ? o.zone : null, o.clock, cars);
-    if (war) { if (me && o.cam && o.war !== false) war.show(dt, o.cam); else war.hide(); }
+    if (war) { if (me && o.cam && o.war !== false) war.show(dt, o.cam); else war.hide(); } if (battle) { if (me && o.cam && o.war !== false) battle.show(dt, o.cam); else battle.hide(); }
     if (busy > 0 && dt > 0) { busy -= dt; for (let k = 0; k < M; k++) { const p = puffs[k]; if (p.t >= p.life) { A[k * 4] = 0; C[k * 4 + 3] = 0; continue; } p.t += dt; const u = min(1, p.t / p.life), d = Math.exp(-dt * p.drag); p.vx *= d; p.vy *= d; p.vz *= d; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; P.set([p.x, p.y, p.z], k * 3); A.set([p.s0 + (p.s1 - p.s0) * sqrt(u), p.r, p.glow, 0], k * 4); C.set([...p.col, p.a * min(1, p.t * 12) * (1 - u) ** 1.2], k * 4); } for (const n of ['position', 's', 'c']) pg.attributes[n].needsUpdate = true; } smoke.visible = busy > 0; void SUN;
     return s;
   };
-  show.now = () => ({ plane: plane && fly.position, drops: drops.filter((d) => d.on).map((d) => d.box.position), rockets: rockets.filter((r) => r.on).map((r) => r.on === 1 ? r.m.position : V(...r.b)), storm: storm.k ? storm.c : null, storm2: storm, war: war && war.now() });
-  show.spots = war ? war.spots : [];
+  show.now = () => ({ plane: plane && fly.position, drops: drops.filter((d) => d.on).map((d) => d.box.position), rockets: rockets.filter((r) => r.on).map((r) => r.on === 1 ? r.m.position : V(...r.b)), storm: storm.k ? storm.c : null, storm2: storm, war: war && war.now(), battle: battle && battle.now() });
+  show.spots = [...(war ? war.spots : []), ...(battle ? battle.spots : [])];
   // was gerade zu hören ist; Sturm: near = in Hörweite, in = mittendrin (0…1, an der Kamera gemessen), pan = links/rechts
-  show.ears = (cam) => ({ events: ev, plane: plane && { x: fly.position.x, y: fly.position.y, z: fly.position.z, vx: plane.dx * 62, vz: plane.dz * 62 }, rockets: rockets.map((r) => ({ on: r.on, t: r.t || 0, big: r.big, p: r.on === 1 ? r.m.position.toArray() : r.b })), storm: storm.k ? around(cam) : null });
+  show.ears = (cam) => ({ events: ev, battle: battle && battle.ears(), plane: plane && { x: fly.position.x, y: fly.position.y, z: fly.position.z, vx: plane.dx * 62, vz: plane.dz * 62 }, rockets: rockets.map((r) => ({ on: r.on, t: r.t || 0, big: r.big, p: r.on === 1 ? r.m.position.toArray() : r.b })), storm: storm.k ? around(cam) : null });
   function around(cam) { const d = storm.t, e = cam.matrixWorld.elements, dx = cam.position.x - storm.c.x, dz = cam.position.z - storm.c.z, q = hypot((dx * d.x + dz * d.z) / STORM.len, (dx * d.z - dz * d.x) / STORM.wide); return { near: storm.k * (1 - step(1, 2.3, q)), in: storm.k * (1 - step(0.6, 1.05, q)), pan: -(dx * e[0] + dz * e[2]) / (hypot(dx, dz) || 1) }; }
   return show;
 }

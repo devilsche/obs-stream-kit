@@ -23,6 +23,7 @@ import { createDirector } from './director.js';
 import { lineup, shot } from './podium.js';
 import { ZONED } from './zone.js';
 import * as GA from './garage.js';
+import { cab } from './dustfree.js';
 
 const GFX = {   // wie GFX in main.js, ohne Spiegel; das Bild ist nie größer als die Quelle
   low: { shadow: 1024, far: 2048, trees: 13, grass: false, msaa: 0, bloom: false, blurSamples: 6, scale: 0.8 },
@@ -105,7 +106,7 @@ function tick(dt) {
   const rows = link.rows(), goal = race.opt.laps * T.length; if (rows[0]) rows[0].goal = goal; const o = pod ? honour(dt) : D.update(dt, race.clock, rows, link.host()); if (!o) return; if (o.cut) post.cut(); if (onshot && (o.cut || shown !== o.car.slot)) { shown = o.car.slot; onshot({ slot: o.car.slot, kind: o.kind }); }
   // Detailstufe nach Größe im Bild statt nach Entfernung: die Streckenkameras zoomen stark
   for (const c of cars) { const p = c.model.root.position; eye.position.copy(cam.position).sub(p).multiplyScalar(Math.min(1, o.zoom)).add(p); c.model.pose(c.v, c, eye, o.kind === 'hood' && c === o.car, dt); if (p.distanceTo(eye.position) < 90) fx.car(c, c.v, dt, c.id + '_'); }
-  race.showArms(dt, cam, o.car); cam.updateMatrixWorld(); debris.update(dt); fx.update(dt, canvas.height, cam); world.update(dt, cam, o.focus); if (world.show) post.storm(world.show(dt, { cars, me: o.car, clock: race.clock, net: true, storm: !pod, war: !pod, cam, zone: race.zone }), dt); post.eye(world.eye()); R.info.reset(); const by = (c) => c.model.root.position.distanceToSquared(o.car.model.root.position);
+  race.showArms(dt, cam, o.car); cam.updateMatrixWorld(); debris.update(dt); cab(o.car.v, o.car.dims.box); fx.update(dt, canvas.height, cam, cars); world.update(dt, cam, o.focus); if (world.show) post.storm(world.show(dt, { cars, me: o.car, clock: race.clock, net: true, storm: !pod, war: !pod, cam, zone: race.zone }), dt); post.eye(world.eye()); R.info.reset(); const by = (c) => c.model.root.position.distanceToSquared(o.car.model.root.position);
   post.render(world.scene, cam, [...cars].sort((a, b) => by(a) - by(b)).map((c) => c.model), dt, 0); tags.draw(cars, o.car, cam, !['grid', 'lights', 'podium'].includes(o.kind), o.kind === 'top' || o.kind === 'film'); sound(() => { audio.cars(cars, o.car, cam, dt, false); audio.show(world.show, cam, o.car, dt); audio.quiet(); });
 }
 

@@ -14,20 +14,32 @@ import { createDash, MIRUV } from './dash.js';
 import { fit } from './fitout.js';
 import { rimOf } from './driver.js';
 import { pedals, trim } from './pedals.js';
+import { deck, free } from './deck.js';
 const TPL = new Map(), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), IDS = ['FL', 'FR', 'RL', 'RR'];
 const Q = new THREE.Quaternion(), QX = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
+const EXT = new THREE.Vector3();
+// Corvette: die hellen Startnummernkreise auf Türen und Haube sind eigene Blechstücke ohne Lack darunter. Sie bekommen den Lack des nächsten Nachbarblechs
+function patch(scene) {
+  const L = []; scene.traverse((o) => { if (o.isMesh && /_ext$/.test(o.material.name) && o.material.userData.role === 'part' && !o.geometry.attributes.uv) L.push(o); });
+  for (const o of L) { const s = o.parent.children.find((c) => c.isMesh && c.material.userData.role === 'paint' && c.geometry.attributes.uv); if (!s) continue; const p = o.geometry.attributes.position, q = s.geometry.attributes.position, u = s.geometry.attributes.uv, uv = new Float32Array(p.count * 2), spot = new Map(), w = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { w.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); const key = w.z > 0.9 ? 'hood' : w.x > 0 ? 'left' : 'right'; let at = spot.get(key); if (at === undefined) { let best = 1e9; for (let k = 0; k < q.count; k++) { const d = (q.getX(k) - p.getX(i)) ** 2 + (q.getY(k) - p.getY(i)) ** 2 + (q.getZ(k) - p.getZ(i)) ** 2; if (d < best) { best = d; at = k; } } spot.set(key, at); } uv.set([u.getX(at), u.getY(at)], i * 2); }
+    o.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); o.material = s.material; }
+}
 export async function load(id) {
   if (TPL.has(id)) return TPL.get(id);
   const p = Promise.all([loader.loadAsync('models/' + id + '.glb'), ready()]).then(([g]) => {
     g.scene.updateMatrixWorld(true); const d = g.scene.userData, seen = new Map(); let silver = null;
+    if (id === 'vette') patch(g.scene);
     g.scene.traverse((o) => {
       if (!o.isMesh) return; const m = o.material, glass = /^mir[LCRWX]/.test(part(o)), role = glass ? 'mirror' : m.name === 'phong1' ? 'accent' : m.userData.role || 'part'; o.userData.role = role; if (m.userData.away) o.userData.away = true;
       if (glass) { o.material = (silver ||= tune(m, role)); flat(o, null); return; }   // Spiegelglas trägt eigene Texturkoordinaten: mit dem Material des Modells läge dessen Farbtafel oder der Lack darauf
       if (!seen.has(m)) seen.set(m, role === 'paint' && SPECS[id]?.matt ? Object.assign(tune(m, role), { clearcoat: 0.12, clearcoatRoughness: 0.5, roughness: 0.66, metalness: 0.05 }) : tune(m, role)); o.material = seen.get(m);   // matter Lack (Armeelaster)
       if (/^(body|steer)/.test(part(o))) { flat(o, /^steer/.test(part(o)) ? d.steer.c : null); if (/^lod0/.test(o.parent.name) || /^lod0/.test(o.parent.parent.name)) trim(id, o.geometry); }
       else if (/^hub/.test(part(o))) { const [, k, b] = part(o).match(/^hub([FR][LR])(2?)/), w = d.wheels[k], t = d.twin?.[k]; flat(o, [w.vx ?? w.x, w.y, t ? t[b ? 1 : 0][1] : w.z]); }   // Bremssattel: Ursprung in der Radmitte
-      const big = role === 'paint' || /Base_|Carbon|3DWheel/.test(m.name) || /^(FL|FR|RL|RR)2?$/.test(part(o)) || (d.box.z1 - d.box.z0 > 5.2 && role === 'part' && !m.userData.inner); o.castShadow = big || role === 'glass' || (d.box.y1 > 1.7 && !!m.userData.inner); if (role === 'glass') o.customDepthMaterial = glassDepth(); o.receiveShadow = role !== 'glass';
+      // Außenteile ab etwa Handbreite werfen mit; einseitiges Blech zählt von beiden Seiten, sonst fehlen Dach und Haube in der Schattenkarte und die Sonne scheint durch
+      o.geometry.boundingBox || o.geometry.computeBoundingBox(); const ext = o.geometry.boundingBox.getSize(EXT), outer = /^(part|accent|lamp|red|orange|clear)$/.test(role) && !m.userData.inner && !m.userData.away && Math.max(ext.x, ext.y, ext.z) > 0.5;
+      const big = role === 'paint' || outer || /Base_|Carbon|3DWheel/.test(m.name) || /^(FL|FR|RL|RR)2?$/.test(part(o)) || (d.box.z1 - d.box.z0 > 5.2 && role === 'part' && !m.userData.inner); o.castShadow = big || role === 'glass' || (d.box.y1 > 1.7 && !!m.userData.inner); if (role === 'glass') o.customDepthMaterial = glassDepth(); else if (o.castShadow) o.material.shadowSide = THREE.DoubleSide; o.receiveShadow = role !== 'glass';
       if (/^(glass|red|orange|clear)$/.test(role)) o.renderOrder = 2;
     });
     return { id, scene: g.scene, wheels: d.wheels, box: d.box, steer: d.steer, twin: d.twin, mirrors: d.mirrors };
@@ -167,7 +179,9 @@ export function make(tpl, color, spec) {
     if (tw) p.userData.mate = one(loose(lods[0].parts[tw[1][0]], 0)[0], tw[1][1]);   // Doppelachse: das zweite Rad fliegt für sich (damage.js)
     return [p, free, w.r]; };
   /* ---- Cockpit ---- */
-  o.sticker = (t) => { ST.t.value = t || NOTEX(); ST.r.value.w = t ? 1 : 0; };
+  // sucht sich eine freie Lackfläche; keep(liste) meldet, was Aufbauten verdecken
+  let shut = []; const lay = () => { const s = free(deck(tpl, part), { z: hood[0], w: hood[1] }, shut); ST.r.value.set(s.x, s.z, s.w, 1); };
+  o.sticker = (t) => { ST.t.value = t || NOTEX(); if (t) lay(); else ST.r.value.w = 0; }; o.keep = (l) => { shut = l; if (ST.r.value.w) lay(); };
   // Folierung (livery.js) über alle lackierten Flächen
   o.skin = paintBox(tpl); o.wrap = (t) => { const [z0, z1, y0, y1, x] = o.skin; ST.dt.value = t || NOTEX(); ST.dr.value.set(z0, z1, y0, y1); ST.dx.value = x; ST.da.value = t ? 1 : 0; };
   // Fahrer: Ergebnis von seatMan/seatDuck (driver.js), sitzt in Autoachsen
