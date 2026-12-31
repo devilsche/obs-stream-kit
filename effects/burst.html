@@ -5,7 +5,8 @@
   <title>Burst</title>
   <!-- Burst: WebGL-Explosionen (js/burst.js), 1920×1080, durchsichtig. Ausgelöst über Streamer.bot:
        /s/<token>/api/fx/burst?cmd=fire&kind=explosion|fireball|comic|pixel|random&at=center|random|topleft|…|x,y&size=1&count=1&name=…
-       URL-Parameter: kind, size, sound (1/0), volume (0–1), flash, ring, sparks, smoke (1/0), demo=1 (feuert alle 3 s, Dashboard-Vorschau). -->
+       URL-Parameter: kind, size, sound (1/0), volume (0–1), flash, ring, sparks, smoke (1/0), auto=1–12 (so viele Explosionen beim Laden, für ein- und ausgeblendete Quellen),
+       demo=1 (feuert alle 3 s, Dashboard-Vorschau). -->
   <link rel="stylesheet" href="../widgets/_theme.css">
   <style>
     html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
@@ -39,6 +40,9 @@
           var kinds = Burst.KINDS, i = 0;
           setTimeout(function demo() { b.fire({ kind: p.get('kind') || kinds[i++ % kinds.length], at: 'random' }); setTimeout(demo, 3000); }, 400);
         }
+        // ?auto=1 (oder Anzahl): zündet beim Laden von selbst – für Meme-Quellen, die OBS nur ein- und ausblendet
+        var auto = Math.round(num('auto', 0, 0, 12));
+        for (var k = 0; k < auto; k++) setTimeout(function (first) { b.fire({ kind: p.get('kind') || 'explosion', at: first ? 'center' : 'random' }); }, k * 900, k === 0);
         // Befehle von Streamer.bot / Dashboard: nur über die Token-URL
         var m = location.pathname.match(/^\/s\/([A-Za-z0-9_]+)\//);
         if (!m) return;
