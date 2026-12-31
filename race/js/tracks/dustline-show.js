@@ -36,8 +36,8 @@ export function createShow({ T, scene, gnd, merge, mat, flat, SUN, plain = false
 
   const ev = [], say = (k, x, y, z) => { if (ev.length < 16) ev.push({ k, p: [x, y, z] }); };   // für den Ton (audio-show.js)
   const over = createZoneView({ SUN, T, scene, merge, mat, flat, paint, box, crate, canopy, puff, say });
-  const war = field && createWar({ T, scene, gnd, merge, mat, puff, say, ...field });   // Gefechte am Rand (dustline-war.js)
-  const battle = field?.army ? createBattle({ T, scene, gnd, g: field.army, sun: { x: SUN[0] ?? SUN.x, y: SUN[1] ?? SUN.y, z: SUN[2] ?? SUN.z }, land: field.land, mat, merge, puff, say, rich: field.rich }) : null;   // Panzerschlacht in der Ebene (dustline-battle.js)
+  const sunV = { x: SUN[0] ?? SUN.x, y: SUN[1] ?? SUN.y, z: SUN[2] ?? SUN.z }, war = field?.army ? createWar({ T, scene, gnd, g: field.army, sun: sunV, merge, mat, puff, say, ...field }) : null;   // Gefechte am Rand (dustline-war.js)
+  const battle = field?.army ? createBattle({ T, scene, gnd, g: field.army, sun: sunV, land: field.land, mat, merge, puff, say, rich: field.rich }) : null;   // Panzerschlacht in der Ebene (dustline-battle.js)
   let planeT = 24, plane = null, rocketT = 12, front = null, on = 0, last = 0, wind = 0; const storm = { c: V(0, 0, 0), t: V(0, 0, 1), k: 0, wind: 0 };
   function reset() { planeT = 22; rocketT = 11; plane = null; if (war) war.reset(); if (battle) battle.reset(); fly.visible = false; front = null; on = 0; ev.length = 0; for (const d of drops) { d.on = 0; d.box.visible = d.sail.visible = false; } for (const r of rockets) { r.on = 0; r.m.visible = false; } for (const p of puffs) p.t = p.life = 0; }
 
@@ -77,9 +77,11 @@ export function createShow({ T, scene, gnd, merge, mat, flat, SUN, plain = false
     return s;
   };
   show.now = () => ({ plane: plane && fly.position, drops: drops.filter((d) => d.on).map((d) => d.box.position), rockets: rockets.filter((r) => r.on).map((r) => r.on === 1 ? r.m.position : V(...r.b)), storm: storm.k ? storm.c : null, storm2: storm, war: war && war.now(), battle: battle && battle.now() });
+  const ears2 = () => { const a = battle?.ears(), b = war?.ears(); return a || b?.air.length ? { air: [...(a?.air || []), ...(b?.air || [])].slice(0, 2), tracks: a?.tracks || [] } : null; };
+  show.town = (roofs) => war?.town(roofs);   // Dächer der Stadt, sobald sie stehen
   show.spots = [...(war ? war.spots : []), ...(battle ? battle.spots : [])];
   // was gerade zu hören ist; Sturm: near = in Hörweite, in = mittendrin (0…1, an der Kamera gemessen), pan = links/rechts
-  show.ears = (cam) => ({ events: ev, battle: battle && battle.ears(), plane: plane && { x: fly.position.x, y: fly.position.y, z: fly.position.z, vx: plane.dx * 62, vz: plane.dz * 62 }, rockets: rockets.map((r) => ({ on: r.on, t: r.t || 0, big: r.big, p: r.on === 1 ? r.m.position.toArray() : r.b })), storm: storm.k ? around(cam) : null });
+  show.ears = (cam) => ({ events: ev, battle: ears2(), plane: plane && { x: fly.position.x, y: fly.position.y, z: fly.position.z, vx: plane.dx * 62, vz: plane.dz * 62 }, rockets: rockets.map((r) => ({ on: r.on, t: r.t || 0, big: r.big, p: r.on === 1 ? r.m.position.toArray() : r.b })), storm: storm.k ? around(cam) : null });
   function around(cam) { const d = storm.t, e = cam.matrixWorld.elements, dx = cam.position.x - storm.c.x, dz = cam.position.z - storm.c.z, q = hypot((dx * d.x + dz * d.z) / STORM.len, (dx * d.z - dz * d.x) / STORM.wide); return { near: storm.k * (1 - step(1, 2.3, q)), in: storm.k * (1 - step(0.6, 1.05, q)), pan: -(dx * e[0] + dz * e[2]) / (hypot(dx, dz) || 1) }; }
   return show;
 }

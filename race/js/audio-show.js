@@ -28,6 +28,8 @@ export function createShowSound({ gen, loops, shots, set, shot, out, inn, plain 
   if (!plain) {
     // Panzerkanone: peitschender Knall, tiefer Schlag, kurzes Rollen über die Ebene
     shots.cannon = [0, 1].map((k) => gen(2.2, (d, n, sr) => { let a = 0, b = 0, c = 0, p = 0; for (let i = 0; i < n; i++) { const t = i / sr, x = rnd(); a += (x - a) * 0.4; b += (x - b) * 0.05; c += (b - c) * 0.14; p += (34 + 90 * exp(-t * 26) + k * 5) / sr; d[i] = (x - a) * 1.3 * exp(-t * 90) + a * 1.7 * exp(-t * 34) + sin(W * p) * 1.2 * exp(-t * 6.5) + (b * 1.6 + c * 4.5) * exp(-t * 2.4) * (0.75 + 0.25 * sin(W * (3 + k) * t)); } }));
+    // Jet im Tiefflug: anschwellendes Reißen, das nach dem Überflug tiefer wird
+    shots.jet = [gen(4.6, (d, n, sr) => { let a = 0, b = 0, l = 0, v = 0; for (let i = 0; i < n; i++) { const t = i / sr, x = rnd(), u = t - 1.15, g = u < 0 ? exp(u * 3.4) : exp(-u * 1.25), f = 2 * sin(PI * (u < 0 ? 1500 : 480 + 1020 * exp(-u * 2.6)) / sr); a += (x - a) * 0.3; b += (x - b) * 0.03; l += f * v; v += f * (x - l - 0.5 * v); d[i] = (a * 0.9 + b * 4 + v * 0.55) * g * (0.86 + 0.14 * rnd()) * min(1, (4.6 - t) * 2); } })];
     // Hubschrauber: Schlag jedes Blatts (rund 19 je Sekunde), darüber Turbine
     loops.rotor = loop(4, (d, n, sr) => { let a = 0, b = 0; for (let i = 0; i < n; i++) { const t = i / sr, x = rnd(), u = (t * 19) % 1, h = exp(-u * 9); a += (x - a) * 0.16; b += (x - b) * 0.03; d[i] = sin(W * (74 - 34 * u) * u / 19 * 4) * h * 1.5 + a * h * 1.5 + b * 2.2 * (0.6 + 0.4 * h) + 0.05 * sin(W * 1180 * t) + 0.035 * sin(W * 1770 * t) + (x - a) * 0.03; } });
     // Panzer: Turbine und rasselnde Kette
@@ -38,7 +40,7 @@ export function createShowSound({ gen, loops, shots, set, shot, out, inn, plain 
 
   let pd = -1, dop = 1, wait = [], clock = 0; const at = (p, cam) => { const e = cam.matrixWorld.elements, x = p[0] - cam.position.x, y = p[1] - cam.position.y, z = p[2] - cam.position.z, d = hypot(x, y, z) || 1; return { d, pan: clamp((x * e[0] + y * e[1] + z * e[2]) / d, -1, 1) }; };
   const far = (d, ref, end) => ref / max(ref, d) * clamp((end - d) / (end * 0.3), 0, 1);   // laute Quellen tragen weit
-  const KIND = { boom: ['blast', 1.05, 70, 900, 1], flare: ['thud', 0.5, 40, 450, 1.1], land: ['crate', 0.7, 16, 260, 1], open: ['chute', 0.45, 45, 400, 1], gun: ['burst', 0.5, 26, 420, 1], mortar: ['blast', 0.62, 42, 650, 1.25], cannon: ['cannon', 0.8, 60, 900, 1], launch: ['chute', 0.7, 40, 500, 1.6] };
+  const KIND = { boom: ['blast', 1.05, 70, 900, 1], flare: ['thud', 0.5, 40, 450, 1.1], land: ['crate', 0.7, 16, 260, 1], open: ['chute', 0.45, 45, 400, 1], gun: ['burst', 0.5, 26, 420, 1], mortar: ['blast', 0.62, 42, 650, 1.25], cannon: ['cannon', 0.8, 60, 900, 1], launch: ['chute', 0.7, 40, 500, 1.6], jet: ['jet', 0.75, 90, 900, 1] };
   return (show, cam, me, dt, inside) => {
     const q = cam && show?.ears?.(cam); if (!q) return; clock += dt; const cab = inside === 2;
     set('desert', (cab ? 0.02 : 0.05) * clamp(1.1 - me.speed / 45, 0.12, 1), 1, 9000, -0.25, out, 0.5);
