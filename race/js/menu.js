@@ -2,6 +2,7 @@
  *   createMenu({ start, show, paint, audio, again, leave, resume, restart }) → { open(), close(), choice(), setClass(), lock(), results(), … }
  * Jede Wahl wird je Klasse bzw. je Auto gemerkt (core.js store). */
 import { fits } from './track.js';
+import { TYRES } from './tyres.js';
 import { $, P, el, fmt, nth, store, still, bus } from './core.js';
 import { SPECS } from './specs.js';
 import * as GA from './garage.js';
@@ -32,7 +33,7 @@ export function createMenu(on) { const { track } = on;
     form.querySelector(`[name=car][value="${c}"]`)?.closest('label').scrollIntoView({ block: 'nearest' });
     // Balken im Vergleich zum Besten der Klasse
     const all = GA.cars(cls).map((k) => SPECS[k]), pw = (x) => x.power / x.mass * 1000, row = (id2, v, f, t) => { $(id2).max = Math.max(...all.map(f)); $(id2).value = v; $(id2 + 'T').textContent = t; };
-    row('sPow', s.power, (x) => x.power, num(s.power) + ' hp'); row('sTor', s.torque, (x) => x.torque, num(s.torque) + ' Nm'); row('sPw', pw(s), pw, num(pw(s)) + ' hp/t'); $('sMass').textContent = num(s.mass) + ' kg'; $('sGears').textContent = s.gears.length + ' gears, ' + s.drive.toLowerCase(); on.show(); bus.emit('choice', choice());
+    row('sPow', s.power, (x) => x.power, num(s.power) + ' hp'); row('sTor', s.torque, (x) => x.torque, num(s.torque) + ' Nm'); row('sPw', pw(s), pw, num(pw(s)) + ' hp/t'); $('sMass').textContent = num(s.mass) + ' kg'; $('sGears').textContent = s.gears.length + ' gears, ' + s.drive.toLowerCase(); $('sTyre').textContent = (TYRES[s.tyre] || TYRES.road).name; on.show(); bus.emit('choice', choice());
   }
   const color = () => { const c = store.get('color.' + id, ''); return SPECS[id].colors.includes(c) ? c : SPECS[id].colors[0]; };
   function paints() {

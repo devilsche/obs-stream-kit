@@ -79,6 +79,8 @@ function tune(m, role) {
 }
 // hohe, schmale Außenspiegel (Lastwagen) zeigen einen schmalen Streifen neben dem Aufbau, damit nichts gestaucht wird
 function glassUV(tpl, k) { const m = tpl.mirrors?.['LCRWX'.indexOf(k[3])], [a, b, y0, y1] = MIRUV[k]; if (!m || /mir[CWX]/.test(k) || m.h < m.w * 1.05) return MIRUV[k]; const d = (y1 - y0) * m.w / m.h / 4; return k === 'mirL' ? [0.425 - d, 0.425, y0, y1] : [0.575, 0.575 + d, y0, y1]; }
+// Einfedern im Bild: läuft weich gegen den Platz im Radkasten (spec.room), damit kein Rad durchs Blech kommt
+const squash = (c, r) => { const k = r * 0.6; return !r || c <= k ? c : k + (r - k) * (1 - Math.exp(-(c - k) / (r - k))); };
 const clampY = (x) => Math.max(-0.1, Math.min(0.1, x));   // Federweg der zweiten Hinterachse gegenüber der Mitte
 // Bodenschatten: weicher Fleck unter dem Auto und je Rad ein dunkler Aufstand; liegt auf der Fahrbahn und verblasst, wenn Rad oder Auto abheben
 const AZ = new THREE.Vector3(0, 0, 1), GQ = new THREE.Quaternion(), GM = new THREE.Matrix4(), GN = new THREE.Vector3(), GF = new THREE.Vector3(), GR = new THREE.Vector3();
@@ -147,7 +149,7 @@ export function make(tpl, color, spec) {
     // Lage und Drehung der Räder für die Bewegungsunschärfe (post.js): Mitte, Halbmesser, Achse, halbe Breite, Drehung seit dem letzten Bild
     const roll = (n, x, y, z, w) => { if (dm.lost[n] || Math.abs(x) < 0.05 && n % 2) return; const s = (o.spin[ns] ??= {}), f = n < 2 ? v.steer : 0; let d = v.rot[n] - (s.rot ?? v.rot[n]); d += Math.PI * 2 * Math.round(((car.fwd || 0) / w.r * dt - d) / (Math.PI * 2)); s.rot = v.rot[n]; s.x = x; s.y = y; s.z = z; s.r = w.r; s.w = w.w / 2; s.ax = Math.cos(f); s.az = Math.sin(f); s.turn = d; ns++; };
     for (let n = 0; n < 4; n++) {
-      const tw = n > 1 && tpl.twin, w = tpl.wheels[IDS[n]], y = car.attach[n] - v.susp[n], a = P[IDS[n]], h = P['hub' + IDS[n]], bent = (1 - dm.wheel[n]) * (n % 2 ? -0.7 : 0.7); if (gone[n] && !dm.lost[n]) gone[n] = 0;
+      const tw = n > 1 && tpl.twin, w = tpl.wheels[IDS[n]], y = w.y + squash(car.attach[n] - v.susp[n] - w.y, car.spec.room?.[n >> 1]), a = P[IDS[n]], h = P['hub' + IDS[n]], bent = (1 - dm.wheel[n]) * (n % 2 ? -0.7 : 0.7); if (gone[n] && !dm.lost[n]) gone[n] = 0;
       Q.setFromAxisAngle(Y, (n < 2 ? -v.steer : 0) + bent * 0.35); if (bent) Q.multiply(QX.setFromAxisAngle(Z, -bent)); if (tw) { // Doppelachse: beide Räder folgen dem Boden, der durch Vorder- und Hinterrad bekannt ist
         const s = tw[IDS[n]], f = tpl.wheels[IDS[n - 2]], yf = car.attach[n - 2] - v.susp[n - 2] - f.r; if (s) { const k = (yf - y + w.r) / (f.z - w.z); QX.setFromAxisAngle(X, v.rot[n]); for (const [nm, z] of s) { const yy = y + clampY(k * (z - w.z)); roll(n, w.x, yy, z, w); const g = P[nm], hb = P['hub' + nm]; if (g) { g.visible = !dm.lost[n]; g.position.set(w.x, yy, z); g.quaternion.copy(Q).multiply(QX); } if (hb) { hb.position.set(w.x, yy, z); hb.quaternion.copy(Q); } } continue; } }
       if (w.cam) Q.multiply(QX.setFromAxisAngle(AZ, w.cam));   // Sturz außerhalb der Drehung, sonst eiert das Rad

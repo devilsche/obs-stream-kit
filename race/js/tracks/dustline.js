@@ -32,6 +32,8 @@ export default {
   ground,
   lift: [[2862, 26, 1.7]],   // hier heben die Autos kurz ab
   sand: 1, stand: 1,
+  // Sandzungen, die vom Rand auf die Straße geweht sind: immer gegenüber der Ideallinie
+  patches: { kind: 7, list: [[205, 5.2, 15, 2.6], [425, 4.9, 19, 3], [628, 5, 15, 2.8], [942, -4.9, 18, 3], [1250, 4.4, 15, 2.7], [1452, 4.6, 17, 2.8], [1664, -4.6, 11, 2.6], [1862, 4.9, 15, 2.7], [2004, 5, 14, 2.6], [2206, -5, 14, 2.7], [2446, 4.9, 16, 2.7], [2664, -4.9, 14, 2.7], [2972, -4.8, 18, 3], [3404, 4.9, 15, 2.8], [3762, -4.9, 14, 2.7], [3936, -5.1, 16, 2.7]] },
   over: [392],   // Schilderbrücke: darunter landet keine Kiste (zone.js)
   calm: [[BRIDGE - 60, BRIDGE + 60], [FORD - 55, FORD + 55], [2790, 2960]]   // Brücken und Sprungkuppe: hier fällt nichts auf die Straße (zone.js)
 };

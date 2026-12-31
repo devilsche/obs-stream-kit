@@ -34,6 +34,8 @@ export const cut = (T, i, sd) => { const s = i * T.ds; let m = 0; for (const [a,
 export default {
   id: 'ridge', name: 'Ridge pass', short: 'Ridge', about: 'Gravel mountain road, hairpins and long drops', pts: PTS, tube: TUBE,
   dirt: (T, i) => loose(i * T.ds), relief,
+  // Matsch: immer auf der Seite gegenüber der Ideallinie, vorbei kommt man also überall
+  patches: { kind: 6, list: [[640, -3.4, 13, 2.5], [962, 3.3, 12, 2.4], [1066, -3.2, 15, 2.6], [1424, 3.1, 16, 2.7], [2506, 3, 14, 2.5], [2962, 3.2, 13, 2.6], [3254, -3, 17, 2.7], [3644, -2.9, 15, 2.6], [3872, 3.1, 18, 2.7]] },
   // Bergstraße: Schienen und Mauern stehen nah, nur in den Kehren und im Tal ist etwas Auslauf
   edge: (T, i, side, k) => { const s = i * T.ds; if (T.under(i - 6) || T.under(i + 6)) return HALF + KERB + 1.5; if (Math.abs(s - GORGE) < 46) return HALF + KERB + 0.9; const low = Math.max(1 - smooth(260, 420, s), smooth(T.length - 900, T.length - 700, s)); return HALF + KERB + 1.9 + 3.2 * low + (4.5 + 4 * low) * smooth(0.006, 0.02, k); },
   wall: (T, i, sd) => (T.under(i) ? 2 : barrier(T, i, sd) === 'rail' ? 0 : 1),

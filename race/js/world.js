@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { HALF, KERB } from './track.js';
+import { HALF, KERB, blotGL } from './track.js';
 import { createStand } from './stand.js';
 import { createScenery } from './scenery.js';
 import { breathe } from './core.js';
@@ -87,7 +87,7 @@ export async function createWorld(renderer, T, best, opts) {
     }
   }
   const NOISE = `float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }`;
+    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }${T.def.patches ? blotGL('blot', T.def.patches.list) : ''}`;
   // Material mit Texturen nach Weltkoordinaten und eigener Farbrechnung; body setzt vec3 col, float ro, vec3 nm
   // deep: Material für ferne Berge; body darf dann gWn (Weltnormale, w = Anteil) und gSh (Anteil Sonnenlicht) setzen und time lesen
   function ground(body, uni, { deep, ...o } = {}) {

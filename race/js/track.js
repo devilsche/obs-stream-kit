@@ -15,7 +15,12 @@ export const KERB = 1.1;          // Breite der Randsteine
 export const WET = 0.052;         // Schlaglöcher ab dieser Tiefe (m) sind Pfützen (nur Strecken mit relief)
 export const STEP = 2;            // Abstand der Stützpunkte in Metern
 export const TRACKS = { forest, coast, dustline, ridge };
-export const LOOSE = 0.78;        // Halt auf Schotter gegenüber Asphalt; geländegängige Autos haben in specs.js einen eigenen Wert (loose)
+export const LOOSE = 0.78;        // Halt auf Schotter gegenüber Asphalt, falls ein Fahrzeug keinen eigenen Wert hat (loose, kommt vom Reifentyp: tyres.js)
+export const SOFT = 6.15;         // ab diesem Abstand zur Mitte liegt der Schotter lose
+/* Matsch- und Sandstellen: D.patches = { kind: 6 | 7, list: [[s, q, halbe Länge, halbe Breite], …] }. blot() < 1 = darin; blotGL baut dieselbe Form für den Shader
+ * (Funktion name(s, q): 0 außen … 1 innen, weicher Rand), damit das Bild genau zeigt, wo die Räder einsinken */
+export const blot = (p, s, q) => { const x = (s - p[0]) / p[2], y = (q - p[1]) / p[3] + 0.17 * Math.sin(s * 0.9 + p[0]) + 0.09 * Math.sin(s * 2.3 + q * 1.7); return x * x + y * y; };
+export const blotGL = (name, list) => { const f = (x) => Number(x).toFixed(3); return `float ${name}(float s, float q){ float d = 9., w = .17, x, y; ${list.map((p) => `if (abs(s - ${f(p[0])}) < ${f(p[2] * 1.3)}) { x = (s - ${f(p[0])}) / ${f(p[2])}; y = (q - ${f(p[1])}) / ${f(p[3])} + w * sin(s * .9 + ${f(p[0] % (2 * Math.PI))}) + .09 * sin(s * 2.3 + q * 1.7); d = min(d, x * x + y * y); }`).join(' ')} return 1. - smoothstep(.72, 1.22, d); }`; };
 export const fits = (id, cls) => !TRACKS[id]?.only || TRACKS[id].only.includes(cls);   // darf diese Klasse hier fahren?
 export const known = (id) => Object.prototype.hasOwnProperty.call(TRACKS, id);
 
@@ -67,8 +72,13 @@ export function build(id = 'forest') {
   blur(BANK, 8, 2);
   const T = { id: D.id, name: D.name, def: D, N, ds, length: total, X, Y, Z, TX, TZ, K, BANK, tunnel: null };
   const LO = new Float64Array(N); if (D.dirt) for (let i = 0; i < N; i++) LO[i] = D.dirt(T, i); T.loose = (i) => LO[((i % N) + N) % N];
-  // Belag an Punkt i, Abstand q (ohne Vorzeichen), Seite: 0 Asphalt, 1 Randstein, 2 Gras oder Sand, 3 Kies, 4 Schotterfahrbahn
-  T.kind = (i, q, sd) => (LO[i] > 0.5 ? (q < HALF + 0.6 ? 4 : 2) : q < HALF ? 0 : q < HALF + KERB ? 1 : T.gravel(i, sd) > 0.4 && q > HALF + KERB + 3 ? 3 : 2);
+  // Belag an Punkt i, Abstand q (ohne Vorzeichen), Seite, s = genaue Stelle: 0 Asphalt, 1 Randstein, 2 Gras, 3 Kiesbett, 4 festgefahrener Schotter, 5 loser Schotter, 6 Matsch und Wasserlöcher, 7 Sand
+  const PT = D.patches?.list, near = PT && Array.from({ length: N }, (_, i) => PT.filter((p) => Math.abs(i * ds - p[0]) < p[2] * 1.25 + 2 * ds)), side2 = D.sand ? 7 : 2;
+  T.kind = (i, q, sd, s = i * ds) => {
+    if (near && near[i].length && q < HALF + 0.6) for (const p of near[i]) if (blot(p, s, q * sd) < 1) return D.patches.kind;
+    if (LO[i] > 0.5) return q >= HALF + 0.6 ? side2 : T.bump && T.bump(s, q * sd) < 0.006 - WET ? 6 : q > SOFT ? 5 : 4;
+    return q < HALF ? 0 : q < HALF + KERB ? 1 : T.gravel(i, sd) > 0.4 && q > HALF + KERB + 3 ? 3 : side2;
+  };
   // Tunnel: der Teil der Strecke, der auf dem Kreisbogen D.tube liegt (Winkel über 180° laufen durch)
   if (D.tube) { const c = D.tube; for (let i = 0; i < N; i++) { let a = Math.atan2(Z[i] - c.z, X[i] - c.x); if (a < 0) a += 2 * Math.PI; if (a > c.a0 + 0.03 && a < c.a1 - 0.03 && Math.abs(Math.hypot(X[i] - c.x, Z[i] - c.z) - c.r) < 2) { T.tunnel ||= { a: i, b: i }; T.tunnel.b = i; } } }
 

@@ -89,7 +89,7 @@ thead th { font-size: 15px; font-weight: 500; color: var(--soft); }
 .foot { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: center; background: var(--panel); border-top: 1px solid var(--line); }
 .plate { display: flex; align-items: center; gap: 32px; padding: 14px 20px; }
 .plate h3 { flex: 0 1 300px; font-size: 24px; line-height: 1.15; font-weight: 750; text-wrap: balance; }
-.plate dl { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(2, auto); gap: 24px; align-items: start; }
+.plate dl { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(3, auto); gap: 24px; align-items: start; }
 .plate dt { font-size: 14px; color: var(--soft); white-space: nowrap; }
 .plate dd { display: flex; flex-direction: column-reverse; gap: 5px; }
 .plate b { font-size: 17px; white-space: nowrap; }

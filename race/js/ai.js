@@ -91,6 +91,8 @@ export function createDriver(T, car, skill, seed) {
     // Wer in der Kurve von der Ideallinie gedrängt wird, fährt einen engeren Bogen und muss langsamer sein
     const pace = (0.7 + 0.3 * Math.min(...c.dmg.wheel) - 0.25 * Math.max(...c.dmg.lost)) * (0.92 + PUSH * (c.skill ?? skill) + 0.012 * Math.sin(c.loc.s * 0.004 + seed * 9)) * (c.done ? 0.85 : 1) * (1 - Math.min(0.08, 0.022 * Math.max(0, Math.abs(c.loc.q - L.q[i]) - 1) * need[i])), target = Math.min(hold, L.top[at(3 + v * 0.12)] * pace), e = target - v;
     I.throttle = clamp(e * 0.6 + 0.25, 0, c.done ? 0.6 : 1) * (Math.abs(c.beta) > 0.2 ? 0.5 : 1); I.brake = e < -0.8 ? clamp(-e * 0.28, 0, 1) : 0; I.hand = 0; I.noReverse = true;
+    // Schotter: voll eingeschlagen und trotzdem auf dem Weg nach außen heißt, die Vorderräder schieben. Dann Gas weg, je näher am Rand, desto mehr, bis sie wieder greifen
+    if (T.loose(i) > 0.5 && v > 9 && Math.abs(I.steer) > 0.85) { const out = -Math.sign(I.steer), wide = out * c.loc.q, go = out * (s.vx * -T.TZ[i] + s.vz * T.TX[i]); if (wide > 1.5 && go > 0.5) { const k = clamp((wide + go * 0.7 - 4.2) / 2, 0, 1); I.throttle *= 1 - k; if (wide > 4.6) I.brake = Math.max(I.brake, 0.35 * k); } }
     // hängt einer länger hinter einem Langsameren fest, hupt er kurz (danach mindestens 9 s Ruhe)
     if (hold < target + 0.01 && hold < v + 1.5 && v > 5 && !c.done) cross += dt; else cross = cross > 0 ? Math.max(0, cross - dt) : Math.min(0, cross + dt); if (cross > 1.6) { honk = 0.25 + 0.35 * ((seed * 0.37) % 1); cross = -9; } honk -= dt; I.horn = honk > 0;
     // festgefahren: zurücksetzen

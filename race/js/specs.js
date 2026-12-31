@@ -1,8 +1,10 @@
 /* Race – Fahrdaten je Auto. Maße der Räder und der Karosserie kommen aus dem Modell (scene.extras).
  * up/down = Schaltdrehzahlen, aero = Abtrieb, push = Mut der KI (ai.js, sonst 0.18), eye = Augen im Cockpit, man = Fahrer gegenüber den Augen (vor, hoch, Größe),
+ * tyre = Reifentyp (tyres.js, sonst nach Klasse), travel = Federweg [voll eingefedert, frei] in m, sag = Einfederung im Stand in m (sonst gerechnet), room = Platz über dem Rad vorn und hinten (nur Bild),
  * hands = Griff am Kranz, Winkel über der Waagerechten (sonst aus dem Fahrermodell),
  * body = 'bus': Bulli in einer anderen Klasse (hoher Schwerpunkt für die KI, Motorklang von hinten, Blech wie bei den Bussen),
  * cls = Klasse (classic, muscle, sport, super, tuning, bus, truck, pubg, nice), hood = Mitte und Größe des Aufklebers auf der Haube (Meter, Autoachsen: +x links, +z vorn). */
+import { fit } from './tyres.js';
 export const SPECS = {
   m3: {
     cls: 'classic', name: 'BMW M3 Sport Evolution', year: 1990, engine: 'i4', drive: 'Rear-wheel drive', power: 238, mass: 1200,
@@ -26,21 +28,21 @@ export const SPECS = {
     drag: 0.38, aero: 0.6, travel: [0.05, 0.17], colors: ['#15171b', '#9aa0a6', '#7d1218', '#1d3557', '#e4e5e6']
   },
   b2002: { // Renntrimm mit mehr Ladedruck: 210 statt 170 PS, 30 kg leichter, breitere Reifen
-    cls: 'classic', name: 'BMW 2002 turbo', year: 1973, engine: 't4', drive: 'Rear-wheel drive', power: 210, mass: 1050,
+    cls: 'classic', tyre: 'road', name: 'BMW 2002 turbo', year: 1973, engine: 't4', drive: 'Rear-wheel drive', power: 210, mass: 1050,
     torque: 280, rpm: [900, 6600], curve: [[0, 0.42], [0.35, 0.68], [0.6, 1], [0.85, 0.92], [1, 0.76]], inertia: 0.16,
     gears: [3.37, 2.16, 1.58, 1.24, 1.0], final: 3.36, shift: 0.19, up: 6350, down: 3900, split: [0, 1], lsd: 1.4,
     grip: 1.135, stab: 0.6, hood: [1.28, 0.58], man: [0.04, 0, 0.98], eye: [0.3, 1.14, -0.16], com: 0.44, front: 0.54, spring: [1.9, 2.0], damp: 0.6, roll: [7600, 4800], brake: 1650, bias: 0.61,
     drag: 0.44, aero: 0.25, travel: [0.05, 0.18], colors: ['#f2f2ee', '#aeb4ba']
   },
   s30: { // Renntrimm mit L28 und drei Doppelvergasern: 225 statt 130 PS, Käfig, breite Reifen; Rechtslenker
-    cls: 'classic', name: 'Nissan Fairlady Z (S30)', year: 1978, engine: 'f6', drive: 'Rear-wheel drive', power: 225, mass: 1130,
+    cls: 'classic', tyre: 'road', name: 'Nissan Fairlady Z (S30)', year: 1978, engine: 'f6', drive: 'Rear-wheel drive', power: 225, mass: 1130,
     torque: 260, rpm: [900, 7200], curve: [[0, 0.5], [0.35, 0.84], [0.62, 1], [0.84, 0.95], [1, 0.8]], inertia: 0.17,
     gears: [3.06, 1.86, 1.31, 1.0, 0.86], final: 3.9, shift: 0.18, up: 6950, down: 4200, split: [0, 1], lsd: 1.4,
     grip: 1.14, stab: 0.6, hood: [1.25, 0.56], man: [-0.07, -0.01, 0.92], eye: [-0.4, 0.96, -0.49], com: 0.41, front: 0.51, spring: [2.0, 2.1], damp: 0.62, roll: [9000, 6000], brake: 1850, bias: 0.6,
     drag: 0.41, aero: 0.35, travel: [0.05, 0.15], colors: ['#b3201c', '#e8e6df', '#d97a12', '#1f4f8f', '#2c5a3c', '#15171a']
   },
   capri: { // Vorbild 1,4-l-Turbo mit über 380 PS bei 900 kg; für die Klasse Ladedruck und Reifen gedrosselt, 150 kg Ballast
-    cls: 'classic', name: 'Ford Capri Group B', year: 1982, engine: 't4', drive: 'Rear-wheel drive', power: 245, mass: 1080,
+    cls: 'classic', tyre: 'road', name: 'Ford Capri Group B', year: 1982, engine: 't4', drive: 'Rear-wheel drive', power: 245, mass: 1080,
     torque: 300, rpm: [1100, 7600], curve: [[0, 0.4], [0.35, 0.68], [0.6, 1], [0.85, 0.92], [1, 0.76]], inertia: 0.16,
     gears: [2.99, 2.0, 1.5, 1.2, 1.0], final: 4.1, shift: 0.16, up: 7300, down: 4700, split: [0, 1], lsd: 1.4,
     grip: 1.11, stab: 0.7, hood: [1.35, 0.6], man: [0.05, 0, 0.98], eye: [0.345, 1.0, -0.37], com: 0.38, front: 0.52, spring: [2.2, 2.3], damp: 0.64, roll: [11000, 8000], brake: 1900, bias: 0.6,
@@ -54,7 +56,7 @@ export const SPECS = {
     drag: 0.43, aero: 0.45, travel: [0.05, 0.17], colors: ['#e2bd16', '#a90f17', '#eceae4', '#16294f', '#17402f', '#15171a']
   },
   gtv6: { // Vorbild Gruppe A mit dem Dreiliter der Homologationsserie: 225 statt 160 PS, 110 kg leichter, Sperre, eng gestuftes Getriebe an der Hinterachse
-    cls: 'classic', name: 'Alfa Romeo GTV6', year: 1986, engine: 'f6', drive: 'Rear-wheel drive', power: 225, mass: 1120,
+    cls: 'classic', tyre: 'road', name: 'Alfa Romeo GTV6', year: 1986, engine: 'f6', drive: 'Rear-wheel drive', power: 225, mass: 1120,
     torque: 262, rpm: [900, 7200], curve: [[0, 0.52], [0.35, 0.85], [0.62, 1], [0.84, 0.95], [1, 0.8]], inertia: 0.17,
     gears: [2.88, 1.96, 1.42, 1.1, 0.88], final: 4.1, shift: 0.18, up: 6950, down: 4200, split: [0, 1], lsd: 1.4,
     grip: 1.14, stab: 0.6, hood: [1.35, 0.5], man: [0.03, 0.02, 0.98], eye: [0.323, 1.05, -0.17], com: 0.41, front: 0.51, spring: [2.0, 2.1], damp: 0.62, roll: [9000, 6200], brake: 1850, bias: 0.6,
@@ -237,7 +239,7 @@ export const SPECS = {
     drag: 0.5, aero: 2.1, travel: [0.04, 0.13], colors: ['#e0561a', '#8fbf1f', '#e6b80f', '#e8e9ea', '#121316', '#5b2a86']
   },
   f40: { // Serie: 478 PS, 577 Nm, 1235 kg; hier ein Umbau nach dem F40 LM (dort 720 PS, 1050 kg) mit 660 PS und 1150 kg, sonst hängt er in der Klasse hinterher
-    cls: 'super', name: 'Ferrari F40 LM', year: 1989, engine: 'v8f', drive: 'Rear-wheel drive', power: 660, mass: 1150,
+    cls: 'super', tyre: 'slick', name: 'Ferrari F40 LM', year: 1989, engine: 'v8f', drive: 'Rear-wheel drive', power: 660, mass: 1150,
     torque: 690, rpm: [1000, 8000], curve: [[0, 0.4], [0.3, 0.68], [0.48, 0.98], [0.85, 1], [1, 0.84]], inertia: 0.17,
     gears: [2.77, 1.86, 1.4, 1.11, 0.92], final: 3.2, shift: 0.12, up: 7750, down: 4700, split: [0, 1], lsd: 1.35,
     grip: 1.43, stab: 1, mid: true, hood: [1.7, 0.56], man: [0, 0, 0.94], eye: [0.317, 0.93, 0], com: 0.35, front: 0.43, spring: [2.7, 2.8], damp: 0.68, roll: [16000, 13000], brake: 3500, bias: 0.57,
@@ -370,7 +372,7 @@ export const SPECS = {
     drag: 0.55, aero: 0.65, travel: [0.03, 0.12], colors: ['#f2c200', '#c4121a', '#e9e8e2', '#1b57b8', '#16181b', '#2f9a4c']
   },
   trabant: { // Umbau: Zweitakter aufgebohrt mit Birne und Rennvergaser statt 26 PS, Vorderradantrieb mit Sperre, angeschraubte Backen (1,65 m); oben Koffer und Reserverad
-    cls: 'small', name: 'Trabant 601 Wide Body', year: 1974, engine: 'i4', drive: 'Front-wheel drive', power: 138, mass: 680,
+    cls: 'small', tyre: 'road', name: 'Trabant 601 Wide Body', year: 1974, engine: 'i4', drive: 'Front-wheel drive', power: 138, mass: 680,
     torque: 136, rpm: [1300, 9000], curve: [[0, 0.42], [0.3, 0.66], [0.55, 0.92], [0.74, 1], [1, 0.84]], inertia: 0.09,
     gears: [3.1, 2.1, 1.55, 1.22, 0.99], final: 4.3, shift: 0.12, up: 8700, down: 5600, split: [1, 0], lsd: 1.3,
     grip: 1.1, stab: 1, hood: [0.98, 0.4], man: [-0.02, 0, 1], eye: [0.298, 1.05, -0.27], com: 0.38, front: 0.58, spring: [2.5, 2.4], damp: 0.66, roll: [6800, 9000], brake: 1500, bias: 0.62,
@@ -412,11 +414,11 @@ export const SPECS = {
     drag: 4.8, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 130, clutch: 340, hand: 26000, yaw: 4, dual: 0.17, upright: 1.1, hull: [[-4.5, 3.8, 0.5, 1.4], [0.7, 2.3, 1.2, 2.95, 0.82]], colors: ['#f2b705', '#ffffff', '#c8102e', '#1f58c8', '#26282c', '#2c7a4b']
   },
   ural: {
-    cls: 'truck', matt: 1, name: 'Ural-4320', year: 1986, engine: 'd6', drive: '6x6, all axles driven', power: 1150, mass: 8000,
+    cls: 'truck', tyre: 'offroad', tyre: 'offroad', matt: 1, name: 'Ural-4320', year: 1986, engine: 'd6', drive: '6x6, all axles driven', power: 1150, mass: 8000,
     torque: 6300, rpm: [600, 2400], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 4.4,
     gears: [4.6, 3.2, 2.28, 1.7, 1.28, 1.0], final: 2.9, shift: 0.2, up: 2180, down: 1220, split: [0.35, 0.65], lsd: 1.35,
-    grip: 1.0, stab: 1, man: [0, 0, 0.98], eye: [0.4385, 2.162, 0.94], com: 0.865, front: 0.45, spring: [1.6, 1.7], damp: 0.6, roll: [3000, 2500], brake: 15000, bias: 0.52,
-    drag: 5, aero: 0.6, travel: [0.05, 0.18], vmax: 44.4, wheel: 130, clutch: 340, hand: 26000, yaw: 3.6, upright: 1.1, hull: [[-3.901, 3.431, 0.564, 1.316], [-3.854, 0, 1.222, 2.538, 0.95], [0.611, 1.88, 1.128, 2.397, 0.8]], colors: ['#66704f', '#c2a878', '#e9e7df', '#3e5f8a', '#a8321f', '#2a2c2e']
+    grip: 1.0, stab: 1, man: [0, 0, 0.98], eye: [0.4385, 2.162, 0.94], com: 0.865, front: 0.45, spring: [1.4, 1.45], damp: 0.6, roll: [3000, 2500], brake: 15000, bias: 0.52,
+    drag: 5, aero: 0.6, sag: [0.096, 0.087], room: [0.2, 0.07], travel: [0.05, 0.27], vmax: 44.4, wheel: 130, clutch: 340, hand: 26000, yaw: 3.6, upright: 1.1, hull: [[-3.901, 3.431, 0.564, 1.316], [-3.854, 0, 1.222, 2.538, 0.95], [0.611, 1.88, 1.128, 2.397, 0.8]], colors: ['#66704f', '#c2a878', '#e9e7df', '#3e5f8a', '#a8321f', '#2a2c2e']
   },
   xf95: { // Sattelzugmaschine mit Super-Space-Cab; 12,6-l-DAF auf Renn-Truck-Leistung gebracht (Serie 530 PS)
     cls: 'truck', name: 'DAF XF 95 (race-tuned)', year: 2004, engine: 'd6', drive: '6x4, tandem rear axle', power: 1220, mass: 8000,
@@ -440,11 +442,11 @@ export const SPECS = {
     drag: 4.6, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 130, clutch: 340, hand: 26000, yaw: 4, dual: 0.17, upright: 1.1, hull: [[-4.4, 4.15, 0.5, 1.25, 0.86], [-1.1, 2.7, 1.2, 3.7, 0.8]], colors: ['#12508f', '#ffffff', '#a3151c', '#1d1f23', '#c9781a', '#0f5a4a']
   },
   zima: { // PUBG Zima = Lada Niva; race-tuned: 1,7-l mit Doppelvergaser und Nockenwelle, 205 statt 80 PS, grobe Stollenreifen, 40 mm tiefer gefedert
-    cls: 'pubg', wear: 0.8, matt: 1, name: 'PUBG Zima', year: 1977, engine: 'i4', drive: 'All-wheel drive', power: 205, mass: 1180,
+    cls: 'pubg', tyre: 'offroad', wear: 0.8, matt: 1, name: 'PUBG Zima', year: 1977, engine: 'i4', drive: 'All-wheel drive', power: 205, mass: 1180,
     torque: 232, rpm: [900, 7000], curve: [[0, 0.55], [0.35, 0.86], [0.6, 1], [0.82, 0.96], [1, 0.8]], inertia: 0.17,
     gears: [3.67, 2.1, 1.45, 1.1, 0.9], final: 4.1, shift: 0.18, up: 6750, down: 4000, split: [0.5, 0.5], lsd: 1.3,
-    loose: 0.85, grip: 1.135, stab: 0.9, hood: [1.2, 0.6], man: [-0.04, 0.05, 0.98], eye: [0.396, 1.3, -0.2], com: 0.5, front: 0.54, spring: [2.2, 2.3], damp: 0.66, roll: [12000, 9500], brake: 2100, bias: 0.6,
-    drag: 0.55, aero: 0.3, travel: [0.06, 0.16], colors: ['#50240f', '#b9b7ad', '#34492f', '#9c6c1c', '#274c69', '#26282b']
+    grip: 1.135, stab: 0.9, hood: [1.2, 0.6], man: [-0.04, 0.05, 0.98], eye: [0.396, 1.3, -0.2], com: 0.5, front: 0.54, spring: [1.5, 1.55], damp: 0.52, roll: [4000, 3200], brake: 2100, bias: 0.6,
+    drag: 0.55, aero: 0.3, sag: [0.088, 0.081], room: [0.08, 0.06], travel: [0.04, 0.25], colors: ['#50240f', '#b9b7ad', '#34492f', '#9c6c1c', '#274c69', '#26282b']
   },
   mirado: { // PUBG Mirado = AMC Javelin AMX 401 von 1971; 335 PS nach alter SAE-Bruttonorm sind rund 275 PS netto; race-tuned: Vierkolbenbremsen, breitere Reifen, 3,54er Achse
     cls: 'pubg', wear: 0.7, name: 'PUBG Mirado', year: 1971, engine: 'v8m', drive: 'Rear-wheel drive', power: 275, mass: 1520,
@@ -454,18 +456,18 @@ export const SPECS = {
     drag: 0.5, aero: 0.25, travel: [0.05, 0.16], colors: ['#6f4622', '#9c2a1c', '#23486f', '#d9a21b', '#d9d5c8', '#1b1c1f']
   },
   pbuggy: { // PUBG Buggy, race-tuned: Rohrrahmen mit 2,0-l-Vierzylinder im Heck (Sandrail der Achtziger, rund 120 PS), hier 175 PS mit Einzeldrosseln; grobe Reifen, kaum Gewicht, viel Luftwiderstand
-    cls: 'pubg', wear: 0.85, name: 'PUBG Buggy', year: 1985, engine: 'i4', drive: 'Rear-wheel drive', power: 175, mass: 850,
+    cls: 'pubg', tyre: 'offroad', wear: 0.85, name: 'PUBG Buggy', year: 1985, engine: 'i4', drive: 'Rear-wheel drive', power: 175, mass: 850,
     torque: 215, rpm: [950, 7000], curve: [[0, 0.52], [0.35, 0.84], [0.62, 1], [0.84, 0.95], [1, 0.8]], inertia: 0.14,
     gears: [3.4, 2.1, 1.5, 1.14, 0.9], final: 4.3, shift: 0.17, up: 6750, down: 4100, split: [0, 1], lsd: 1.35,
-    loose: 0.88, grip: 1.09, stab: 0.8, hood: [1.35, 0.6], man: [0, 0, 0.98], eye: [0.3135, 1.17, -0.335], com: 0.42, front: 0.44, spring: [1.6, 1.7], damp: 0.6, roll: [6500, 5000], brake: 1500, bias: 0.57,
-    drag: 0.62, aero: 0.15, travel: [0.07, 0.2], colors: ['#c98b1f', '#b9b3a2', '#8a4a22', '#4f6b3a', '#2f5f8f', '#8f231c']
+    grip: 1.09, stab: 0.8, hood: [1.188, 0.528], man: [0, 0, 0.92], eye: [0.2759, 1.0296, -0.2948], com: 0.37, front: 0.44, spring: [1.35, 1.4], damp: 0.52, roll: [3200, 2400], brake: 1500, bias: 0.57,
+    drag: 0.62, aero: 0.15, travel: [0.04, 0.30], colors: ['#c98b1f', '#b9b3a2', '#8a4a22', '#4f6b3a', '#2f5f8f', '#8f231c']
   },
   rony: { // PUBG Rony = Toyota Hilux/Pickup der 80er; race-tuned: 2,4-l mit Turbolader, 215 statt 105 PS, breite Straßenreifen
-    cls: 'pubg', wear: 0.85, name: 'PUBG Rony', year: 1985, engine: 't4', drive: 'All-wheel drive', power: 215, mass: 1330,
+    cls: 'pubg', tyre: 'offroad', wear: 0.85, name: 'PUBG Rony', year: 1985, engine: 't4', drive: 'All-wheel drive', power: 215, mass: 1330,
     torque: 285, rpm: [900, 6200], curve: [[0, 0.5], [0.3, 0.8], [0.5, 1], [0.8, 0.95], [1, 0.78]], inertia: 0.18,
     gears: [3.95, 2.2, 1.45, 1.05, 0.85], final: 3.7, shift: 0.18, up: 5950, down: 3500, split: [0.45, 0.55], lsd: 1.3,
-    loose: 0.84, grip: 1.13, stab: 0.95, hood: [1.35, 0.7], man: [0.02, 0.01, 0.98], eye: [0.355, 1.36, 0], com: 0.52, front: 0.55, spring: [2.2, 2.3], damp: 0.66, roll: [13000, 10500], brake: 2300, bias: 0.6,
-    drag: 0.6, aero: 0.3, travel: [0.06, 0.16], colors: ['#0e2c5e', '#cbc8be', '#8a2a20', '#b08c2c', '#2f5a42', '#26282b']
+    grip: 1.13, stab: 0.95, hood: [1.35, 0.7], man: [0.02, 0.01, 0.98], eye: [0.355, 1.36, 0], com: 0.52, front: 0.55, spring: [1.5, 1.55], damp: 0.52, roll: [4500, 3700], brake: 2300, bias: 0.6,
+    drag: 0.6, aero: 0.3, sag: [0.095, 0.088], room: [0.1, 0.13], travel: [0.04, 0.26], colors: ['#0e2c5e', '#cbc8be', '#8a2a20', '#b08c2c', '#2f5a42', '#26282b']
   },
   dacia: { // PUBG Dacia = Dacia 1310; race-tuned: 1,4-l mit Doppelvergaser und scharfer Nockenwelle, 160 statt 54 PS, 940 → 900 kg, breitere Reifen, Sportbremsen
     cls: 'pubg', wear: 0.9, name: 'PUBG Dacia', year: 1983, engine: 'i4', drive: 'Front-wheel drive', power: 160, mass: 900,
@@ -492,22 +494,22 @@ export const SPECS = {
     cls: 'pubg', wear: 0.25, name: 'PUBG Blanc', year: 2023, engine: 'ev', drive: 'All-wheel drive', power: 330, mass: 2200,
     torque: 640, rpm: [200, 16000], curve: [[0, 1], [0.22, 1], [0.3, 0.75], [0.4, 0.56], [0.55, 0.4], [0.75, 0.29], [1, 0.2]], inertia: 0.09,
     gears: [1], final: 11.5, shift: 0.1, up: 15600, down: 100, split: [0.42, 0.58], lsd: 1.3,
-    grip: 1.05, stab: 1, hood: [1.9, 0.6], man: [0, 0, 0.96], eye: [0.3915, 1.41, -0.16], com: 0.5, front: 0.49, spring: [1.8, 1.85], damp: 0.62, roll: [14000, 11000], brake: 3700, bias: 0.6,
-    drag: 0.55, aero: 0.3, travel: [0.05, 0.15], vmax: 58, colors: ['#c4baac', '#1c1e22', '#2f5f8f', '#8a1f1c', '#5f6b52', '#a7adb3']
+    grip: 1.05, stab: 1, hood: [1.9, 0.6], man: [0, 0, 0.96], eye: [0.3915, 1.41, -0.16], com: 0.5, front: 0.49, spring: [1.65, 1.7], damp: 0.62, roll: [14000, 11000], brake: 3700, bias: 0.6,
+    drag: 0.55, aero: 0.3, travel: [0.05, 0.20], vmax: 58, colors: ['#c4baac', '#1c1e22', '#2f5f8f', '#8a1f1c', '#5f6b52', '#a7adb3']
   },
   pubgpick: { // PUBG Pickup Truck = Chevrolet K5 Blazer der 70er; race-tuned: 5,7-l-V8 mit 330 statt 170 PS, 14 cm höher gelegt auf 37-Zoll-Stollenreifen
-    cls: 'pubg', wear: 0.8, name: 'PUBG Pickup Truck', year: 1979, engine: 'v8m', drive: 'All-wheel drive', power: 330, mass: 1980,
+    cls: 'pubg', tyre: 'offroad', wear: 0.8, name: 'PUBG Pickup Truck', year: 1979, engine: 'v8m', drive: 'All-wheel drive', power: 330, mass: 1980,
     torque: 540, rpm: [700, 5400], curve: [[0, 0.7], [0.3, 0.95], [0.55, 1], [0.8, 0.93], [1, 0.76]], inertia: 0.28,
     gears: [3.1, 1.95, 1.4, 1.05, 0.82], final: 3.5, shift: 0.2, up: 5150, down: 2900, split: [0.45, 0.55], lsd: 1.3,
-    loose: 0.85, grip: 1.13, stab: 0.95, hood: [1.5, 0.85], man: [0.03, 0.09, 0.98], eye: [0.468, 1.702, -0.35], com: 0.55, front: 0.55, spring: [2.2, 2.3], damp: 0.66, roll: [15000, 12000], brake: 3300, bias: 0.6,
-    drag: 0.75, aero: 0.35, travel: [0.07, 0.17], colors: ['#1f4b45', '#8a4a22', '#6a1b19', '#263e66', '#434f30', '#26282b']
+    grip: 1.13, stab: 0.95, hood: [1.5, 0.85], man: [0.03, 0.09, 0.98], eye: [0.468, 1.702, -0.35], com: 0.55, front: 0.55, spring: [1.45, 1.5], damp: 0.52, roll: [5000, 4200], brake: 3300, bias: 0.6,
+    drag: 0.75, aero: 0.35, sag: [0.094, 0.086], room: [0.18, 0.13], travel: [0.04, 0.28], colors: ['#1f4b45', '#8a4a22', '#6a1b19', '#263e66', '#434f30', '#26282b']
   },
   uaz: { // PUBG UAZ = UAZ-469 mit festem Dach; race-tuned: 2,7-l-Vierzylinder mit Einzeldrosseln, 240 statt 75 PS, 1650 → 1420 kg, straffere Federn
-    cls: 'pubg', wear: 0.95, matt: 1, name: 'PUBG UAZ', year: 1973, engine: 'i4', drive: 'All-wheel drive', power: 240, mass: 1420,
+    cls: 'pubg', tyre: 'offroad', wear: 0.95, matt: 1, name: 'PUBG UAZ', year: 1973, engine: 'i4', drive: 'All-wheel drive', power: 240, mass: 1420,
     torque: 300, rpm: [850, 6200], curve: [[0, 0.58], [0.32, 0.88], [0.55, 1], [0.82, 0.95], [1, 0.8]], inertia: 0.2,
     gears: [3.78, 2.35, 1.6, 1.18, 0.95], final: 4.3, shift: 0.19, up: 5950, down: 3600, split: [0.45, 0.55], lsd: 1.3,
-    loose: 0.87, grip: 1.145, stab: 1, hood: [1.209, 0.85], man: [-0.04, 0.08, 0.98], eye: [0.43, 1.6, -0.1488], com: 0.42, front: 0.53, spring: [2.2, 2.3], damp: 0.68, roll: [9000, 7500], brake: 2600, bias: 0.6,
-    drag: 0.68, aero: 0.3, travel: [0.06, 0.16], colors: ['#3d3c29', '#75633c', '#a9a593', '#5f241c', '#2c4354', '#2b2d2b']
+    grip: 1.145, stab: 1, hood: [1.209, 0.85], man: [-0.04, 0.08, 0.98], eye: [0.43, 1.6, -0.1488], com: 0.42, front: 0.53, spring: [1.45, 1.5], damp: 0.52, roll: [3800, 3100], brake: 2600, bias: 0.6,
+    drag: 0.68, aero: 0.3, sag: [0.084, 0.076], room: [0.13, 0.07], travel: [0.04, 0.27], colors: ['#3d3c29', '#75633c', '#a9a593', '#5f241c', '#2c4354', '#2b2d2b']
   },
   ponyc: { // PUBG Pony Coupe = Hyundai Pony Coupe Concept von 1974 (als Karosserie der eng verwandte DeLorean), race-tuned: Vierzylinder mit Turbolader, 205 statt 82 PS, breitere Reifen
     cls: 'pubg', wear: 0.35, name: 'PUBG Pony Coupe', year: 1974, engine: 't4', drive: 'Rear-wheel drive', power: 205, mass: 1130,
@@ -524,11 +526,11 @@ export const SPECS = {
     drag: 0.85, aero: 0.2, travel: [0.05, 0.16], yaw: 1.7, upright: 1, hull: [[-2.4, 2.22, 0.4, 1.1], [0.95, 2.1, 1.05, 1.92, 0.78]], colors: ['#d8d3c9', '#34557f', '#4a7b78', '#b08a35', '#8a2f27', '#505b42']
   },
   brdm: { // PUBG BRDM-2: Spähpanzer mit 5,5-l-V8 (GAZ-41); race-tuned: 850 statt 140 PS, 7000 → 6400 kg, breite Bremsen – fährt auf Augenhöhe mit den Autos der Klasse
-    cls: 'pubg', wear: 0.9, matt: 1, name: 'PUBG BRDM-2', year: 1966, engine: 'v8m', drive: 'All-wheel drive', power: 850, mass: 6400,
+    cls: 'pubg', tyre: 'offroad', wear: 0.9, matt: 1, name: 'PUBG BRDM-2', year: 1966, engine: 'v8m', drive: 'All-wheel drive', power: 850, mass: 6400,
     torque: 1750, rpm: [650, 4600], curve: [[0, 0.62], [0.28, 0.9], [0.5, 1], [0.8, 0.9], [1, 0.72]], inertia: 1.1,
     gears: [4.1, 2.6, 1.78, 1.3, 1.02], final: 4.0, shift: 0.22, up: 4350, down: 2500, split: [0.5, 0.5], lsd: 1.35,
-    loose: 0.87, grip: 1.14, stab: 1, man: [-0.02, -0.035, 0.98], eye: [0.3, 1.835, 1.53], com: 0.78, front: 0.52, spring: [1.6, 1.7], damp: 0.7, roll: [9000, 8000], brake: 11500, bias: 0.63,
-    drag: 1.5, aero: 0.8, travel: [0.06, 0.18], clutch: 40, hand: 20000, wheel: 60, yaw: 2.4, upright: 1, hull: [[-2.55, 3.05, 0.6, 1.5], [-2.3, 2.1, 1.4, 2.05, 0.9]], colors: ['#4d553f', '#a08a5c', '#6b4a34', '#cfccbe', '#39505f', '#2c2e2d']
+    grip: 1.14, stab: 1, man: [-0.02, -0.035, 0.98], eye: [0.3, 1.835, 1.53], com: 0.78, front: 0.52, spring: [1.35, 1.4], damp: 0.55, roll: [4600, 4100], brake: 11500, bias: 0.63,
+    drag: 1.5, aero: 0.8, sag: [0.1, 0.09], room: [0.15, 0.1], travel: [0.05, 0.28], clutch: 40, hand: 20000, wheel: 60, yaw: 2.4, upright: 1, hull: [[-2.55, 3.05, 0.6, 1.5], [-2.3, 2.1, 1.4, 2.05, 0.9]], colors: ['#4d553f', '#a08a5c', '#6b4a34', '#cfccbe', '#39505f', '#2c2e2d']
   },
   picobus: { // PUBG Pico Bus, race-tuned: elektrischer Kleinbus auf dem Fahrgestell des ID. Buzz, 360 PS an der Hinterachse, Begrenzer bei 185 km/h, Renndämpfer; ein Gang
     cls: 'pubg', wear: 0.2, body: 'bus', name: 'PUBG Pico Bus', year: 2024, engine: 'ev', drive: 'Rear-wheel drive', power: 360, mass: 2100,
@@ -587,3 +589,4 @@ export const SPECS = {
     drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#e58fa6', '#0f1013', '#a5101a', '#7fc4bd', '#efe9d8', '#3b4f8c']
   }
 };
+fit(SPECS);
