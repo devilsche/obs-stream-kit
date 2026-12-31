@@ -1,5 +1,6 @@
 /* Race – Bestenliste und Raum des Streamers (records.js, host.js) */
 #mp { display: flex; gap: 12px; flex-wrap: wrap; }
+#mp .follow { align-self: center; margin: 0; }
 .pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 #records .note, #host .say { min-height: 22px; }
 #records .mine { margin-bottom: 10px; font-weight: 700; color: #ffd04a; }

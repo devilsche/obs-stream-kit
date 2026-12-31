@@ -9,7 +9,7 @@ Testserver lässt ohne Anmeldung fahren.
   (`--check` meldet Abweichungen). Neue Räume lesen die Datei ohne Neustart neu ein.
 - `race/js/net.js` (Verbindung, Uhr, Vorhersage), `race/js/netphys.js` (Fremdautos in Jolt, Kontakt), `race/js/lobby.js`, `race/lobby.css`.
 - `app/views_race_net.py` – Seiten, Dateien, Anmeldung, Tickets, Räume, Bestenliste; in `app/` und `api_app/` registriert.
-- `race/js/host.js` (Raum öffnen, teilen, schließen), `race/js/records.js` (Bestenliste), `race/extras.css` – nur in der Webanwendung aktiv,
+- `race/js/host.js` (Raum öffnen, teilen, schließen), `race/js/records.js` (Bestenliste), `race/js/follow.js` (Fenster fürs Streamen), `race/extras.css` – nur in der Webanwendung aktiv,
   `main.js` lädt sie, wenn `window.__RACE_NET__` gesetzt ist.
 - `core/schema_race_gp.sql` – Tabelle `race_gp_result`; `race_srv/results.py` schreibt und liest sie.
 
@@ -70,6 +70,15 @@ das Rennen voll, danach gilt es als „mit KI-Hilfe“. Chat-Plätze enden mit e
 Siegerehrung und Ergebnis der Übertragung). `!gp open` öffnet auch in dieser Zeit schon einen neuen Raum mit neuem Link. Bricht der Host ab, bleibt der Raum offen.
 Kommt, geht oder ändert in der Lobby 5 Minuten lang niemand etwas (`LOBBY_MAX`), schließt sie auch ohne Rennen. „Hold lobby“ in der Lobby oder `!gp hold` hält sie offen, bis der Streamer startet.
 Strecke, Klasse und Runden ändert vor dem Start nur, wer den Raum leitet: der Streamer in der Lobby, Mods und Streamer mit einem weiteren `!gp open …`. Öffnen darf jeder, auch wer den Raum geöffnet hat, ändert ihn danach nicht.
+
+**Eigenes Fenster fürs Streamen.** `/race/?follow=1` (`race/js/follow.js`) fragt alle 3 s nach dem offenen Raum des angemeldeten Streamers, wechselt hinein, nimmt einen Platz und geht nach dem Rennen zurück ins Menü.
+Rennen, auch Einzelrennen, unterbricht es nie; die Ergebnistafel bleibt mindestens 20 s. Verlässt man die Lobby selbst, holt es einen nicht in denselben Raum zurück. Verknüpfung unter Windows mit eigenem Profil, damit OBS Bild und Ton nur von diesem Fenster aufnimmt:
+
+```
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --app=https://stream-overlay.com/race/?follow=1 --start-fullscreen --user-data-dir="C:\RaceProfil" --autoplay-policy=no-user-gesture-required --disable-features=CalculateNativeWinOcclusion
+```
+
+Der letzte Schalter lässt Chrome auch dann weiterzeichnen, wenn ein anderes Fenster darüberliegt. Beim ersten Start einmal am Dashboard anmelden, dann das Fenster neu öffnen.
 
 **Wer rechnet die KI-Autos?** Der Dienst hat keine Physik. Der Reihe nach: ein Fahrer mit offenem Spiel, der Streamer als Zuschauer im Raum, als
 letzte Reserve die OBS-Quelle „Race live“ (beide `mode`). Mit laufender Quelle reichen also `!gp open`, `!gp join` und `!gp start`, ohne dass jemand

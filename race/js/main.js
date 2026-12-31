@@ -207,7 +207,7 @@ const game = {
   } catch (e) { console.error(e); say('Could not start: ' + e.message); }
 })();
 // Nur in der Webanwendung (app/views_race_net.py): Bestenliste, Raum öffnen und teilen
-async function extras() { if (!window.__RACE_NET__) return; document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'extras.css' })); for (const f of ['host', 'records']) try { (await import(`./${f}.js`)).mount(game, $('mp')); } catch (e) { console.error(f + ':', e); } }
+async function extras() { if (!window.__RACE_NET__) return; document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'extras.css' })); for (const f of ['host', 'records', 'follow']) try { (await import(`./${f}.js`)).mount(game, $('mp')); } catch (e) { console.error(f + ':', e); } }
 async function lobby() { try { const r = await fetch('js/lobby.js', { method: 'HEAD' }); if (r.ok) (await import('./lobby.js')).mount(game, $('mp')); } catch (e) { console.error('Mehrspieler:', e); } }
 addEventListener('pagehide', () => { if (state === 'race') perf.report('race'); });
 

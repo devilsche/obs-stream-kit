@@ -1,6 +1,9 @@
 """Race: Dateien, Anmeldung und Tickets (app/views_race_net.py), Dienst durch eine Attrappe ersetzt. Mit Datenbank: tests/app/test_race_gp.py."""
 import json
+import os
 import re
+import shutil
+import subprocess
 
 import pytest
 from flask import Flask, session
@@ -156,3 +159,24 @@ def test_viewer_notes_are_for_admins_only(client, monkeypatch, tmp_path):
         assert put(**bad).status_code == 400
     assert client.post("/race/net/notes", data="car=t3&text=a").status_code == 400
     assert put(car="t3", text="").json["notes"] == {}
+
+
+def test_follow_window_waits_in_the_menu_when_the_room_is_gone(client, monkeypatch):
+    assert client.get("/race/ZZZZZZ/?follow=1").status_code == 404      # Zuschauer
+    monkeypatch.setattr(v, "_streamer", lambda: {"tenant_id": 7})
+    r = client.get("/race/ZZZZZZ/?follow=1")
+    assert r.status_code == 302 and r.headers["Location"] == "/race/?follow=1"
+    assert client.get("/race/ZZZZZZ/").status_code == 404
+    assert client.get("/race/abcdef/?follow=1").status_code == 200
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node fehlt")
+def test_follow_only_leaves_for_another_room():
+    js = """globalThis.location = { search: "" }; globalThis.matchMedia = () => ({ matches: false });
+    const { plan } = await import(process.argv[1]), room = { settings: { track: "ridge" } }, open = { ok: true, status: 200, code: "A", room };
+    console.log(JSON.stringify([plan(null, open), plan("A", open), plan("B", open), plan("A", { ok: false, status: 200 }), plan(null, { ok: false, status: 200 }), plan("A", { offline: true }), plan("A", { ok: false, offline: true, status: 200 }), plan(null, { ok: false, status: 401 })]));"""
+    p = subprocess.run(["node", "--input-type=module", "-e", js, "file://" + os.path.join(os.path.dirname(os.path.abspath(v.__file__)), "..", "race", "js", "follow.js")], capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0, p.stderr
+    go, same, other, closed, none, off, off2, login = json.loads(p.stdout)
+    assert go == other == {"to": "A", "track": "ridge"} and same is None and closed == {"to": ""} and none is None
+    assert "to" not in off and "to" not in off2 and "Sign in" in login["say"]

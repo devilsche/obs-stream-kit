@@ -2,11 +2,12 @@
 
 Seiten
   GET  /race/                    das Spiel für den angemeldeten Streamer (Dashboard, Reiter „Race“), Freischaltung „race-beta“
+                                 /race/?follow=1 wechselt von selbst in den eigenen offenen Raum und danach zurück (race/js/follow.js)
   GET  /race/<code>/             offener Raum: Zuschauer („Sign in with Twitch“) und Streamer
   GET  /race/a/<datei>           Dateien des Spiels: race/, assets/textures|sounds, js/car-*, js/rubber-duck*, models/ = data/race/*.glb|webp
   POST /race/a/perf              Bildraten-Meldung angemeldeter Fahrer → data/drive-logs/race-perf.jsonl
 Beide Seiten sind race/index.html mit <base href="/race/a/">: alle Räume teilen sich dadurch den Zwischenspeicher des Browsers.
-window.__RACE_NET__ sagt der Seite, was sie darf (race/js/lobby.js, records.js, host.js).
+window.__RACE_NET__ sagt der Seite, was sie darf (race/js/lobby.js, records.js, host.js, follow.js).
 
 Anmeldung und Räume
   GET  /race/login?code=…        zu Twitch, zurück auf /race/<code>/ (Rücksprung in webcore/auth.py; Cookie obskit_drive mit path=/race)
@@ -185,6 +186,8 @@ def room(code):
     code = _code(code)
     info = auth.call("room", code=code)
     if not info.get("ok"):
+        if "follow" in request.args and _streamer():      # Fenster fürs Streamen (race/js/follow.js): wartet im Menü auf den nächsten Raum
+            return _no_store(redirect(_base() + "?follow=1"), 302)
         if info.get("error") != "room not found":
             return _shut("The race server is offline", "Please try again in a minute.", 503)
         return _shut("This room is closed", "Ask in the chat for a new link.", 404)
