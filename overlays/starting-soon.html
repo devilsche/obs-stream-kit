@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=1920, height=1080" />
@@ -465,6 +465,7 @@
     .divider {
       transition: opacity 0.8s ease;
     }
+    .subtitle--count { font-variant-numeric: tabular-nums; }
   </style>
 </head>
 <body>
@@ -500,15 +501,15 @@
     <div class="content">
       <h1 class="title">Starting Soon</h1>
       <div class="divider"></div>
-      <p class="subtitle">Stream beginnt gleich</p>
+      <p class="subtitle">Stream starts in a moment</p>
     </div>
     <div class="clip-wrapper">
       <div class="clip-player" id="clipContainer">
         <div class="clip-placeholder" id="clipPlaceholder">
-          <p class="clip-placeholder__text">Clips laden...</p>
+          <p class="clip-placeholder__text">Loading clips…</p>
         </div>
         <div class="countdown-overlay" id="countdownOverlay">
-          <span class="countdown__label">Nächster Clip</span>
+          <span class="countdown__label">Next clip</span>
           <p class="countdown__title" id="countdownTitle"></p>
           <span class="countdown__timer" id="countdownTimer"></span>
         </div>
@@ -536,6 +537,20 @@
       var title    = document.querySelector('.title');
       var subtitle = document.querySelector('.subtitle');
       var divider  = document.querySelector('.divider');
+
+      // Countdown: ?start=20:00 (Uhrzeit dieses Rechners) oder ?in=10 (Minuten ab dem Laden); ohne beides der feste Text
+      var target = null, at = /^(\d{1,2}):(\d{2})$/.exec(params.get('start') || ''), mins = parseFloat(params.get('in'));
+      if (at && +at[1] < 24 && +at[2] < 60) {
+        target = new Date(); target.setHours(+at[1], +at[2], 0, 0);
+        if (Date.now() - target > 6 * 3600e3) target.setDate(target.getDate() + 1);   // länger als 6 h vorbei = morgen gemeint
+      } else if (mins > 0) target = new Date(Date.now() + Math.min(mins, 720) * 60000);
+      function two(n) { return (n < 10 ? '0' : '') + n; }
+      function tick() {
+        var s = Math.max(0, Math.ceil((target - Date.now()) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+        subtitle.textContent = s ? 'Stream starts in ' + (h ? h + ':' + two(m) : m) + ':' + two(s % 60) : 'Starting any second now';
+        if (s) setTimeout(tick, 250);
+      }
+      if (target) { subtitle.classList.add('subtitle--count'); tick(); }
 
       function delay(ms) {
         return new Promise(function (r) { setTimeout(r, ms); });

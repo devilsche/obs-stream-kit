@@ -12,6 +12,14 @@
     if (!d || !(d.active || d.visible) || now < 1000 || now - lastStart < 1500) return;
     lastStart = T0 = now; if (restart) restart();
   }
+  // Theme gewechselt (THEME_LIVE_JS): Farben stecken in Uniforms und Textur → Seite neu laden, aber nie mitten im Übergang
+  var stale = false, busy = false, endT = 0;
+  window.addEventListener('themechange', function () { if (busy) stale = true; else location.reload(); });
+  // Nachbereitung per Timer statt am letzten Bild: ist die Quelle nach dem Übergang verdeckt, kann OBS die Bildschleife anhalten
+  function after(sec) {
+    busy = true; clearTimeout(endT);
+    endT = setTimeout(function () { busy = false; if (stale) location.reload(); else nextArt(); }, sec * 1000 + 250);
+  }
   window.addEventListener('obsSourceActiveChanged', onShow);
   window.addEventListener('obsSourceVisibleChanged', onShow);
   var P = new URLSearchParams(location.search);
@@ -104,7 +112,11 @@
     o.putImageData(img, 0, AH);
     done(out);
   }
-  function artTexture(C, done) {
+  /* Nach jedem Übergang (after) wird das Bild für den nächsten vorbereitet: neues Logo aus dem Pool. So kostet der Start nichts. */
+  var _art = [];
+  function nextArt() { if (show() !== 'logo') return; _logo = undefined; _art.forEach(function (f) { f(); }); }
+  function artTexture(C, done) { _art.push(function () { makeArt(C, done); }); makeArt(C, done); }
+  function makeArt(C, done) {
     var mode = show();
     if (mode === 'none') return;
     var art = document.createElement('canvas'); art.width = AW; art.height = AH;
@@ -169,7 +181,6 @@
     return U;
   }
 
-  // Bildschleife bis Ende + 0,1 s, danach leer (OBS zeigt sonst das letzte Bild weiter)
   // gemeinsame Bildschleife bis Ende + 0,1 s, danach leer (OBS zeigt sonst das letzte Bild weiter); startet beim
   // nächsten Übergang neu (onShow)
   function loop(draw, T, clear) {
@@ -178,8 +189,8 @@
       if (t < T.dur + 0.1) requestAnimationFrame(frame);
       else { clear(); running = false; }
     }
-    restart = function () { if (!running) { running = true; frame(); } };
-    running = true; frame();
+    restart = function () { after(T.dur); if (!running) { running = true; frame(); } };
+    after(T.dur); running = true; frame();
   }
   function run(stage, U, T, each) {
     loop(function (t) { U.uT.value = t; if (each) each(t); stage.renderer.render(stage.scene, stage.cam); }, T,

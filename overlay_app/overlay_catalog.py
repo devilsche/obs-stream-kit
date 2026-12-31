@@ -7,6 +7,11 @@ OVERLAYS = [
      "size": "1920×1080", "desc": "Animated 'Starting Soon' scene.", "params": [], "switches": [
          {"key": "hold", "label": "Hold (s)", "type": "number", "default": "20", "min": 5,
           "tooltip": "Seconds to stay on screen before fading out"},
+         {"key": "start", "label": "Stream starts at", "type": "text", "default": "",
+          "tooltip": "Countdown to a time of day on the OBS computer, e.g. 20:00; empty = no countdown"},
+         {"key": "in", "label": "Countdown (min)", "type": "number", "default": "0", "min": 0,
+          "tooltip": "Counts down from this many minutes each time the scene opens (0 = off); a start time wins"},
+         {"key": "pause", "label": "Gap between clips (s)", "type": "number", "default": "10", "min": 1},
      ]},
     {"key": "brb-pause",      "label": "BRB / Pause",     "file": "brb-pause.html", "preview_size": (1920,1080),
      "size": "1920×1080", "desc": "Break scene with integrated Twitch clip player.", "params": [], "switches": [

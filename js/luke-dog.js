@@ -50,7 +50,7 @@
     var AREAS = { full: [-halfW + 0.6, halfW - 0.6], left: [-halfW + 0.6, -halfW * 0.25], right: [halfW * 0.25, halfW - 0.6], center: [-halfW * 0.35, halfW * 0.35] };
     var area = AREAS[opt.area] || AREAS.full, RANGE = halfW - 0.45;
 
-    var S = { mode: 'idle', posture: 'stand', trans: 0, next: null, turning: false, face: null, dir: 1, x: (area[0] + area[1]) / 2, z: 0, v: 0, target: null, vmax: 0,
+    var S = { mode: 'idle', posture: 'stand', trans: 0, next: null, turning: false, face: null, dir: 1, x: opt.startX != null && isFinite(opt.startX) ? Math.max(area[0], Math.min(area[1], opt.startX)) : (area[0] + area[1]) / 2, z: 0, v: 0, target: null, vmax: 0,
       yawRate: 0, gait: null, wag: 0.4, bark: 1, growlT: 9, growlLeft: 0, growlNext: 0, w: {}, blink: 2, lid: 0, pant: 0, fly: null, rollT: 0, ear: [0, 0], earV: [0, 0], lastY: 0, lastV: 0, peeX: null, clip: null, breath: 0 };
 
     var ready = new Promise(function (resolve, reject) {
@@ -413,7 +413,9 @@
     function frame() { tick(Math.min(0.05, clock.getDelta())); requestAnimationFrame(frame); }
     ready.then(function () { if (!opt.manual) requestAnimationFrame(frame); }, function () {});
 
-    return { ready: ready, react: react, act: act, weather: weather, setFur: function () {}, setBody: function () {},
+    // frei = letzte Reaktion lange genug her und kein Lauf/Flug: dann stört ein Neuladen der Seite nichts
+    function idle() { return clockT - lastEvent > 25 && !S.fly && S.mode !== 'move'; }
+    return { ready: ready, react: react, act: act, weather: weather, idle: idle, x: function () { return S.x; }, setFur: function () {}, setBody: function () {},
       setOutfit: function (o) { ['outfit', 'hat', 'scarf', 'outfitColors'].forEach(function (k) { if (o && k in o) opt[k] = o[k]; }); fitOutfit(); },
       debug: opt.manual ? { tick: tick, S: S, cam: cam, scene: scene, renderer: renderer, holder: holder, B: B, setRoam: function (v) { roam = v; } } : null };
   }

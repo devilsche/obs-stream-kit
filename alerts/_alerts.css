@@ -1,0 +1,2 @@
+/* Kasten-Alerts (Follow, Sub, Resub, Bits, Donation) oben statt in der Bildmitte; ?pos=center setzt data-pos (js/alert-pos.js) */
+html:not([data-pos="center"]) .wrapper { align-items: flex-start; padding-top: 110px; }

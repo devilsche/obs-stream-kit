@@ -34,12 +34,12 @@ var ClipPlayer = (function () {
 
   function formatDate(iso) {
     if (!iso) return '';
-    return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
   function formatViews(n) {
     if (!n && n !== 0) return '';
-    return n.toLocaleString('de-DE') + ' Views';
+    return n.toLocaleString('en-US') + ' views';
   }
 
   function init(opts) {
@@ -52,7 +52,9 @@ var ClipPlayer = (function () {
     // Ist das Audio einmal gescheitert, starten alle folgenden Clips stumm —
     // sonst kostet jeder Clip erneut Fehlversuch + Wartezeit.
     var audioBroken  = false;
-    var countdownSec = opts.countdown || parseInt(new URLSearchParams(window.location.search).get('countdown'), 10) || 5;
+    // Pause zwischen zwei Clips in Sekunden: ?countdown= oder ?pause= gehen vor dem Wert der Szene
+    var urlQ = new URLSearchParams(window.location.search);
+    var countdownSec = parseInt(urlQ.get('countdown') || urlQ.get('pause'), 10) || opts.countdown || 5;
 
     var container        = document.getElementById(containerId);
     var placeholder      = container ? container.querySelector('.clip-placeholder') : null;
@@ -87,7 +89,7 @@ var ClipPlayer = (function () {
       if (clipMetaTitle) clipMetaTitle.textContent = clip.title || '';
       if (clipMetaDetails) {
         var parts = [];
-        if (clip.creator) parts.push('von ' + clip.creator);
+        if (clip.creator) parts.push('by ' + clip.creator);
         if (clip.createdAt) parts.push(formatDate(clip.createdAt));
         if (clip.views !== undefined) parts.push(formatViews(clip.views));
         clipMetaDetails.innerHTML = parts.join(' <span class="clip-meta__dot"></span> ');
@@ -231,7 +233,7 @@ var ClipPlayer = (function () {
       // oder der Token-Abruf hat fuer ihn nichts geliefert) — raus damit.
       clips = (clipData || []).filter(function (c) { return c && c.mp4; });
       if (clips.length === 0) {
-        showError('Keine Clips gefunden');
+        showError('No clips found');
         return;
       }
       shuffle(clips);
@@ -252,12 +254,12 @@ var ClipPlayer = (function () {
         .then(function (r) { return r.json(); })
         .then(function (data) {
           var list = (data && data.clips) || [];
-          if (!list.length) throw new Error('Keine Clips gefunden');
+          if (!list.length) throw new Error('No clips found');
           startPlayer(list);
         })
         .catch(function (err) {
           console.error('ClipPlayer:', err);
-          showError(err.message || 'API-Fehler');
+          showError('No clips right now');   // Einzelheiten nur in der Konsole, nicht im Stream
         });
     }
 

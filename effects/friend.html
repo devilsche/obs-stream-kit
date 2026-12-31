@@ -24,6 +24,7 @@
   <script src="../js/friend-outfit.js"></script>
   <script src="../js/friend-dog.js"></script>
   <script src="../js/luke-dog.js"></script>
+  <script src="../js/self-update.js"></script>
   <script>
     (function () {
       'use strict';
@@ -39,7 +40,10 @@
         : Promise.resolve(null);
       rigP.then(start);
       function start(rig) {
+      // nach dem Selbst-Neuladen an derselben Stelle weitermachen
+      var sx = null; try { sx = sessionStorage.getItem('friend-x'); sessionStorage.removeItem('friend-x'); } catch (e) { /* ohne Speicher: Bildmitte */ }
       var f = (classic ? FriendDog : LukeDog).create({
+        startX: sx == null ? null : parseFloat(sx),
         rig: rig,
         // Heldentat: nach dem Pinkeln das Feuer wirklich löschen (zählt in der Feuerwehr-Rangliste als „Friend“)
         onExtinguish: function (x) { var mm = location.pathname.match(/^\/s\/([A-Za-z0-9_]+)\//); if (mm) fetch('/s/' + mm[1] + '/api/fx/weather?cmd=extinguish&name=Friend' + (x != null ? '&x=' + Math.round(x) : ''), { cache: 'no-store' }).catch(function () {}); },
@@ -52,6 +56,9 @@
         outfitColors: (p.get('outfit_colors') || '').split(',').filter(function (c) { return /^[0-9a-fA-F]{6}$/.test(c); }).map(function (c) { return '#' + c; })
       });
       f.ready.then(function () {
+        // nach einem Deploy selbst neu laden (Server neu gestartet + Dateien geändert), aber erst, wenn der Hund nichts vorführt
+        var upd = SelfUpdate.watch({ files: [classic ? '../assets/friend/dog.glb' : '../assets/friend/luke.glb'], idle: f.idle,
+          reload: function () { try { if (f.x) sessionStorage.setItem('friend-x', f.x()); } catch (e) { /* dann eben Bildmitte */ } location.reload(); } });
         // ?try=beg|growl|shakeoff|roll|playdead … bzw. ?try=weather:tornado – zum Ausprobieren in der Vorschau
         var tr = p.get('try');
         if (tr) setTimeout(function () { if (/^weather:/.test(tr)) f.weather(tr.slice(8)); else if (/^fire:/.test(tr)) { var fz = tr.slice(5).split(','); f.react('fire', { x: +fz[0], others: fz.slice(1).join(',') }); } else f.act(tr, { face: p.has('tryface') ? +p.get('tryface') : 6 }); }, 1500);
@@ -94,7 +101,7 @@
           fetch(url + (seq === null ? '' : '?since=' + seq), { cache: 'no-store' })
             .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
             .then(function (d) {
-              if (epoch !== null && d.epoch !== epoch) { epoch = d.epoch; seq = 0; delay = 0; return; }   // Server neu gestartet
+              if (epoch !== null && d.epoch !== epoch) { epoch = d.epoch; seq = 0; delay = 0; upd.check(); return; }   // Server neu gestartet
               epoch = d.epoch;
               if (seq !== null) (d.commands || []).forEach(function (c) {
                 var q = c.params || {};

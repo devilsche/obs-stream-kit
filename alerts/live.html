@@ -50,6 +50,7 @@
         q.set('duration', String(display)); q.set('soundfile', snd.id); if (c.full) q.set('full', '1');
         // schaltbare Teile (z. B. Welcome: Disco-Kugel, Lichter, Konfetti) aus dem Dashboard
         Object.keys(c.extras || {}).forEach(function (k) { q.set(k, c.extras[k] ? '1' : '0'); });
+        if (p.get('pos')) q.set('pos', p.get('pos'));   // ?pos=center: Kästen in die Bildmitte statt oben
         q.set('v', String(Date.now()));
         var fr = document.createElement('iframe');
         fr.className = 'slot'; fr.setAttribute('title', ev.cmd + ' alert'); fr.setAttribute('aria-hidden', 'true');

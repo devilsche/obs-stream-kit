@@ -324,6 +324,22 @@
         { opacity: 1,   transform: 'translate(-50%, -50%) scale(1)',                   offset: 0.78 },
         { opacity: 0,   transform: 'translate(-50%, -50%) scale(1.06)' }
       ], { duration: 1400, delay: 700, easing: 'ease-out', fill: 'forwards' });
+
+      /* ── Neustart je Übergang: OBS hält die Seite geladen und meldet nur „sichtbar“ oder „aktiv“ (wie js/stinger-gl.js) ── */
+      var last = 0;
+      var anims = document.getAnimations();
+      function onShow(e) {
+        var d = e && e.detail, now = performance.now();
+        if (!d || !(d.active || d.visible) || now < 1000 || now - last < 1500) return;
+        last = now;
+        anims.forEach(function (a) { a.cancel(); a.play(); });
+      }
+      window.addEventListener('obsSourceActiveChanged', onShow);
+      window.addEventListener('obsSourceVisibleChanged', onShow);
+      /* Theme gewechselt: Farben sind fest eingerechnet → neu laden, aber nicht mitten im Übergang */
+      window.addEventListener('themechange', function () {
+        if (performance.now() - last > TOTAL + 200) location.reload(); else setTimeout(function () { location.reload(); }, TOTAL + 200);
+      });
     })();
   </script>
 
