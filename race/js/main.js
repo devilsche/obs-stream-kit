@@ -113,6 +113,7 @@ bus.on('finish', (c) => { if (c !== me || !c.mine) return; hud.big(nth(race.orde
 // Redzone, Kisten, Powerups (zone.js); old = schon länger her (später dazugekommen): nicht mehr melden
 const PERK = { power: (e) => `+${Math.round(e.gain * 100)} % acceleration`, speed: (e) => `+${Math.round(e.gain * 100)} % top speed`, oil: () => 'Oil spill', fix: () => 'Repair' };
 bus.on('zone', (e, old) => {
+  if (e.k === 'boom' && !old && state === 'race') fx.blast.boom(e.x, e.y + 0.3, e.z, 1.35, { crater: true });
   if (old || !me || state !== 'race') return; const mine = me.mine && e.slot === me.slot;
   if (e.k === 'boom') { const d = Math.hypot(e.x - me.cur.x, e.z - me.cur.z); if (d < 90) view.jolt(1.6 * (1 - d / 90) ** 2); if (d < 11) hitFx = Math.max(hitFx, 0.7); }
   else if (e.k === 'loot' && mine) { hud.big(PERK[e.w](e) + '\nPress F or LB', true, 2.6); sound(() => audio.lap(true)); }
@@ -120,7 +121,7 @@ bus.on('zone', (e, old) => {
 // Fahrmodus mit Waffen (guns.js)
 const LOOT = { fix: 'Repaired', belt: 'Rapid fire', rocket: 'Rockets', mine: 'Mines', oil: 'Oil' };
 // Einschlag hören: am getroffenen Auto, sonst dort, wo die Kugel landet
-function struck(e) { const p = e.hit ? e.hit.cur : e.to, d = e.hit === me ? 0 : Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z); if (d < 90) sound(() => audio.struck(e.hit ? 'car' : T.loose(me.loc.i) > 0.5 || T.def.sand ? 'dirt' : 'stone', p, d)); }
+function struck(e) { const p = e.hit ? e.hit.cur : e.at; if (!p) return; const d = e.hit === me ? 0 : Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z); if (d < 90) sound(() => audio.struck(e.hit ? 'car' : e.at.mat, p, d)); }
 bus.on('arms', (e) => {
   if (!me || state !== 'race') return; const o = e.c || e, p = o.cur || o, d = o === me ? 0 : Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z);
   if (e.k === 'shot') { sound(() => audio.arm('mg', p, d)); if (e.hit === me) hitFx = Math.max(hitFx, 0.22); struck(e); }
@@ -220,5 +221,5 @@ addEventListener('pagehide', () => { if (state === 'race') perf.report('race'); 
 // Zugriff für Prüfläufe
 window.__race = {
   game, skip: (v) => { skipDraw = v; }, eye: (v) => { eye = v; }, get me() { return me; }, get cars() { return race ? race.cars : []; }, get state() { return state; }, get clock() { return race.clock; }, get race() { return race; }, get cam3() { return view; }, get W() { return W; }, T, R, cam, THREE, get SUN() { return world.SUN; }, HALF,
-  step: tickFrame, summary: () => perf.summary(), memory: () => perf.memory(), start, menu: leave, pause, view: (n) => view.set(n), get world() { return world; }, get phys() { return W; }, get audio() { return audio; }, get debris() { return debris; }, crashes, GA, results: table, get stage() { return stage; }, get viewer() { return viewer; }
+  step: tickFrame, summary: () => perf.summary(), memory: () => perf.memory(), start, menu: leave, pause, view: (n) => view.set(n), get world() { return world; }, get phys() { return W; }, get audio() { return audio; }, get fx() { return fx; }, get debris() { return debris; }, crashes, GA, results: table, get stage() { return stage; }, get viewer() { return viewer; }
 };

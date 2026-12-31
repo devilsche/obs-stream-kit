@@ -212,11 +212,11 @@ export function createAudio(vol, o = {}) {
     },
     airdrop, arms,
     // Waffen (guns.js): kind = mg | ping | whoosh | burst, p = Ort, d = Abstand zur Kamera (0 = selbst)
-    // struck = Kugel schlägt ein: mat = 'car' oder Untergrund ('dirt' | 'stone'), d = Abstand (0 = eigenes Auto)
-    struck(mat, p, d) { const r = Math.random(), k = mat === 'car' ? (r < 0.62 ? 'punch' : r < 0.8 ? 'ping' : r < 0.95 ? 'zing' : 'chip') : r < 0.12 && mat === 'stone' ? 'zing' : 'chip'; this.arm(k, p, d); if (mat !== 'car' && d < 9) this.arm('zip', p, d); },
+    // struck = Kugel schlägt ein: mat wie bei crash, d = Abstand (0 = eigenes Auto)
+    struck(mat, p, d) { const r = Math.random(), k = mat === 'car' ? (r < 0.62 ? 'punch' : r < 0.8 ? 'ping' : r < 0.95 ? 'zing' : 'chip') : mat === 'rail' || mat === 'steel' ? (r < 0.6 ? 'ping' : 'zing') : mat === 'wood' ? 'splinter' : r < 0.12 && mat === 'stone' ? 'zing' : 'chip'; this.arm(k, p, d); if (mat !== 'car' && d < 9) this.arm('zip', p, d); },
     arm(kind, p, d) {
       if (!shots[kind]) return; const t = performance.now(), mine = !d; if (kind !== 'whoosh' && kind !== 'burst') { const k = kind + (mine ? 1 : 0); if (t - (armT[k] || 0) < (mine ? 45 : 85)) return; armT[k] = t; }
-      const [ref, vol] = { mg: [10, 0.34], ping: [6, 0.26], punch: [7, 0.42], zing: [9, 0.24], chip: [5, 0.3], zip: [4, 0.4], whoosh: [12, 0.5], burst: [22, 1] }[kind], g = vol * (mine ? 1 : falloff(d, ref)); if (g < 0.012) return; let pan = 0; if (!mine && camP) { const e = camE; pan = e ? clamp(((p.x - camP[0]) * e[0] + (p.y - camP[1]) * e[1] + (p.z - camP[2]) * e[2]) / Math.max(1, d), -1, 1) * 0.85 : 0; }
+      const [ref, vol] = { mg: [10, 0.34], ping: [6, 0.26], punch: [7, 0.42], zing: [9, 0.24], chip: [5, 0.3], splinter: [5, 0.22], zip: [4, 0.4], whoosh: [12, 0.5], burst: [22, 1] }[kind], g = vol * (mine ? 1 : falloff(d, ref)); if (g < 0.012) return; let pan = 0; if (!mine && camP) { const e = camE; pan = e ? clamp(((p.x - camP[0]) * e[0] + (p.y - camP[1]) * e[1] + (p.z - camP[2]) * e[2]) / Math.max(1, d), -1, 1) * 0.85 : 0; }
       shot(kind, g, kind === 'mg' ? 0.94 + Math.random() * 0.12 : 0.84 + Math.random() * 0.34, mine ? inn : out, pan, mine ? (inside === 2 ? 3800 : 0) : 15000 / (1 + d / 80));
     },
     show(s, cam, me, dt) { if (showy && s && me) showy(s, cam, me, dt, inside); },

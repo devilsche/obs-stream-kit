@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { HALF, KERB } from './track.js';
 import { createStand } from './stand.js';
 import { createScenery } from './scenery.js';
+import { breathe } from './core.js';
 import { patch, haze, shade, bake, link, FAR, FARLIT } from './shade.js';
 
 const CH = 32, rand = (s) => () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
@@ -206,11 +207,11 @@ export async function createWorld(renderer, T, best, opts) {
   function sign(text, w, h, bg, fg) { const c = document.createElement('canvas'); c.width = w > h * 2 ? 1024 : 256; c.height = Math.round(c.width * h / w); const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height); x.fillStyle = fg; x.font = `800 ${c.height * 0.62}px "DM Sans", Arial, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, c.width / 2, c.height * 0.53, c.width * 0.94); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return shade(new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.12 })); }
   const near = [], home = (i) => i < T.after + 14 || i > N - T.before - 8;   // die ganze Zielgerade bekommt Banden und Fangzaun
   const kit = { THREE, renderer, T, N, CH, rows, scene, opts, rich, soft, time, best, files, tex, aniso, sky, SUN, FOG, HAZE, WARM, NOISE, FAR, FARLIT, asD, asN, asR, steel, post, loc, gnd, home, rand, soften, shade, band, ground, inst, trees, cards, mt, sign, near, small };
-  kick(scene); const own = look.build(kit); kick(scene);
+  kick(scene); const own = await look.build(kit); kick(scene);
 
   /* ---------- Tribüne; alles Übrige am Streckenrand steht in scenery.js ---------- */
   const stand = createStand(T, own.stand.i, own.stand.q, { mt, sign, rand, title: own.stand.title, tone: own.stand.tone }); scene.add(stand);
-  const scenery = createScenery({ T, scene, gnd, asphalt: asD, aniso, rand, q: { people: [0.55, 0.8, 1][rich] }, plan: own.scenery, kit });
+  await breathe(); const scenery = await createScenery({ T, scene, gnd, asphalt: asD, aniso, rand, q: { people: [0.55, 0.8, 1][rich] }, plan: own.scenery, kit });
   // ein Reifenstapel an seine Lage aus der Physik (x, y, z = Schwerpunkt)
   const sM = new THREE.Matrix4(), sP = new THREE.Vector3(), sQ = new THREE.Quaternion(), sR = new THREE.Quaternion(), s1 = new THREE.Vector3(1, 1, 1), sY = new THREE.Vector3(0, 1, 0);
   function stack(o, x, y, z, qx, qy, qz, qw) { sQ.set(qx, qy, qz, qw); sP.set(0, -0.44, 0).applyQuaternion(sQ); sP.x += x; sP.y += y; sP.z += z; sQ.multiply(sR.setFromAxisAngle(sY, o.s.r)); o.s.mesh.setMatrixAt(o.s.n, sM.compose(sP, sQ, s1)); o.s.mesh.instanceMatrix.needsUpdate = true; }

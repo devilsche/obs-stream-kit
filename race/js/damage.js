@@ -3,13 +3,13 @@
  *   hurtable(mat, D, glass)   Material reagiert auf den Schadenssatz D = dents()
  *   createDebris(scene, T)    Teile, die herumfliegen und liegen bleiben: big(obj, …), shards(…), update(dt), clear() */
 import * as THREE from 'three';
-export const MAXD = 10;
-export function dents() { return { n: { value: 0 }, a: { value: Array.from({ length: MAXD }, () => new THREE.Vector4()) }, b: { value: Array.from({ length: MAXD }, () => new THREE.Vector4()) }, cut: { value: new THREE.Vector4(99, 0, -99, 0) }, off: { value: new THREE.Vector2() }, glass: { value: 0 } }; }
+export const MAXD = 10, MAXH = 14;   // Dellen, Einschusslöcher
+export function dents() { return { n: { value: 0 }, a: { value: Array.from({ length: MAXD }, () => new THREE.Vector4()) }, b: { value: Array.from({ length: MAXD }, () => new THREE.Vector4()) }, cut: { value: new THREE.Vector4(99, 0, -99, 0) }, off: { value: new THREE.Vector2() }, glass: { value: 0 }, hn: { value: 0 }, hp: { value: Array.from({ length: MAXH }, () => new THREE.Vector4()) }, hd: { value: Array.from({ length: MAXH }, () => new THREE.Vector3(0, 0, 1)) } }; }
 const NOISE = 'float dh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); } float dn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(dh(i), dh(i+vec3(1,0,0)), f.x), mix(dh(i+vec3(0,1,0)), dh(i+vec3(1,1,0)), f.x), f.y), mix(mix(dh(i+vec3(0,0,1)), dh(i+vec3(1,0,1)), f.x), mix(dh(i+vec3(0,1,1)), dh(i+vec3(1,1,1)), f.x), f.y), f.z); }\n';
 // side = +1 Rumpf (abgerissene Teile fehlen), −1/−2 nur die vordere/hintere Stoßstange
 export function hurtable(m, D, kind, side = 1) {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { dtN: D.n, dtA: D.a, dtB: D.b, dtC: D.cut, dtO: D.off, dtG: D.glass, dtS: { value: side } });
+    Object.assign(s.uniforms, { dtN: D.n, dtA: D.a, dtB: D.b, dtC: D.cut, dtO: D.off, dtG: D.glass, dhN: D.hn, dhP: D.hp, dhD: D.hd, dtS: { value: side } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform int dtN; uniform vec4 dtA[${MAXD}], dtB[${MAXD}]; varying float vDm; varying vec3 vOp; ${NOISE}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vOp = position; vDm = 0.; vec3 dsum = vec3(0.); for (int i = 0; i < ${MAXD}; i++) { if (i >= dtN) break; vec3 r = (position - dtA[i].xyz) / dtA[i].w; float q = dot(r, r); if (q < 1.) { float f = (1. - q) * (1. - q), wr = dn3(position * 7. + float(i)) + .6 * dn3(position * 17.) - .8; dsum += dtB[i].xyz * f * (1. + .9 * wr); vDm = max(vDm, f * dtB[i].w); } }
@@ -24,6 +24,11 @@ export function hurtable(m, D, kind, side = 1) {
         vec2 lq = vOp.xy / vec2(.0085, .0125), lf = abs(fract(lq) - .5) * 2., lw = fwidth(lq) * 1.5; vec2 lr = mix(smoothstep(vec2(1.), vec2(.35), lf), vec2(.62), clamp(lw, 0., 1.)); float lb = abs(fract(vOp.y / .05 + .25) - .5) * 2., lk = .3 + .7 * lr.x * (.55 + .45 * lr.y); lk *= mix(.45, 1., smoothstep(1., .82, lb)); diffuseColor.rgb *= .45 + .75 * lk;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         { vec2 c = (fract(vec2(abs(vOp.x) / .085, vOp.y / .05 + .75)) - .5) * vec2(1.7, 1.); totalEmissiveRadiance *= lk * (.3 + 1.25 * exp(-dot(c, c) * 7.)); totalEmissiveRadiance.g += totalEmissiveRadiance.r * .05; }`);
+    // Einschusslöcher: Bohrung entlang der Flugbahn (dhP = Eintritt am Kasten, w = Halbmesser; dhD = Richtung), so sitzt das Loch auf jeder Form richtig. Rand blank, Lack drumherum abgeplatzt
+    f = f.replace('uniform float dtG, dtS;', `uniform float dtG, dtS; uniform int dhN; uniform vec4 dhP[${MAXH}]; uniform vec3 dhD[${MAXH}];`).replace('#include <color_fragment>', `#include <color_fragment>
+        for (int i = 0; i < ${MAXH}; i++) { if (i >= dhN) break; vec3 w = vOp - dhP[i].xyz; float a = dot(w, dhD[i]); if (a < -.25 || a > 1.) continue; vec3 c = w - a * dhD[i]; float r = length(c) / dhP[i].w; if (r > 5.) continue; float j = dn3(vOp * 90. + float(i)) - .5;
+          ${kind === 'glass' ? 'float an = atan(c.y, c.x), ry = smoothstep(.75, .95, dn3(vec3(an * 5., r * .35, float(i)))), k = smoothstep(4.8, 1.2, r) * max(ry, smoothstep(2.4, 1.3, r + j)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .87, .88), k * .8); diffuseColor.a = max(diffuseColor.a, k * .8);' : 'float ch = smoothstep(2.7, 2.2, r + j * 1.6); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .30, .31) * (.7 + .6 * smoothstep(1.7, 1.1, r)), ch);'}
+          float o = smoothstep(1.12, .9, r + j * .3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.004), o); diffuseColor.a = max(diffuseColor.a, o); }`);
     if (kind === 'glass') f = f.replace('#include <map_fragment>', `#include <map_fragment>
         if (dtG > .02) { vec3 g = (vOp + .05 * dn3(vOp * 11.)) * 13.; vec3 ci = floor(g), cf = fract(g); float c1 = 9., c2 = 9., id = 0.; for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) for (int c = -1; c < 2; c++) { vec3 o = vec3(a, b, c), h = vec3(dh(ci + o), dh(ci + o + 17.), dh(ci + o + 41.)); float d = length(o + h - cf); if (d < c1) { c2 = c1; c1 = d; id = h.x; } else c2 = min(c2, d); }
           float here = smoothstep(1. - dtG * 1.25, 1.05 - dtG * .9, dn3(vOp * 1.6) * .8 + .2), ln = (1. - smoothstep(.0, .022 + length(fwidth(g)) * .35, c2 - c1)) * here; if (dtG > .7 && id < (dtG - .7) * 2.6) discard; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .88), ln * .6); diffuseColor.a = max(diffuseColor.a, ln * .6); }`);

@@ -1,7 +1,7 @@
 /* Race – Strecke „Ridge pass“: Schotterstraße über einen Bergrücken. Start im Tal am See, Kehren am Hang hinauf, Grat mit freiem Blick, Tunnel durch den Felssporn,
  * Holzbrücke über eine Klamm, Kehren hinunter und in weitem Bogen zurück zum See. Verlauf, Orte und Namen sind frei erfunden.
  * DIRT = Schotterabschnitte in Metern ab Start [von, bis]; Asphalt liegt nur im Tal, auf dem Grat (Kuppe), im Tunnel und an der Brücke. */
-import { HALF, KERB, noise, smooth } from '../track.js';
+import { HALF, KERB, hash, noise, smooth } from '../track.js';
 export const TUBE = { x: -170, z: -262, r: 170, a0: Math.PI + 0.16, a1: Math.PI + 1.16 };      // der Tunnel ist ein Stück Kreis (Licht-Bausteine)
 const arc = [0, 1, 2, 3, 4, 5, 6].map((k) => { const a = Math.PI + 0.04 + 1.24 * k / 6; return [TUBE.x + Math.cos(a) * TUBE.r, TUBE.z + Math.sin(a) * TUBE.r, 103.6 - k * 1.7]; });
 export const LAKE = 5.2;                                                                          // Wasserspiegel
@@ -51,11 +51,10 @@ export function barrier(T, i, sd) {
 /* Landschaft ohne Straße: See im Osten, nach Westen der Berghang bis zum Grat, dahinter fällt es ab; ringsum hohe Berge */
 export const lake = (x, z) => { const a = (x - 225 - 24 * Math.sin(z * 0.012)) / 175, b = (z + 60) / 400; return 1 - Math.hypot(a, b) + 0.16 * (noise(x * 0.012, z * 0.012 + 7) - 0.5); };      // > 0 = Wasser
 // Erosion: Rinnen und Grate in Fallrichtung (gx, gz = Neigung), drei Größen; die feineren rechnet ridge-relief.js nach demselben Muster weiter
-const dice = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
 function carve(x, z, gx, gz) {
   let h = 0, dx = 0, dz = 0, am = 24, fr = 1 / 270; for (let n = 0; n < 3; n++) {
     const tx = gx + dx * 0.9, tz = gz + dz * 0.9, l = 1.35 / (Math.hypot(tx, tz) + 0.3), ax = -tz * l, az = tx * l, px = x * fr, pz = z * fr, i = Math.floor(px), j = Math.floor(pz); let s = 0, t = 0, w = 0;
-    for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++) { const u = px - i - a - 0.5 * (dice(i + a, j + b) - 0.5), v = pz - j - b - 0.5 * (dice(i + a + 57, j + b + 57) - 0.5), k = Math.exp(-2 * (u * u + v * v)), m = (u * ax + v * az) * 6.2831853; s += Math.cos(m) * k; t -= Math.sin(m) * k; w += k; }
+    for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++) { const u = px - i - a - 0.5 * (hash(i + a, j + b) - 0.5), v = pz - j - b - 0.5 * (hash(i + a + 57, j + b + 57) - 0.5), k = Math.exp(-2 * (u * u + v * v)), m = (u * ax + v * az) * 6.2831853; s += Math.cos(m) * k; t -= Math.sin(m) * k; w += k; }
     h += s / w * am; const c = t / w * am * fr * 1.0; dx += c * ax; dz += c * az; am *= 0.5; fr *= 1.95; }
   return h;
 }

@@ -5,6 +5,8 @@ export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // Kritisch gedämpfte Feder: o = { x, v } läuft ohne Knick und ohne Überschwingen auf goal zu; w = Eckfrequenz (etwa 2/w s Verzug), bei jeder Bildrate gleich
 export function ease(o, goal, w, dt, vmax = 1e9) { const d = o.x - goal, e = Math.exp(-w * dt), t = (o.v + w * d) * dt, x0 = o.x; o.v = (o.v - w * t) * e; o.x = goal + (d + t) * e; const m = vmax * dt; if (Math.abs(o.x - x0) > m) { o.v = Math.sign(o.x - x0) * vmax; o.x = x0 + Math.sign(o.x - x0) * m; } return o.x; }
 export const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Beim Laden zwischendurch Luft holen: gibt nach etwa ms Rechenzeit einmal ab, damit Seite und Knöpfe weiterleben (MessageChannel statt setTimeout: läuft auch im Hintergrund ungebremst)
+let busy = 0; export async function breathe(ms = 40) { if (performance.now() - busy < ms) return; await new Promise((f) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); f(); }; c.port2.postMessage(0); }); busy = performance.now(); }
 export const store = {
   get(k, d) { try { return localStorage.getItem('race.' + k) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('race.' + k, v); } catch { /* privater Modus */ } }

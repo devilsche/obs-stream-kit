@@ -21,7 +21,7 @@ export const known = (id) => Object.prototype.hasOwnProperty.call(TRACKS, id);
 
 // Zufallswert je Gitterpunkt. Dieselben Punkte kommen beim Bauen der Landschaft millionenfach vor, deshalb merkt sich ein kleiner Speicher die letzten (gleiche Werte, nur schneller)
 const HN = 1 << 15, HX = new Float64Array(HN).fill(NaN), HY = new Float64Array(HN), HV = new Float64Array(HN);
-const hash = (x, y) => { const k = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 7 & HN - 1; if (HX[k] === x && HY[k] === y) return HV[k]; const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; HX[k] = x; HY[k] = y; return (HV[k] = s - Math.floor(s)); };
+export const hash = (x, y) => { const k = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 7 & HN - 1; if (HX[k] === x && HY[k] === y) return HV[k]; const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; HX[k] = x; HY[k] = y; return (HV[k] = s - Math.floor(s)); };
 export function noise(x, y) {
   const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j; if (f === 0 && g === 0) return hash(i, j); const u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
   return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;

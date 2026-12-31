@@ -46,7 +46,7 @@ export function createZoneView({ T, scene, SUN, merge, mat, flat, paint, box, cr
   const once = (k, f) => { if (!all.has(k)) all.set(k, f()); return all.get(k); }, gone = (k) => { const m = all.get(k); if (m) { [m].flat().forEach((x) => drop(x)); all.delete(k); } };
 
   function burst(h) {
-    say('boom', h.x, h.y, h.z); for (let n = 0; n < 34; n++) { const a = random() * 6.28, s = 2 + random() * 10; if (n % 3) puff(h.x, h.y + 0.5, h.z, cos(a) * s, 5 + random() * 13, sin(a) * s, 1.8, 8.5, 1.9 + random(), n % 3 > 1 ? DUST : GREY, 0.7); else puff(h.x, h.y + 1, h.z, cos(a) * s * 0.5, 4 + random() * 6, sin(a) * s * 0.5, 2.2, 6.5, 0.35 + random() * 0.35, FIRE, 0.9, 1); }
+    say('boom', h.x, h.y, h.z); for (let n = 0; n < 16; n++) { const a = random() * 6.28, s = 2 + random() * 10; puff(h.x, h.y + 0.5, h.z, cos(a) * s, 5 + random() * 13, sin(a) * s, 1.8, 8.5, 1.9 + random(), n % 2 ? DUST : GREY, 0.7); }   // Erdfontäne; Blitz, Feuer und Brocken: blast.js
   }
   function reset() { for (const k of [...all.keys()]) gone(k); for (const b of boxes) { b.n = -1; b.full.visible = b.open.visible = false; } for (const s of sails) { s.n = -1; s.m.visible = false; } for (const b of bombs) b.visible = false; }
 

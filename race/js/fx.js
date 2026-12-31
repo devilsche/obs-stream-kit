@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { FAR, FARLIT, shade } from './shade.js';
 import { WET } from './track.js';
+import { createBlast } from './blast.js';
 /** sun: Richtung zur Sonne; dann leuchtet Staub im Gegenlicht und bleibt im Schatten dunkel (Strecken mit „air“) */
 export function createFx(scene, T, sun) {
   const rough = !!T?.bump, N = rough ? 1700 : T?.def.dirt ? 1100 : 420, pos = new Float32Array(N * 3), a = new Float32Array(N * 4), col = new Float32Array(N * 3), P = []; for (let i = 0; i < N; i++) P.push({ life: 0 }); let head = 0;
@@ -9,11 +10,11 @@ export function createFx(scene, T, sun) {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { hh: { value: 700 }, ...(sun ? { farMap: FAR.farMap, farM: FAR.farM, sun: { value: new THREE.Vector3(sun.x, sun.y, sun.z) } } : {}) }, vertexShader: (sun ? FARLIT + 'uniform vec3 sun; ' : '') + 'attribute vec4 a; attribute vec3 col; varying vec4 vA; varying vec3 vC; uniform float hh; void main(){ vA = a; vC = col; ' + (sun ? 'float gl = pow(max(dot(normalize(position - cameraPosition), sun), 0.), 5.), li = farLit(position + vec3(0., 1., 0.)); vC *= mix(vec3(.50, .56, .66), vec3(1.10, 1.02, .90) + vec3(1.5, 1.12, .68) * gl, li); ' : '') + 'vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * vec4(p.xyz * (1. - min(.6, a.x * .4 / length(p.xyz))), 1.); gl_PointSize = a.y > 0. ? min(420., a.x * hh / max(.4, -p.z)) * smoothstep(.6, 2.2, -p.z) : 0.; }',
     fragmentShader: `varying vec4 vA; varying vec3 vC; float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
       void main(){ vec2 u = gl_PointCoord - .5; float r = length(u) * 2.; if (r > 1.) discard; float c = cos(vA.z), s = sin(vA.z); u = mat2(c, s, -s, c) * u; float d = n(u * 4. + vA.z * 9.) * .6 + n(u * 9. + vA.z) * .4; float al = smoothstep(1., .15, r) * smoothstep(.12, .75, d + (1. - r) * .35) * vA.y; gl_FragColor = vec4(vC * (1. + .25 * (.5 - gl_PointCoord.y)), al); }` });
-  const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 5; scene.add(pts);
+  const blast = T ? createBlast({ T, scene, sun }) : null, pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 5; scene.add(pts);
   function puff(x, y, z, vx, vy, vz, size, grow, life, alpha, c, fall = 0) { const p = P[head]; head = (head + 1) % N; Object.assign(p, { x, y, z, vx, vy, vz, size, grow, life, max: life, alpha, r: Math.random() * 6.28, w: (Math.random() - 0.5) * 1.4, c, fall }); }
   // (die Wolke rückt für die Tiefe ein Stück zur Kamera, sonst schneidet der Boden sie gerade ab)
   // Funken: kurze Striche in Flugrichtung
-  const S = 160, sp = new Float32Array(S * 6), sc = new Float32Array(S * 6), Q = []; for (let i = 0; i < S; i++) Q.push({ life: 0 }); let sh = 0; const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3).setUsage(THREE.DynamicDrawUsage)); sg.setAttribute('color', new THREE.BufferAttribute(sc, 3).setUsage(THREE.DynamicDrawUsage));
+  const S = 360, sp = new Float32Array(S * 6), sc = new Float32Array(S * 6), Q = []; for (let i = 0; i < S; i++) Q.push({ life: 0 }); let sh = 0; const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3).setUsage(THREE.DynamicDrawUsage)); sg.setAttribute('color', new THREE.BufferAttribute(sc, 3).setUsage(THREE.DynamicDrawUsage));
   const sl = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })); sl.frustumCulled = false; scene.add(sl);
   function sparks(x, y, z, vx, vy, vz, n) { for (let i = 0; i < n; i++) { const q = Q[sh]; sh = (sh + 1) % S; q.x = x; q.y = y; q.z = z; q.vx = vx * 0.7 + (Math.random() - 0.5) * 7; q.vy = Math.random() * 4.5; q.vz = vz * 0.7 + (Math.random() - 0.5) * 7; q.life = 0.25 + Math.random() * 0.45; } }
   // Steine von den Reifen: echte kleine Körper, fliegen im Bogen und springen einmal auf
@@ -59,11 +60,12 @@ export function createFx(scene, T, sun) {
     for (let n = 0; n < 4; n++) if (dm.lost[n] && c.speed > 3 && !c.air && Math.random() < dt * 50) { const w = W[['FL', 'FR', 'RL', 'RR'][n]], L = S4[n], p = spot(v, w.x, 0.08, L[Math.floor(Math.random() * L.length)][0]); sparks(p.x, p.y, p.z, s.vx, 0, s.vz, 2); }
   }
   function update(dt, h, cam) {
+    blast?.update(dt, cam);
     m.uniforms.hh.value = h / (2 * Math.tan(cam.fov * Math.PI / 360)); for (let i = 0; i < N; i++) { const p = P[i]; if (p.life <= 0) { a[i * 4 + 1] = 0; continue; } p.life -= dt; const d = Math.exp(-1.6 * dt); p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.fall * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.size += p.grow * dt; p.r += p.w * dt; const t = Math.max(0, p.life / p.max); pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; a[i * 4] = p.size; a[i * 4 + 1] = p.alpha * t * Math.min(1, (1 - t) * 8); a[i * 4 + 2] = p.r; col.set(p.c, i * 3); }
     hail(dt); for (const k of ['position', 'a', 'col']) g.attributes[k].needsUpdate = true;
     for (let i = 0; i < S; i++) { const q = Q[i], o = i * 6; if (q.life <= 0) { sc.fill(0, o, o + 6); continue; } q.life -= dt; q.vy -= 9.8 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const b = Math.min(1, q.life * 4) * 5; sp[o] = q.x; sp[o + 1] = q.y; sp[o + 2] = q.z; sp[o + 3] = q.x - q.vx * 0.02; sp[o + 4] = q.y - q.vy * 0.02; sp[o + 5] = q.z - q.vz * 0.02; sc[o] = b; sc[o + 1] = b * 0.62; sc[o + 2] = b * 0.22; sc[o + 3] = b * 0.5; sc[o + 4] = b * 0.2; sc[o + 5] = 0; }
     sg.attributes.position.needsUpdate = sg.attributes.color.needsUpdate = true; if (dirty) { kpA.needsUpdate = kaA.needsUpdate = true; dirty = false; }
   }
-  const clear = () => { P.forEach((p) => p.life = 0); B.forEach((q, i) => { q.life = 0; rocks.setMatrixAt(i, NIL); }); if (rocks) rocks.instanceMatrix.needsUpdate = true; Q.forEach((q) => q.life = 0); ka.fill(0); kaA.clearUpdateRanges(); kaA.needsUpdate = true; last.clear(); };
-  return { car, sparks, puff, update, clear, DUST };
+  const clear = () => { blast?.clear(); P.forEach((p) => p.life = 0); B.forEach((q, i) => { q.life = 0; rocks.setMatrixAt(i, NIL); }); if (rocks) rocks.instanceMatrix.needsUpdate = true; Q.forEach((q) => q.life = 0); ka.fill(0); kaA.clearUpdateRanges(); kaA.needsUpdate = true; last.clear(); };
+  return { car, sparks, puff, update, clear, DUST, blast };
 }

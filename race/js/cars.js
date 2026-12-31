@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { shade, fill } from './shade.js';
 import { ao } from './ao.js';
 import { cabin, KIND, ready } from './cabin.js';
-import { dents, hurtable, MAXD } from './damage.js';
+import { dents, hurtable, MAXD, MAXH } from './damage.js';
 import { createDash, MIRUV } from './dash.js';
 import { fit } from './fitout.js';
 import { rimOf } from './driver.js';
@@ -155,7 +155,9 @@ export function make(tpl, color, spec) {
     A[k].w = Math.max(A[k].w, rad); V.set(h.nx, h.ny * 0.4 - 0.1, h.nz).normalize().multiplyScalar(dep).add(B[k]); if (V.length() > 0.4) V.setLength(0.4); B[k].set(V.x, V.y, V.z, Math.min(1, B[k].w + 0.12 + s * 0.95));
     if (h.dv > 5) D.glass.value = Math.min(1, D.glass.value + (h.dv - 5) * 0.045);
   };
-  o.heal = () => { nd = 0; D.n.value = 0; D.glass.value = 0; D.off.value.set(0, 0); out = [false, false]; guts[0].visible = guts[1].visible = false; };
+  // Einschuss: p = Eintritt, d = Richtung, beides in Autoachsen; die ältesten Löcher werden ersetzt
+  let nh = 0; o.hole = (p, d) => { const i = nh++ % MAXH; D.hp.value[i].set(p.x, p.y, p.z, 0.013 + 0.007 * Math.random()); D.hd.value[i].copy(d); D.hn.value = Math.min(nh, MAXH); };
+  o.heal = () => { nh = 0; D.hn.value = 0; nd = 0; D.n.value = 0; D.glass.value = 0; D.off.value.set(0, 0); out = [false, false]; guts[0].visible = guts[1].visible = false; };
   const loose = (src, side) => { const g = new THREE.Group(), mm = []; src.traverse((c) => { if (!c.isMesh || !/paint|accent|part/.test(c.userData.role) || c.material.userData.inner) return; const m = side ? hurtable(tint(c.material, c.userData.role), { ...D, n: { value: nd }, a: { value: A.map((x) => x.clone()) }, b: { value: B.map((x) => x.clone()) }, cut: { value: D.cut.value.clone() } }, c.userData.role === 'part' ? 'part' : 'paint', side) : c.material; if (side) { m.side = THREE.DoubleSide; shade(m); mm.push(m); } const n = new THREE.Mesh(c.geometry, m); n.castShadow = true; g.add(n); if (!side) { n.scale.copy(c === src ? c.scale : src.scale); } }); return [g, () => mm.forEach((m) => m.dispose())]; };
   // Ersatzteile zum Vorwärmen: abgerissene Stoßstangen haben eigene Shader; ohne diese unsichtbaren Muster entstünden sie erst beim Aufprall (Ruckler)
   let spares = null; o.spare = () => { if (spares) return; spares = [-1, -2].map((s) => loose(lods[1].parts.body, s)); for (const [g] of spares) { g.visible = false; root.add(g); } };
