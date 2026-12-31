@@ -8,7 +8,7 @@ import app as front
 from core import features
 from core.db_compat import SqliteCompatConn
 from fx import drive_auth, race_db
-from race_srv import auth, results
+from race_srv import auth, prefs, results
 from tests.fx.test_race_gp import check_results, race, row
 from tests.fx.test_race_gp_shop import check_money, check_ranks
 from webcore import sessions
@@ -17,7 +17,7 @@ SQL = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 
 @pytest.fixture
-def two(pg_conn_test_setup, monkeypatch):
+def two(pg_conn_test_setup, monkeypatch, tmp_path):
     """Tenant A (Admin) und B (normaler Streamer) und ein Dienst, der sich Räume je Tenant merkt."""
     conn, a, tok_a, sid_a = pg_conn_test_setup
     with conn.cursor() as cur:
@@ -47,6 +47,7 @@ def two(pg_conn_test_setup, monkeypatch):
             return {"ok": True}
         return {"ok": True, "room": rooms[t]}
     monkeypatch.setattr(auth, "call", call)
+    monkeypatch.setattr(prefs, "PATH", str(tmp_path / "race-chat.json"))
 
     def client(make=api_app.create_app, sid=None):
         app = make(testing=True)
@@ -123,6 +124,21 @@ def test_chat_command(two):
         assert "Only the streamer" in c.get(path % two["tok_b"], query_string={"q": cmd, "role": "3", "id": "5", "user": "Mod"}).json["say"]
         assert c.get(path % two["tok_b"], query_string={"q": cmd, "role": "3", "id": "777", "user": "B"}).json["ok"]
     assert c.get(path % "tok_nix", query_string={"q": "link"}).status_code == 404
+
+
+def test_rules_for_viewers_stay_with_the_tenant(two):
+    features.set_enabled(two["conn"], two["b"], ["race", "race-beta"])
+    a, b, c = two["client"](sid=two["sid_a"]), two["client"](sid=two["sid_b"]), two["client"]()
+    chat = lambda tok, q, role: c.get("/s/%s/api/race/gp" % two[tok], query_string={"q": q, "role": role, "id": "5", "user": "V"}).json      # noqa: E731
+    assert a.get("/race/net/room").json["rules"] == {"open": True, "laps": 5}
+    assert not chat("tok_a", "viewers off", "1")["ok"] and a.get("/race/net/room").json["rules"]["open"]
+    r = a.post("/race/net/room", json={"cmd": "rules", "open": False, "laps": 8}).json
+    assert r["ok"] and r["rules"] == {"open": False, "laps": 8} and b.get("/race/net/room").json["rules"] == {"open": True, "laps": 5}
+    for bad in ({"open": "no"}, {"laps": 0}, {"laps": 3.5}):
+        assert a.post("/race/net/room", json={"cmd": "rules", **bad}).status_code == 400
+    assert not chat("tok_a", "open bus", "1")["ok"] and two["a"] not in two["rooms"]
+    assert not chat("tok_b", "open bus 8", "1")["ok"] and chat("tok_b", "open bus 5", "1")["ok"] and two["b"] in two["rooms"]
+    assert chat("tok_a", "viewers on", "3")["say"] == "Viewers can open races with up to 8 laps." and chat("tok_a", "open bus 8", "1")["ok"]
 
 
 def test_viewer_garage_and_records_follow_the_room(two):

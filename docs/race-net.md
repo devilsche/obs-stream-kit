@@ -51,6 +51,8 @@ Alles läuft über `!gp`; `!race` und `!drive` des früheren Spiels gibt es nich
 | `!gp hold off` | Mods, Kanal | wieder loslassen (eine angehaltene Lobby: nur der Streamer); die 60 s bis zum Start von selbst beginnen neu |
 | `!gp again` (auch `restart`, `rematch`) | nur der Streamer | dasselbe Rennen noch einmal mit denselben Fahrern, nach dem Ziel (solange der Raum offen ist) oder mitten im Rennen. In der Lobby: „Race again“, „Restart race“ |
 | `!gp close` | Mods, Kanal | Raum schließen, auch mitten im Rennen |
+| `!gp viewers on` / `off` | Mods, Kanal | dürfen Zuschauer mit `!gp open` ein Rennen öffnen? Ohne Zusatz sagt die Antwort, was gerade gilt |
+| `!gp maxlaps <n>` | Mods, Kanal | so viele Runden darf ein Zuschauer höchstens öffnen (1 bis 20, Vorgabe 5); für Mods und den Streamer gilt das nicht |
 | `!gp link` oder `!gp` | alle | Link des offenen Raums; ist keiner offen, kommt der Befehl zum Öffnen |
 | `!gp join` | alle | Platz in der Startaufstellung; die KI fährt unter dem eigenen Namen (eigenes Auto, sonst eins der zwei freien der Klasse) |
 | `!gp join <car>` | alle | dasselbe mit Wunschauto (`m3`, `918`, `mustang mach`); gehört es einem nicht, sagt die Antwort den Preis |

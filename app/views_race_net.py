@@ -34,7 +34,7 @@ import urllib.parse
 from flask import Blueprint, abort, current_app, g, jsonify, make_response, redirect, request, send_file, session
 
 from fx import drive_auth, race_shop
-from race_srv import auth, chat, garage, notes, results, shop, track as trk
+from race_srv import auth, chat, garage, notes, prefs, results, shop, track as trk
 from webcore.middleware import require_session
 
 bp_race_net = Blueprint("race_net", __name__)
@@ -285,10 +285,13 @@ def control():
     if not _allowed(tid):
         return _json({"ok": False, "say": "This feature is not enabled for your account."}, 403)
     if request.method == "GET":
-        return _json(chat.run("link", tid, _url))
+        return _json({**chat.run("link", tid, _url), "rules": prefs.load(tid)})
     b = request.get_json(silent=True) if request.is_json else None      # nur JSON: ein fremdes Formular kann keinen Raum öffnen
-    if not isinstance(b, dict) or b.get("cmd") not in ("open", "start", "close"):
+    if not isinstance(b, dict) or b.get("cmd") not in ("open", "start", "close", "rules"):
         return _json({"ok": False, "say": "Unknown command."}, 400)
+    if b["cmd"] == "rules":
+        rule = prefs.save(tid, **{k: b[k] for k in ("open", "laps") if k in b})
+        return _json({"ok": True, "say": chat.allowed(rule), "rules": rule}) if rule else _json({"ok": False, "say": "Unknown setting."}, 400)
     o = {}
     if b["cmd"] == "open":
         if b.get("cls") is not None:
@@ -326,6 +329,8 @@ def gp(token):
     if cmd in ("join", "leave"):
         sub = race_shop.tier(a["sub"], a.get("tier")) if a.get("sub") else None
         return _json(chat.seat(cmd, tid, _url, who, lambda uid: garage_of(tid, uid), bool(who) and _owner(tid) == who["id"], o.get("q"), trk.load(), sub))
+    if cmd in chat.RULES:
+        return _json(chat.rules(cmd, tid, **o))
     if cmd in chat.PURSE:
         now = auth.call("status", tenant=tid) if cmd == "cars" and not o.get("q") else {}
         cls = now["room"]["settings"]["cls"] if now.get("ok") else None
@@ -337,7 +342,7 @@ def gp(token):
         if out.get("garage") is not None:
             auth.call("garage", timeout=1.0, tenant=tid, id=who["id"], garage=",".join(out.pop("garage")))
         return _json(out)
-    return _json(chat.run(cmd, g.tenant_id, _url, host=chat.may("start", a.get("role")), boss=chat.owner(a.get("role")) or bool(who) and _owner(tid) == who["id"], **o))      # Streamer.bot meldet den Streamer als Mod (role=3): seine Twitch-ID zählt
+    return _json(chat.run(cmd, g.tenant_id, _url, host=chat.may("start", a.get("role")), boss=chat.owner(a.get("role")) or bool(who) and _owner(tid) == who["id"], rule=prefs.load(tid), **o))      # Streamer.bot meldet den Streamer als Mod (role=3): seine Twitch-ID zählt
 
 
 @bp_race_net.route("/s/<token>/api/race/live")

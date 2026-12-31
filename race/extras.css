@@ -2,6 +2,9 @@
 #mp { display: flex; gap: 12px; flex-wrap: wrap; }
 #mp .follow { align-self: center; margin: 0; }
 .pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.viewers { margin-top: 14px; border-top: 1px solid #3a3a46; padding-top: 10px; }
+.viewers legend { float: left; width: 100%; margin-bottom: 8px; font-weight: 700; }
+.viewers .pick { clear: both; }
 #records .note, #host .say { min-height: 22px; }
 #records .mine { margin-bottom: 10px; font-weight: 700; color: #ffd04a; }
 #records .me { background: var(--purple); }

@@ -1,9 +1,10 @@
 """Race: Chatbefehl „!gp …“ lesen und Räume steuern. Dashboard (POST /race/net/room) und Chat nutzen dieselbe Funktion run().
 
 run()   open, start, again, hold, close, link    seat()  join, leave    purse()  coins, cars, buy, give, top, stats (Coins, Garage, Wertung: Datenbank)
+rules() viewers, maxlaps (was Zuschauer öffnen dürfen: race_srv/prefs.py)
 """
 from fx import race_db, race_shop
-from race_srv import auth, results, room as rm, shop
+from race_srv import auth, prefs, results, room as rm, shop
 
 NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": "Supercars", "tuning": "Tuning", "small": "Small tuning", "bus": "Bus race", "truck": "Trucks", "pubg": "PUBG", "nice": "Armed cruisers"}      # wie CLASSES in race/js/garage.js
 _WORDS = {"classic": "classic classics oldtimer old", "muscle": "muscle", "sport": "sport sports", "super": "super supercar supercars hypercar",
@@ -15,11 +16,12 @@ ONLY = {"dustline": ("pubg",)}      # Strecken nur für bestimmte Klassen, wie o
 TRACK_OF = {w: t for t, ws in _TRACK_WORDS.items() for w in ws.split()}
 CLASS_OF = {w: c for c, ws in _WORDS.items() for w in ws.split()}
 HOST_ROLE, OWNER_ROLE = 3, 4          # Streamer.bot %role%: 1 Zuschauer, 2 VIP, 3 Mod, 4 Kanal
+RULES = ("viewers", "maxlaps")
 PURSE = ("coins", "cars", "buy", "give", "top", "stats")
 ANYONE = ("open", "link", "join", "leave", "coins", "cars", "buy", "top", "stats")      # Befehle für alle; eine offene Lobby umstellen darf mit open nur ein Mod (run)
 _SAME = {"garage": "cars", "shop": "cars", "wallet": "coins", "points": "top", "ranking": "top", "me": "stats", "cancel": "leave", "wait": "hold", "restart": "again", "rematch": "again", "repeat": "again"}
 GIVE_MAX = 100000
-HELP = "Use !gp open <class> [laps] [track], join [car], leave, link, coins, cars, buy <car>, top or stats. Mods: !gp start, hold, close (streamer: again), give <user> <coins>. Classes: " + ", ".join(NAMES) + ". Tracks: " + ", ".join(TRACKS)
+HELP = "Use !gp open <class> [laps] [track], join [car], leave, link, coins, cars, buy <car>, top or stats. Mods: !gp start, hold, close (streamer: again), viewers on/off, maxlaps <n>, give <user> <coins>. Classes: " + ", ".join(NAMES) + ". Tracks: " + ", ".join(TRACKS)
 BUSY = ("load", "countdown", "race")
 
 
@@ -28,7 +30,7 @@ def parse(text):
     w = (text or "").lower().replace("%rawinput%", "").split()       # Streamer.bot lässt den Platzhalter ohne Zusatz stehen
     cmd, o = (w[0] if w else "link"), {}
     cmd = _SAME.get(cmd, cmd)
-    if cmd not in ("start", "again", "hold", "close", "give") + ANYONE:
+    if cmd not in ("start", "again", "hold", "close", "give") + RULES + ANYONE:
         return None, {}, HELP
     if cmd in ("join", "cars", "buy", "give", "top") and len(w) > 1:
         o["q"] = " ".join(w[1:])[:80]
@@ -36,6 +38,14 @@ def parse(text):
         if len(w) > 1 and w[1] not in ("on", "off"):
             return None, {}, "Use !gp hold or !gp hold off."
         o["on"] = len(w) < 2 or w[1] == "on"
+    if cmd == "viewers" and len(w) > 1:
+        if w[1] not in ("on", "off"):
+            return None, {}, "Use !gp viewers on or !gp viewers off."
+        o["on"] = w[1] == "on"
+    if cmd == "maxlaps" and len(w) > 1:
+        if not w[1].isdecimal() or len(w[1]) > 4 or not rm.LAPS_MIN <= int(w[1]) <= rm.LAPS_MAX:
+            return None, {}, "Laps: %d to %d." % (rm.LAPS_MIN, rm.LAPS_MAX)
+        o["laps"] = int(w[1])
     for x in w[1:] if cmd == "open" else []:
         if x in CLASS_OF:
             o["cls"] = CLASS_OF[x]
@@ -197,8 +207,19 @@ def purse(cmd, conn, tenant, data, who, q=None, target=None, cls=None):
     return {"ok": status == "ok", "status": status, "coins": left, "car": car, "say": say, **({"garage": shop.owned(conn, tenant, uid)} if status == "ok" else {})}
 
 
-def run(cmd, tenant, url_of, host=None, boss=True, **o):
-    """open | start | again | hold | close | link für einen Tenant. url_of(code) → Adresse. host: True = Mod oder Streamer, False = Zuschauer (öffnen ja, eine offene Lobby ändern nein), None = Dashboard. boss: der Streamer selbst (chat.owner), nur er startet oder löst eine angehaltene Lobby. → dict mit ok, say, bei offenem Raum code, url, room."""
+def allowed(rule):
+    """Was Zuschauer gerade öffnen dürfen, als Satz."""
+    return "Viewers can open races with up to %d %s." % (rule["laps"], "lap" if rule["laps"] == 1 else "laps") if rule["open"] else "Only the streamer and mods can open races."
+
+
+def rules(cmd, tenant, **o):
+    """viewers [on] | maxlaps [laps]: ändern oder, ohne Angabe, nur sagen, was gilt."""
+    rule = prefs.save(tenant, open=o["on"]) if cmd == "viewers" and "on" in o else prefs.save(tenant, laps=o["laps"]) if cmd == "maxlaps" and "laps" in o else prefs.load(tenant)
+    return {"ok": True, "say": allowed(rule), "rules": rule}
+
+
+def run(cmd, tenant, url_of, host=None, boss=True, rule=None, **o):
+    """open | start | again | hold | close | link für einen Tenant. url_of(code) → Adresse. host: True = Mod oder Streamer, False = Zuschauer (öffnen ja, eine offene Lobby ändern nein), None = Dashboard. boss: der Streamer selbst (chat.owner), nur er startet oder löst eine angehaltene Lobby. rule: was Zuschauer öffnen dürfen (prefs.load). → dict mit ok, say, bei offenem Raum code, url, room."""
     now = auth.call("status", tenant=tenant)
     room = now.get("room") if now.get("ok") else None
     if not room and now.get("error") != "no room open":
@@ -220,6 +241,10 @@ def run(cmd, tenant, url_of, host=None, boss=True, **o):
             return out(False, "A race is running. Wait for the finish%s." % ("" if host is False else " or use !gp close"), room)
         if room and host is False:
             return out(False, "A room is already open, only mods can change it. " + invite(room), room)
+        if host is False and rule:
+            if not rule["open"] or o.get("laps", 0) > rule["laps"]:
+                return {"ok": False, "say": allowed(rule)}
+            o.setdefault("laps", min(rm.LAPS_START, rule["laps"]))
         # Ein offener Raum bekommt nur neue Einstellungen: der Link im Chat bleibt gültig
         r = auth.call("set" if room else "open", tenant=tenant, **o, **({"keep": 1} if host is False else {}))
         if r.get("error") == "room open":      # jemand war im selben Moment schneller

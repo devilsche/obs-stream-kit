@@ -40,7 +40,7 @@ CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LEN = 6
 MAX_CARS = 10
 MAX_CLIENTS = 60
-LAPS_MIN, LAPS_MAX = 1, 20
+LAPS_MIN, LAPS_MAX, LAPS_START = 1, 20, 3
 LOAD_MAX = 40.0          # so lange wird auf langsame Rechner gewartet
 LOAD_END = 120.0         # hat bis dahin niemand fertig geladen, geht es zurück in die Lobby
 COUNTDOWN = 5.0
@@ -175,7 +175,7 @@ class Room:
         self.phase, self.race_id, self.start_at, self.phase_at = "lobby", None, None, now
         self.first_finish = self.results = None
         self.track = next(iter(data.tracks))
-        self.laps, self.damage, self.level, self.fill = 3, 1.0, 0.6, 6
+        self.laps, self.damage, self.level, self.fill = LAPS_START, 1.0, 0.6, 6
         cl = data.classes()
         self.cls = "classic" if "classic" in cl else cl[0]
         self.created = self.active = now
