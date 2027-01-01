@@ -16,6 +16,7 @@ import { fit } from './fitout.js';
 import { rimOf } from './driver.js';
 import { pedals, trim } from './pedals.js';
 import { deck, free } from './deck.js';
+import { createWipers, strip } from './wipers.js';
 const TPL = new Map(), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), IDS = ['FL', 'FR', 'RL', 'RR'];
 const Q = new THREE.Quaternion(), QX = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
@@ -36,7 +37,7 @@ export async function load(id) {
       if (!o.isMesh) return; const m = o.material, glass = /^mir[LCRWX]/.test(part(o)), role = glass ? 'mirror' : m.name === 'phong1' ? 'accent' : m.userData.role || 'part'; o.userData.role = role; if (m.userData.away) o.userData.away = true;
       if (glass) { o.material = (silver ||= tune(m, role)); flat(o, null); return; }   // Spiegelglas trägt eigene Texturkoordinaten: mit dem Material des Modells läge dessen Farbtafel oder der Lack darauf
       if (!seen.has(m)) seen.set(m, role === 'paint' && SPECS[id]?.matt ? Object.assign(tune(m, role), { clearcoat: 0.12, clearcoatRoughness: 0.5, roughness: 0.66, metalness: 0.05 }) : tune(m, role)); o.material = seen.get(m);   // matter Lack (Armeelaster)
-      if (/^(body|steer)/.test(part(o))) { flat(o, /^steer/.test(part(o)) ? d.steer.c : null); if (/^lod0/.test(o.parent.name) || /^lod0/.test(o.parent.parent.name)) trim(id, o.geometry); }
+      if (/^(body|steer)/.test(part(o))) { flat(o, /^steer/.test(part(o)) ? d.steer.c : null); if (/^lod0/.test(o.parent.name) || /^lod0/.test(o.parent.parent.name)) trim(id, o.geometry); if (/^body/.test(part(o)) && !/^(glass|paint)$/.test(role)) strip(id, o); }
       else if (/^hub/.test(part(o))) { const [, k, b] = part(o).match(/^hub([FR][LR])(2?)/), w = d.wheels[k], t = d.twin?.[k]; flat(o, [w.vx ?? w.x, w.y, t ? t[b ? 1 : 0][1] : w.z]); }   // Bremssattel: Ursprung in der Radmitte
       // Außenteile ab etwa Handbreite werfen mit; einseitiges Blech zählt von beiden Seiten, sonst fehlen Dach und Haube in der Schattenkarte und die Sonne scheint durch
       o.geometry.boundingBox || o.geometry.computeBoundingBox(); const ext = o.geometry.boundingBox.getSize(EXT), outer = /^(part|accent|lamp|red|orange|clear)$/.test(role) && !m.userData.inner && !m.userData.away && Math.max(ext.x, ext.y, ext.z) > 0.5;
@@ -102,6 +103,7 @@ const glassDepth = () => { if (!glassShade) { glassShade = new THREE.MeshDepthMa
 let blobTex;
 function blob() { if (blobTex) return blobTex; const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), im = x.createImageData(64, 128); for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) { const u = Math.max(0, Math.abs(i / 31.5 - 1) - 0.42) / 0.58, v = Math.max(0, Math.abs(j / 63.5 - 1) - 0.55) / 0.45, d = Math.max(0, 1 - Math.hypot(u, v)); im.data[(j * 64 + i) * 4 + 3] = 215 * d * d * (3 - 2 * d); } x.putImageData(im, 0, 0); return (blobTex = new THREE.CanvasTexture(c)); }
 
+const WIPER = shade(new THREE.MeshStandardMaterial({ color: 0x0c0d0e, roughness: 0.55, metalness: 0.15, envMapIntensity: 0.7 }));
 const HULL = (n) => /^(body|steer|mir|hub)/.test(n), core = shade(new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.85, metalness: 0.3 })), alu = shade(new THREE.MeshStandardMaterial({ color: 0x8b9095, roughness: 0.45, metalness: 0.9 }));
 // Kasten um die lackierten Flächen: [z hinten, z vorn, y unten, y oben, halbe Breite]; mask = wo die Seite Blech hat (Bug links, oben zuerst)
 const MW = 160, MH = 64;
@@ -130,6 +132,8 @@ export function make(tpl, color, spec) {
     const g = cl.getObjectByName('lod' + l); root.add(g); const parts = {}; [...g.children].forEach((c) => { c.name = c.name.replace(/_\d+$/, ''); parts[c.name] = c; if (HULL(c.name)) { c.position.set(0, 0, 0); c.quaternion.identity(); c.scale.set(1, 1, 1); c.traverse((o) => { if (o !== c) { o.position.set(0, 0, 0); o.scale.set(1, 1, 1); o.quaternion.identity(); } }); } });
     if (parts.steer) parts.steer.position.set(...tpl.steer.c); lods.push({ g, parts }); g.visible = l === 0;
   }
+  // Scheibenwischer: je Auto ein Netz für die nahe und mittlere Stufe; die Tropfen auf dem Glas kennen ihre Lage
+  const wm = hurtable(WIPER.clone(), D, 'part'), wipe = createWipers(tpl.id, wm); own.push(wm); if (wipe) { root.add(wipe.root); for (const m of own) if (m.userData.role === 'glass') m.userData.wipe = wipe.u; }
   const extra = fit(tpl.id, () => rimOf(tpl)); if (extra) { lods[0].g.add(extra.body); lods[0].parts.steer.add(extra.steer); } const ped = pedals(tpl.id); if (ped) lods[0].g.add(ped.root);
   // was hinter einer abgerissenen Stoßstange sichtbar wird: Kühler und Träger
   // Abreißhöhe: Anteil der Wagenhöhe, bei Bussen, Lkw und Kastenwagen gedeckelt (sonst fehlt die ganze Nase); der Kühler dahinter füllt die Öffnung
@@ -144,6 +148,7 @@ export function make(tpl, color, spec) {
   D.cut.value.set(box.z1 - 0.4, box.y0 + rip[0], box.z0 + 0.32, box.y0 + rip[1]);
   const sh = ground(box, tpl); root.add(sh.o); own.push(sh.o.material, sh.o.geometry);
   const o = { root, lods, tpl, lod: 0, prev: new THREE.Matrix4(), now: new THREE.Matrix4(), D, spin: [] }, AX = tpl.steer ? new THREE.Vector3(...tpl.steer.axis).normalize() : null, hand = { x: 0, v: 0 };
+  o.wipe = wipe;
   o.pose = (v, car, cam, me, dt = 0) => {
     o.prev.copy(o.now); root.position.set(v.x, v.y, v.z); root.quaternion.set(v.qx, v.qy, v.qz, v.qw); root.updateMatrix(); root.matrixWorld.copy(root.matrix); o.now.copy(root.matrix);
     const d = cam.position.distanceTo(root.position), l = me || d < 16 ? 0 : d < 70 ? 1 : 2; if (l !== o.lod) { lods[o.lod].g.visible = false; lods[l].g.visible = true; o.lod = l; if (o.driver) o.driver.lod(l); seat(); }
@@ -161,6 +166,7 @@ export function make(tpl, color, spec) {
     if (P.steer) { // kleine Ausschläge (Tempo) 1:12 wie echt, große (Rangieren) laufen gegen knapp eine halbe Umdrehung; nie schneller, als Hände drehen
       const a = Math.abs(v.steer), soll = tpl.steer.grips ? -v.steer : -Math.sign(v.steer) * 2.7 * (1 - Math.exp(-a * 12 / 2.7)), turn = ease(hand, soll, 20, dt, 7.5); P.steer.quaternion.setFromAxisAngle(AX, turn); if (o.driver) { o.driver.pose(turn, car, dt); if (ped && l === 0 && o.driver.step) ped.set(o.driver.step); } }
     if (dash) dash.draw(car, dt);
+    if (wipe) o.turned = wipe.set(dt, car.speed || 0, WX.wet && !dm.wreck, l < 2);
     sh.pose(v, car, dm, root); const on = dm.wreck ? 0 : car.brake > 0.1 ? 0.9 : WX.wet ? 0.34 : 0.05; for (const m of brake) m.emissiveIntensity = on * (dm.zone[1] > 0.55 ? 0.12 : 1);
   };
   /* ---- Schäden ---- */
@@ -197,6 +203,6 @@ export function make(tpl, color, spec) {
     if (on && !dash && lods[0].parts.steer) { dash = createDash(tpl.id, o.spec || { rpm: [1000, 8000] }); lods[0].g.add(dash.group); } if (dash) dash.group.visible = on;
     for (const k in MIRUV) { const m = lods[0].parts[k]; if (!m) continue; m.traverse((c) => { if (!c.isMesh) return; if (!c.userData.std) c.userData.std = c.material; if (on && tex) { if (!c.userData.glass) { const [a, b, y0, y1] = glassUV(tpl, k), g = c.geometry.clone(), u = g.attributes.uv, U = new Float32Array(u.count * 2); for (let i = 0; i < u.count; i++) { U[i * 2] = 1 - (a + (b - a) * u.getX(i)); U[i * 2 + 1] = y0 + (y1 - y0) * u.getY(i); } g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); c.userData.glass = new THREE.MeshBasicMaterial({ map: tex, color: 0xd9dee2, fog: false }); c.geometry = g; own.push(g, c.userData.glass); } c.material = c.userData.glass; } else c.material = c.userData.std; }); }
   };
-  o.setColor = (c) => paint.forEach((m) => m.color.set(c)); o.color = color; o.free = () => { if (o.driver) o.driver.free(); root.removeFromParent(); own.forEach((m) => m.dispose()); if (dash) dash.free(); if (ped) ped.free(); if (spares) spares.forEach(([g, free]) => { g.removeFromParent(); free(); }); };
+  o.setColor = (c) => paint.forEach((m) => m.color.set(c)); o.color = color; o.free = () => { if (wipe) wipe.free(); if (o.driver) o.driver.free(); root.removeFromParent(); own.forEach((m) => m.dispose()); if (dash) dash.free(); if (ped) ped.free(); if (spares) spares.forEach(([g, free]) => { g.removeFromParent(); free(); }); };
   return o;
 }

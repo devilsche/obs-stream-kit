@@ -111,15 +111,18 @@ export const TYPES = {
       for (const x of [-0.14, 0.14]) { for (const u of [-0.12, 0.1]) A('zinc', hex(0.009, 0.01), [x, 0.16 + u, 0.25 - u * 0.28], [HP - 0.28, 0, 0]); A('steel', can(0.012, 0, 0.25, 14), [x, 0.02, 0.02], [-0.45, 0, 0]); } A('hazard', block(0.33, 0.025, 0.006, 0.001), [0, 0.04, 0.283], [-0.28, 0, 0]);
     },
     mov: (K, far) => barrel(K, 0, 0.16, 0.2, 0.42, 1.1, far) },
-  // Raketenkasten, daneben ein Maschinengewehr; trägt die Raketen selbst
+  // Raketenkasten, daneben ein Maschinengewehr; der Kasten steht nur da, solange Raketen drin sind
   box: { tips: [[0.23, 0.11, tip(0.1, 0.32, 0.95)]], legs: [...cross([-0.15, 0.13], [-0.17, 0.17]), [0.25, -0.05]], rise: 0.03, free: [[-0.17, 0.3, -0.31, 0.31, 0], [0.19, 0.28, 0.1, 0.55, 0.06]], top: 0.36, loads: 1, belts: [SIDE], feed: 0.95, out: [[0.275, 0.127, -0.07, 1, 0.8]],
     fix: (K, far) => {
-      const { add: A } = K, y = 0.185, r = 0.062, H = [[-0.07, -0.07], [0.07, -0.07], [-0.07, 0.07], [0.07, 0.07]]; for (const [x, u] of H) { A('black', pipe(r, 0.054, -0.3, 0.3, 32), [x, y + u, 0]); A('black', can(0.054, -0.02, 0, 24), [x, y + u, -0.1]); }
-      for (const [z, m, d] of [[-0.27, 'black', 0.05], [0, 'olive', 0.44], [0.27, 'black', 0.05]]) A(m, plate(rect(0.31, 0.31, 0.03), d, 0.003, H.map(([x, u]) => [x, u, 0.064])), [0, y, z]); A('hazard', block(0.312, 0.03, 0.06, 0.002), [0, y - 0.1, 0.1]); for (const e of [-1, 1]) for (const u of [-0.1, 0.1]) for (const d of [-0.18, 0.18]) A('zinc', hex(0.008, 0.009), [e * 0.157, y + u, d], [0, 0, -e * HP]);
-      beam(K, 0, 0.015, 0, 0.36, 0.03, 0.44); beam(K, 0.22, 0.015, -0.03, 0.18, 0.024, 0.24); receiver(K, 0.23, 0.11, -0.26, 0.95); belt(K, SIDE, far); A('rubber', block(0.004, 0.05, 0.1, 0.004), [0.1555, 0.175, -0.08]); A('olive', block(0.05, 0.06, 0.1, 0.006), [0.23, 0.05, -0.04]); A('black', block(0.07, 0.04, 0.09, 0.006), [0, y + 0.172, 0.02]); A('red', can(0.014, 0.06, 0.07, 20), [0, y + 0.172, 0]);
+      const { add: A } = K;
+      beam(K, 0, 0.015, 0, 0.36, 0.03, 0.44); beam(K, 0.22, 0.015, -0.03, 0.18, 0.024, 0.24); receiver(K, 0.23, 0.11, -0.26, 0.95); belt(K, SIDE, far); A('olive', block(0.05, 0.06, 0.1, 0.006), [0.23, 0.05, -0.04]);
     },
     mov: (K, far) => barrel(K, 0.23, 0.11, 0.1, 0.32, 0.95, far),
-    load: ({ add: A }) => { for (const [x, u] of cross([-0.07, 0.07], [-0.07, 0.07])) A('red', lathe([[0, 0], [0.045, 0], [0.045, 0.08], [0.036, 0.12], [0.018, 0.155], [0, 0.165]], 28), [x, 0.185 + u, 0.115]); } },
+    load: (K) => {   // der ganze Kasten: er erscheint erst mit eingesammelten Raketen
+      const { add: A } = K, y = 0.185, r = 0.062, H = [[-0.07, -0.07], [0.07, -0.07], [-0.07, 0.07], [0.07, 0.07]]; for (const [x, u] of H) { A('black', pipe(r, 0.054, -0.3, 0.3, 32), [x, y + u, 0]); A('black', can(0.054, -0.02, 0, 24), [x, y + u, -0.1]); }
+      for (const [z, m, d] of [[-0.27, 'black', 0.05], [0, 'olive', 0.44], [0.27, 'black', 0.05]]) A(m, plate(rect(0.31, 0.31, 0.03), d, 0.003, H.map(([x, u]) => [x, u, 0.064])), [0, y, z]); A('hazard', block(0.312, 0.03, 0.06, 0.002), [0, y - 0.1, 0.1]); for (const e of [-1, 1]) for (const u of [-0.1, 0.1]) for (const d of [-0.18, 0.18]) A('zinc', hex(0.008, 0.009), [e * 0.157, y + u, d], [0, 0, -e * HP]);
+      A('rubber', block(0.004, 0.05, 0.1, 0.004), [0.1555, 0.175, -0.08]); A('black', block(0.07, 0.04, 0.09, 0.006), [0, y + 0.172, 0.02]); A('red', can(0.014, 0.06, 0.07, 20), [0, y + 0.172, 0]);
+      for (const [x, u] of cross([-0.07, 0.07], [-0.07, 0.07])) A('red', lathe([[0, 0], [0.045, 0], [0.045, 0.08], [0.036, 0.12], [0.018, 0.155], [0, 0.165]], 28), [x, 0.185 + u, 0.115]); } },
   // Vierling auf einer Säule
   flak: { tips: cross([-0.14, 0.14], [0.13, 0.27]).map(([x, y]) => [x, y, 0.8]), legs: cross([-0.17, 0.17], [-0.17, 0.17]), rise: 0.03, free: [[-0.22, 0.22, -0.22, 0.22, 0], [-0.19, 0.19, 0.2, 0.8, 0.08]], top: 0.36, out: cross([-0.14, 0.14], [0.13, 0.27]).map(([x, y]) => [x + sign(x) * 0.04, y + 0.03, -0.0, sign(x), 0.8]),
     fix: (K) => {

@@ -30,9 +30,9 @@ function rad(env, k) {
   const old = env.groups[k].map((g) => ({ g, l: pieces(g, env) })), hub = (env.groups['hub' + k] || []).map((g) => ({ g, l: pieces(g, env) }));
   replace(env, k, (A, H, { x, y, z, side }) => {
     Object.assign(A.mats, RAD, MATS, { gummi: [null, '#35312e', 0, 0.92], stolle: [null, '#40382f', 0, 0.95] }); Object.assign(H.mats, MATS);
-    const r = k[0] === 'F' ? 0.38 : 0.385, put = (Q, m, g, s, dy = 0) => { const P = []; for (const v of s.I) P.push(g.P[v * 3], g.P[v * 3 + 1] - env.ground + dy, g.P[v * 3 + 2] - env.mid); Q.add(m, crease(raw(P, P.map((_, i) => i).slice(0, P.length / 3)), 38)); };
+    const r = k[0] === 'F' ? 0.38 : 0.385, put = (Q, m, g, s, dy = 0, a = 38) => { const P = []; for (const v of s.I) P.push(g.P[v * 3], g.P[v * 3 + 1] - env.ground + dy, g.P[v * 3 + 2] - env.mid); Q.add(m, crease(raw(P, P.map((_, i) => i).slice(0, P.length / 3)), a)); };
     mudTyre(A, x, y, z, { R: r, rim: k[0] === 'F' ? 0.223 : 0.233, w: 0.262, n: 26, art: 'raute', deep: 0.012 });
-    for (const { g, l } of old) for (const s of l) if (s.t !== 640) put(A, s.t === 1040 ? 'felge' : s.t === 688 ? 'stern' : 'bolzen', g, s);
+    for (const { g, l } of old) for (const s of l) if (s.t !== 640) put(A, s.t === 1040 ? 'felge' : s.t === 688 ? 'stern' : 'bolzen', g, s, 0, s.t === 1040 || s.t === 688 ? +(process.env.KN || 62) : 38);
     const dy = k[0] === 'F' ? 0.0245 : 0; for (const { g, l } of hub) for (const s of l) { const a = Math.abs(s.lo[0] + s.hi[0]) / 2 / S; if (a > 0.93) put(A, 'bolzen', g, s, dy); else put(H, s.t === 293 ? 'scheibe' : s.t === 122 || s.t === 128 ? 'feder' : 'lenker', g, s, dy); }
   });
 }

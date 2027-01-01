@@ -32,7 +32,7 @@ const rig = (url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsyn
   const parts = mesh.map((o) => { const [, n, l] = /^(\w+?)_(\d)/.exec(o.name); return { n, l: +l, geo: o.geometry, mat: o.material }; });
   return { names, rest, inv, parts, piv: Object.fromEntries(Object.entries(piv).map(([k, a]) => [k, V(a)])), can, wrist: V(wrist), reach: g.scene.userData.eye && Object.fromEntries(['L', 'R'].map((s) => [s, 0.985 * (V(piv['S' + s]).distanceTo(V(piv['E' + s])) + V(piv['E' + s]).distanceTo(V(piv['H' + s])))])), chin: g.scene.userData.eye ? 0.06 : CHIN };
 });
-export const loadDriver = () => (man ||= rig('models/driver.glb')), loadWoman = () => (woman ||= rig('models/driver-f.glb').catch((e) => { woman = null; throw e; }));
+export const loadDriver = () => (man ||= rig('models/driver.glb')), loadWoman = () => (woman ||= rig('models/driver-f.glb').then((W) => Object.assign(W, { she: true })).catch((e) => { woman = null; throw e; }));
 // out = steht draußen (Siegerehrung), sonst gilt das Licht im Auto
 export function look(n, m, dress, out) {
   let o; const dyed = /^(suit|hood|shoes|helm)$/.test(n);
@@ -53,7 +53,7 @@ export function rimOf(tpl) {
 export function seatMan(D, tpl, spec, tone) {
   const root = new THREE.Group(), own = [], bones = D.names.map((n, i) => { const b = new THREE.Bone(); b.name = n; b.position.copy(D.rest[i].p); b.quaternion.copy(D.rest[i].q); root.add(b); return b; }), B = Object.fromEntries(bones.map((b) => [b.name, b])), sk = new THREE.Skeleton(bones, D.inv), mats = {}, list = [];
   for (const p of D.parts) { const key = p.n.replace(/[LR]$/, ''), m = (mats[key] ||= (D.look || look)(key, p.mat, tone)), o = new THREE.SkinnedMesh(p.geo, m); o.bind(sk, new THREE.Matrix4()); o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false; root.add(o); list.push({ o, l: p.l, head: (D.head || HEAD).test(p.n), only: p.n === 'hood' && !D.parts.some((q) => q.n === 'hood' && q.l) }); }
-  own.push(...Object.values(mats)); const [mz, my, ms] = spec.man || [0, 0, 1]; root.position.fromArray(spec.eye).add(V([0, my, mz + (D.fwd || 0)])); root.scale.setScalar(ms); // Rücken an der Lehne, Größe passend zum Innenraum
+  own.push(...Object.values(mats)); const [mz, my, ms] = (D.she && spec.lady) || spec.man || [0, 0, 1]; root.position.fromArray(spec.eye).add(V([0, my, mz + (D.fwd || 0)])); root.scale.setScalar(ms); // Rücken an der Lehne, Größe passend zum Innenraum
   const R = rimOf(tpl), P = D.piv, C = D.can, E = root.position, wheel = R.c.clone().sub(E).divideScalar(ms), rr = R.r / ms, qa = Q(), qb = Q(), pos = V(), qh = Q(), w = V(), el = V(), h = V(), a = V(), b = V(), pole = V(), set = (n, p, q) => { B[n].position.copy(p); B[n].quaternion.copy(q); }, twist = Q(), up = V(), fl = V(), side = (v, s) => v.clone().multiply(V([1, 1, s])), base = {};
   // Vergleich mit der Ruhehaltung: Drehung jedes Knochens gegenüber dem fertigen Modell
   for (const s of 'LR') { const ff = (A, X, Y) => { const u = X.clone().sub(A), f = Y.clone().sub(X), n = V().crossVectors(u, f); return [frame(u, n).invert(), frame(f, n).invert()]; }; base['a' + s] = ff(P['S' + s], P['E' + s], P['H' + s]); base['l' + s] = ff(P['T' + s], P['K' + s], P['F' + s]); base['ar' + s] = B['ha' + s].quaternion.clone(); }

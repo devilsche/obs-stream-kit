@@ -249,5 +249,5 @@ addEventListener('pagehide', () => { if (state === 'race') perf.report('race'); 
 // Zugriff für Prüfläufe
 window.__race = {
   game, skip: (v) => { skipDraw = v; }, eye: (v) => { eye = v; }, get me() { return me; }, get cars() { return race ? race.cars : []; }, get state() { return state; }, get clock() { return race.clock; }, get race() { return race; }, get cam3() { return view; }, get W() { return W; }, T, R, cam, THREE, get SUN() { return world.SUN; }, HALF,
-  step: tickFrame, summary: () => perf.summary(), memory: () => perf.memory(), start, menu: leave, pause, view: (n) => view.set(n), get world() { return world; }, get phys() { return W; }, get audio() { return audio; }, get fx() { return fx; }, get debris() { return debris; }, crashes, GA, results: table, get stage() { return stage; }, get viewer() { return viewer; }
+  get post() { return post; }, step: tickFrame, summary: () => perf.summary(), memory: () => perf.memory(), start, menu: leave, pause, view: (n) => view.set(n), get world() { return world; }, get phys() { return W; }, get audio() { return audio; }, get fx() { return fx; }, get debris() { return debris; }, crashes, GA, results: table, get stage() { return stage; }, get viewer() { return viewer; }
 };

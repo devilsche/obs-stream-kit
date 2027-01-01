@@ -1,5 +1,5 @@
 /* Race – Fahrdaten je Auto. Maße der Räder und der Karosserie kommen aus dem Modell (scene.extras).
- * up/down = Schaltdrehzahlen, aero = Abtrieb, push = Mut der KI (ai.js, sonst 0.18), eye = Augen im Cockpit, man = Fahrer gegenüber den Augen (vor, hoch, Größe),
+ * up/down = Schaltdrehzahlen, aero = Abtrieb, push = Mut der KI (ai.js, sonst 0.18), eye = Augen im Cockpit, man = Fahrer gegenüber den Augen (vor, hoch, Größe), lady = Fahrerin, wo sie anders sitzt,
  * tyre = Reifentyp (tyres.js, sonst nach Klasse), travel = Federweg [voll eingefedert, frei] in m, sag = Einfederung im Stand in m (sonst gerechnet), room = Platz über dem Rad vorn und hinten (nur Bild),
  * hands = Griff am Kranz, Winkel über der Waagerechten (sonst aus dem Fahrermodell),
  * body = 'bus': Bulli in einer anderen Klasse (hoher Schwerpunkt für die KI, Motorklang von hinten, Blech wie bei den Bussen),
@@ -151,7 +151,7 @@ export const SPECS = {
     cls: 'sport', name: 'Porsche 718 Cayman GT4', year: 2020, engine: 'f6', drive: 'Rear-wheel drive', power: 420, mass: 1420,
     torque: 420, rpm: [900, 8000], curve: [[0, 0.62], [0.35, 0.9], [0.65, 1], [0.86, 0.99], [1, 0.88]], inertia: 0.16,
     gears: [3.31, 1.95, 1.41, 1.13, 0.95, 0.81], final: 3.89, shift: 0.1, up: 7800, down: 4800, split: [0, 1], lsd: 1.35,
-    grip: 1.28, stab: 0.9, mid: true, hood: [1.5, 0.56], man: [-0.02, 0.01, 0.97], eye: [0.335, 1.0, -0.2], com: 0.37, front: 0.44, spring: [2.5, 2.6], damp: 0.67, roll: [15000, 13500], brake: 3100, bias: 0.56,
+    grip: 1.28, stab: 0.9, mid: true, hood: [1.5, 0.56], man: [-0.01, 0.04, 0.98], lady: [-0.04, 0.08, 1], eye: [0.335, 1.0, -0.2], com: 0.37, front: 0.44, spring: [2.5, 2.6], damp: 0.67, roll: [15000, 13500], brake: 3100, bias: 0.56,
     drag: 0.44, aero: 1.0, travel: [0.04, 0.13], colors: ['#f2c200', '#1583c9', '#e9eaeb', '#b5121b', '#0f1013', '#1f7a4d']
   },
   nissanz: { // Serie: 405 PS, 475 Nm, 1600 kg; hier etwas über dem Z Nismo (426 PS, 520 Nm), leichte Räder und Sitze, 1540 kg
@@ -194,7 +194,7 @@ export const SPECS = {
     cls: 'bus', name: 'VW T2 Kombi (race-tuned)', year: 1973, engine: 'b4a', drive: 'Rear-wheel drive', power: 172, mass: 1210,
     torque: 228, rpm: [900, 6000], curve: [[0, 0.6], [0.3, 0.87], [0.55, 1], [0.78, 0.95], [0.92, 0.84], [1, 0.72]], inertia: 0.18,
     gears: [3.4, 1.98, 1.36, 1.0], final: 4.05, shift: 0.2, up: 5700, down: 3300, split: [0, 1], lsd: 1.35,
-    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [0.03, 0, 0.98], eye: [0.375, 1.57, 1.02], com: 0.61, front: 0.47, spring: [1.6, 1.65], damp: 0.57, roll: [5000, 3200], brake: 2150, bias: 0.7,
+    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [0.03, 0, 0.98], lady: [0.04, 0, 0.98], eye: [0.375, 1.57, 1.02], com: 0.61, front: 0.47, spring: [1.6, 1.65], damp: 0.57, roll: [5000, 3200], brake: 2150, bias: 0.7,
     drag: 0.66, aero: 0.3, sag: [0.065, 0.06], travel: [0.05, 0.17], yaw: 1.9, upright: 0.8, hull: [[-2.12, 2.28, 0.34, 1.28], [-2.0, 1.98, 1.2, 1.92, 0.9]], colors: ['#d2691e', '#3c6ea8', '#5f8f3e', '#b32d22', '#c9a227', '#2e7f78']
   },
   t3: { // Renn-Bulli: 2,5-l-Wasserboxer statt 112 PS
@@ -264,14 +264,14 @@ export const SPECS = {
     cls: 'gt', name: 'Porsche 911 GT3 R (992)', year: 2024, engine: 'f6', drive: 'Rear-wheel drive', power: 565, mass: 1330,
     torque: 490, rpm: [1500, 9250], curve: [[0, 0.6], [0.35, 0.86], [0.68, 1], [0.86, 0.98], [1, 0.9]], inertia: 0.13,
     gears: [3.0, 2.2, 1.72, 1.4, 1.17, 1.0], final: 4.35, shift: 0.05, up: 9000, down: 5900, split: [0, 1], lsd: 1.35,
-    grip: 1.65, stab: 1, mid: true, hood: [1.5, 0.5], man: [0.015, 0.03, 0.965], eye: [0.303, 1.01, -0.275], com: 0.34, front: 0.43, spring: [2.9, 3.0], damp: 0.7, roll: [22000, 19000], brake: 3700, bias: 0.57,
+    grip: 1.65, stab: 1, mid: true, hood: [1.5, 0.5], man: [0.01, 0, 0.94], lady: [0.01, 0.06, 0.96], eye: [0.303, 1.01, -0.275], com: 0.34, front: 0.43, spring: [2.9, 3.0], damp: 0.7, roll: [22000, 19000], brake: 3700, bias: 0.57,
     drag: 0.6, aero: 4.8, travel: [0.03, 0.1], colors: ['#3fa535', '#f1f1ee', '#e9b60c', '#c4161c', '#1560b8', '#17181b']
   },
   a4dtm: { // DTM 2008: 4,0-l-V8 mit Luftmengenbegrenzer, rund 470 PS und 500 Nm, 1070 kg mit Fahrer, sequenziell mit sechs Gängen, Kohlefaserbremsen
     cls: 'gt', name: 'Audi A4 DTM (R14)', year: 2008, engine: 'v8f', drive: 'Rear-wheel drive', power: 470, mass: 1070,
     torque: 500, rpm: [1500, 8500], curve: [[0, 0.62], [0.35, 0.88], [0.62, 1], [0.84, 0.94], [1, 0.8]], inertia: 0.12,
     gears: [2.8, 2.1, 1.66, 1.36, 1.14, 0.98], final: 3.9, shift: 0.05, up: 8200, down: 5400, split: [0, 1], lsd: 1.35,
-    grip: 1.625, stab: 1, hood: [1.6, 0.5], man: [-0.03, 0.05, 0.98], eye: [0.205, 0.96, -0.595], com: 0.33, front: 0.5, spring: [2.9, 3.0], damp: 0.7, roll: [21000, 19000], brake: 3300, bias: 0.58,
+    grip: 1.625, stab: 1, hood: [1.6, 0.5], man: [-0.03, 0.05, 0.98], lady: [-0.04, 0.06, 1], eye: [0.205, 0.96, -0.595], com: 0.33, front: 0.5, spring: [2.9, 3.0], damp: 0.7, roll: [21000, 19000], brake: 3300, bias: 0.58,
     drag: 0.55, aero: 3.6, travel: [0.03, 0.1], colors: ['#c4161c', '#d8dadd', '#0f4fc4', '#f2b705', '#ff5a1f', '#141518']
   },
   f296: { // FIA GT3: 3,0-l-V6 mit zwei Turboladern, rund 600 PS und 710 Nm (hier 600), 1250 kg ohne Fahrer, sequenziell mit sechs Gängen, Slicks
@@ -390,21 +390,21 @@ export const SPECS = {
     cls: 'tuning', name: 'VW Passat Variant Wide Body', year: 2001, engine: 'v6t', drive: 'All-wheel drive', power: 395, mass: 1500,
     torque: 495, rpm: [850, 7200], curve: [[0, 0.46], [0.26, 0.76], [0.44, 1], [0.76, 0.98], [1, 0.8]], inertia: 0.18,
     gears: [3.5, 2.14, 1.5, 1.14, 0.91], final: 3.35, shift: 0.14, up: 6950, down: 4000, split: [0.4, 0.6], lsd: 1.4,
-    grip: 1.205, stab: 0.85, hood: [1.3, 0.62], man: [0.03, 0, 0.98], eye: [0.4, 1.12, -0.13], com: 0.4, front: 0.55, spring: [2.7, 2.7], damp: 0.67, roll: [16500, 12500], brake: 2900, bias: 0.6,
+    grip: 1.205, stab: 0.85, hood: [1.3, 0.62], man: [0, -0.01, 0.98], lady: [0, 0.02, 1.04], eye: [0.4, 1.12, -0.13], com: 0.4, front: 0.55, spring: [2.7, 2.7], damp: 0.67, roll: [16500, 12500], brake: 2900, bias: 0.6,
     drag: 0.48, aero: 0.85, travel: [0.03, 0.12], colors: ['#0b4f57', '#e6e6e2', '#15171b', '#8a1420', '#b9bdc1', '#c9a227']
   },
   f126: { // Umbau: 1,0-l-Vierventiler mit Turbolader im Heck statt 24 PS, Sperre, Breitbau (1,77 m), 13-Zoll-Räder
     cls: 'small', name: 'Fiat 126 Turbo Wide Body', year: 1983, engine: 't4', drive: 'Rear-wheel drive', power: 125, mass: 690,
     torque: 150, rpm: [1100, 8600], curve: [[0, 0.42], [0.3, 0.72], [0.52, 1], [0.8, 0.98], [1, 0.84]], inertia: 0.1,
     gears: [3.2, 2.05, 1.46, 1.12, 0.9], final: 4.0, shift: 0.13, up: 8300, down: 5200, split: [0, 1], lsd: 1.35,
-    grip: 1.07, stab: 1, mid: true, hood: [1.12, 0.42], man: [0.01, 0, 1], eye: [0.2815, 1.048, -0.23], com: 0.36, front: 0.44, spring: [2.4, 2.5], damp: 0.66, roll: [8500, 7000], brake: 1500, bias: 0.58,
+    grip: 1.07, stab: 1, mid: true, hood: [1.12, 0.42], man: [-0.02, 0, 0.98], lady: [-0.01, 0.03, 1.04], eye: [0.2815, 1.048, -0.23], com: 0.36, front: 0.44, spring: [2.4, 2.5], damp: 0.66, roll: [8500, 7000], brake: 1500, bias: 0.58,
     drag: 0.44, aero: 0.5, travel: [0.03, 0.11], colors: ['#f06a0c', '#e9e8e2', '#c4121a', '#f2c400', '#1d63b8', '#1c7a4a']
   },
   mini: { // Umbau: 1,4-l-Vierventiler hochdrehend statt 76 PS, Sperre, Breitbau (1,77 m), 13-Zoll-Räder
     cls: 'small', name: 'Mini Cooper Wide Body', year: 1965, engine: 'i4', drive: 'Front-wheel drive', power: 128, mass: 700,
     torque: 146, rpm: [1100, 9000], curve: [[0, 0.5], [0.3, 0.74], [0.55, 0.94], [0.78, 1], [1, 0.9]], inertia: 0.09,
     gears: [3.0, 2.0, 1.48, 1.16, 0.94], final: 4.2, shift: 0.13, up: 8700, down: 5500, split: [1, 0], lsd: 1.4,
-    grip: 1.07, stab: 1, hood: [1.05, 0.5], man: [0.02, 0, 1], eye: [0.254, 1.02, -0.17], com: 0.36, front: 0.6, spring: [2.6, 2.4], damp: 0.66, roll: [7500, 9000], brake: 1500, bias: 0.62,
+    grip: 1.07, stab: 1, hood: [1.05, 0.5], man: [0.01, 0, 1], lady: [0, 0.02, 1.04], eye: [0.254, 1.02, -0.17], com: 0.36, front: 0.6, spring: [2.6, 2.4], damp: 0.66, roll: [7500, 9000], brake: 1500, bias: 0.62,
     drag: 0.45, aero: 0.5, travel: [0.03, 0.11], colors: ['#0f5132', '#b3131b', '#1f4fa8', '#e2b714', '#e06a12', '#5d6670']
   },
   ibiza: { // Umbau: 1,8-l-Turbo mit großem Ladeluftkühler, Sperre, Breitbau (1,91 m), 15-Zoll-Räder
@@ -432,7 +432,7 @@ export const SPECS = {
     cls: 'small', name: 'Opel Corsa A GSi Wide Body', year: 1990, engine: 'i4', drive: 'Front-wheel drive', power: 155, mass: 850,
     torque: 200, rpm: [950, 7800], curve: [[0, 0.5], [0.3, 0.78], [0.55, 0.97], [0.76, 1], [1, 0.86]], inertia: 0.12,
     gears: [3.05, 2.02, 1.48, 1.16, 0.94], final: 3.95, shift: 0.14, up: 7500, down: 4700, split: [1, 0], lsd: 1.4,
-    grip: 1.064, stab: 1, hood: [1.18, 0.56], man: [0, 0, 1], eye: [0.321, 1.05, -0.22], com: 0.38, front: 0.61, spring: [2.5, 2.4], damp: 0.66, roll: [8000, 10000], brake: 2000, bias: 0.63,
+    grip: 1.064, stab: 1, hood: [1.18, 0.56], man: [-0.05, 0, 0.98], lady: [-0.04, 0.02, 1.04], eye: [0.321, 1.05, -0.22], com: 0.38, front: 0.61, spring: [2.5, 2.4], damp: 0.66, roll: [8000, 10000], brake: 2000, bias: 0.63,
     drag: 0.5, aero: 0.6, travel: [0.03, 0.11], colors: ['#0b8c94', '#eceae4', '#c4121a', '#f0c400', '#5a2a8c', '#16181b']
   },
   p205: { // Umbau: 1,9-l-Turbo, Sperre, Breitbau (1,93 m), 16-Zoll-Räder
@@ -496,7 +496,7 @@ export const SPECS = {
     torque: 500, rpm: [750, 5700], curve: [[0, 0.72], [0.3, 0.95], [0.52, 1], [0.8, 0.88], [1, 0.68]], inertia: 0.26,
     gears: [2.23, 1.77, 1.35, 1.0], final: 3.54, shift: 0.22, up: 5450, down: 3200, split: [0, 1], lsd: 1.4,
     grip: 1.035, stab: 0.8, hood: [1.65, 0.6], man: [0.02, 0, 0.95], eye: [0.37, 1.12, -0.17], com: 0.42, front: 0.55, spring: [1.8, 1.9], damp: 0.6, roll: [12500, 7000], brake: 2250, bias: 0.6,
-    drag: 0.5, aero: 0.25, travel: [0.05, 0.16], colors: ['#a88a5a', '#9c2a1c', '#23486f', '#d9a21b', '#d9d5c8', '#1b1c1f']
+    drag: 0.5, aero: 0.25, travel: [0.05, 0.16], colors: ['#6e4a2b', '#9c2a1c', '#23486f', '#d9a21b', '#d9d5c8', '#1b1c1f']
   },
   pbuggy: { // PUBG Buggy, race-tuned: Rohrrahmen mit 2,0-l-Vierzylinder im Heck (Sandrail der Achtziger, rund 120 PS), hier 175 PS mit Einzeldrosseln; grobe Reifen, kaum Gewicht, viel Luftwiderstand
     cls: 'pubg', tyre: 'offroad', wear: 0.85, rust: 1, name: 'PUBG Buggy', year: 1985, engine: 'i4', drive: 'Rear-wheel drive', power: 175, mass: 850,
