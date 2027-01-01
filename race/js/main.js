@@ -29,6 +29,7 @@ import { createRace } from './race.js';
 import { ZONED } from './zone.js';
 import * as GA from './garage.js';
 import { cab } from './dustfree.js';
+import { setWindow } from './cablight.js';
 
 const GFX = {
   low: { mirror: 512, shadow: 1024, far: 2048, trees: 13, grass: false, msaa: 0, bloom: false, blurSamples: 6, px: 1, scale: 0.8, models: 3 },
@@ -188,7 +189,7 @@ function tickFrame(dt, t, raw) {
   if (me) for (const c of cars) c.model.pose(c.v, c, cam, c === me, dt); else if (stage) stage.pose(stage.v, stageCar, cam, true, dt);
   if (me) for (const c of cars) if (c === me || c.model.root.position.distanceTo(cam.position) < 90) fx.car(c, c.v, dt, c.id + '_');
   if (eye && me) { const q = me.model.root.quaternion; cam.position.set(...eye).applyQuaternion(q).add(me.model.root.position); cam.up.set(0, 1, 0); cam.lookAt(me.v.x, me.v.y + 0.5, me.v.z); }
-  if (race && me) race.showArms(state === 'pause' ? 0 : dt, cam, me); cam.updateMatrixWorld(); debris.update(dt); cab(me?.v, me?.dims.box); fx.update(dt, canvas.height, cam, cars); cam.getWorldDirection(ahead); ahead.y = 0; if (!me && stage) tmp.copy(stage.root.position); else tmp.copy(cam.position).addScaledVector(ahead.normalize(), 27); world.update(dt, cam, tmp, me ? 44 : 14); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0', war: $('war').value !== '0', cam, zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
+  if (race && me) race.showArms(state === 'pause' ? 0 : dt, cam, me); cam.updateMatrixWorld(); debris.update(dt); cab(me?.v, me?.dims.box); fx.update(dt, canvas.height, cam, cars); setWindow((me?.model || stage)?.root, me ? (view.cockpit && !view.back ? (T.tunnel && T.under(me.loc.i) ? 0.12 : 1) : 0) : viewer.inside ? 1 : 0); cam.getWorldDirection(ahead); ahead.y = 0; if (!me && stage) tmp.copy(stage.root.position); else tmp.copy(cam.position).addScaledVector(ahead.normalize(), 27); world.update(dt, cam, tmp, me ? 44 : 14); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0', war: $('war').value !== '0', cam, zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
   if (!skipDraw && me && view.cockpit && !view.back) mirrors.render(me.model); else if (!skipDraw && !me && stage && viewer.inside) mirrors.render(stage);
   if (!skipDraw) post.render(world.scene, cam, me ? [me, ...cars.filter((c) => c !== me).sort((a, b) => a.model.root.position.distanceToSquared(cam.position) - b.model.root.position.distanceToSquared(cam.position))].map((c) => c.model) : stage ? [stage] : [], dt, still ? 0 : hitFx);
   if (me && racing) { if (me.oily > 0 && !oiled) hud.big('Oil on the tyres', true, 1.4); oiled = me.oily > 0; }

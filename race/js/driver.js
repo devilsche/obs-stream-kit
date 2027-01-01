@@ -14,6 +14,7 @@ import { cabin } from './cabin.js';
 import { KNOB, createShift } from './shifter.js';
 import { manual, stance, tread } from './pedals.js';
 import { shade } from './shade.js';
+import { windowLight } from './cablight.js';
 const V = (a) => new THREE.Vector3(...(a || [0, 0, 0])), Q = () => new THREE.Quaternion(), HEAD = /^(hood|helm|lining|visor|trim)/;
 // Farben je Fahrer: Flächen am Overall, Streifen am Helm, Helmschale
 export const TONES = [['#47205c', '#f2b705', '#131318'], ['#7c1014', '#e9e9ec', '#e4e4e8'], ['#123c78', '#e6b412', '#0f2747'], ['#14603c', '#f0f0f0', '#e8e8ea'], ['#b4540c', '#17171a', '#17171a'], ['#5b6068', '#c4161c', '#c9ccd1']];
@@ -47,7 +48,7 @@ function look(n, m, tone) {
   else { o = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalness: 0, roughness: m.roughness, color: m.color, side: n === 'suit' ? THREE.DoubleSide : m.side }); if (/^glove/.test(n)) { o.normalScale.set(1.25, 1.25); o.color.set(0xd4d4d8); }
     if (n === 'suit') { // die violetten Flächen der Textur bekommen die Farbe des Fahrers
       o.onBeforeCompile = (s) => { s.uniforms.sA = { value: suit }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sA;').replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 c = diffuseColor.rgb; float k = smoothstep(.25, .6, (min(c.r, c.b) - c.g) / max(.004, max(c.r, c.b))); diffuseColor.rgb = mix(c, sA * (c.b / .107), k); }'); }; o.customProgramCacheKey = () => 'suit'; o.userData.cabin = { s: 'suit' }; cabin(o, true); } }
-  o.name = n; return shade(o);
+  o.name = n; return shade(windowLight(o, 0.45));
 }
 // Kranz des Lenkrads aus dem Netz: Radius der Mittellinie und Lage entlang der Achse
 export function rimOf(tpl) {
@@ -97,7 +98,7 @@ function lookHippie(n, m, [hair, dye, vest, band, lens]) {
   let o; if (n === 'lens') { o = new THREE.MeshPhysicalMaterial({ color: lens, roughness: 0.04, transparent: true, opacity: 0.5, clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false }); o.name = n; return o; }
   o = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, color: m.color, roughness: m.roughness, metalness: n === 'frame' ? 1 : 0, alphaTest: m.alphaTest, side: THREE.DoubleSide });
   if (n === 'hair' || n === 'beard' || n === 'brows') { o.color.set(hair); if (n !== 'hair') o.color.multiplyScalar(1.15); } else if (n === 'vest') o.color.set(vest); else if (n === 'shirt') hue(o, 'batik', dye); else if (n === 'band') hue(o, 'batik', band); else if (n === 'eyes') o.envMapIntensity = 0.6;
-  o.name = n; return shade(o);
+  o.name = n; return shade(windowLight(o, 0.45));
 }
 export const loadHippie = () => (hip ||= rig('models/hippie.glb').then((H) => Object.assign(H, { look: lookHippie, fwd: 0.03, head: /^(face|eyes|beard|brows|hair|band|lens|frame)/ })).catch((e) => { hip = null; throw e; }));
 export const seatHippie = (H, tpl, spec, T, tone = 0) => seatMan(H, tpl, spec, HIPPIES[tone % HIPPIES.length]);

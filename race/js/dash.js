@@ -2,7 +2,8 @@
  *   createDash(kind, spec) → { group, draw(car, dt), free }     Ebenen in Autoachsen, knapp vor den Zifferblättern des Modells
  *   createMirrors(R, scene) → { tex, render(model, car, cam), free }   ein Bild nach hinten, drei Ausschnitte (MIRUV) */
 import * as THREE from 'three';
-import { auxDials } from './dash-aux.js';
+import { auxDials, frame } from './dash-aux.js';
+import { dialSet } from './gauge.js';
 import { evDash } from './dash-ev.js';
 import { gtPanel, sidePanel } from './dash-gt.js';
 import { f126Dash } from './dash-f126.js';
@@ -163,11 +164,7 @@ const PANEL = {
   laferrari: [0.216, 0.108, 0.3186, 0.7155, 0.8785, 0.05, -1],
   one1: [0.112, 0.056, 0.3235, 0.7285, 0.6615, 0.47, -0.88]
 };
-// Zifferblätter des Modells bleiben sichtbar: nur Zeiger und Zahlen; a = [Winkel der Null, Bogen] in Grad, from = Beginn des Zeigers, hub = Farbe der Nabe, digits (fehlt = keine) = [x, y Tempo, x, y Gang] in 1/128 Radius
-function over(x, K) {
-  const F = '"DM Sans", Arial, sans-serif', hand = (cx, d, v) => { x.save(); x.translate(cx, 128); x.rotate((d.a[0] + d.a[1] * Math.min(d.max, v) / d.max) * Math.PI / 180); x.fillStyle = K.needle; x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 5; x.beginPath(); x.moveTo(d.from, -4.5); x.lineTo(112, -1.8); x.lineTo(112, 1.8); x.lineTo(d.from, 4.5); x.fill(); x.restore(); if (K.hub) { x.fillStyle = K.hub; x.beginPath(); x.arc(cx, 128, 13, 0, TAU); x.fill(); } };
-  return (car) => { x.clearRect(0, 0, 512, 256); hand(128, K.v, Math.abs(car.fwd) * 3.6); if (!K.digits) return hand(384, K.t, car.dmg.wreck ? 0 : car.rpm / 1000); const [a, b, c, d] = K.digits; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffffff'; x.font = '700 32px ' + F; x.fillText(String(Math.round(Math.abs(car.fwd) * 3.6)), 384 + a, 128 + b); x.fillStyle = K.needle; x.font = '700 24px ' + F; x.fillText(car.held ? 'N' : car.gear < 0 ? 'R' : String(Math.max(1, car.gear)), 384 + c, 128 + d); hand(384, K.t, car.dmg.wreck ? 0 : car.rpm / 1000); };
-}
+// Bauregel over: das Zifferblatt des Modells bleibt sichtbar; a = [Winkel der Null, Bogen] in Grad, from = Beginn des Zeigers, hub = Farbe der Nabe, digits (fehlt = keine) = [x, y Tempo, x, y Gang] in 1/128 Radius
 function dial(x, cx, r, max, step, minor, lab, sub, red, ink = '#f2f2f2') {
   x.fillStyle = '#08090b'; x.beginPath(); x.arc(cx, 128, 128, 0, TAU); x.fill(); x.strokeStyle = '#3a3c40'; x.lineWidth = 3; x.beginPath(); x.arc(cx, 128, 124, 0, TAU); x.stroke();
   const at = (v) => (135 + 270 * v / max) * Math.PI / 180; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 25px "DM Sans", Arial, sans-serif';
@@ -177,30 +174,33 @@ function dial(x, cx, r, max, step, minor, lab, sub, red, ink = '#f2f2f2') {
 }
 export function createDash(kind, spec) {
   if (spec.engine === 'ev') return evDash(kind, spec); if (kind === 'f126') return f126Dash(spec, F126);
-  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const group = new THREE.Group(); let t = 0, last = ''; const more = [];
-  let paint;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const group = new THREE.Group(); let t = 0, last = ''; const more = [];
+  let paint, live = null, solid = null;
   const K = DIALS[kind];
   if (K) {
-    const bg = document.createElement('canvas'); bg.width = 512; bg.height = 256; const b = bg.getContext('2d'), a1 = dial(b, 128, 0, K.v.max, K.v.big, K.v.small, (v) => v, 'km/h', 0, K.ink), a2 = dial(b, 384, 0, K.t.max, 1, 0.5, (v) => v, K.digit ? '' : 'rpm\nx1000', K.t.red, K.ink);
-    const needle = (cx, a) => { x.save(); x.translate(cx, 128); x.rotate(a); x.fillStyle = K.needle; x.beginPath(); x.moveTo(-24, -4.5); x.lineTo(104, -1.6); x.lineTo(104, 1.6); x.lineTo(-24, 4.5); x.fill(); x.restore(); x.fillStyle = '#1a1b1e'; x.beginPath(); x.arc(cx, 128, 13, 0, TAU); x.fill(); };
-    paint = (car) => { x.drawImage(bg, 0, 0); needle(128, a1(Math.min(K.v.max, Math.abs(car.fwd) * 3.6)));
-      if (K.digit) { x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffffff'; x.font = '700 40px "DM Sans", Arial, sans-serif'; x.fillText(String(Math.round(Math.abs(car.fwd) * 3.6)), 384, 188); x.font = '700 26px "DM Sans", Arial, sans-serif'; x.fillStyle = '#ffc428'; x.fillText(car.held ? 'N' : car.gear < 0 ? 'R' : String(Math.max(1, car.gear)), 384, 222); }
-      needle(384, a2(Math.min(K.t.max, car.dmg.wreck ? 0 : car.rpm / 1000))); };
+    const bg = document.createElement('canvas'); bg.width = 1024; bg.height = 512; const b = bg.getContext('2d'), bgTex = new THREE.CanvasTexture(bg); b.scale(2, 2); const a1 = dial(b, 128, 0, K.v.max, K.v.big, K.v.small, (v) => v, 'km/h', 0, K.ink), a2 = dial(b, 384, 0, K.t.max, 1, 0.5, (v) => v, K.digit ? '' : 'rpm\nx1000', K.t.red, K.ink);
+    bgTex.colorSpace = THREE.SRGBColorSpace; bgTex.anisotropy = 8; const set = dialSet(), hands = []; paint = () => {}; solid = { free() { set.free(); bgTex.dispose(); } };
     [K.v, K.t].forEach((d, i) => {
       if (d.w) { const s = stripDial(d, K.needle), f = paint; group.add(s.group); more.push(s); paint = (car) => { f(car); s.draw(car); }; return; }   // Bandtacho
-      const m = plane(d.r * 2, 0, ...d.at, d.n[1], d.n[2], tex, i / 2, (i + 1) / 2, true); group.add(m);
-      if (K.over) { m.lookAt(d.at[0] + d.n[0], d.at[1] + d.n[1], d.at[2] + d.n[2]); m.material.transparent = true; m.material.depthWrite = false; m.material.color.setScalar(1); m.renderOrder = 1; }
+      const f = frame(d.at, d.n), ang = d.a ? (v) => (d.a[0] + d.a[1] * v / d.max) * Math.PI / 180 : i ? a2 : a1; group.add(f);
+      // Zifferblatt des Modells bleibt sichtbar (over): nur Zeiger, Zahlen und Glas
+      if (!K.over) { set.face(f, d.r, bgTex, [i / 2, (i + 1) / 2, 0, 1]); set.ring(f, d.r); } set.glass(f, d.r * 0.99);
+      const turn = set.hand(f, d.r, { color: K.needle, from: d.a ? d.from / 128 : -0.19, to: d.a ? 0.875 : 0.82, hub: d.a ? K.hub || (d.from < 20 ? '#17181b' : null) : '#17181b' });
+      hands.push(i ? (car, dt) => turn(ang(Math.min(d.max, car.dmg.wreck ? 0 : car.rpm / 1000)), dt) : (car, dt) => turn(ang(Math.min(d.max, Math.abs(car.fwd) * 3.6)), dt));
+      // Tempo und Gang als Ziffern im Drehzahlmesser
+      const D = i && (K.digits || (K.digit ? [0, 60, 0, 94] : null)); if (!D) return; const k = K.over ? [32, 24, '#ffffff', K.needle] : [40, 26, '#ffffff', '#ffc428'], m = new THREE.Mesh(new THREE.PlaneGeometry(d.r * 2, d.r * 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false })); m.position.z = d.r * 0.012; m.renderOrder = 1; f.add(m);
+      let was = ''; paint = (car) => { const v = String(Math.round(Math.abs(car.fwd) * 3.6)), g = car.held ? 'N' : car.gear < 0 ? 'R' : String(Math.max(1, car.gear)); if (v + g === was) return; was = v + g; x.clearRect(0, 0, 256, 256); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = k[2]; x.font = `700 ${k[0]}px "DM Sans", Arial, sans-serif`; x.fillText(v, 128 + D[0], 128 + D[1]); x.fillStyle = k[3]; x.font = `700 ${k[1]}px "DM Sans", Arial, sans-serif`; x.fillText(g, 128 + D[2], 128 + D[3]); tex.needsUpdate = true; };
     });
-    if (K.over) paint = over(x, K);
-    for (const a of [K.aux, K.aux2]) if (a) { const d = auxDials(a, spec, K.needle, K.ink), f = paint; group.add(d.group); more.push(d); paint = (car) => { f(car); d.draw(car, 1 / 40); }; }
+    set.close(group); live = (car, dt) => hands.forEach((h) => h(car, dt));
+    for (const a of [K.aux, K.aux2]) if (a) { const d = auxDials(a, spec, K.needle, K.ink); group.add(d.group); more.push(d); const h = live; live = (car, dt) => { h?.(car, dt); d.draw(car, dt); }; }
   } else {
     // digitales Kombiinstrument und Beifahrerdisplay: dash-gt.js
     c.width = 1024; c.height = 512; const main = gtPanel(kind, spec, x), side = sidePanel(kind); if (side) { group.add(side.group); more.push(side); } const lamps = shift(kind, spec); if (lamps) { group.add(lamps.group); more.push(lamps); } let n = 0; paint = (car) => { main(car); lamps?.draw(car); if (side && !(n++ % 4)) side.draw(car); };   // Beifahrerdisplay ruhiger: zwei große Leinwände je Takt kosten Bildrate
-    const lit = plane(...(PANEL[kind] || PANEL.sf90), tex); lit.material.color.setScalar(1.9); group.add(lit);
+    const lit = plane(...(PANEL[kind] || PANEL.sf90), tex); lit.material.color.setScalar(1.9); group.add(lit); const P = PANEL[kind] || PANEL.sf90, set = dialSet(), f = frame([P[2], P[3], P[4]], [0, P[5], P[6]]); set.glass(f, [P[0], P[1]], 0.0015); f.updateMatrix(); set.close(group); solid = set;
     if (kind === 'laferrari') { const back = plane(0.33, 0.112, 0.3245, 0.7155, 0.8805, 0.05, -1, null); back.material.color.set(0x030406); group.add(back); }   // schwarzer Grund links und rechts des Drehzahlmessers
     if (kind === 'one1') { const back = plane(0.107, 0.08, 0.3235, 0.7245, 0.6598, 0.47, -0.88, null); back.material.color.set(0x030406); group.add(back); }   // deckt die gedruckte Anzeige des Modells ab   // Bildschirm leuchtet selbst
   }
-  return { group, draw(car, dt) { if ((t -= dt) > 0) return; t = 1 / 30; const k = Math.round(car.rpm / 25) + '|' + Math.round(car.fwd * 7) + '|' + car.gear + car.held + car.dmg.total + Math.round(car.gas * 9) + Math.round(car.brake * 9) + (car.tc < 0.8) + (car.abs < 0.8) + '|' + Math.floor((car.lapT || 0) * 10); if (k === last) return; last = k; paint(car); tex.needsUpdate = true; }, free() { tex.dispose(); more.forEach((d) => d.free()); group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } };
+  return { group, draw(car, dt) { live?.(car, dt); if ((t -= dt) > 0) return; t = 1 / 30; const k = Math.round(car.rpm / 25) + '|' + Math.round(car.fwd * 7) + '|' + car.gear + car.held + car.dmg.total + Math.round(car.gas * 9) + Math.round(car.brake * 9) + (car.tc < 0.8) + (car.abs < 0.8) + '|' + Math.floor((car.lapT || 0) * 10); if (k === last) return; last = k; paint(car); if (!K) tex.needsUpdate = true; }, free() { tex.dispose(); solid?.free(); more.forEach((d) => d.free()); group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } };
 }
 
 // Ausschnitt je Spiegel: [u links, u rechts, v unten, v oben] im gespiegelten Bild nach hinten

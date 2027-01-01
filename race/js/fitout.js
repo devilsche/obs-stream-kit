@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { cabin, KIND } from './cabin.js';
 import { shade } from './shade.js';
+import { windowLight } from './cablight.js';
 import { SCREENS } from './fitout-screens.js';
 import { vette } from './fitout-vette.js';
 import { e92 } from './fitout-e92.js';
@@ -29,7 +30,8 @@ import { ponyc } from './fitout-ponyc.js';
 import { gt4 } from './fitout-gt4.js';
 import { nissanz } from './fitout-nissanz.js';
 const TAU = Math.PI * 2, CACHE = {}, V = (x, y, z) => new THREE.Vector3(x, y, z);
-const mat = (o) => shade(new THREE.MeshStandardMaterial(o)), skin = (s, c, r) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: r ?? KIND[s][3], metalness: 0 }); m.userData.cabin = { s }; cabin(m, true); return shade(m); };
+// gedruckte Leinwände (Tasten, Radio, Regler) bekommen aus ihrer Zeichnung ein flaches Relief
+const mat = (o) => shade(windowLight(new THREE.MeshStandardMaterial(o.map && !o.bumpMap ? { ...o, bumpMap: o.map, bumpScale: 1.5 } : o))), skin = (s, c, r) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: r ?? KIND[s][3], metalness: 0 }); m.userData.cabin = { s }; cabin(m, true); return shade(windowLight(m)); };
 const pic = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 // Quader mit runden Ecken und Kanten; Mitte im Ursprung
 function slab(w, h, d, r = 0.012, b = 0.004) { const s = new THREE.Shape(), x = w / 2 - b, y = h / 2 - b; r = Math.min(r, x, y); s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.absarc(x - r, -y + r, r, -TAU / 4, 0); s.lineTo(x, y - r); s.absarc(x - r, y - r, r, 0, TAU / 4); s.lineTo(-x + r, y); s.absarc(-x + r, y - r, r, TAU / 4, TAU / 2); s.lineTo(-x, -y + r); s.absarc(-x + r, -y + r, r, TAU / 2, TAU * 0.75); const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 3, curveSegments: 8 }); g.translate(0, 0, -(d / 2 - b)); return g; }

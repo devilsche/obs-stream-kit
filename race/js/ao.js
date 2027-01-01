@@ -4,18 +4,19 @@
  * Rad, Innenraum und „ohne Attribut“ sind Schalterwerte (aoK), keine eigenen Fassungen: jeder zusätzliche Shader verlängert das Laden.
  * wheel: Räder drehen sich, darum kommt der Radlauf über ihrer oberen Hälfte aus der Lage in der Welt dazu.
  * bus:   Unilack der Bullis – leicht welliges Blech und Straßenstaub an der Unterkante statt glatter Kunststoffhaut. */
+import { windowLight } from './cablight.js';
 export function ao(m, geo, { wheel = false, bus = false } = {}) {
   const has = !!geo.attributes._ao; if (/^(glass|clear|mirror)$/.test(m.userData.role)) return m;
-  const paint = m.userData.role === 'paint', skin = has && bus && paint && !wheel, inner = !!m.userData.inner, f = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile'), k = own ? m.customProgramCacheKey.bind(m) : () => '';
+  const paint = m.userData.role === 'paint', skin = has && bus && paint && !wheel, lit = !paint && !wheel && windowLight(m), inner = !!m.userData.inner, f = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile'), k = own ? m.customProgramCacheKey.bind(m) : () => '';
   if (skin) { m.metalness = 0.06; m.roughness = 0.42; m.clearcoat = 0.85; m.clearcoatRoughness = 0.07; }
   m.onBeforeCompile = (s, r) => {
     if (own) f.call(m, s, r); s.uniforms.aoK = { value: [has ? 1 : 0, wheel ? 1 : 0, inner ? 1 : 0] };
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 _ao; varying vec2 vAo; uniform vec3 aoK;${skin ? ' varying vec3 aoP;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvAo = mix(vec2(1.), _ao, aoK.x);${skin ? ' aoP = position;' : ''}`);
     // Räder: oben im Radlauf dunkel, unten am Boden ein schmaler Rand
     s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nif (aoK.x * aoK.y > .5) { float h = ((modelMatrix * vec4(transformed, 1.)).y - (modelMatrix * vec4(0., 0., 0., 1.)).y) / .33; vAo *= (1. - .5 * smoothstep(-.1, .95, h)) * mix(.45, 1., smoothstep(-1.02, -.8, h)); }');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vAo; uniform vec3 aoK;${skin ? ' varying vec3 aoP;' : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vAo; uniform vec3 aoK;${skin ? ' varying vec3 aoP;' : ''}${lit ? '' : ' float cabA;'}`)
       .replace('#include <aomap_fragment>', `
-        { float a = clamp(gl_FrontFacing ? vAo.x : vAo.y, 0., 1.); if (aoK.z > .5) a = mix(.16, 1., a);
+        { float a = clamp(gl_FrontFacing ? vAo.x : vAo.y, 0., 1.); cabA = a; if (aoK.z > .5) a = mix(.16, 1., a);
           reflectedLight.indirectDiffuse *= computeMultiBounceOcclusion(a, material.diffuseContribution);
           reflectedLight.indirectSpecular *= computeMultiBounceOcclusion(computeSpecularOcclusion(saturate(dot(geometryNormal, geometryViewDir)), a, material.roughness), material.specularColorBlended);
           #ifdef USE_CLEARCOAT

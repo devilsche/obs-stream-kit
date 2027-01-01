@@ -4,6 +4,7 @@
  *   at = Mitte der Tafel, n = Blickrichtung (Autoachsen); x nach rechts, y nach oben, z zum Fahrer hin (Meter)
  *   auxDials(aux, spec) → { group, draw(car, dt), free } */
 import * as THREE from 'three';
+import { dialSet } from './gauge.js';
 const TAU = Math.PI * 2, C = 128, F = '"DM Sans", Arial, sans-serif', ang = (v) => (150 + 240 * Math.max(0, Math.min(1, v))) * Math.PI / 180;
 // Rahmen vor einer Tafel: +z zum Fahrer, +x von ihm aus nach rechts
 export function frame(at, n) { const g = new THREE.Group(); g.position.set(...at); g.lookAt(at[0] + n[0], at[1] + n[1], at[2] + n[2]); return g; }
@@ -22,23 +23,26 @@ function face(x, d, ink = '#f0f0ec') { // Zifferblatt
 }
 export function auxDials(aux, spec, needle = '#ff7a1e', ink) {
   const list = aux.list.map((d) => ({ ...d })), group = frame(aux.at, aux.n); let cx = 0, cy = 0; for (const d of list) { d.s = d.k === 'gauge' ? 1 : 2; if (cx + d.s > 4) { cx = 0; cy++; } d.u = cx * C; d.v = cy * C; cx += d.s; }
-  const W = 4 * C, H = (cy + 1) * C, cv = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }, c = cv(), bg = cv(), x = c.getContext('2d'), b = bg.getContext('2d'), tex = new THREE.CanvasTexture(c), sense = senses(); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const W = 4 * C, H = (cy + 1) * C, cv = () => { const c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2; c.getContext('2d').scale(2, 2); return c; }, wrap = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }, bg = cv(), b = bg.getContext('2d'), bgTex = wrap(bg), lcd = list.some((d) => d.k === 'lcd'), c = lcd ? cv() : null, x = c?.getContext('2d'), tex = lcd ? wrap(c) : null, sense = senses(), set = dialSet(); let wait = 0, was = '';
   for (const d of list) {
-    if (d.k === 'gauge') { b.save(); b.translate(d.u, d.v); face(b, d, ink); b.restore(); }
-    const w = d.k === 'gauge' ? d.r * 2 : d.w, h = d.k === 'gauge' ? d.r * 2 : d.h, g = d.k === 'gauge' ? new THREE.CircleGeometry(d.r, 40) : new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, ph = d.k === 'gauge' ? C : Math.min(C, Math.round(2 * C * h / w)); d.ph = ph;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (d.u + uv.getX(i) * d.s * C) / W, 1 - (d.v + (1 - uv.getY(i)) * ph) / H);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, color: d.k === 'gauge' ? 0xb8b8b8 : 0xffffff, fog: false })); m.position.set(d.x, d.y, d.z); group.add(m);
+    const f = new THREE.Group(); f.position.set(d.x, d.y, d.z); group.add(f);
+    if (d.k === 'gauge') { b.save(); b.translate(d.u, d.v); face(b, d, ink); b.restore(); set.face(f, d.r, bgTex, [d.u / W, (d.u + C) / W, 1 - (d.v + C) / H, 1 - d.v / H]); set.ring(f, d.r); set.glass(f, d.r * 0.99); d.hand = set.hand(f, d.r, { color: needle, from: -0.19, to: 0.78, w: 0.05 }); continue; }
+    if (d.k === 'leds') { const n = 10, r = Math.min(d.h * 0.38, d.w / n * 0.4); f.add(new THREE.Mesh(new THREE.PlaneGeometry(d.w, d.h), new THREE.MeshBasicMaterial({ color: 0x07080a, fog: false }))); d.lamp = set.lamps(f, Array.from({ length: n }, (_, i) => ({ x: ((i + 0.5) / n - 0.5) * d.w, y: 0, r }))); d.on = -1; continue; }
+    const g = new THREE.PlaneGeometry(d.w, d.h), uv = g.attributes.uv; d.ph = Math.min(C, Math.round(2 * C * d.h / d.w)); for (let i = 0; i < uv.count; i++) uv.setXY(i, (d.u + uv.getX(i) * d.s * C) / W, 1 - (d.v + (1 - uv.getY(i)) * d.ph) / H);
+    f.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, fog: false }))); set.glass(f, [d.w, d.h], 0.0012);
   }
+  set.close(group);
   return { group, draw(car, dt) {
-    const s = sense(car, spec, dt), r = car.dmg.wreck ? 0 : car.rpm / spec.rpm[1]; x.drawImage(bg, 0, 0);
+    const s = sense(car, spec, dt), r = car.dmg.wreck ? 0 : car.rpm / spec.rpm[1];
     for (const d of list) {
-      x.save(); x.translate(d.u, d.v);
-      if (d.k === 'gauge') { x.translate(C / 2, C / 2); x.rotate(ang(s[d.f])); x.fillStyle = needle; x.beginPath(); x.moveTo(-12, -4); x.lineTo(50, -1.4); x.lineTo(50, 1.4); x.lineTo(-12, 4); x.fill(); x.fillStyle = '#1b1c20'; x.beginPath(); x.arc(0, 0, 9, 0, TAU); x.fill(); }
-      else if (d.k === 'leds') { x.fillStyle = '#0a0b0d'; x.fillRect(0, 0, 2 * C, d.ph); const n = 10, up = (spec.up || spec.rpm[1] * 0.9) / spec.rpm[1], k = Math.floor((r - up + 0.24) / 0.24 * n); for (let i = 0; i < n; i++) { const on = i < k, col = i < 4 ? ['#2bd35c', '#10331b'] : i < 7 ? ['#ffc428', '#3a2e0c'] : ['#ff3b28', '#3b110d']; x.fillStyle = col[on ? 0 : 1]; x.beginPath(); x.arc((i + 0.5) * 2 * C / n, d.ph / 2, Math.min(d.ph * 0.36, 9), 0, TAU); x.fill(); } }
-      else { x.fillStyle = '#0b1512'; x.fillRect(0, 0, 2 * C, d.ph); x.textBaseline = 'middle'; x.fillStyle = '#d8f3df'; x.textAlign = 'left'; x.font = '700 54px ' + F; x.fillText(car.held ? 'N' : car.gear < 0 ? 'R' : String(Math.max(1, car.gear)), 18, d.ph * 0.4); x.textAlign = 'right'; x.fillText(String(Math.round(Math.abs(car.fwd) * 3.6)), 2 * C - 62, d.ph * 0.4); x.font = '600 18px ' + F; x.fillText('km/h', 2 * C - 14, d.ph * 0.5);
-        x.fillStyle = '#7fa88b'; x.textAlign = 'left'; x.fillText(`Oil ${(s.oil * 8).toFixed(1)} bar`, 18, d.ph - 20); x.textAlign = 'right'; x.fillText(`Air ${(s.air * 12).toFixed(1)} bar`, 2 * C - 14, d.ph - 20); }
-      x.restore();
+      if (d.k === 'gauge') d.hand(ang(s[d.f]), dt);
+      else if (d.k === 'leds') { const n = 10, up = (spec.up || spec.rpm[1] * 0.9) / spec.rpm[1], k = Math.max(0, Math.min(n, Math.floor((r - up + 0.24) / 0.24 * n))); if (k === d.on) continue; d.on = k; for (let i = 0; i < n; i++) d.lamp(i, (i < 4 ? ['#2bd35c', '#0c2413'] : i < 7 ? ['#ffc428', '#2a210a'] : ['#ff3b28', '#2b0d0a'])[i < k ? 0 : 1]); }
+    }
+    if (!lcd || (wait -= dt) > 0) return; wait = 1 / 20; const gear = car.held ? 'N' : car.gear < 0 ? 'R' : String(Math.max(1, car.gear)), v = String(Math.round(Math.abs(car.fwd) * 3.6)), oil = (s.oil * 8).toFixed(1), airp = (s.air * 12).toFixed(1), key = [gear, v, oil, airp].join(); if (key === was) return; was = key;
+    for (const d of list) if (d.k === 'lcd') {
+      x.save(); x.translate(d.u, d.v); x.fillStyle = '#0b1512'; x.fillRect(0, 0, 2 * C, d.ph); x.textBaseline = 'middle'; x.fillStyle = '#d8f3df'; x.textAlign = 'left'; x.font = '700 54px ' + F; x.fillText(gear, 18, d.ph * 0.4); x.textAlign = 'right'; x.fillText(v, 2 * C - 62, d.ph * 0.4); x.font = '600 18px ' + F; x.fillText('km/h', 2 * C - 14, d.ph * 0.5);
+      x.fillStyle = '#7fa88b'; x.textAlign = 'left'; x.fillText(`Oil ${oil} bar`, 18, d.ph - 20); x.textAlign = 'right'; x.fillText(`Air ${airp} bar`, 2 * C - 14, d.ph - 20); x.restore();
     }
     tex.needsUpdate = true;
-  }, free() { tex.dispose(); } };
+  }, free() { tex?.dispose(); bgTex.dispose(); set.free(); } };
 }

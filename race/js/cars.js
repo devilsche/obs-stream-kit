@@ -73,7 +73,8 @@ function tune(m, role) {
     if (m.userData.inner) n.roughness = Math.max(0.55, n.roughness);
     if (/Wheel/.test(m.name)) { n.metalness = Math.min(n.metalness, 0.75); n.roughness = Math.max(0.38, m.roughness); }
   }
-  const cb = m.userData.cabin; if (cb) { if (cb.c !== 'keep') { n.map = n.normalMap = n.metalnessMap = n.roughnessMap = null; if (cb.c) n.color.set(cb.c); } n.metalness = 0; n.roughness = KIND[cb.s][3]; n.userData.cabin = cb; }
+  // glatter Kunststoff ohne eigenes Relief bekommt eine feine Narbung; Glas, Anzeigen, Schrift und Metall nicht
+  const inside = n.isMeshStandardMaterial && (m.userData.inner || /Interior/i.test(m.name)) && !/^(glass|clear|red|orange|mirror|tail|paint)$/.test(role), cb = m.userData.cabin || (inside && !m.normalMap && m.metalness < 0.5 && m.roughness > 0.3 && !m.transparent && !/glass|screen|display|gauge|instr|dial|logo|badge|emblem|label|text|decal|chrome|metal|light|led|mirror|belt|seat/i.test(m.name) ? { s: 'grain', c: 'keep', auto: true } : null); if (cb) { if (cb.c !== 'keep') { n.map = n.normalMap = n.metalnessMap = n.roughnessMap = null; if (cb.c) n.color.set(cb.c); } n.metalness = 0; n.roughness = cb.auto ? Math.max(0.5, n.roughness) : KIND[cb.s][3]; n.userData.cabin = cb; }
   if (role === 'paint' || role === 'accent') fill(n, false); else if (n.isMeshStandardMaterial && !/^(glass|clear|red|orange|mirror|tail)$/.test(role)) fill(n);
   n.name = m.name; n.userData.role = role; n.userData.inner = m.userData.inner || /Interior|SeatBelt|Engine/i.test(m.name); return n;
 }
