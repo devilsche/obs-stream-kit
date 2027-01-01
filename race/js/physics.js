@@ -296,6 +296,20 @@ export function createWorld(J, T) {
     const s = c.cur, e = Math.abs(c.side) - DIG.from, a = c.side > 0 ? 1 : 0; let k = 0; if (touch && e > 0) for (const n of [a, a + 2]) if (c.wheels[n].HasContact()) k += DIG.soft[c.surf[n]] / 2;   // Räder 1 und 3 sind rechts
     c.dig += (Math.min(1, k * e * 0.25) - c.dig) * 0.1; if (!k) return; const f = -Math.sign(c.side) * Math.min(DIG.max, e * DIG.push) * k * c.spec.mass; F.Set(c.rx * f, 0, c.rz * f); FP.Set(s.x, s.y, s.z); c.body.AddForce(F, FP);
   }
+  // Hochschalten trotz Schlupf: Jolts Automatik wartet, bis die Antriebsräder greifen, und hängt beim Durchdrehen so lange im Begrenzer. Passt das Tempo
+  // zum nächsten Gang (je länger am Begrenzer, desto großzügiger), schaltet das hier: Gas weg, Gang rein, Kupplung kommen lassen. Liefert den Anteil des Gases
+  function upshift(c) {
+    const sp = c.spec, G = c.ctl.GetTransmission(), g = c.gear;
+    if (c.shift && c.remote) { G.mMode = J.ETransmissionMode_Auto; c.shift = null; }   // den Gang eines fremden Autos gibt dessen Rechner vor
+    if (c.shift) {
+      const s = c.shift; s.t += DT; const k = clamp((s.t - sp.shift) / (sp.shift * 0.8), 0, 1); G.Set(s.g, k); if (k < 1) return s.t < sp.shift ? 0 : k;
+      G.mMode = J.ETransmissionMode_Auto; c.shift = null; c.revs = -0.35; return 1;
+    }
+    if (c.remote || g < 1 || g >= sp.gears.length || c.rpm <= sp.up || c.gas < 0.3 || c.held || G.IsSwitchingGear()) { c.revs = Math.min(0, (c.revs || 0) + DT); return 1; }
+    c.revs = (c.revs || 0) + DT; const next = c.fwd / c.dims.wheels.RL.r * sp.gears[g] * sp.final * 9.549;
+    if (c.revs < 0.06 || next < downAt(sp) * (0.85 - 0.35 * Math.min(1, c.revs))) return 1;
+    c.shift = { g: g + 1, t: 0 }; G.mMode = J.ETransmissionMode_Manual; G.Set(g + 1, 0); return 0;
+  }
   function drive(c) {
     const I = c.input, sp = c.spec, s = c.cur, v = Math.abs(c.fwd);
     T.locate(s.x, s.z, c.loc.i, c.loc);
@@ -336,7 +350,7 @@ export function createWorld(J, T) {
     // Je Rad: hebt die verwundene Fahrbahn eines an, blockiert nur dieses. Achsweise geregelt ließ die ganze Bremse los und der Bremsweg wurde doppelt so lang.
     let low = 1; for (let n = 0; n < 4; n++) { const b = c.disc[n], ab = v > 4 ? clamp(1 + (c.lon[n] + 0.13 + 4.2 / Math.max(9, v)) * 7, 0.3, 1) : 1; b.k += (ab - b.k) * (ab < b.k ? 0.7 : 0.2); b.w.mMaxBrakeTorque = b.m * b.k; low = Math.min(low, b.k); } c.abs = low;
     c.gas = fwd > 0 ? fwd : 0; c.brake = br;
-    c.ctl.SetDriverInput(rev && fwd < 0 ? fwd : fwd * c.tc, c.steer / 0.62, br, br > 0.3 && v < 2.5 ? 1 : I.hand);   // im Stand mitbremsen, sonst kriecht der Leerlauf
+    c.ctl.SetDriverInput(rev && fwd < 0 ? fwd : fwd * c.tc * upshift(c), c.steer / 0.62, br, br > 0.3 && v < 2.5 ? 1 : I.hand);   // im Stand mitbremsen, sonst kriecht der Leerlauf
 
     // Luft: Widerstand gegen die Fahrtrichtung, Abtrieb nach Gewichtsverteilung; loser Boden bremst
     c.tow += (lee(c) - c.tow) * 0.02;   // baut sich in gut einer halben Sekunde auf und ab
