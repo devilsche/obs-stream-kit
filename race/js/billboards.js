@@ -45,6 +45,15 @@ const sharp = (m) => Object.assign(m, { onBeforeCompile(s) { s.fragmentShader = 
 const image = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 
 /* k: Bausteine aus scenery.js (road, put, B, RD, V, M4, gnd, shade) */
+// Termine aus der Umgebung: Herkunft des Ortes in Pause und Ergebnis nennen (Bedingung der Lizenz)
+function source(near) {
+  for (const id of ['pause', 'results']) {
+    const box = document.getElementById(id); let p = box?.querySelector('.geo'); if (!box || (!p && !near)) continue;
+    if (!p) { p = document.createElement('p'); p.className = 'note geo'; const a = document.createElement('a'); a.className = 'credits'; a.href = 'https://db-ip.com'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'IP Geolocation by DB-IP (new tab)'; p.append('Events on the billboards are picked near your estimated location. ', a); box.append(p); }
+    p.hidden = !near;
+  }
+}
+
 export function createBillboards(k, ads = [], old = false) {
   const { T, scene, aniso, road, put, B, RD, V, M4, gnd, shade } = k, list = [], wood = 0x5a4028, steel = 0x7d8287, back = old ? 0x6b4e32 : 0x2a2d32; let logo = null, run = 0;
   // Eigenleuchten: im Gegenlicht bleibt die Schrift lesbar
@@ -65,7 +74,7 @@ export function createBillboards(k, ads = [], old = false) {
   // neue Termine; eine Tafel nach der anderen, damit das Hochladen der Bilder nicht in einem Bild zusammenfällt
   async function refresh() {
     const my = ++run, free = list.filter((b) => !b.own); if (!free.length) return;
-    try { await ready; const r = await fetch(window.__RACE_NET__?.ads || 'net/ads', { cache: 'no-store', signal: AbortSignal.timeout(12000) }), d = r.ok ? await r.json() : null, rows = d?.list || [];
+    try { await ready; const r = await fetch(window.__RACE_NET__?.ads || 'net/ads', { cache: 'no-store', signal: AbortSignal.timeout(12000) }), d = r.ok ? await r.json() : null, rows = d?.list || []; if (my !== run) return; source(!!d?.near);
       for (const [n, b] of free.entries()) { const e = rows[n], img = e && await image('net/ads/' + e.id); if (my !== run) return; if (img) { b.e = e; paint(b, e, img); } else { b.e = null; paint(b); } await new Promise((f) => setTimeout(f, 60)); }
     } catch { /* Entry nicht erreichbar: es bleibt, was hängt */ }
   }

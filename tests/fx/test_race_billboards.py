@@ -89,9 +89,10 @@ def test_near_only_for_viewers_never_for_the_streamer(monkeypatch):
     assert "ads" not in config(client.get("/race/abcdef/"))
     sign_in(client, "5")
     assert config(client.get("/race/abcdef/"))["ads"].endswith("/race/a/net/ads?near=1")
-    client.get("/race/a/net/ads")
-    assert client.get("/race/a/net/ads?near=1").headers["Cache-Control"] == "no-store"
+    assert client.get("/race/a/net/ads").get_json()["near"] is False
+    r = client.get("/race/a/net/ads?near=1")
+    assert r.headers["Cache-Control"] == "no-store" and r.get_json()["near"] is True      # Seite nennt dann DB-IP
     monkeypatch.setattr(v, "_streamer", lambda: {"tenant_id": 7})
-    client.get("/race/a/net/ads?near=1")
+    assert client.get("/race/a/net/ads?near=1").get_json()["near"] is False
     assert asked == [None, None, (50.0, 8.5), None] and "ads" not in config(client.get("/race/abcdef/"))
     assert client.get("/race/a/net/ads/evt_0000ffff").status_code == 404

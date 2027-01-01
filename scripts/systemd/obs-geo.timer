@@ -1,0 +1,11 @@
+[Unit]
+Description=obs-stream-kit — Ortsdatenbank jeden Monat am 3. erneuern
+
+[Timer]
+# DB-IP veröffentlicht zum Monatsanfang; race_srv/geo.py lädt die neue Datei von selbst, kein Neustart nötig
+OnCalendar=*-*-03 04:30:00 Europe/Berlin
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

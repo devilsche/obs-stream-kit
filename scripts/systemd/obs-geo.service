@@ -1,0 +1,17 @@
+[Unit]
+Description=obs-stream-kit — Ortsdatenbank für die Reklametafeln im Race erneuern
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=obskit
+WorkingDirectory=/opt/obs-stream-kit
+ExecStart=/bin/sh scripts/fetch_geo.sh
+TimeoutStartSec=45min
+Nice=10
+MemoryMax=512M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/obs-stream-kit/data/geo

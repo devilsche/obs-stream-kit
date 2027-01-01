@@ -199,7 +199,7 @@ class H(http.server.SimpleHTTPRequestHandler):
         elif u.path == "/net/ads" or u.path.startswith("/net/ads/"):      # Reklametafeln; hier immer bundesweit, mit ?at=52.5,13.5 wie aus dieser Gegend
             from race_srv import billboards
             at = urllib.parse.parse_qs(u.query).get("at")
-            p = billboards.picture(u.path[9:]) if u.path != "/net/ads" else ("application/json", json.dumps({"ok": True, "list": billboards.pick(8, tuple(map(float, at[0].split(","))) if at else None)}).encode())
+            p = billboards.picture(u.path[9:]) if u.path != "/net/ads" else ("application/json", json.dumps({"ok": True, "near": bool(at), "list": billboards.pick(8, tuple(map(float, at[0].split(","))) if at else None)}).encode())
             b = p[1] if p else b""
             self.send_response(200 if p else 404); self.send_header("Content-Type", p[0] if p else "text/plain"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
         elif u.path in ("/net/ticket", "/net/shop", "/net/records", "/api/race/live", "/api/race/gp"):

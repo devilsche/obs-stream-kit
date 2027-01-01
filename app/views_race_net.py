@@ -222,7 +222,8 @@ def ads():
     """Termine für die Reklametafeln. In der Nähe (?near=1) nur für angemeldete Zuschauer: beim Streamer und in der OBS-Übertragung wäre sonst sein Wohnort im Bild."""
     from race_srv import billboards, geo
     near = request.args.get("near") == "1" and _viewer() and not _streamer()
-    return _json({"ok": True, "list": billboards.pick(8, geo.place(_root(), request.remote_addr) if near else None)})
+    spot = geo.place(_root(), request.remote_addr) if near else None
+    return _json({"ok": True, "near": bool(spot), "list": billboards.pick(8, spot)})      # near: Seite muss DB-IP nennen (Lizenz)
 
 
 @bp_race_net.route("/race/a/net/ads/<eid>")
