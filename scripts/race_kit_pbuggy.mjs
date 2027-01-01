@@ -69,9 +69,10 @@ function federn(K) {
 function buggy(K, env) {
   Object.assign(K.mats, MATS); for (const k of ['FL', 'FR', 'RL', 'RR']) rad(env, k);
   split(K, env, (g) => /material_[0-3]/.test(g.full), pick);
-  // Außenspiegel: Schelle an der linken Dachstrebe, gebogener Arm, rundes Gehäuse; der Blick geht am Motor vorbei nach hinten
+  // Außenspiegel: Schelle an der linken Dachstrebe, Arm um die Innenkante herum an die Rückseite des Gehäuses; der Blick geht am Motor vorbei nach hinten
   const P = [0.372, 0.842, 0.376], M = [0.535, 0.885, 0.445], e = V(0, 1.03, -0.3).sub(V(...M)).normalize(), n = e.add(V(0.1, -0.03, -1).normalize()).normalize(), b = V(...M).addScaledVector(n, -0.03);
-  mirror(K, M, n.toArray(), 0.175, 0.105, 'spiegel', 0.03, 0.035); K.add('spiegel', tube([P, [0.43, 0.835, 0.405], [b.x - 0.04, b.y - 0.02, b.z + 0.004], [b.x, b.y, b.z]], 0.0075, 24, 12)); K.add('bolzen', ball(0.014, 20), b.toArray());
+  mirror(K, M, n.toArray(), 0.175, 0.105, 'spiegel', 0.03, 0.035); const w = V(0, 1, 0).cross(n).normalize(), h = n.clone().cross(w), at = (d, x, y) => V(...M).addScaledVector(n, d).addScaledVector(w, x).addScaledVector(h, y).toArray();
+  K.add('spiegel', tube([P, at(-0.015, 0.125, -0.045), at(-0.052, 0.1, -0.036), at(-0.066, 0.05, -0.015), at(-0.056, 0.008, -0.002), b.toArray()], 0.0075, 48, 12)); K.add('bolzen', ball(0.014, 20), b.toArray());
   { const d = V(-0.17, 0.48, -0.48).normalize(), q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d); K.add('bolzen', cyl(0.033, 0.033, 0.03, 28), P, q); K.add('bolzen', cyl(0.007, 0.007, 0.022, 6), [P[0] + 0.036, P[1], P[2] + 0.004], [0, 0, Math.PI / 2]); }
   auspuff(K); federn(K);
   // Scheinwerfer: Spiegel, Birne und gewölbtes Glas in den Töpfen des Modells
