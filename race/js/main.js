@@ -30,6 +30,7 @@ import { createViewer } from './viewer.js';
 import { createRace } from './race.js';
 import { createTv } from './tv.js';
 import { ZONED } from './zone.js';
+import { GIFTS } from './gifts.js';
 import * as GA from './garage.js';
 import { cab } from './dustfree.js';
 import { setWindow } from './cablight.js';
@@ -128,6 +129,11 @@ bus.on('zone', (e, old) => {
   if (e.k === 'boom') { const d = Math.hypot(e.x - me.cur.x, e.z - me.cur.z); if (d < 90) view.jolt(1.6 * (1 - d / 90) ** 2); if (d < 11) hitFx = Math.max(hitFx, 0.7); }
   else if (e.k === 'loot' && mine) { hud.big(PERK[e.w](e) + '\nPress F or LB', true, 2.6); sound(() => audio.lap(true)); }
 });
+// Geschenke von Zuschauern (gifts.js)
+bus.on('gift', (e, old) => {
+  if (old || !me?.mine || e.slot !== me.slot || state !== 'race') return;
+  if (e.k === 'gift') { hud.big(`${GIFTS[e.w]} from ${e.by}\nPress ${race.arms ? 'X or D-pad up' : 'F or LB'}`, true, 3); sound(() => audio.lap(true)); } else if (e.k === 'off') hud.big('Shield took the hit', true, 1.6); else if (e.w === 'fix') hud.big('Repaired', true, 1.4);
+});
 // Fahrmodus mit Waffen (guns.js)
 const LOOT = { fix: 'Repaired', belt: 'Rapid fire', rocket: 'Rockets', mine: 'Mines', oil: 'Oil' };
 // Einschlag hören: am getroffenen Auto, sonst dort, wo die Kugel landet
@@ -144,7 +150,7 @@ function table() {   // Ergebnis allein; wird nachgeführt, bis alle im Ziel sin
 }
 
 /* ---------- Eingaben ---------- */
-const input = createInput({ armed: () => !!race?.arms, driving: () => state === 'race' && !document.querySelector('dialog[open]') && !listed(), action(a) { if (a === 'info') $('debug').hidden = !$('debug').hidden; else if (state !== 'race') return; else if (a === 'view') turn(); else if (a === 'reset') { if (me?.mine) race.reset(me); } else if (a === 'item') { if (me?.mine && !me.dmg.wreck) { if (race.opt.net) bus.emit('item'); else race.use(me); } } else if (a === 'second') { if (me?.mine) race.second(me); } else if (a === 'pause') pause(); } });
+const input = createInput({ armed: () => !!race?.arms, driving: () => state === 'race' && !document.querySelector('dialog[open]') && !listed(), action(a) { if (a === 'info') $('debug').hidden = !$('debug').hidden; else if (state !== 'race') return; else if (a === 'view') turn(); else if (a === 'reset') { if (me?.mine) race.reset(me); } else if (a === 'item') { if (me?.mine && !me.dmg.wreck && !race.arms) { if (race.opt.net) bus.emit('item'); else race.use(me); } } else if (a === 'gift') { if (me?.mine && !me.dmg.wreck && race.opt.net) bus.emit('present'); } else if (a === 'second') { if (me?.mine) race.second(me); } else if (a === 'pause') pause(); } });
 
 /* ---------- Bildschleife ---------- */
 function size() { if (!innerWidth || !innerHeight) return; const p = Math.min(devicePixelRatio || 1, Q.px) * (perf ? perf.scale : Q.scale), w = Math.max(320, Math.round(innerWidth * p)), h = Math.max(200, Math.round(innerHeight * p)); if (canvas.width !== w || canvas.height !== h) R.setSize(w, h, false); post.size(w, h); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); if (tags) tags.size(); redraw = true; }
@@ -198,7 +204,7 @@ function tickFrame(dt, t, raw) {
   if (me) for (const c of cars) c.model.pose(c.v, c, shown ? tv.eye(c, shown) : cam, c === me && !shown, dt); else if (stage) stage.pose(stage.v, stageCar, cam, true, dt);
   if (me) for (const c of cars) if (c === me || c.model.root.position.distanceTo(cam.position) < 90) fx.car(c, c.v, dt, c.id + '_');
   if (eye && me) { const q = me.model.root.quaternion; cam.position.set(...eye).applyQuaternion(q).add(me.model.root.position); cam.up.set(0, 1, 0); cam.lookAt(me.v.x, me.v.y + 0.5, me.v.z); }
-  if (race && me) race.showArms(state === 'pause' ? 0 : dt, cam, at); cam.updateMatrixWorld(); debris.update(dt); cab(at?.v, at?.dims.box); fx.update(dt, canvas.height, cam, cars); setWindow((me?.model || stage)?.root, me ? (inside && !view.back ? (T.tunnel && T.under(me.loc.i) ? 0.12 : 1) : 0) : viewer.inside ? 1 : 0); cam.getWorldDirection(ahead); ahead.y = 0; if (!me && stage) tmp.copy(stage.root.position); else if (shown) tmp.copy(shown.focus); else tmp.copy(cam.position).addScaledVector(ahead.normalize(), 27); world.update(dt, cam, tmp, me ? 44 : 14); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0', war: $('war').value !== '0', cam, zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
+  if (race && me) { race.showArms(state === 'pause' ? 0 : dt, cam, at); race.show(state === 'pause' ? 0 : dt, cam); } cam.updateMatrixWorld(); debris.update(dt); cab(at?.v, at?.dims.box); fx.update(dt, canvas.height, cam, cars); setWindow((me?.model || stage)?.root, me ? (inside && !view.back ? (T.tunnel && T.under(me.loc.i) ? 0.12 : 1) : 0) : viewer.inside ? 1 : 0); cam.getWorldDirection(ahead); ahead.y = 0; if (!me && stage) tmp.copy(stage.root.position); else if (shown) tmp.copy(shown.focus); else tmp.copy(cam.position).addScaledVector(ahead.normalize(), 27); world.update(dt, cam, tmp, me ? 44 : 14); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0', war: $('war').value !== '0', cam, zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
   if (!skipDraw && me && inside && !view.back) mirrors.render(me.model); else if (!skipDraw && !me && stage && viewer.inside) mirrors.render(stage);
   if (!skipDraw) post.render(world.scene, cam, me ? [at, ...cars.filter((c) => c !== at).sort((a, b) => a.model.root.position.distanceToSquared(cam.position) - b.model.root.position.distanceToSquared(cam.position))].map((c) => c.model) : stage ? [stage] : [], dt, still ? 0 : hitFx);
   if (me && racing) { if (me.oily > 0 && !oiled) hud.big('Oil on the tyres', true, 1.4); oiled = me.oily > 0; }
@@ -216,7 +222,7 @@ function seat(on) { if (me) me.model.cockpit(!!on, mirrors.tex); }
 const game = {
   begin, stop, on: bus.on, get state() { return state; }, get clock() { return race.clock; }, get racers() { return race.cars; }, get me() { return me; }, drop: (c) => { if (c === me) me = null; race.drop(c); },
   setNet: (n) => race.setNet(n), finish: (rows) => { if (state === 'race') menu.results(rows.map((r) => ({ ...r, car: r.car || race.cars.find((c) => c.uid === r.uid)?.kind, mine: r.mine ?? race.cars.some((c) => c.uid === r.uid && c.mine), gap: r.gap ?? (r.time && rows[0].time ? r.time - rows[0].time : 0) })), { net: true, sub: `${T.name}, ${race.opt.laps} ${race.opt.laps === 1 ? 'lap' : 'laps'}` }); },
-  zone: (ev) => race.zone && race.zone.on(ev), arm: (m) => race.arms && race.opt.net && race.arms.on(m), choice: menu.choice, setClass: menu.setClass, lockClass: menu.lock, CLASSES: GA.CLASSES, cars: GA.cars, loaner: GA.loaner, SPECS, message: (t, s = 2) => hud.big(t, true, s), W, T, lockTrack: picker.lock
+  gift: (ev) => race.gifts && race.gifts.on(ev), zone: (ev) => race.zone && race.zone.on(ev), arm: (m) => race.arms && race.opt.net && race.arms.on(m), choice: menu.choice, setClass: menu.setClass, lockClass: menu.lock, CLASSES: GA.CLASSES, cars: GA.cars, loaner: GA.loaner, SPECS, message: (t, s = 2) => hud.big(t, true, s), W, T, lockTrack: picker.lock
 };
 
 /* ---------- Laden ---------- */

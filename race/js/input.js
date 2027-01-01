@@ -1,7 +1,8 @@
 /* Race – Eingaben: Tastatur, Gamepad (Fahren, Umschauen, Menüs), rechte Maustaste zum Umschauen.
  *   createInput({ driving(), armed(), action(name) })  → { drive(c, dt), active(), look(), menu(dt), clear() }
- * action: 'view' | 'reset' | 'item' | 'second' | 'pause' | 'info'
- * armed() = Fahrmodus mit Waffen: F oder LB halten feuert (input.fire), G oder RB nimmt die zweite Waffe; die Handbremse liegt dann nur auf A */
+ * action: 'view' | 'reset' | 'item' | 'second' | 'gift' | 'pause' | 'info'
+ * armed() = Fahrmodus mit Waffen: F oder LB halten feuert (input.fire), G oder RB nimmt die zweite Waffe; die Handbremse liegt dann nur auf A
+ * X oder Steuerkreuz hoch = Geschenk eines Zuschauers einsetzen (ohne Waffen geht auch F oder LB) */
 import { $, clamp, ease } from './core.js';
 const MAP = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', Space: 'h', KeyQ: 'ql', KeyE: 'qr', KeyB: 'qb', KeyH: 'horn', KeyF: 'fire' };
 const TYPING = /^(INPUT|SELECT|TEXTAREA)$/;
@@ -12,14 +13,14 @@ export function createInput({ driving, armed = () => false, action }) {
   const busy = (p) => p.buttons.some((b) => b.pressed || b.value > 0.2) || p.axes.some((a) => Math.abs(a) > 0.4); let cur = -1, used = false;
   const pad = () => { const l = navigator.getGamepads ? [...navigator.getGamepads()].filter((p) => p && p.connected !== false && p.mapping === 'standard') : [], g = l.find((p) => p.index === cur); if (g && (l.length < 2 || busy(g))) return g; const n = l.find(busy) || g || l[0] || null; cur = n ? n.index : -1; return n; };
   // je Bild einmal für alle Knöpfe: was beim Umschalten zwischen Fahrt und Menü noch gehalten wird (Handbremse!), gilt nicht als neuer Druck
-  const EDGE = [0, 1, 3, 4, 5, 9]; let hit = {}; const edges = (g) => { hit = {}; for (const n of EDGE) { const p = !!g?.buttons[n]?.pressed; hit[n] = p && !was[n]; was[n] = p; } };
+  const EDGE = [0, 1, 3, 4, 5, 9, 12]; let hit = {}; const edges = (g) => { hit = {}; for (const n of EDGE) { const p = !!g?.buttons[n]?.pressed; hit[n] = p && !was[n]; was[n] = p; } };
 
   const down = new Set();   // während der Fahrt gedrückte Tasten: gehören bis zum Loslassen zur Fahrt, auch wenn inzwischen ein Menü offen ist (Leertaste auf „Race again“)
   addEventListener('keydown', (e) => {
     if (!driving() && down.has(e.code)) { if (e.repeat) { e.preventDefault(); return; } down.delete(e.code); }
     if (e.code === 'KeyI' && !e.repeat && !TYPING.test(e.target.tagName)) action('info');
     if (!driving() || TYPING.test(e.target.tagName)) return; if (MAP[e.code]) { keys.add(MAP[e.code]); down.add(e.code); e.preventDefault(); } if (e.repeat) return;
-    if (e.code === 'KeyC') action('view'); else if (e.code === 'KeyR') action('reset'); else if (e.code === 'KeyF') action('item'); else if (e.code === 'KeyG') action('second'); else if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); action('pause'); }
+    if (e.code === 'KeyC') action('view'); else if (e.code === 'KeyR') action('reset'); else if (e.code === 'KeyF') action('item'); else if (e.code === 'KeyG') action('second'); else if (e.code === 'KeyX') action('gift'); else if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); action('pause'); }
   });
   addEventListener('keyup', (e) => { keys.delete(MAP[e.code]); if (down.delete(e.code) && !driving()) e.preventDefault(); });
   addEventListener('blur', () => down.clear()); const let_go = () => { keys.clear(); mouse.on = false; mouse.x = mouse.y = 0; }; addEventListener('blur', let_go);
@@ -41,7 +42,7 @@ export function createInput({ driving, armed = () => false, action }) {
   // Greift gerade jemand ein? Gehaltene Fahrtaste, Pedal, Lenkung oder Knopf; Umschauen zählt nicht
   const active = () => { if (['u', 'd', 'l', 'r', 'h', 'horn', 'fire'].some((k) => keys.has(k))) return true; const g = pad(); return !!g && (Math.abs(g.axes[0]) > 0.2 || [0, 2, 4, 5, 6, 7].some((n) => g.buttons[n].pressed || g.buttons[n].value > 0.1)); };
   // Knöpfe während der Fahrt (auch für Zuschauer)
-  function buttons() { const g = pad(); edges(g); if (!g) { if (used) { used = false; action('pause'); } return; } if (hit[3]) action('view'); if (hit[1]) action('reset'); if (hit[4]) action('item'); if (hit[5]) action('second'); if (hit[9]) action('pause'); }   // Gamepad abgezogen oder leer: anhalten
+  function buttons() { const g = pad(); edges(g); if (!g) { if (used) { used = false; action('pause'); } return; } if (hit[3]) action('view'); if (hit[1]) action('reset'); if (hit[4]) action('item'); if (hit[5]) action('second'); if (hit[12]) action('gift'); if (hit[9]) action('pause'); }   // Gamepad abgezogen oder leer: anhalten
 
   /* Umschauen: Q / E / B halten, rechter Stick (gedrückt = zurück), rechte Maustaste ziehen. x + = rechts, y + = oben, je −1…1 */
   function look() {

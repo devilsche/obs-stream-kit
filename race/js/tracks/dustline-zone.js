@@ -3,7 +3,7 @@
  *   plane: Überflug, der gerade fällig ist, als [x, y, z, dx, dz, s bis zum Abwurf] | null */
 import * as THREE from 'three';
 const { sin, cos, min, max, abs, PI, random } = Math, HIGH = 105, OVER = 10.6;   // OVER = s vor dem Aufsetzen, zu denen das Flugzeug darüber ist
-const GREY = [0.36, 0.33, 0.31], FIRE = [9, 3.6, 0.9], BLUE = [1.6, 4.2, 9];
+const GREY = [0.36, 0.33, 0.31];
 
 export function createZoneView({ T, scene, SUN, merge, mat, flat, paint, box, crate, canopy, puff, say }) {
   const DUST = T.def.sand ? [0.62, 0.40, 0.24] : [0.40, 0.33, 0.25], RIM = T.def.sand ? [1, 1, 1] : [0.8, 0.95, 1.15];   // Erde statt Wüstensand
@@ -65,7 +65,6 @@ export function createZoneView({ T, scene, SUN, merge, mat, flat, paint, box, cr
       const near = cars.some((x) => abs(x.v.x - c.x) + abs(x.v.z - c.z) < 420); if (!c.open && u < 8 && near && (o.smoke -= dt) < 0) { o.smoke = 0.24; puff(c.x, c.y + h + 1.6, c.z, 1 + random() - 0.5, 3.4, random() - 0.5, 1, 7, 5, [0.62, 0.12, 0.07], 0.5); }
     }
     for (const o of zone.oils) once('o' + o.e, () => spot(o, [[0, 0, [0.012, 0.011, 0.016, 0.96]], [0.7, 0, [0.012, 0.011, 0.016, 0.95]], [1, 0, [0.03, 0.025, 0.04, 0.6]], [1.2, 0, [0.03, 0.025, 0.04, 0]]], tar)); for (const k of all.keys()) if (k[0] === 'o' && !zone.oils.some((o) => 'o' + o.e === k)) gone(k);
-    for (const c of cars) { if (!(c.boost || c.fleet) || (c.flame = (c.flame || 0) - dt) > 0) continue; c.flame = 0.03; const v = c.v, l = c.dims.box.z0 - 0.15; const e = (c.side = -(c.side || 1)) * 0.45; puff(v.x + c.fx * l + c.rx * e, v.y + 0.36, v.z + c.fz * l + c.rz * e, c.cur.vx * 0.9, 0.2, c.cur.vz * 0.9, 0.22, 0.6, 0.12, c.boost ? FIRE : BLUE, 0.5, 1); }
   }
   function plane(zone, clock) { if (!zone) return null; for (const c of zone.crates.values()) { const u = c.at - OVER - clock; if (u < 9 && u > -9) { const a = Math.atan2(T.TX[c.i], T.TZ[c.i]) + (c.n % 2 ? 0.4 : -0.4); return [c.x, c.y + HIGH, c.z, sin(a), cos(a), -u]; } } return null; }
   return { show, reset, plane, get list() { return all; } };

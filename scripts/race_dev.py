@@ -48,7 +48,8 @@ class Net:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(results.SCHEMA)
         race_db.init_schema(self.db)
-        self.srv = server.RaceServer(secret=self.secret, record=self._save, tops=self._tops)
+        self.items = os.environ.get("RACE_DEV_ITEMS") == "1"      # Hilfen von Zuschauern: RACE_DEV_ITEMS=1, sonst in der Lobby einschalten
+        self.srv = server.RaceServer(secret=self.secret, record=self._save, tops=self._tops, items=lambda t: self.items)
         with socket.socket() as p:
             p.bind(("127.0.0.1", 0)); port = p.getsockname()[1]
         self.loop = asyncio.new_event_loop()
@@ -104,13 +105,18 @@ class Net:
         return {"ok": True, "drivers": [row(r) for r in b["drivers"]], "cars": [row(r) for r in b["cars"]], "mine": None}
 
     async def _room(self, uid):
-        r = self.srv.hub.of_tenant(0) or self.srv.hub.open(0, self.srv.clock(), self.CODE)[0]
+        r = self.srv.hub.of_tenant(0) or self._open()
         host = next((m for m in r.members.values() if m.host and (m.online or m.hold)), None)
         return r.info(), host is None or host.id == uid
 
+    def _open(self):
+        r = self.srv.hub.open(0, self.srv.clock(), self.CODE)[0]
+        r.items, r.queue = self.items, self.srv.stash.setdefault(0, [])
+        return r
+
     async def _internal(self, cmd, p):
         if cmd == "open" and not self.srv.hub.of_tenant(0):      # auch per Chat geöffnet heißt der Testraum immer gleich
-            self.srv.hub.open(0, self.srv.clock(), self.CODE)
+            self._open()
             cmd = "set"
         return self.srv.internal(cmd, {k: str(v) for k, v in p.items() if v is not None})
 
@@ -142,6 +148,10 @@ class Net:
                 auth.call("garage", tenant=0, id=q["id"], garage=",".join(self._garage(q["id"])))
             return out
         return chat.run(cmd, 0, url, **o)
+
+    def gift(self, q, base):      # /api/race/gift?kind=bits&amount=25&user=Anna&text=boost+@Rossi
+        from race_srv import gifts
+        return gifts.take(0, q)
 
     def ticket(self, q):
         from race_srv import auth
@@ -202,7 +212,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             p = billboards.picture(u.path[9:]) if u.path != "/net/ads" else ("application/json", json.dumps({"ok": True, "near": bool(at), "list": billboards.pick(8, tuple(map(float, at[0].split(","))) if at else None)}).encode())
             b = p[1] if p else b""
             self.send_response(200 if p else 404); self.send_header("Content-Type", p[0] if p else "text/plain"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
-        elif u.path in ("/net/ticket", "/net/shop", "/net/records", "/api/race/live", "/api/race/gp"):
+        elif u.path in ("/net/ticket", "/net/shop", "/net/records", "/api/race/live", "/api/race/gp", "/api/race/gift"):
             net, q, base = self.server.net, dict(urllib.parse.parse_qsl(u.query)), "http://" + (self.headers.get("Host") or "localhost")
             ok = net.port is not None
             b = json.dumps((net.ticket(q) if u.path == "/net/ticket" else getattr(net, u.path.rsplit("/", 1)[1])(q, base)) if ok else {"ok": False, "error": "multiplayer is off"}).encode()

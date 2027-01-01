@@ -79,7 +79,9 @@ export function createGunView({ T, scene, fx }) {
     const seen = [], tips = s.tips.map((p) => { const u = s.units[p.n], t = TYPES[u.name], k = seen[p.n] = (seen[p.n] ?? -1) + 1, e = t.out?.[(p.k ?? k) % t.out.length]; return { ...p, belt: units[p.n].belts[(p.k ?? k) % (units[p.n].belts.length || 1)], out: e && { p: V(u.x + e[0] * u.k * u.flip, u.y + e[1] * u.k, u.z + e[2] * u.k), d: [e[3] * u.flip, e[4]], k: (e[5] || 1) * 1.35 * Math.max(0.9, u.k) } }; });
     // was über dem Blech liegt, melden: der Aufkleber sucht sich einen freien Platz daneben
     const over = []; o.updateMatrixWorld(true); o.traverse((m) => { if (!m.isMesh) return; m.geometry.boundingBox || m.geometry.computeBoundingBox(); const b = BX.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); over.push([b.min.x, b.max.x, b.min.z, b.max.z]); }); c.model.keep?.(over);
-    c.model.root.add(o); c.gun = s.cam; return { o, units, pod, list, tips, n: 0, close: true, w: 0, fire: 0, free() { o.removeFromParent(); c.model.keep?.([]); for (const u of units) for (const b of u.belts) b.m.dispose(); } };
+    // kurze Auspuffrohre des Motoraufbaus: dort schlagen beim Boost die Flammen heraus (pipes.js)
+    c.zoom = s.units.flatMap((u) => (TYPES[u.name].pipes || []).map(([x, y, z, dx, dy, dz]) => [u.x + x * u.k * u.flip, u.y + y * u.k, u.z + z * u.k, dx * u.flip, dy, dz, 0.024 * u.k, 0.4]));
+    c.model.root.add(o); c.gun = s.cam; return { o, units, pod, list, tips, n: 0, close: true, w: 0, fire: 0, free() { o.removeFromParent(); c.zoom = null; c.model.keep?.([]); for (const u of units) for (const b of u.belts) b.m.dispose(); } };
   }
   function mount(cars, arms) {
     for (const c of cars) guns.set(c, fit(c, !arms));

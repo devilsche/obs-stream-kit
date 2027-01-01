@@ -10,7 +10,7 @@ import urllib.parse
 from websockets.asyncio.server import broadcast, serve
 from websockets.exceptions import ConnectionClosed
 
-from race_srv import auth, room as rm, wire
+from race_srv import auth, gifts, room as rm, wire
 
 log = logging.getLogger("race_ws")
 PATH = "/race-ws/"
@@ -54,10 +54,11 @@ def dumps(o):
 
 class RaceServer:
     """secret = Schlüssel der Tickets; record(tenant, results) wird nach jedem Rennen in einem Thread gerufen, tops(tenant, track, cls) vor
-    jedem (Bestzeiten, für die Rekord-Meldung). Beides ist freiwillig."""
+    jedem (Bestzeiten, für die Rekord-Meldung). items(tenant) = sind Hilfen von Zuschauern eingeschaltet. Alles freiwillig."""
 
-    def __init__(self, secret=None, record=None, clock=time.time, hub=None, tops=None):
+    def __init__(self, secret=None, record=None, clock=time.time, hub=None, tops=None, items=None):
         self.tops = tops
+        self.items, self.stash = items or (lambda tenant: False), {}
         self.secret, self.record, self.clock, self.hub = secret, record, clock, hub or rm.Hub()
         self.key = auth.internal_key(secret)
         self.conns, self.views = {}, {}      # Code → Verbindungen; views = Rolle „view“, kein Mitglied des Raums
@@ -109,11 +110,14 @@ class RaceServer:
             if r and q.get("keep") and r.phase != "done":      # Zuschauer verdrängen keinen offenen Raum
                 return {"ok": False, "error": "room open", "room": r.info()}
             r, old = self.hub.open(tid, now)
+            r.items, r.queue = bool(self.items(tid)), self.stash.setdefault(tid, [])
             self._configure(r, q, now)
             if old:
                 self._shut(old, "the host opened a new room")
             return {"ok": True, "room": r.info()}
         r = self.hub.of_tenant(tid)
+        if cmd == "gift":
+            return self._gift(r, tid, q)
         if not r:
             return {"ok": False, "error": "no room open"}
         if cmd == "status":
@@ -160,6 +164,27 @@ class RaceServer:
             out.update(id=m.car, car=r.data.cars[m.car]["name"], loan=m.loan, online=m.online)
         return out
 
+    def _gift(self, r, tid, q):
+        """Hilfe eines Zuschauers (gifts.py). Ohne Raum warten Bits und Subs auf das nächste Rennen, Kanalpunkte gibt es zurück."""
+        kind, w, by, to = q.get("kind"), q.get("w"), gifts.clean(q.get("by")) or "A viewer", gifts.clean(q.get("to")) or None
+        n = max(1, min(gifts.BULK, int(q["n"]))) if q.get("n", "").isdecimal() and len(q["n"]) < 6 else 1
+        if kind not in gifts.KINDS or w not in gifts.PRICES:
+            return {"ok": False, "error": "bad gift"}
+        if r:
+            r.queue = self.stash.setdefault(tid, [])
+            what, name = r.gift(kind, w, by, to, n)
+        elif not self.items(tid):
+            what, name = "off", to
+        elif kind == "points":
+            what, name = "closed", to
+        else:
+            l, name = self.stash.setdefault(tid, []), to
+            what = "later" if len(l) + n <= gifts.KEEP else "queue"
+            if what == "later":
+                l += [{"w": w, "by": by, "to": to} for _ in range(n)]
+        ok = what in ("ok", "last", "later")
+        return {"ok": ok, "what": what, "refund": kind == "points" and not ok, "say": gifts.say(what, w, by, name, n)}
+
     def _configure(self, r, q, now):
         m = {k: q[k] for k in ("cls", "track") if k in q}
         for k in ("laps", "damage", "level", "fill"):
@@ -169,6 +194,8 @@ class RaceServer:
                 pass
         if q.get("held") in ("0", "1"):
             m["held"] = q["held"] == "1"
+        if q.get("items") in ("0", "1"):
+            m["items"] = q["items"] == "1"
         ok = r.configure(m, now)
         self.dirty.add(r.code)
         return ok
@@ -311,7 +338,7 @@ class RaceServer:
                     continue
                 if hid and m.get("t") == "loaded":
                     r.help_loaded(hid, m.get("race_id"))
-                elif hid and m.get("t") in ("bump", "dent", "arm"):
+                elif hid and m.get("t") in ("bump", "dent", "arm", "shield"):
                     self.on_text(r, cl, m, now)
                 c = rm.num(m.get("c")) if m.get("t") == "ping" else None
                 if c is not None:
@@ -366,8 +393,11 @@ class RaceServer:
             if a:
                 self.all(r.code, a, skip=cl)
         elif t == "use":
-            for ev in r.use(uid, now):
-                self.all(r.code, {"t": "zone", "ev": ev})
+            for ev in r.use(uid, now, m.get("gift") is True):
+                self.all(r.code, ev)
+        elif t == "shield":
+            for ev in r.shield(uid, m.get("slot"), now):
+                self.all(r.code, ev)
         elif t == "join":
             ok, msg = r.join(uid, m, now)
             self._send([cl], dumps({"t": "joined", "ok": ok, "msg": msg}))

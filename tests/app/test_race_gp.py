@@ -147,15 +147,29 @@ def test_rules_for_viewers_stay_with_the_tenant(two):
     features.set_enabled(two["conn"], two["b"], ["race", "race-beta"])
     a, b, c = two["client"](sid=two["sid_a"]), two["client"](sid=two["sid_b"]), two["client"]()
     chat = lambda tok, q, role: c.get("/s/%s/api/race/gp" % two[tok], query_string={"q": q, "role": role, "id": "5", "user": "V"}).json      # noqa: E731
-    assert a.get("/race/net/room").json["rules"] == {"open": True, "laps": 5}
+    assert a.get("/race/net/room").json["rules"] == {"open": True, "laps": 5, "items": False}
     assert not chat("tok_a", "viewers off", "1")["ok"] and a.get("/race/net/room").json["rules"]["open"]
     r = a.post("/race/net/room", json={"cmd": "rules", "open": False, "laps": 8}).json
-    assert r["ok"] and r["rules"] == {"open": False, "laps": 8} and b.get("/race/net/room").json["rules"] == {"open": True, "laps": 5}
+    assert r["ok"] and r["rules"] == {"open": False, "laps": 8, "items": False} and b.get("/race/net/room").json["rules"] == {"open": True, "laps": 5, "items": False}
     for bad in ({"open": "no"}, {"laps": 0}, {"laps": 3.5}):
         assert a.post("/race/net/room", json={"cmd": "rules", **bad}).status_code == 400
     assert not chat("tok_a", "open bus", "1")["ok"] and two["a"] not in two["rooms"]
     assert not chat("tok_b", "open bus 8", "1")["ok"] and chat("tok_b", "open bus 5", "1")["ok"] and two["b"] in two["rooms"]
     assert chat("tok_a", "viewers on", "3")["say"] == "Viewers can open races with up to 8 laps." and chat("tok_a", "open bus 8", "1")["ok"]
+
+
+def test_gifts_reach_the_room_of_their_tenant(two, monkeypatch):
+    from race_srv.server import RaceServer
+    srv = RaceServer(secret="x", items=lambda t: prefs.load(t)["items"])
+    monkeypatch.setattr(auth, "call", lambda cmd, timeout=3.0, **p: srv.internal(cmd, {k: str(v) for k, v in p.items() if v is not None}))
+    c, path, q = two["client"](), "/s/%s/api/race/gift", {"kind": "bits", "amount": "25", "text": "Cheer25 boost", "user": "Anna"}
+    assert c.get(path % two["tok_b"], query_string=q).status_code == 403 and c.get(path % "tok_nix", query_string=q).status_code == 404
+    features.set_enabled(two["conn"], two["b"], ["race", "race-beta"])
+    prefs.save(two["b"], items=True)
+    assert c.get(path % two["tok_a"], query_string=q).json == {"ok": False, "say": "", "refund": False}
+    assert c.get(path % two["tok_b"], query_string=q).json["say"] == "Boost from Anna is saved for the next race."
+    assert c.get(path % two["tok_b"], query_string={"kind": "points", "item": "boost", "text": "@Ben", "user": "Anna"}).json["refund"] is True
+    assert len(srv.stash.get(two["b"], [])) == 1 and not srv.stash.get(two["a"], [])
 
 
 def test_viewer_garage_and_records_follow_the_room(two):

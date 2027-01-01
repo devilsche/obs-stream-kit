@@ -53,6 +53,7 @@ Alles läuft über `!gp`; `!race` und `!drive` des früheren Spiels gibt es nich
 | `!gp close` | Mods, Kanal | Raum schließen, auch mitten im Rennen |
 | `!gp viewers on` / `off` | Mods, Kanal | dürfen Zuschauer mit `!gp open` ein Rennen öffnen? Ohne Zusatz sagt die Antwort, was gerade gilt |
 | `!gp maxlaps <n>` | Mods, Kanal | so viele Runden darf ein Zuschauer höchstens öffnen (1 bis 20, Vorgabe 5); für Mods und den Streamer gilt das nicht |
+| `!gp items on` / `off` | Mods, Kanal | dürfen Zuschauer den Fahrern Items schenken (Abschnitt „Items von Zuschauern“)? Vorgabe aus; für ein einzelnes Rennen auch in der Lobby |
 | `!gp link` oder `!gp` | alle | Link des offenen Raums; ist keiner offen, kommt der Befehl zum Öffnen |
 | `!gp join` | alle | Platz in der Startaufstellung; die KI fährt unter dem eigenen Namen (eigenes Auto, sonst eins der zwei freien der Klasse) |
 | `!gp join <car>` | alle | dasselbe mit Wunschauto (`m3`, `918`, `mustang mach`); gehört es einem nicht, sagt die Antwort den Preis |
@@ -141,6 +142,30 @@ Neue Strecke: `race/js/tracks/<id>.js` (Punkte, Ränder, Gelände), `<id>-world.
 `{"t": "arm", "k": …}`: `gun` (Feuer und Treffer, je Rechner gebündelt alle 0,14 s), `use`, `boom`, `trip`, nur vom Server `take` und `kill`. Ob ein Schuss trifft, entscheidet der Rechner des Schützen,
 den Schaden rechnet der des Getroffenen. Der Dienst lässt nur durch, was möglich ist: Schussfolge, Reichweite, vorhandene Munition, eigenes Auto. Wer dazukommt oder kurz die Verbindung verliert, bekommt den
 Stand in `race.arms`. Mit Waffen ist der Schaden mindestens „Light“ und die Redzone aus.
+
+### Items von Zuschauern (Bits, Kanalpunkte, Subs)
+
+| Item | Wirkung | Bits | Kanalpunkte (Empfehlung) |
+|---|---|---|---|
+| Repair | Schaden weg | 10 | 500 |
+| Boost | 4 s mehr Schub (+35 %) und Höchsttempo (+6 %), rund 10 bis 25 m Gewinn | 25 | 1000 |
+| Shield | der nächste Treffer macht keinen Schaden, höchstens 30 s; im Waffenrennen schluckt es mehrere Kugeln | 50 | 2000 |
+
+`GET /s/<token>/api/race/gift` nimmt Geschenke aus Streamer.bot an, `race_srv/gifts.py` liest, prüft und verteilt sie. Antwort `{ok, say, refund}`: `say` gehört in den Chat, wenn etwas darin steht, bei `refund` gibt Streamer.bot die Kanalpunkte zurück.
+
+| Zusatz | Bedeutung |
+|---|---|
+| `kind` | `bits`, `points`, `sub` (auch Resub) oder `giftsub` |
+| `amount` | Bits |
+| `item` | `repair`, `boost` oder `shield` (Name der Belohnung); bei Bits steht es in der Nachricht |
+| `text` | Nachricht oder Textfeld, darin `@Fahrer` |
+| `count` | Zahl der Gift Subs |
+| `user` | wer schenkt |
+
+- **Wer es bekommt:** der Fahrer mit `@Name`, auch ein KI-Fahrer. Ohne oder mit falschem Namen geht es bei Bits und Subs an den Letzten; Kanalpunkte kommen zurück. Reichen die Bits nicht für das genannte Item, gibt es das teuerste, für das sie reichen. Gift Subs verteilen Boosts von hinten nach vorn.
+- **Gerecht:** immer gleich stark; höchstens zwei Items je Fahrer und Rennen, was zu viel ist, geht von hinten an den Nächsten; 20 s Abstand je Fahrer; nichts in den ersten 15 s und auf den letzten 300 m. Runden mit Boost zählen nicht als Rekord. Ohne Schaden wird aus Repair und Shield ein Boost.
+- **Kein Rennen offen:** Bits und Subs ohne Rennen oder ohne freien Fahrer warten auf das nächste Rennen, im Speicher des Dienstes, also höchstens bis zu dessen Neustart.
+- **Im Rennen:** Protokoll aus `gift`, `use`, `off` als `{"t": "gift", "ev": …}`, vollständig in `race.gifts`. Der Fahrer setzt mit F oder LB ein (`{"t": "use"}`), mit Waffen mit X oder Steuerkreuz hoch (`{"t": "use", "gift": true}`); die KI nach 1,5 bis 5 s. Hat ein Schild gehalten, meldet es der Rechner des Autos mit `{"t": "shield", "slot": n}`.
 
 ## Garage
 Zuschauer behalten ihre Autos aus dem alten Spiel (`fx_race_garage`, je Kanal). `race_srv/garage.py` ordnet die alten Schlüssel den neuen

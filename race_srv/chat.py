@@ -1,10 +1,10 @@
 """Race: Chatbefehl „!gp …“ lesen und Räume steuern. Dashboard (POST /race/net/room) und Chat nutzen dieselbe Funktion run().
 
 run()   open, start, again, hold, close, link    seat()  join, leave    purse()  coins, cars, buy, give, top, stats (Coins, Garage, Wertung: Datenbank)
-rules() viewers, maxlaps (was Zuschauer öffnen dürfen: race_srv/prefs.py)
+rules() viewers, maxlaps, items (was Zuschauer öffnen dürfen: race_srv/prefs.py)
 """
 from fx import race_db, race_shop
-from race_srv import auth, prefs, results, room as rm, shop
+from race_srv import auth, gifts, prefs, results, room as rm, shop
 
 NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": "Supercars", "gt": "Race cars", "tuning": "Tuning", "small": "Small tuning", "bus": "Bus race", "truck": "Trucks", "pubg": "PUBG", "nice": "Armed cruisers"}      # wie CLASSES in race/js/garage.js
 _WORDS = {"classic": "classic classics oldtimer old", "muscle": "muscle", "sport": "sport sports", "super": "super supercar supercars hypercar",
@@ -16,12 +16,12 @@ ONLY = {"dustline": ("pubg",)}      # Strecken nur für bestimmte Klassen, wie o
 TRACK_OF = {w: t for t, ws in _TRACK_WORDS.items() for w in ws.split()}
 CLASS_OF = {w: c for c, ws in _WORDS.items() for w in ws.split()}
 HOST_ROLE, OWNER_ROLE = 3, 4          # Streamer.bot %role%: 1 Zuschauer, 2 VIP, 3 Mod, 4 Kanal
-RULES = ("viewers", "maxlaps")
+RULES = ("viewers", "maxlaps", "items")
 PURSE = ("coins", "cars", "buy", "give", "top", "stats")
 ANYONE = ("open", "link", "join", "leave", "coins", "cars", "buy", "top", "stats")      # Befehle für alle; eine offene Lobby umstellen darf mit open nur ein Mod (run)
 _SAME = {"garage": "cars", "shop": "cars", "wallet": "coins", "points": "top", "ranking": "top", "me": "stats", "cancel": "leave", "wait": "hold", "restart": "again", "rematch": "again", "repeat": "again"}
 GIVE_MAX = 100000
-HELP = "Use !gp open <class> [laps] [track], join [car], leave, link, coins, cars, buy <car>, top or stats. Mods: !gp start, hold, close (streamer: again), viewers on/off, maxlaps <n>, give <user> <coins>. Classes: " + ", ".join(NAMES) + ". Tracks: " + ", ".join(TRACKS)
+HELP = "Use !gp open <class> [laps] [track], join [car], leave, link, coins, cars, buy <car>, top or stats. Mods: !gp start, hold, close (streamer: again), viewers on/off, maxlaps <n>, items on/off, give <user> <coins>. Classes: " + ", ".join(NAMES) + ". Tracks: " + ", ".join(TRACKS)
 BUSY = ("load", "countdown", "race")
 
 
@@ -38,9 +38,9 @@ def parse(text):
         if len(w) > 1 and w[1] not in ("on", "off"):
             return None, {}, "Use !gp hold or !gp hold off."
         o["on"] = len(w) < 2 or w[1] == "on"
-    if cmd == "viewers" and len(w) > 1:
+    if cmd in ("viewers", "items") and len(w) > 1:
         if w[1] not in ("on", "off"):
-            return None, {}, "Use !gp viewers on or !gp viewers off."
+            return None, {}, "Use !gp %s on or !gp %s off." % (cmd, cmd)
         o["on"] = w[1] == "on"
     if cmd == "maxlaps" and len(w) > 1:
         if not w[1].isdecimal() or len(w[1]) > 4 or not rm.LAPS_MIN <= int(w[1]) <= rm.LAPS_MAX:
@@ -213,7 +213,12 @@ def allowed(rule):
 
 
 def rules(cmd, tenant, **o):
-    """viewers [on] | maxlaps [laps]: ändern oder, ohne Angabe, nur sagen, was gilt."""
+    """viewers [on] | maxlaps [laps] | items [on]: ändern oder, ohne Angabe, nur sagen, was gilt."""
+    if cmd == "items":
+        rule = prefs.save(tenant, items=o["on"]) if "on" in o else prefs.load(tenant)
+        if "on" in o:
+            auth.call("set", tenant=tenant, items=int(o["on"]))      # ein offener Raum übernimmt es
+        return {"ok": True, "say": "Race items are on. Bits: %s. Write the item and @driver, for example: Cheer25 boost @name" % gifts.price_list() if rule["items"] else "Race items are off.", "rules": rule}
     rule = prefs.save(tenant, open=o["on"]) if cmd == "viewers" and "on" in o else prefs.save(tenant, laps=o["laps"]) if cmd == "maxlaps" and "laps" in o else prefs.load(tenant)
     return {"ok": True, "say": allowed(rule), "rules": rule}
 

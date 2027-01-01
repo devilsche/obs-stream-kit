@@ -7,6 +7,7 @@
  *   W.hits                                  Berührungen seit dem letzten Leeren: { a, b, x, y, z, nx, ny, nz, v, slide }
  *   W.dents                                 Treffer mit Schaden: { car, x, y, z, nx, ny, nz (Autoachsen, n zeigt ins Auto), dv, s, lost }
  *   W.haz                                   Kisten, Krater, Ölspuren (zone.js): { k: 'crate'|'hole'|'oil', on, s, q, x, y, z, r, w }; W.crate(h), W.mound(h) → Entfernen; W.push(c, vx, vy, vz, Drehung); W.harm(c, Ort, Anteil) = Beschuss
+ *   c.shield = fängt den nächsten Schaden ab (gifts.js): dann c.saved und kurz c.proof, damit derselbe Unfall nicht gleich wieder zählt
  *   c.boost, c.fleet = Powerups: Anteil mehr Schub bzw. Höchsttempo
  *   Lastwagen (specs.js): hull = Kästen [z0, z1, y0, y1, Breite] statt der Pkw-Form, vmax = Begrenzer in m/s, 
  *   sag = Einfederung im Stand [vorn, hinten], dual = Zwillingsreifen: Aufstand so weit außen neben der Mitte, upright = Kippschutz,
@@ -229,7 +230,9 @@ export function createWorld(J, T) {
   function rim(c, n, r) { c.wheels[n].GetSettings().mRadius = r; }
   // dv = Tempo, das der Aufprall diesem Auto nimmt (m/s). Unter Autos und bei Bomben bis 2,5 nur Kratzer, ab gut 60 km/h ist Schluss. Wände, Planken und Kisten
   // verzeihen mehr (wall: bis 4 nur Kratzer, Schluss ab 90 km/h quer zur Wand): Anlehnen und Abrutschen gehören zum Rennen
+  const SOAK = 0.3, spare = (c) => { if (c.proof > 0) return true; if (!c.shield || c.saved) return !!c.saved; c.saved = true; c.proof = 0.7; return true; };
   function hurt(c, h, sign, dv, wall = false) {
+    if (W.damage && (c.shield || c.proof > 0) && (dv <= (wall ? 4 : 2.5) || spare(c))) return;
     const s = c.cur, dx = h.x - s.x, dy = h.y - s.y, dz = h.z - s.z, ux = [-c.rx, -c.ry, -c.rz], f = [c.fx, c.fy, c.fz], uy = [f[1] * ux[2] - f[2] * ux[1], f[2] * ux[0] - f[0] * ux[2], f[0] * ux[1] - f[1] * ux[0]];
     const dot = (a, x, y, z) => a[0] * x + a[1] * y + a[2] * z, lx = dot(ux, dx, dy, dz), ly = dot(uy, dx, dy, dz), lz = dot(f, dx, dy, dz), nx = dot(ux, h.nx, h.ny, h.nz) * sign, ny = dot(uy, h.nx, h.ny, h.nz) * sign, nz = dot(f, h.nx, h.ny, h.nz) * sign;
     const d = c.dmg, sv = Math.pow(Math.max(0, dv - (wall ? 4 : 2.5)) / (wall ? 21 : 14.5), 2) * W.damage, b = c.dims.box, front = Math.abs(nz) > 0.6 ? nz < 0 : lz > 0, z = Math.abs(nz) > 0.6 ? (front ? 0 : 1) : lx > 0 ? 2 : 3; let lost = -1;
@@ -243,6 +246,7 @@ export function createWorld(J, T) {
   }
   // Beschuss (guns.js): kleiner fester Schaden auf der Seite, aus der er kommt, ohne Delle; from = Ort des Schützen
   function harm(c, from, sv) {
+    if (c.shield && !c.saved && !(c.proof > 0) && (c.soak = (c.soak || 0) + sv * W.damage) < SOAK) return; if (spare(c)) return;   // einzelne Kugeln schluckt das Schild, bis es genug sind
     const s = c.cur, d = c.dmg, dx = from.x - s.x, dz = from.z - s.z, f = dx * c.fx + dz * c.fz, r = dx * c.rx + dz * c.rz, z = Math.abs(f) > Math.abs(r) ? (f > 0 ? 0 : 1) : r > 0 ? 3 : 2; sv *= W.damage;
     d.total = Math.min(1, d.total + sv); d.zone[z] = Math.min(1, d.zone[z] + sv * 1.2); d.power = 1 - 0.6 * Math.max(0, d.zone[c.spec.mid ? 1 : 0] - 0.15); if (d.total >= 1) d.wreck = true;
   }
@@ -386,7 +390,7 @@ export function createWorld(J, T) {
   let acc = 0;
   function tick() {
     for (const c of cars) { copy(c.prev, c.cur); drive(c); }
-    const n = hits.length; jolt.Step(DT, 1); if (hits.length > n) impacts(n); else for (const c of cars) { c.peak = Math.max(0, c.peak - 40 * DT); if (c.safe > 0) c.safe -= DT; } for (const c of cars) read(c);
+    const n = hits.length; jolt.Step(DT, 1); if (hits.length > n) impacts(n); else for (const c of cars) { c.peak = Math.max(0, c.peak - 40 * DT); if (c.safe > 0) c.safe -= DT; } for (const c of cars) { read(c); if (c.proof > 0) c.proof -= DT; }
   }
   function step(dt, before) { acc = Math.min(acc + dt, 0.1); let n = 0; while (acc >= DT) { if (before) before(DT); tick(); acc -= DT; n++; } W.alpha = acc / DT; return n; }
   function view(c, o) {

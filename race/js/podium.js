@@ -2,7 +2,7 @@
  *   lineup({ T, cars, top })             stellt die Autos auf (top = Autos in der Reihenfolge der Plätze), das übrige Feld steht dahinter → Blickpunkt. Vor ihren Autos jubeln die drei Fahrer (crew.js)
  *   dismiss()                            räumt die Jubelnden weg, die Fahrer sitzen wieder im Auto
  *   warm()                               lädt die Figuren, am besten schon während des Rennens
- *   shot({ T, cam, spot, t })            Kamera zur Zeit t (s seit Beginn); ohne Bewegung bei prefers-reduced-motion
+ *   shot({ T, cam, spot, t, low })       Kamera zur Zeit t (s seit Beginn), low = weiter weg und alles in der unteren Bildhälfte (oben links liegt das Spielfenster); ohne Bewegung bei prefers-reduced-motion
  *   mountGame(game) → { play(liste, weiter), stop(), on }    Ehrung im Spiel als überspringbarer Dialog; hängt sich von außen in die Kamera */
 import * as THREE from 'three';
 import { el, still } from './core.js';
@@ -32,18 +32,18 @@ function cheer(T, top) {
 
 export function lineup({ T, cars, top }) {
   const at = (m) => Math.round(m / T.ds), big = Math.max(...top.map((c) => c.dims.box.z1 - c.dims.box.z0)), tall = Math.max(...top.map((c) => c.dims.box.y1)), wide = Math.max(...top.map((c) => 2 * c.dims.wheels.FL.x)), side = clamp(wide + 1.5, 3.1, 4.2);
-  const stand = (c, i, q) => { c.remote = false; c.wait = 0; c.wreckT = 0; c.repair(); if (c.model) c.model.heal(); c.place(i, q); c.held = true; Object.assign(c.input, { steer: 0, throttle: 0 }); };
+  const stand = (c, i, q) => { c.remote = false; c.wait = 0; c.wreckT = 0; c.repair(); if (c.model) c.model.heal(); c.place(i, q); c.held = true; c.boost = c.fleet = 0; c.shield = false; Object.assign(c.input, { steer: 0, throttle: 0 }); };
   // die Kamera schaut zurück: rechts auf der Bahn ist links im Bild, dort steht wie auf jedem Treppchen der Zweite
   top.forEach((c, k) => stand(c, at(8 - c.dims.box.z1 + big * 0.5 - (k ? 1.8 + k * 0.6 : 0)), k === 0 ? 0 : k === 1 ? side : -side));
   cars.filter((c) => !top.includes(c)).forEach((c, k) => stand(c, T.N - at(9 + big + Math.floor(k / 2) * (big + 5) + c.dims.box.z1), k % 2 ? 2.8 : -2.8));
   cheer(T, top); return { s: 8 + big * 0.5, big, tall, side };
 }
 
-export function shot({ T, cam, spot, t }) {
+export function shot({ T, cam, spot, t, low = false }) {
   crew?.tick(t);
   const k = still ? 0.3 : clamp(t / LENGTH, 0, 1), e = k * k * (3 - 2 * k), i = Math.round(spot.s / T.ds), tx = T.TX[i], tz = T.TZ[i], a = (e - 0.5) * 0.85, need = Math.max((spot.side * 2 + 3.2) * Math.max(1, 16 / 9 / cam.aspect), spot.tall * 4.4), D = need * 0.46 / Math.tan(17 * Math.PI / 180) / Math.max(1.35, cam.aspect * 0.95) + 0.6;
-  const P = T.point(i - Math.round(spot.big * 0.25 / T.ds), 0), y = T.surf(i, 0), c = Math.cos(a), s = Math.sin(a), dx = tx * c - tz * s, dz = tz * c + tx * s; cam.fov = 34; cam.updateProjectionMatrix();
-  cam.position.set(P[0] + dx * (D + spot.big * 0.25), y + 0.9 + spot.tall * 0.55 + e * 0.5, P[2] + dz * (D + spot.big * 0.25)); cam.up.set(0, 1, 0); cam.lookAt(P[0], y + spot.tall * 0.85, P[2]);
+  const P = T.point(i - Math.round(spot.big * 0.25 / T.ds), 0), y = T.surf(i, 0), c = Math.cos(a), s = Math.sin(a), dx = tx * c - tz * s, dz = tz * c + tx * s; cam.fov = low ? 48.4 : 34; cam.updateProjectionMatrix();
+  cam.position.set(P[0] + dx * (D + spot.big * 0.25), y + 0.9 + spot.tall * 0.55 + e * 0.5, P[2] + dz * (D + spot.big * 0.25)); cam.up.set(0, 1, 0); cam.lookAt(P[0], y + (low ? (D + spot.big * 0.25) * Math.tan(24.2 * Math.PI / 180) * 0.57 : spot.tall * 0.85), P[2]);
 }
 
 export function mountGame(game) {

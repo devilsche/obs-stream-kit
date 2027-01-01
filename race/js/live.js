@@ -9,6 +9,7 @@
 import { $, P, el, fmt } from './core.js';
 import { build, known, TRACKS } from './track.js';
 import { connect } from './net.js';
+import { GIFTS } from './gifts.js';
 import { SPECS } from './specs.js';
 import { createModel } from './live-model.js';
 import { card, winners, LENGTH } from './podium-card.js';
@@ -70,6 +71,7 @@ const C = card(live, carName), pic_on = () => live.dataset.pic === 'on';
 function text(m) {
   if (m.t === 'lobby') lobby(m); else if (m.t === 'race') started(m); else if (m.t === 'go') startAt = m.start_at;
   else if (m.t === 'zone') { if (race?.zone) race.zone.push(m.ev); if (stage.api) stage.api.zone(m.ev); }
+  else if (m.t === 'gift') { if (race?.gifts) race.gifts.push(m.ev); if (stage.api) stage.api.gift(m.ev); if (m.ev.k === 'gift') flash(`${m.ev.by} sent ${race?.cars.find((c) => c.slot === m.ev.slot)?.name || 'a driver'} a ${GIFTS[m.ev.w].toLowerCase()}`); }
   else if (m.t === 'arm') { armLog.push(m); if (stage.api) stage.api.arm(m); }
   else if (m.t === 'own') { M.owners(m.list); if (stage.api) stage.api.own(m.list); } else if (m.t === 'dent') { dents.push(m); if (dents.length > 60) dents.shift(); if (stage.on) stage.api.dent(m); }
   else if (m.t === 'lap') { const rec = M.lap(m); if (stage.api) stage.api.lap(m); if (m.rec) flash(`New ${m.rec} record ${fmt(m.time)}  ${race?.cars.find((c) => c.slot === m.slot)?.name || ''}`, true); else if (rec) flash(`Fastest lap ${fmt(rec.time)}  ${rec.name}`); board(); } else if (m.t === 'results') results(m); else if (m.t === 'closed') closeRoom();
@@ -114,7 +116,7 @@ function board() {
   if (!race) return; const rows = M.rows(), box = $('bdList'), first = rows[0]; if (!first) return; const ids = new Set(rows.map((r) => r.slot)); for (const [k, e] of items) if (!ids.has(k)) { e.li.remove(); items.delete(k); }
   box.dataset.n = String(rows.length); for (const r of rows) {
     let e = items.get(r.slot); if (!e || e.race !== race.race_id) { if (e) e.li.remove(); const p = el('b'), n = el('span', { class: 'who' }, el('span', { text: r.name }), el('small', { text: 'BOT' })), g = el('em'), li = el('li', {}, p, el('i'), n, g); li.dataset.slot = r.slot; e = { li, p, g, race: race.race_id }; items.set(r.slot, e); box.append(li); paint(li, SPECS[r.car]?.colors[r.color] || '#888888'); }
-    const g = r.done ? (r.place === 1 ? 'Finished' : '+' + r.gap.toFixed(1)) : r.place === 1 ? 'Leader' : !r.seen || M.time(net ? net.now() : 0) < 4 ? '' : r.laps ? '+' + laps(r.laps) : '+' + r.gap.toFixed(1); if (e.li.dataset.row !== String(r.place - 1)) e.li.dataset.row = String(r.place - 1); if (e.p.textContent !== String(r.place)) e.p.textContent = r.place; if (e.g.textContent !== g) e.g.textContent = g; if (e.li.classList.contains('bot') !== !!r.bot) e.li.classList.toggle('bot', !!r.bot); e.li.classList.toggle('in', !!r.done); e.li.classList.toggle('on', pic_on() && shown?.slot === r.slot);
+    const g = r.done ? (r.place === 1 ? 'Finished' : '+' + r.gap.toFixed(1)) : r.place === 1 ? 'Leader' : !r.seen || M.time(net ? net.now() : 0) < 4 ? '' : r.laps ? '+' + laps(r.laps) : '+' + r.gap.toFixed(1); if (e.li.dataset.row !== String(r.place - 1)) e.li.dataset.row = String(r.place - 1); if (e.p.textContent !== String(r.place)) e.p.textContent = r.place; if (e.g.textContent !== g) e.g.textContent = g; if (e.li.classList.contains('bot') !== !!r.bot) e.li.classList.toggle('bot', !!r.bot); e.li.classList.toggle('in', !!r.done && rows.some((o) => !o.done)); e.li.classList.toggle('on', pic_on() && shown?.slot === r.slot);
   }
   put('bdLap', first.done ? 'Finish' : `Lap ${Math.min(race.laps, Math.max(1, first.lap + 1))} / ${race.laps}`); const f = M.fastest; $('bdBest').hidden = !f; if (f) { put('bdBestTime', fmt(f.time)); put('bdBestName', f.name); }
 }

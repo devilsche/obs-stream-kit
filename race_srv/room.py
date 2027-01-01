@@ -34,7 +34,7 @@ import re
 import secrets
 import time
 
-from race_srv import arms, results, shop, track as trk, zone
+from race_srv import arms, gifts, results, shop, track as trk, zone
 
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LEN = 6
@@ -136,6 +136,7 @@ class Car:
     def __init__(self, slot, uid, member, car, color, name, skill):
         self.slot, self.uid, self.car, self.color, self.name, self.skill = slot, uid, car, color, name, skill
         self.human = member is not None
+        self.login = member.login if member else ""
         self.who, self.outfit, self.stick = (member.who, member.outfit, member.stick) if member else ("man", "none", False)
         self.deco = member.deco if member else None      # None: das Spiel sucht für KI-Autos selbst etwas aus
         self.owner = None           # uid des Rechners, der dieses Auto gerade fährt
@@ -154,6 +155,7 @@ class Car:
         self.base = None            # Weg auf dem Startplatz
         self.prog = None            # Weg seit der Startlinie (m), auf dem Startplatz negativ
         self.lap, self.lap_t0, self.lap_bad, self.lap_ai = 0, None, False, False
+        self.lap_gift = False       # in dieser Runde mit einem geschenkten Boost gefahren: kein Rekord
         self.lap_cut, self.clean = False, None      # neben der Strecke gewesen; beste Runde, die als Rekord zählt
         self.laps = []              # [(Zeit, gültig, KI)]
         self.finish = None
@@ -191,6 +193,7 @@ class Room:
         self.bumps = {}
         self.drops, self.zone = True, None      # Redzone und Kisten erlaubt? · laufendes Rennen (zone.py)
         self.weapons, self.arms = None, None    # Waffen: Wahl des Hosts, None = wie die Klasse es vorgibt · laufendes Rennen (arms.py)
+        self.items, self.gifts, self.queue = False, None, []      # Hilfen von Zuschauern erlaubt? · laufendes Rennen (gifts.py) · was noch zu verteilen ist (gehört dem Kanal, nicht dem Raum)
         self.helpers = {}           # Übertragungen, die KI-Autos rechnen können: ID → {loaded, bad}
 
     # ---- Auskunft ----
@@ -207,7 +210,7 @@ class Room:
         return {"cls": self.cls, "track": self.track, "laps": self.laps, "damage": self.damage, "level": self.level,
                 "fill": self.fill, "classes": self.data.classes(), "cars": self.data.of_class(self.cls), "free": self.data.free(self.cls),
                 "tracks": list(self.data.tracks), "max": MAX_CARS, "drops": self.drops if self._zoned() else None,
-                "weapons": self._armed() if self.data.arms else None, "armed": self._armed(), "held": self.held}
+                "weapons": self._armed() if self.data.arms else None, "armed": self._armed(), "held": self.held, "items": self.items}
 
     def info(self):
         host = next((m.name for m in self.members.values() if m.host), None)
@@ -235,7 +238,7 @@ class Room:
 
     def race_msg(self):
         return {"t": "race", "race_id": self.race_id, "phase": self.phase, "start_at": self.start_at, "laps": self.laps, "track": self.track,
-                "damage": self._hurt() if self.arms else self.damage, "cls": self.cls, "zone": self.zone.log if self.zone else None,
+                "damage": self._hurt() if self.arms else self.damage, "cls": self.cls, "zone": self.zone.log if self.zone else None, "gifts": self.gifts.log if self.gifts else None,
                 "arms": self.arms.state(self.active - self.start_at if self.start_at else 0.0) if self.arms else None, "cars": [c.spec() for c in self.cars.values()], "own": self.own_list(),
                 "at": [[c.slot, round(c.prog, 1), c.lap, c.finish, min((t for t, ok, _ in c.laps if ok), default=None)] for c in self.cars.values() if c.prog is not None]}
 
@@ -413,6 +416,10 @@ class Room:
                 self.last_join = now        # losgelassen: die Minute beginnt neu, statt sofort zu starten
             if self.phase != "lobby":
                 return True
+        if isinstance(msg.get("items"), bool) and msg["items"] != self.items:      # aus gilt sofort, an ab dem nächsten Rennen
+            self.items, self.active = msg["items"], now
+            if self.phase != "lobby":
+                return True
         if self.phase != "lobby":
             return False
         self.active = now
@@ -498,6 +505,7 @@ class Room:
         tr = self.data.tracks[self.track]
         self.zone = zone.Zone(tr, self.data.zone, self.laps, self.rng) if self.drops and self._zoned() else None
         self.arms = arms.Arms(tr, self.data.arms, self.rng) if self._armed() else None
+        self.gifts = gifts.Gifts(tr.length, self.laps, self.damage > 0 or self.arms is not None, self.rng) if self.items else None
         self.active = now
         self._owners(now)
         return True, "loading"
@@ -523,7 +531,7 @@ class Room:
     def back_to_lobby(self, now):
         grid, self.grid = self.grid if self.phase == "done" else [], []
         self.phase, self.phase_at, self.start_at = "lobby", now, None
-        self.cars, self.zone, self.arms = {}, None, None
+        self.cars, self.zone, self.arms, self.gifts = {}, None, None, None
         self._tidy()
         for m in grid:
             if m.id not in self.members:
@@ -688,6 +696,8 @@ class Room:
         if self.phase == "race":
             if self.zone:
                 out += [{"t": "zone", "ev": e} for e in self.zone.tick(now - self.start_at, self.cars.values())]
+            if self.gifts:
+                out += [{"t": "gift", "ev": e} for e in self.gifts.tick(now - self.start_at, self.cars.values(), self.queue if self.items else [])]
             if self._owners(now):
                 out.append({"t": "own", "list": self.own_list()})
             live = any(m and m.online and not m.away for m in (self.members.get(c.uid) for c in self.cars.values() if c.human))
@@ -720,7 +730,7 @@ class Room:
         if ts <= c.ts:
             return False, []
         tr = self.data.tracks[self.track]
-        cap = self.data.vtop(c.car) * SPEED_MARGIN * (1 + (self.zone.faster(c.slot, ts - self.start_at) if self.zone else 0.0)) + SPEED_SLACK
+        cap = self.data.vtop(c.car) * SPEED_MARGIN * (1 + max(x.faster(c.slot, ts - self.start_at) if x else 0.0 for x in (self.zone, self.gifts))) + SPEED_SLACK
         i, sp, q, y = tr.locate(s.x, s.z, c.last[4] if c.last else None)
         if abs(q) > tr.rail(i, q) + OFF_MAX or not -30 < s.y - y < 60 or s.speed > cap * 1.5:
             c.flag("off the map" if s.speed <= cap * 1.5 else "speed")
@@ -777,8 +787,9 @@ class Room:
             ok = not c.lap_bad
             lt = round(lt, 3)
             c.laps.append((lt, ok, c.lap_ai))
-            ev = {"t": "lap", "slot": c.slot, "lap": c.lap, "time": lt, "ok": ok, **self._record(c, lt, ok and c.human and not c.helped)}
+            ev = {"t": "lap", "slot": c.slot, "lap": c.lap, "time": lt, "ok": ok, **self._record(c, lt, ok and c.human and not c.helped and not c.lap_gift)}
             c.lap_t0, c.lap_bad, c.lap_ai, c.lap_cut = at, False, c.ai or c.idle, False
+            c.lap_gift = bool(self.gifts and self.gifts.boosted(c.slot, at))      # brennt über die Linie hinaus
             if c.lap >= self.laps:
                 c.finish = round(at, 3)
                 ev["finish"] = c.finish
@@ -789,10 +800,63 @@ class Room:
             out.append(ev)
         return True, out
 
-    def use(self, uid, now):
-        """Ein Fahrer setzt sein Powerup ein. → Ereignisse"""
+    def use(self, uid, now, gift=False):
+        """Ein Fahrer setzt sein Powerup ein: erst das aus der Kiste, dann ein Geschenk; gift = nur das Geschenk. → Nachrichten an alle"""
         c = next((c for c in self.cars.values() if c.uid == uid and c.owner == uid and not c.ai), None)
-        return self.zone.use(now - self.start_at, c) if c and self.zone and self.phase == "race" else []
+        if not c or self.phase != "race":
+            return []
+        l = self.zone.use(now - self.start_at, c) if self.zone and not gift else []
+        return [{"t": "zone", "ev": e} for e in l] or [{"t": "gift", "ev": e} for e in (self.gifts.use(now - self.start_at, c) if self.gifts else [])]
+
+    def shield(self, uid, slot, now):
+        """Das Schild eines Autos hat gehalten, sagt der Rechner, der es fährt. → Nachrichten an alle"""
+        c = self.cars.get(slot) if isinstance(slot, int) and not isinstance(slot, bool) else None
+        if not c or c.owner != uid or not self.gifts or self.phase != "race":
+            return []
+        return [{"t": "gift", "ev": e} for e in self.gifts.broken(now - self.start_at, slot)]
+
+    def gift(self, kind, w, by, to=None, n=1):
+        """Hilfe eines Zuschauers annehmen: kommt in die Warteschlange, oder die Kanalpunkte gehen zurück. → (Ergebnis wie in gifts.say, Name des Fahrers)"""
+        pts, name = kind == "points", to
+        if not self.items:
+            return "off", to
+        if len(self.queue) + n > gifts.KEEP:
+            return "queue", to
+        busy = self.phase in ("load", "countdown", "race")
+        if pts and (self.phase == "done" or (busy and not self.gifts)):
+            return "closed", to
+        if pts and not to:
+            return "noname", to
+        if pts and w != "boost" and not (self.damage > 0 or self._armed()):
+            return "nodamage", to
+        what = "ok"
+        if to:
+            if busy:
+                names = {c.slot: [c.name, c.login] for c in self.cars.values()}
+            else:      # in der Lobby: wer schon sitzt, und die Fahrer der KI
+                names = {m.id: [m.name, m.login] for m in self.members.values() if m.playing}
+                names.update({x: [x] for x in NAMES})
+            k = gifts.find(names, to)
+            if k is not None:
+                name = to = names[k][0]
+                if self.gifts and busy:
+                    c = self.cars[k]
+                    wait = sum(gifts.find(names, g.get("to")) == k for g in self.queue)
+                    full = not self.gifts.room_for(c) or self.gifts.got.get(k, 0) + wait >= gifts.MOST
+                else:
+                    full = sum(gifts.find(names, g.get("to")) == k for g in self.queue) >= gifts.MOST
+                if full:
+                    if pts:
+                        return "full", name
+                    what, to = "last", None
+            elif pts:
+                return "unknown", to
+            else:
+                what, to = "last", None
+        self.queue += [{"w": w, "by": by, "to": to} for _ in range(n)]
+        if self.phase == "done" or (busy and (not self.gifts or not any(self.gifts.room_for(c) for c in self.cars.values()))):
+            what = "later"
+        return what, name
 
     def arm(self, uid, msg, now):
         """Schüsse, Raketen, Minen eines Rechners prüfen. → Nachricht an alle anderen oder None"""
