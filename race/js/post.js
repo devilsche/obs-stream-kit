@@ -40,9 +40,10 @@ export function createPost(R, opts) {
           mat4 M = bm[me], I = bi[me]; vec4 C = wc[wi], A = wa[wi]; vec3 a = vec3(wa[wi].x, 0., wa[wi].y), q = l - wc[wi].xyz; float x = dot(q, a); vec3 h = q - a * x, g = cross(a, h); float j = fract(sin(dot(gl_FragCoord.xy + fr, vec2(12.9898, 78.233))) * 43758.5453) - .5, w = 1.; vec3 s = c.rgb;
           for (int k = 0; k < S; k++) { float f = (float(k) + .5 + j) / float(S) - .5, b = wa[wi].w * f; vec4 o2 = M * vec4(wc[wi].xyz + a * x + h * cos(b) + g * sin(b), 1.); vec2 u = o2.xy / o2.w * .5 + .5 + e * f; if (!on(C, A, (I * vec4(world(u), 1.)).xyz)) continue; s += min(texture2D(t, u).rgb, vec3(24.)); w += 1.; }
           gl_FragColor = vec4(storm(s / w, p), 1.); return; }
-        if (m < .0012) { gl_FragColor = vec4(storm(c.rgb, p), 1.); return; }
+        if (m < .0012 || c.a > 2.) {   // c.a > 2: Reklametafel (billboards.js), bleibt lesbar
+          gl_FragColor = vec4(storm(c.rgb, p), 1.); return; }
         float j = fract(sin(dot(gl_FragCoord.xy + fr, vec2(12.9898, 78.233))) * 43758.5453) - .5; vec3 s = c.rgb; float w = 1.;
-        for (int k = 0; k < S; k++) { vec2 u = v + e * ((float(k) + .5 + j) / float(S) - .5); vec3 l2; int a = who(world(u), l2); if (a != me) continue; s += min(texture2D(t, u).rgb, vec3(24.)); w += 1.; }
+        for (int k = 0; k < S; k++) { vec2 u = v + e * ((float(k) + .5 + j) / float(S) - .5); vec3 l2; int a = who(world(u), l2); if (a != me) continue; vec4 b = texture2D(t, u); if (b.a > 2.) continue; s += min(b.rgb, vec3(24.)); w += 1.; }
         gl_FragColor = vec4(storm(s / w, p), 1.); }` });
   const out = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, ex: { value: 0.98 }, px: { value: new THREE.Vector2() }, hit: { value: 0 }, sh: { value: 0.22 } }, vertexShader: VS,
     fragmentShader: `varying vec2 v; uniform sampler2D t; uniform float ex, hit, sh; uniform vec2 px;
