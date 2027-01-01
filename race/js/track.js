@@ -150,7 +150,7 @@ export function build(id = 'forest') {
   return T;
 }
 
-// Ideallinie: schneidet Kurven, bleibt auf der Bahn; dazu das machbare Tempo je Punkt
+// Linie der KI: kürzester Weg (bleibt innen), auf der Bahn; dazu das machbare Tempo je Punkt
 // margin = Abstand der Wagenmitte zum Fahrbahnrand; die Spur hängt nur davon ab und wird je Strecke nur einmal gerechnet
 const PATHS = new WeakMap();
 function path(T, M) {
@@ -163,8 +163,19 @@ function path(T, M) {
   }
   by.set(M, q); return q;
 }
-export function line(T, mu, aero, amax, brake, vmax, margin = 1.7, loose = LOOSE) {
-  const N = T.N, q = path(T, HALF - margin), P = [0, 0, 0], A = [0, 0, 0], B = [0, 0, 0];
+// Schnelle Linie: kleinste Krümmung statt kürzester Weg, also außen anfahren, innen am Scheitel, nach außen tragen lassen
+const ARCS = new WeakMap();
+export function arc(T, margin = 1.7) {
+  if (!ARCS.has(T)) ARCS.set(T, new Map()); const by = ARCS.get(T); if (by.has(margin)) return by.get(margin);
+  const N = T.N, M = HALF - margin, q = new Float64Array(N), x = T.X.slice(), z = T.Z.slice(), w = (i) => (i + N) % N;
+  for (const r of [32, 16, 8, 4, 2]) for (let it = 0; it < 600; it++) for (let n = 0; n < N; n++) {
+    const i = it & 1 ? N - 1 - n : n, a = w(i - 2 * r), b = w(i - r), c = w(i + r), d = w(i + 2 * r), gx = x[a] - 4 * x[b] + 6 * x[i] - 4 * x[c] + x[d], gz = z[a] - 4 * z[b] + 6 * z[i] - 4 * z[c] + z[d];
+    q[i] = Math.max(-M, Math.min(M, q[i] - 1.3 * (-gx * T.TZ[i] + gz * T.TX[i]) / 6)); x[i] = T.X[i] - T.TZ[i] * q[i]; z[i] = T.Z[i] + T.TX[i] * q[i];
+  }
+  by.set(margin, q); return q;
+}
+export function line(T, mu, aero, amax, brake, vmax, margin = 1.7, loose = LOOSE, q = path(T, HALF - margin)) {
+  const N = T.N, P = [0, 0, 0], A = [0, 0, 0], B = [0, 0, 0];
   const v = new Float64Array(N), k = new Float64Array(N), hold = (i) => 1 - (1 - loose * (T.bump ? 0.94 : 1)) * T.loose(i);   // auf Wellen und Löchern fehlt immer wieder kurz Bodenkontakt
   for (let i = 0; i < N; i++) {
     const s = 4; T.point(i - s, q[(i - s + N) % N], A); T.point(i, q[i], P); T.point(i + s, q[(i + s) % N], B);

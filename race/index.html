@@ -105,6 +105,15 @@
       <label class="field">Volume <input id="vol" type="range" min="0" max="100" value="60"></label>
       <label class="field">Motion blur <input id="blur" type="range" min="0" max="100" value="60"></label>
       <label class="field">Driver names above vehicles <select id="names"><option value="1" selected>On</option><option value="0">Off</option></select></label>
+      <label class="field">Racing line (single race) <select id="guide" aria-describedby="guideNote"><option value="0" selected>Off</option><option value="1">On</option></select></label>
+      <p class="note" id="guideNote">Shows the fast line for your vehicle. Gold line: no braking needed. Red arrows: brake.</p>
+      <form id="placeForm" class="find">
+        <label class="field" for="place">Events near (postcode or city)</label>
+        <div class="pair"><input id="place" type="text" maxlength="80" autocomplete="postal-code" spellcheck="false" aria-describedby="placeSaid placeNote"><button type="submit" class="btn">Find</button></div>
+        <label class="field" id="placeRow" hidden>Matching places <select id="placeList"></select></label>
+        <p class="note" id="placeSaid" role="status"></p>
+        <p class="note" id="placeNote">Billboards then only show events from there. Works worldwide, stays in this browser. Leave empty to turn off. Places: <a class="credits" href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames (new tab)</a></p>
+      </form>
       <label class="field" id="stormRow" hidden>Sandstorm <select id="storm"><option value="1" selected>On</option><option value="0">Off</option></select></label>
       <label class="field" id="warRow" hidden>Firefights beside the track <select id="war"><option value="1" selected>On</option><option value="0">Off</option></select></label>
       <label class="field" >Red zone and supply drops (PUBG class) <select id="zone"><option value="1" selected>On</option><option value="0">Off</option></select></label>

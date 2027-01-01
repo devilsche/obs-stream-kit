@@ -72,9 +72,10 @@ export function createBillboards(k, ads = [], old = false) {
   function paint(b, e, img) { if (e) event(b.x, e, img, logo); else brand(b.x, logo, b.n / 3 | 0); if (old) weather(b.x, b.n + 1); b.t.needsUpdate = true; }
   const ready = Promise.all([image('assets/sticker_entry.webp'), document.fonts?.load('800 60px "DM Sans"')]).then(([l]) => { logo = l; list.forEach((b) => { if (!b.e) paint(b); }); }).catch(() => {});
   // neue Termine; eine Tafel nach der anderen, damit das Hochladen der Bilder nicht in einem Bild zusammenfällt
-  async function refresh() {
+  // at = [Breite, Länge] vom Fahrer selbst eingetragen (place.js): nur Termine von dort
+  async function refresh(at) {
     const my = ++run, free = list.filter((b) => !b.own); if (!free.length) return;
-    try { await ready; const r = await fetch(window.__RACE_NET__?.ads || 'net/ads', { cache: 'no-store', signal: AbortSignal.timeout(12000) }), d = r.ok ? await r.json() : null, rows = d?.list || []; if (my !== run) return; source(!!d?.near);
+    try { await ready; const r = await fetch(at ? 'net/ads' : window.__RACE_NET__?.ads || 'net/ads', { ...(at ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ at }) } : {}), cache: 'no-store', signal: AbortSignal.timeout(12000) }), d = r.ok ? await r.json() : null, rows = d?.list || []; if (my !== run) return; source(!!d?.near);
       for (const [n, b] of free.entries()) { const e = rows[n], img = e && await image('net/ads/' + e.id); if (my !== run) return; if (img) { b.e = e; paint(b, e, img); } else { b.e = null; paint(b); } await new Promise((f) => setTimeout(f, 60)); }
     } catch { /* Entry nicht erreichbar: es bleibt, was hängt */ }
   }

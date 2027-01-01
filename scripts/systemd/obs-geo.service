@@ -1,5 +1,5 @@
 [Unit]
-Description=obs-stream-kit — Ortsdatenbank für die Reklametafeln im Race erneuern
+Description=obs-stream-kit — Ortsdaten für die Reklametafeln im Race erneuern
 After=network-online.target
 Wants=network-online.target
 

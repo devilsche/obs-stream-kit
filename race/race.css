@@ -28,6 +28,12 @@ label.field :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px
 .btn:disabled { border-color: #4a4c57; background: #33353f; color: #d5d6dc; cursor: wait; }
 .field { display: grid; gap: 4px; }
 select { min-height: 40px; width: 100%; padding: 0 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--field); color: var(--text); font: inherit; font-size: 16px; }
+input[type=text] { min-height: 44px; width: 100%; min-width: 0; padding: 0 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--field); color: var(--text); font: inherit; font-size: 16px; }
+input[type=text]:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.pair { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 8px; }
+.find > label[for] { margin-bottom: 4px; }
+.find .note:empty { margin: 0; }
+.credits { display: inline-block; min-height: 24px; color: #ffd04a; }
 input[type=range] { width: 100%; height: 28px; margin: 0; accent-color: var(--gold); }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 6px; }
 .note { font-size: 15px; color: var(--soft); }

@@ -249,6 +249,15 @@ class H(http.server.SimpleHTTPRequestHandler):
             except (ValueError, AttributeError, KeyError):
                 self.send_response(400); self.send_header("Content-Length", "0"); self.end_headers()
             return
+        if u.path in ("/net/places", "/net/ads") and 0 < n < 1024:      # Reklametafeln: Ortssuche und Termine von dort
+            from race_srv import billboards, places
+            try:
+                d = json.loads(self.rfile.read(n))
+                l = places.find(ROOT, d["q"], d.get("home") or "") if u.path == "/net/places" else billboards.around(8, tuple(round(float(x), 1) for x in d["at"]), places.zone(ROOT, *d["at"]))
+                b = json.dumps({"ok": True, "list": l}).encode(); self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+            except (ValueError, TypeError, KeyError):
+                self.send_response(400); self.send_header("Content-Length", "0"); self.end_headers()
+            return
         if u.path == "/net/notes" and 0 < n < 8192:
             from race_srv import notes
             try:

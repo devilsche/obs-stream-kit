@@ -15,6 +15,7 @@ import { make } from './cars.js';
 import { createPost, settle } from './post.js';
 import { createFx } from './fx.js';
 import { createAudio } from './audio.js';
+import { createGuide } from './guide.js';
 import { createDebris } from './damage.js';
 import { createMirrors } from './dash.js';
 import { createCamera } from './camera.js';
@@ -23,6 +24,7 @@ import { createHud } from './hud.js';
 import { createTags } from './tags.js';
 import { fresh } from './paint.js';
 import { createPerf } from './perf.js';
+import { createPlace } from './place.js';
 import { createMenu } from './menu.js';
 import { createViewer } from './viewer.js';
 import { createRace } from './race.js';
@@ -45,7 +47,7 @@ const canvas = $('view'), R = new THREE.WebGLRenderer({ canvas, antialias: false
 const gpu = (() => { const gl = R.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown'; })();
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = false; R.toneMapping = THREE.NoToneMapping;
 const cam = new THREE.PerspectiveCamera(60, 1, 0.12, 5000), trackId = [P.get('track'), store.get('track', 'forest')].find((x) => x && known(x)) || 'forest', T = build(trackId), picker = createTrackPick({ T });
-let oiled = false, viewer = null, world, post, fx, debris, mirrors, W, view, race, hud, tags, perf, audio = null, lost = false, state = 'load', me = null, tail = 0;
+let oiled = false, viewer = null, world, post, fx, debris, guide, mirrors, W, view, race, hud, tags, perf, audio = null, lost = false, state = 'load', me = null, tail = 0;
 const say = (t) => { $('state').textContent = t; }, setState = (s) => { if (s === state) return; state = s; bus.emit('state', s); };
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (perf) perf.report('context-lost', {}); if (state !== 'load' && state !== 'wait') dead(); });
 // Grafik weg: alles anhalten, der große Knopf lädt die Seite neu
@@ -53,6 +55,7 @@ function dead() { quiet(false); if (race) race.end(); me = null; hush(); setStat
 
 /* ---------- Menü und Ausstellung ---------- */
 const menu = createMenu({ track: T.id, start: () => start(), show: () => show(), paint: (c) => { if (stage) { stage.setColor(c); show(); } }, volume: (v) => { if (audio) audio.volume(v); }, blur: (v) => { if (view) view.blur(v); }, resume, restart: () => again(), leave });
+const place = createPlace((at) => world?.ads.refresh(at));
 let stage = null, stageCar = null, shows = 0, showing = null;
 // Gleiches Auto: Modell stehen lassen, nur Lack, Fahrer, Aufkleber und Design tauschen (garage.js board)
 async function show() {
@@ -85,16 +88,16 @@ let halt = false;   // stop() während des Ladens
 async function begin(o) {
   if (state === 'load' || state === 'wait' || lost) throw new Error('Not ready'); halt = false; if (state !== 'menu') tidy(); setState('wait'); if (viewer) { viewer.toggle(false); viewer.off(stage); } menu.close(); $('hud').hidden = true; menu.busy('Loading'); say('Loading vehicles'); $('loading').hidden = false; shows++; unstage();
   const vol = $('vol').value / 100; if (audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); audio.volume(vol); if (o.nice || o.arms) sound(() => audio.arms()); else if (o.zone && o.cls === ZONED) sound(() => audio.airdrop()); }
-  world.ads.refresh();   // läuft nebenher, das Rennen wartet nicht darauf
+  world.ads.refresh(place.at());   // läuft nebenher, das Rennen wartet nicht darauf
   try {
-    const list = await race.begin(o); me = race.cars.find((c) => c.mine) || race.cars[0]; tail = 0; view.blur($('blur').value / 60); view.set(view.view); view.follow(me, 0); seat(true); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); seat(view.cockpit); if (halt || lost) throw new Error('Cancelled');
+    const list = await race.begin(o); me = race.cars.find((c) => c.mine) || race.cars[0]; tail = 0; view.blur($('blur').value / 60); view.set(view.view); view.follow(me, 0); seat(true); aid(); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); seat(view.cockpit); if (halt || lost) throw new Error('Cancelled');
     input.clear(); hud.fresh(); $('hud').hidden = false; $('loading').hidden = true; if (P.has('nohud')) $('hud').hidden = true; canvas.focus(); view.cut(); perf.start(); race.rewind(); setState('race'); return list;
   } catch (e) { if (lost) { dead(); throw e; } if (!halt) console.error(e); $('loading').hidden = true; race.end(); me = null; setState('menu'); menu.busy(''); menu.open(); say(halt ? 'Ready' : 'Could not start the race: ' + e.message); $('go').focus(); show(); throw e; }
 }
 // Ein Fehler im Klang darf das Rennen nicht anhalten: einmal melden, weiterfahren
 let deaf = false; function sound(f) { if (!audio) return; try { f(); } catch (e) { if (!deaf) console.error('Klang:', e); deaf = true; } }
 function hush() { sound(() => audio.stop()); }
-function tidy() { perf.report('race'); race.end(); me = null; hush(); fx.clear(); debris.clear(); menu.closePause(); $('results').hidden = true; }
+function tidy() { perf.report('race'); race.end(); me = null; aid(); hush(); fx.clear(); debris.clear(); menu.closePause(); $('results').hidden = true; }
 function stop() { if (state === 'wait') halt = true; if (state !== 'race' && state !== 'pause') return; quiet(false); tidy(); setState('menu'); $('hud').hidden = true; menu.busy(''); menu.open(); say('Ready'); $('go').focus(); post.cut(); show(); }
 function leave() { stop(); bus.emit('leave'); }
 function again() { if (!lastRun || race.opt.net) return; quiet(false); begin({ ...lastRun }).catch(() => {}); }
@@ -194,9 +197,11 @@ function tickFrame(dt, t, raw) {
   if (!skipDraw && me && view.cockpit && !view.back) mirrors.render(me.model); else if (!skipDraw && !me && stage && viewer.inside) mirrors.render(stage);
   if (!skipDraw) post.render(world.scene, cam, me ? [me, ...cars.filter((c) => c !== me).sort((a, b) => a.model.root.position.distanceToSquared(cam.position) - b.model.root.position.distanceToSquared(cam.position))].map((c) => c.model) : stage ? [stage] : [], dt, still ? 0 : hitFx);
   if (me && racing) { if (me.oily > 0 && !oiled) hud.big('Oil on the tyres', true, 1.4); oiled = me.oily > 0; }
-  if (me) { hud.update(dt, me, race); sound(() => { audio.cars(cars, me, cam, dt, view.cockpit); audio.show(world.show, cam, me, dt); if (hv > 0) audio.hit(hv, slide); else audio.quiet(); }); if (racing && tail > 0 && (tail -= dt) <= 0) { if (race.net) tail = 0; else { tail = 1; table(); } } }
+  aid(); if (me) { hud.update(dt, me, race); sound(() => { audio.cars(cars, me, cam, dt, view.cockpit); audio.show(world.show, cam, me, dt); if (hv > 0) audio.hit(hv, slide); else audio.quiet(); }); if (racing && tail > 0 && (tail -= dt) <= 0) { if (race.net) tail = 0; else { tail = 1; table(); } } }
   tags.draw(cars, me, cam, state !== 'menu' && !$('hud').hidden && $('names').value !== '0'); perf.show(dt, me); perf.watch(raw || dt, performance.now() - t0, racing && race.clock > 0);
 }
+// Hilfslinie nur allein und nur für das eigene Auto
+function aid() { guide.show(me?.mine && !race.opt.net && $('guide').value === '1' ? me.spec : null); }
 function seat(on) { if (me) me.model.cockpit(!!on, mirrors.tex); }
 
 /* ---------- Schnittstelle für den Mehrspieler: lobby.js exportiert mount(game, platz) ---------- */
@@ -211,7 +216,7 @@ const game = {
   try {
     const scan = GA.scan(); W = createPhysics(await initJolt({ locateFile: (f) => 'vendor/' + f }), T); game.W = W; say('Building the track');
     $('stormRow').hidden = $('warRow').hidden = !T.def.sand; let first = null;   // das gezeigte Auto lädt neben der Strecke und bestellt seine Shader als Erstes
-    post = createPost(R, { ...Q, blur: $('blur').value / 60 }); world = await createWorld(R, T, ideal(T, SPECS.sf90), { ...Q, early: async () => { if (!await scan) return null; menu.ready(); menu.soon(false); const o = menu.choice(), [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); first = make(tpl, o.color, SPECS[o.id]); first.spare(); await GA.board(first, tpl, SPECS[o.id], { ...o, stick: false }, 0, R, null); return first.root; } }); await settle(R); post.look(world); fx = createFx(world.scene, T, world.air && world.SUN); debris = createDebris(world.scene, T); mirrors = createMirrors(R, world.scene, Q.mirror);
+    post = createPost(R, { ...Q, blur: $('blur').value / 60 }); world = await createWorld(R, T, ideal(T, SPECS.sf90), { ...Q, early: async () => { if (!await scan) return null; menu.ready(); menu.soon(false); const o = menu.choice(), [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); first = make(tpl, o.color, SPECS[o.id]); first.spare(); await GA.board(first, tpl, SPECS[o.id], { ...o, stick: false }, 0, R, null); return first.root; } }); await settle(R); post.look(world); fx = createFx(world.scene, T, world.air && world.SUN); debris = createDebris(world.scene, T); guide = createGuide({ T, scene: world.scene }); mirrors = createMirrors(R, world.scene, Q.mirror);
     race = createRace({ T, W, world, fx, debris, R }); hud = createHud(T, W, PERK); tags = createTags(T); view = createCamera({ cam, T, input, post, seat, view: clamp(+store.get('view', 0) || 0, 0, 3) });
     viewer = createViewer({ cam, post, still });
     perf = createPerf({ gpu, R, W, world, post, mirrors, Q, gfx, resize: () => { grow = true; }, info: () => ({ cars: race.cars.length, car: menu.choice().id, clock: Math.round(race.clock) }) }); size();

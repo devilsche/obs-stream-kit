@@ -1,5 +1,5 @@
 """Race – Reklametafeln: zufällige Termine der nächsten Tage aus Entry (myentry.info), bei jedem Rennstart neu gezogen.
-Mit Ort (gerundet, race_srv/geo.py) aus dem Umkreis, sonst aus ganz Deutschland. Der Vorrat je Gegend bleibt kurz im Speicher,
+Mit Ort (gerundet; geschätzt aus geo.py oder selbst eingetragen, places.py) aus dem Umkreis, sonst aus ganz Deutschland. Der Vorrat je Gegend bleibt kurz im Speicher,
 Bilder laufen über diesen Server. Ist Entry nicht erreichbar, kommt eine leere Liste und die Tafeln zeigen nur Werbung für Entry."""
 import random
 import re
@@ -13,7 +13,7 @@ import requests
 
 HOST = "https://app.myentry.info"
 KINDS = ("concert", "festival", "show", "comedy", "theater")
-DAYS, KEEP, RADIUS = 14, 600, 60      # Tage voraus, Sekunden im Speicher, km
+DAYS, KEEP, RADIUS, WIDE = 14, 600, 60, 150      # Tage voraus, Sekunden im Speicher, km, km wenn es sonst zu wenige sind
 HOME = ZoneInfo("Europe/Berlin")
 _ID = re.compile(r"^evt_[0-9a-f]{8,40}$")
 _lock, _pools, _pics, _known = threading.Lock(), {}, {}, {}
@@ -27,12 +27,12 @@ def _ask(path, **q):
 
 
 def town(text):
-    """„Tempodrom, Möckernstr. 10, 10963 Berlin, Germany“ → „Berlin“"""
-    hit = re.findall(r"(?:^|[\s,])\d{4,5}\s+([^\d,|]+)", text or "")
+    """„Tempodrom, Möckernstr. 10, 10963 Berlin, Germany“ → „Berlin“, „Jazz Cafe, NW1 7PG London“ → „London“"""
+    hit = re.findall(r"(?:^|[\s,])(?:\d{4} [A-Z]{2}|\d{4,5}(?:-\d{3,4})?|\d{3} \d\d|\d\d-\d{3}|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}|[A-Z]\d[A-Z] ?\d[A-Z]\d)\s+([^\d,|]+)", text or "")
     return (hit[-1] if hit else (text or "").split(",")[0]).strip()[:40]
 
 
-def _clean(e, now):
+def _clean(e, now, home=HOME):
     try:
         at = datetime.fromisoformat(e["date_time"].replace("Z", "+00:00"))
         if at.tzinfo is None:
@@ -40,7 +40,7 @@ def _clean(e, now):
         pic, name, eid = e.get("hero_url") or e.get("thumb_url") or "", " ".join(str(e["name"]).split()), str(e["id"])
         if not _ID.match(eid) or not name or e.get("category") not in KINDS or not now < at < now + timedelta(days=DAYS) or not pic.startswith(HOST + "/"):
             return None
-        at = at.astimezone(HOME)
+        at = at.astimezone(home)
         when = "%s %d %s" % (at.strftime("%a"), at.day, at.strftime("%b")) + ("" if e.get("time_unknown") else at.strftime(", %H:%M"))
         return {"id": eid, "name": name[:90], "when": when, "town": town(e.get("location")), "venue": str(e.get("location") or "").split(",")[0].split("|")[0].strip()[:50],
                 "kind": e["category"], "x": min(1, max(0, float(e.get("image_focal_x") or 0.5))), "y": min(1, max(0, float(e.get("image_focal_y") or 0.5)))}, pic
@@ -48,9 +48,9 @@ def _clean(e, now):
         return None
 
 
-def _load(spot):
+def _load(spot, radius, home):
     if spot:
-        asks = [("/discover", dict(limit=100, quick_filter="30-days", category=k, lat=spot[0], lng=spot[1], radius_km=RADIUS)) for k in KINDS]
+        asks = [("/discover", dict(limit=100, quick_filter="30-days", category=k, lat=spot[0], lng=spot[1], radius_km=radius)) for k in KINDS]
     else:
         asks = [("", {"limit": 20})] * 6      # liefert je Aufruf andere zufällige Termine aus Deutschland
 
@@ -63,23 +63,23 @@ def _load(spot):
         rows = [e for l in ex.map(one, asks) for e in l if isinstance(e, dict)]
     now, out = datetime.now(timezone.utc), {}
     for e in rows:
-        c = _clean(e, now)
+        c = _clean(e, now, home)
         if c:
             out.setdefault(c[0]["name"].lower(), c)      # dieselbe Show an mehreren Tagen nur einmal
     return list(out.values())
 
 
-def _pool(spot):
-    now = time.time()
+def _pool(spot, radius=RADIUS, home=HOME):
+    now, key = time.time(), (spot, radius)
     with _lock:
-        p = _pools.get(spot)
+        p = _pools.get(key)
         if p and now - p[0] < (KEEP if p[1] else 60):
             return p[1]
-    got = _load(spot)
+    got = _load(spot, radius, home)
     with _lock:
         if not got and p and now - p[0] < 86400:
             got = p[1]      # Entry gerade nicht erreichbar: lieber der alte Vorrat (Vergangenes fliegt in pick raus)
-        _pools[spot] = (now, got)
+        _pools[key] = (now, got)
         while len(_pools) > 40:
             _pools.pop(min(_pools, key=lambda k: _pools[k][0]))
         for e, pic in got:
@@ -88,6 +88,18 @@ def _pool(spot):
         while len(_known) > 4000:
             _known.pop(next(iter(_known)))
     return got
+
+
+def around(n, spot, home=None):
+    """→ bis zu n zufällige Termine nur aus dieser Gegend (Ort selbst eingetragen), Datum in der Ortszeit home. Gibt es dort zu wenige, wächst der Umkreis."""
+    try:
+        home = ZoneInfo(home) if home else HOME
+    except (KeyError, ValueError, OSError):
+        home = HOME
+    got = [e for e, _ in _pool(spot, home=home)]
+    if len(got) < n:
+        got += [e for e, _ in _pool(spot, WIDE, home) if all(e["id"] != o["id"] for o in got)][:n - len(got)]
+    return random.sample(got, min(n, len(got)))
 
 
 def pick(n=8, spot=None):

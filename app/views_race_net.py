@@ -217,10 +217,34 @@ def room(code):
     return _page(cfg)
 
 
-@bp_race_net.route("/race/a/net/ads")
+def _spot(b):
+    """{at: [Breite, Länge]} → auf 0,1 Grad gerundet oder None"""
+    at = b.get("at") if isinstance(b, dict) else None
+    if not isinstance(at, list) or len(at) != 2 or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in at) or not (abs(at[0]) <= 90 and abs(at[1]) <= 180):
+        return None
+    return round(at[0], 1), round(at[1], 1)
+
+
+@bp_race_net.route("/race/a/net/places", methods=["POST"])
+def find_places():
+    """Ortssuche für die Einstellung „Events near“: {q, home} → {list}. POST, damit die Eingabe nicht im Zugriffsprotokoll steht; gemerkt wird sie nur im Browser."""
+    from race_srv import places
+    b = request.get_json(silent=True) if request.is_json else None
+    if not isinstance(b, dict) or not isinstance(b.get("q"), str):
+        return _json({"ok": False, "error": "Invalid search."}, 400)
+    return _json({"ok": True, "list": places.find(_root(), b["q"], str(b.get("home") or "").upper()[:2])})
+
+
+@bp_race_net.route("/race/a/net/ads", methods=["GET", "POST"])
 def ads():
-    """Termine für die Reklametafeln. In der Nähe (?near=1) nur für angemeldete Zuschauer: beim Streamer und in der OBS-Übertragung wäre sonst sein Wohnort im Bild."""
-    from race_srv import billboards, geo
+    """Termine für die Reklametafeln. POST {at} = nur aus der Gegend, die der Fahrer selbst eingetragen hat (angemeldet, auch der Streamer).
+    Geschätzt aus der IP (?near=1) nur für angemeldete Zuschauer: beim Streamer und in der OBS-Übertragung wäre sonst ungefragt sein Wohnort im Bild."""
+    from race_srv import billboards, geo, places
+    if request.method == "POST":
+        at = _spot(request.get_json(silent=True) if request.is_json else None)
+        if not at or not (_viewer() or _streamer()):
+            return _json({"ok": False, "list": []}, 403 if at else 400)
+        return _json({"ok": True, "near": False, "list": billboards.around(8, at, places.zone(_root(), *at))})
     near = request.args.get("near") == "1" and _viewer() and not _streamer()
     spot = geo.place(_root(), request.remote_addr) if near else None
     return _json({"ok": True, "near": bool(spot), "list": billboards.pick(8, spot)})      # near: Seite muss DB-IP nennen (Lizenz)

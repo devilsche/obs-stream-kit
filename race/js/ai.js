@@ -1,11 +1,12 @@
 /* Race – Gegner: fahren mit derselben Physik wie der Spieler, nur die Eingaben kommen von hier.
  * Ideallinie und machbares Tempo aus track.js line(); Ausweichen nach vorn und zur Seite.
  *   ideal(T, spec)                    → { q, v, k } je Streckenpunkt;  lapTime(T, spec) = gerechnete Runde in s
+ *   swing(T, spec)                    → dasselbe auf der schnellen Linie (außen, innen, außen), für die Hilfslinie guide.js
  *   match(T, ref, skill, lap)         → Können und Stärke der Gegner nach der besten Runde des Spielers
  *   level(T, spec, ref, k)            → Fahrdaten, mit denen spec in die Nähe von ref rückt (gemischtes Feld)
  *   createDriver(T, car, skill, seed) → f(dt, cars), setzt car.input
  * skill: 0,2 Easy, 0,6 Medium, 1 Hard = 96, 103 und 110 % des gerechneten Tempos, dazu boost(); ab etwa 110 % rutschen sie von der Bahn. */
-import { line, HALF, LOOSE } from './track.js';
+import { arc, line, HALF, LOOSE } from './track.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), memo = new WeakMap(), of = (T) => { let m = memo.get(T); if (!m) memo.set(T, m = { cache: new Map(), times: new Map(), mixed: new Map() }); return m; };   // je Strecke eigene Werte
 const wide = (sp) => (sp.cls === 'truck' || sp.cls === 'bus' || sp.body === 'bus' ? 0.35 : 0);   // breite Fahrzeuge halten mehr Abstand zum Rand
 
@@ -19,14 +20,12 @@ function relief(T, sp, calm, L) {
   }
   return L;
 }
-export function ideal(T, sp) {
-  const { cache } = of(T);
-  if (!cache.has(sp)) {
-    const P = sp.power * 735 * 0.86, vmax = Math.min(95, sp.vmax || 95), calm = sp.cls === 'truck' || sp.cls === 'bus' || sp.body === 'bus' ? 0.94 : 1;   // hoher Schwerpunkt: etwas Reserve in Kurven
-    cache.set(sp, relief(T, sp, calm, line(T, sp.grip * 0.93 * calm, sp.aero / sp.mass / 9.81, (v) => Math.max(0.3, Math.min(sp.grip * 6.5, P / (sp.mass * Math.max(8, v))) - sp.drag * v * v / sp.mass), sp.grip * 7.6 * calm, vmax, 1.7 + wide(sp), sp.loose)));
-  }
-  return cache.get(sp);
+function calc(T, sp, q) {
+  const P = sp.power * 735 * 0.86, vmax = Math.min(95, sp.vmax || 95), calm = sp.cls === 'truck' || sp.cls === 'bus' || sp.body === 'bus' ? 0.94 : 1;   // hoher Schwerpunkt: etwas Reserve in Kurven
+  return relief(T, sp, calm, line(T, sp.grip * 0.93 * calm, sp.aero / sp.mass / 9.81, (v) => Math.max(0.3, Math.min(sp.grip * 6.5, P / (sp.mass * Math.max(8, v))) - sp.drag * v * v / sp.mass), sp.grip * 7.6 * calm, vmax, 1.7 + wide(sp), sp.loose, q));
 }
+export function ideal(T, sp) { const { cache } = of(T); if (!cache.has(sp)) cache.set(sp, calc(T, sp)); return cache.get(sp); }
+export const swing = (T, sp) => calc(T, sp, arc(T, 1.7 + wide(sp)));
 // Wie sehr es auf die Ideallinie ankommt: 0 auf Geraden, 1 von rund 150 m vor bis 40 m hinter einer Kurve, weich dazwischen
 function duty(T, L) {
   if (L.need) return L.need; const N = T.N, W = new Float64Array(N), cap = 0.0032, a = Math.round(60 / T.ds), b = Math.round(130 / T.ds), c = Math.round(35 / T.ds);
