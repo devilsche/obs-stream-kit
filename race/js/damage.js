@@ -3,7 +3,7 @@
  *   hurtable(mat, D, glass)   Material reagiert auf den Schadenssatz D = dents()
  *   createDebris(scene, T)    Teile, die herumfliegen und liegen bleiben: big(obj, …), shards(…), update(dt), clear() */
 import * as THREE from 'three';
-import { DROPS, TIME, WX } from './weather.js';
+import { DRY, DROPS, TIME, WX } from './weather.js';
 export const MAXD = 10, MAXH = 14;   // Dellen, Einschusslöcher
 export function dents() { return { n: { value: 0 }, a: { value: Array.from({ length: MAXD }, () => new THREE.Vector4()) }, b: { value: Array.from({ length: MAXD }, () => new THREE.Vector4()) }, cut: { value: new THREE.Vector4(99, 0, -99, 0) }, off: { value: new THREE.Vector2() }, glass: { value: 0 }, hn: { value: 0 }, hp: { value: Array.from({ length: MAXH }, () => new THREE.Vector4()) }, hd: { value: Array.from({ length: MAXH }, () => new THREE.Vector3(0, 0, 1)) } }; }
 const NOISE = 'float dh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); } float dn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(dh(i), dh(i+vec3(1,0,0)), f.x), mix(dh(i+vec3(0,1,0)), dh(i+vec3(1,1,0)), f.x), f.y), mix(mix(dh(i+vec3(0,0,1)), dh(i+vec3(1,0,1)), f.x), mix(dh(i+vec3(0,1,1)), dh(i+vec3(1,1,1)), f.x), f.y), f.z); }\n';
@@ -35,7 +35,7 @@ export function hurtable(m, D, kind, side = 1) {
         if (dtG > .02) { vec3 g = (vOp + .05 * dn3(vOp * 11.)) * 13.; vec3 ci = floor(g), cf = fract(g); float c1 = 9., c2 = 9., id = 0.; for (int a = -1; a < 2; a++) for (int b = -1; b < 2; b++) for (int c = -1; c < 2; c++) { vec3 o = vec3(a, b, c), h = vec3(dh(ci + o), dh(ci + o + 17.), dh(ci + o + 41.)); float d = length(o + h - cf); if (d < c1) { c2 = c1; c1 = d; id = h.x; } else c2 = min(c2, d); }
           float here = smoothstep(1. - dtG * 1.25, 1.05 - dtG * .9, dn3(vOp * 1.6) * .8 + .2), ln = (1. - smoothstep(.0, .022 + length(fwidth(g)) * .35, c2 - c1)) * here; if (dtG > .7 && id < (dtG - .7) * 2.6) discard; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .88), ln * .6); diffuseColor.a = max(diffuseColor.a, ln * .6); }`);
     // Regentropfen, zuletzt: sie liegen auf der Scheibe
-    if (kind === 'glass' && WX.wet) { s.uniforms.wxT = TIME; Object.assign(s.uniforms, m.userData.wipe || NOWIPE); f = f.replace('void main() {', DROPS + '\nvoid main() {').replace('#include <opaque_fragment>', `{ vec3 dx = dFdx(vOp), dy = dFdy(vOp), gn = cross(dx, dy); float gl = length(gn), px = length(dx) + length(dy); if (gl > 0. && px < .03) { vec2 w = drops(vOp, gn / gl, wxT) * vec2(smoothstep(.03, .008, px), 1.); outgoingLight = mix(outgoingLight, vec3(.52, .56, .60) * clamp(w.y, .05, 1.), w.x * .8); diffuseColor.a = max(diffuseColor.a, w.x * .5); } }\n#include <opaque_fragment>`); }
+    if (kind === 'glass' && WX.wet) { s.uniforms.wxT = TIME; s.uniforms.wxD = DRY; Object.assign(s.uniforms, m.userData.wipe || NOWIPE); f = f.replace('void main() {', DROPS + '\nuniform float wxD;\nvoid main() {').replace('#include <opaque_fragment>', `{ vec3 dx = dFdx(vOp), dy = dFdy(vOp), gn = cross(dx, dy); float gl = length(gn), px = length(dx) + length(dy); if (wxD < .5 && gl > 0. && px < .03) { vec2 w = drops(vOp, gn / gl, wxT) * vec2(smoothstep(.03, .008, px), 1.); outgoingLight = mix(outgoingLight, vec3(.52, .56, .60) * clamp(w.y, .05, 1.), w.x * .8); diffuseColor.a = max(diffuseColor.a, w.x * .5); } }\n#include <opaque_fragment>`); }
     s.fragmentShader = f;
   };
   m.customProgramCacheKey = () => 'dent' + kind + (WX.wet ? 'nass' : ''); return m;

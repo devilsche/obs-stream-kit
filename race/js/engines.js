@@ -20,7 +20,7 @@ const even = (n) => Array.from({ length: n }, (_, i) => i / n), clamp = (x, a, b
  * pipe/tail = Rohrlängen je Strang (m), refl/refl2 = Reflexion, muf = Dämpfer-Eckfrequenz ohne/mit Last (Hz), steep = Aufsteilung,
  * hiss = Strömungsrauschen, hf = seine Mitte (Hz), air = gleichmäßiges Rauschen, jit = Schwankung je Takt, drv = Verzerrung,
  * in = Ansaugung, ifr = Resonanz des Luftkastens (Hz), mech = Ventiltrieb, knock = Nageln, ring = Metallschwingungen (Hz),
- * fan = Gebläse, turbo = { w Trägheit s, lo, hi Hz, tone, vol, bov Abblasen }, pop = Schubknallen (bang = seine Stärke), burp = Knall nach dem Schalten,
+ * fan = Gebläse, turbo = { w Trägheit s, lo, hi Hz, tone, vol, bov Abblasen }, pop = Schubknallen (bang = seine Stärke, boom 0…1 = wie dumpf: statt Rauschen ein tiefer Stoß aus dem Rohr), burp = Knall nach dem Schalten,
  * cut = Schnitte je s am Begrenzer, soft = Diesel-Regler (kein Stottern) */
 const V8X = [0, 1, 1, 0, 1, 0, 0, 1];   // Kreuzwelle: je Bank ungleiche Abstände 90-180-270-180°
 export const TYPES = {
@@ -86,8 +86,8 @@ export function createEngine(type, sr, o = {}) {
   // Metall: drei gedämpfte Schwinger, von Schlägen angeregt
   const R = C.ring.map((f, i) => { const r = Math.exp(-Math.PI * f / (7 + 2 * i) / sr * (C.knock ? 1.6 : 1)); return { a: 2 * r * Math.cos(2 * Math.PI * f / sr), b: -r * r, g: 1 - r, y1: 0, y2: 0 }; });
   const eq = D && D.eq ? D.eq.map((g, i) => g + (o.tone ? o.tone[i] : 0)) : o.tone || [], EQ = eq.map((g, i) => [...(i === 8 ? shelf(8200, g, sr) : peak(BANDS[i], g, sr)), 0, 0]).filter((q, i) => Math.abs(eq[i]) > 0.3), T = C.turbo;
-  let pi = 0, ph = rnd(), rpm = 0, load = 0, wob = 0, n1 = 0, hb = 0, hl = 0, ib = 0, il = 0, sn = 0, sp = 0, tb = 0, tl = 0, th = 0, bov = 0, bb = 0, bl = 0, heat = 0, cut = 0, burst = 0, limP = 0, limC = false, fl = 0, fb = 0, dc = 0, dx = 0, hit = 0, hitE = 0, g = 0, flut = 0, il2 = 0, fanP = 0, nE = 0;
-  const { fire, bank, push, x: CX, refl, refl2, drv, jit, knock, mech, pop: CP, steep } = C, fire32 = Float64Array.from(fire), two = B > 1, NR = R.length, kst = steep * 0.02;
+  let pi = 0, ph = rnd(), rpm = 0, load = 0, wob = 0, n1 = 0, hb = 0, hl = 0, ib = 0, il = 0, sn = 0, sp = 0, tb = 0, tl = 0, th = 0, bov = 0, bb = 0, bl = 0, heat = 0, cut = 0, burst = 0, limP = 0, limC = false, fl = 0, fb = 0, dc = 0, dx = 0, hit = 0, hitE = 0, g = 0, flut = 0, d1 = 0, d2 = 0, il2 = 0, fanP = 0, nE = 0;
+  const { fire, bank, push, x: CX, refl, refl2, drv, jit, knock, mech, pop: CP, steep, boom = 0 } = C, kb = 2 * Math.PI * 190 / sr, pk = 1 - 0.6 * boom, pn = 1.5 * (1 - 0.85 * boom), fire32 = Float64Array.from(fire), two = B > 1, NR = R.length, kst = steep * 0.02;
   const kh = 2 * Math.PI * C.hf / sr, ki = 2 * Math.PI * C.ifr / sr, ns = 1 / Math.sqrt(N / 4);
   // Lautheitsausgleich der Stimme (dB): drei Laststufen 0 / 0,5 / 1, je fünf Drehzahlen
   function trim(x, l) { if (!o.trim) return 0; const j = l < 0.5 ? 0 : 1, h = l * 2 - j, i = Math.min(3, x / 2 | 0), f = x / 2 - i, at = (q) => o.trim[q * 5 + i] + (o.trim[q * 5 + i + 1] - o.trim[q * 5 + i]) * f; return at(j) + (at(j + 1) - at(j)) * h; }
@@ -131,7 +131,7 @@ export function createEngine(type, sr, o = {}) {
       const c0 = two ? u0 + CX * u1 : u0, c1 = u1 + CX * u0; let y = 0, snap = 0;
       for (let b = 0; b < B; b++) {
         const p = P[b]; let u = (b ? c1 : c0) * L * ns; u += hiss * (b ? e1 : e0) * hn * ns + hiss * an;
-        if (p.pop > 0.002) { const z = (n1 * 1.5 + 0.35) * p.pop * popG; u += z; if (C.bang) snap += (n1 * 1.5 + 0.35) * p.pop; p.pop *= 1 - (70 + 110 * p.pa) / sr; }
+        if (p.pop > 0.002) { const z = (n1 * pn + 0.35) * p.pop * popG; u += z; if (C.bang) snap += (n1 * 1.5 + 0.35) * p.pop; p.pop *= 1 - (70 + 110 * p.pa) * pk / sr; }
         // Auspuffrohr: hoher Druck läuft schneller
         let r = pi - p.da * (1 - kst * (p.pv < -2 ? -2 : p.pv > 6 ? 6 : p.pv)); if (r < 0) r += ML; if (r >= ML) r = 0; let j = r | 0, k = p.a[j] + (p.a[(j + 1) & MM] - p.a[j]) * (r - j); p.pv = k; p.la += (k - p.la) * 0.42;
         p.a[pi] = u - refl * p.la; let w = k + 0.25 * u; p.m1 += (w - p.m1) * am; p.m2 += (p.m1 - p.m2) * am; w = p.m2 + 0.06 * load * (w - p.m1);
@@ -145,7 +145,7 @@ export function createEngine(type, sr, o = {}) {
       if (fanV) { fb += fanF * (n1 - fl - fb * 0.8); fl += fanF * fb; fanP += rpm * 0.2933 / sr; if (fanP > 1) fanP -= 1; f += (fb + (fanP < 0.5 ? 1 : -1) * 0.02) * fanV; }
       y = y * ex + f * fr;
       for (let q = 0; q < EQ.length; q++) { const z = EQ[q], v = z[0] * y + z[5]; z[5] = z[1] * y - z[3] * v + z[6]; z[6] = z[2] * y - z[4] * v; y = v; }
-      y *= g; if (snap) y += snap * C.bang * 0.34 * ex;     // Knallen hinter der Klangfarbe der Bauart: mancher Dämpfer schluckte es sonst ganz
+      y *= g; if (boom) { d1 += kb * (snap - d2 - d1 * 0.55); d2 += kb * d1; y += d2 * C.bang * 1.1 * boom * ex; } if (snap) y += snap * C.bang * 0.34 * (1 - boom) * ex;     // Knallen hinter der Klangfarbe der Bauart: mancher Dämpfer schluckte es sonst ganz
       if (T) { tb += tf * (wn - tl - tb * 0.09); tl += tf * tb; th += (T.lo + (T.hi - T.lo) * sn * sn) * (1 + wob * 0.03) / sr; if (th > 1) th -= 1; const a = th < 0.5 ? th * 4 - 1 : 3 - th * 4; let z = (tb * 0.05 + a * (1.5 - 0.5 * a * a) * T.tone * 0.12) * tv; if (bov > 0.001) { bov *= bk; flut += 1 / sr; const bf = 0.12 + 0.3 * bov; bb += bf * (wn - bl - bb * 0.9); bl += bf * bb; z += bb * bov * 0.22 * (flut < 0.02 ? flut * 50 : 1); } y += z * fr * 1.0; }
       dc += (y - dc) * 0.0012; out[i] = y - dc;
     }

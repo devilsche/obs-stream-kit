@@ -30,16 +30,14 @@ export const RACE = {
       box(x, 40, 436, W - 80, 58, 8, '#0b0f14', '#2b323b'); [['BRAKE', c.brake, '#ff4438', 60], ['THROTTLE', c.gas, '#37d06a', W / 2 + 12]].forEach(([t, v, col, X]) => { txt(x, t, X, 467, 27, '#9aa3b0', 600, 'left'); x.fillStyle = '#1a2027'; x.fillRect(X + 160, 454, 440, 24); x.fillStyle = col; x.fillRect(X + 160, 454, 440 * clamp(v), 24); });
     };
   }),
-  // zwei Spalten farbiger Felder, dazwischen die graue Gangtafel, oben das Drehzahlband
+  // wenige große Felder um die graue Gangtafel: der Schirm ist im Bild nur gut 200 Punkte breit, Kleingedrucktes verschwimmt dort
   f296: wide(851, (b, max, red) => {
-    const cell = (t, x, y, w, h, col) => { box(b, x, y, w, h, 5, '#07090c', col, 4); txt(b, t, x + w / 2, y + 20, 24, col, 700); };
-    for (let v = 0; v <= max; v++) txt(b, String(v), 36 + 779 * v / max, 82, 28, v >= red ? '#ff5b50' : '#e4e8ee', 700);
-    box(b, 306, 108, 240, 262, 8, '#c6cad0'); cell('LAST', 24, 108, 266, 80, '#ffd21e'); cell('BEST', 24, 198, 266, 80, '#c78bff'); cell('DELTA', 24, 288, 266, 82, '#37d06a'); cell('LAP TIME', 562, 108, 266, 80, '#ffffff'); cell('LAP', 562, 198, 127, 80, '#58b6d8'); cell('CAR', 701, 198, 127, 80, '#58b6d8'); cell('km/h', 562, 288, 266, 124, '#ff8a1e'); void red;
+    box(b, 296, 100, 260, 296, 10, '#c6cad0'); box(b, 576, 100, 255, 140, 8, '#07090c', '#ffffff', 5); box(b, 576, 256, 255, 140, 8, '#07090c', '#37d06a', 5); box(b, 20, 100, 256, 190, 8, '#07090c', '#ff8a1e', 5);
+    txt(b, 'LAP TIME', 703, 128, 36, '#d5dae0'); txt(b, 'DELTA', 703, 284, 36, '#6fe08a'); txt(b, 'km/h', 148, 262, 38, '#ffb066'); txt(b, 'LAST', 72, 456, 40, '#ffd21e'); txt(b, 'BEST', 492, 456, 40, '#d3a6ff'); void red;
     return (x, c) => {
-      const r = rev(c), n = 40, hot = r > red - 0.3; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * max; x.fillStyle = t <= r ? (hot ? '#ff3626' : t > red - 1 ? '#ffc428' : '#3d9bff') : t > red ? '#4a1512' : '#181d24'; x.fillRect(36 + 779 * i / n, 18, 779 / n - 4, 42); }
-      txt(x, gear(c), 426, 252, 250, hot ? '#d01409' : '#0b0d10'); txt(x, kmh(c), 695, 364, 92); txt(x, time(c.last), 157, 162, 46); txt(x, time(c.best), 157, 252, 46); txt(x, gapOf(c), 157, 343, 46); txt(x, time(c.lapT), 695, 162, 46); txt(x, String(Math.max(1, c.lap || 1)), 625, 252, 44); const [d, k] = hurt(c); txt(x, d, 764, 252, 38, k);
-      for (const [t, on, X, w, col] of [['TC 4', tcs(c), 24, 126, '#ffd21e'], ['ABS 3', abs(c), 164, 126, '#3d9bff'], ['MAP 1', false, 306, 115, '#37d06a'], ['PIT', c.held, 431, 115, '#ff8a1e']]) { box(x, X, 388, w, 56, 5, on ? col : '#07090c', col, 3); txt(x, t, X + w / 2, 418, 30, on ? '#05080b' : col); }
-      [['#ff4438', c.brake, 24], ['#37d06a', c.gas, 431]].forEach(([col, v, X]) => { x.fillStyle = '#181d24'; x.fillRect(X, 462, 397, 26); x.fillStyle = col; x.fillRect(X, 462, 397 * clamp(v), 26); });
+      const r = rev(c), n = 20, hot = r > red - 0.3; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * max; x.fillStyle = t <= r ? (hot ? '#ff3626' : t > red - 1 ? '#ffc428' : '#3d9bff') : t > red ? '#4a1512' : '#1c222a'; x.fillRect(20 + 811 * i / n, 14, 811 / n - 7, 68); }
+      txt(x, gear(c), 426, 262, 310, hot ? '#d01409' : '#0b0d10', 800); txt(x, kmh(c), 148, 182, 128, '#ffffff', 800); txt(x, time(c.lapT), 703, 192, 78); const g = gapOf(c); txt(x, g, 703, 346, 78, g[0] === '+' ? '#ff6a5c' : '#6fe08a'); txt(x, time(c.last), 250, 456, 72); txt(x, time(c.best), 678, 456, 72);
+      for (const [t, on, X, col] of [['TC', tcs(c), 20, '#ffd21e'], ['ABS', abs(c), 154, '#3d9bff']]) { box(x, X, 306, 122, 90, 8, on ? col : '#07090c', col, 5); txt(x, t, X + 61, 353, 52, on ? '#05080b' : col); }
     };
   }),
   // LCD von 2008: graue Fläche, schwarze Schrift in dünnen Rahmen, schwarzer Rand

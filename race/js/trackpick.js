@@ -13,9 +13,9 @@ export function sketch(T) {
   for (let i = 0; i < T.N; i += 6) d += (i ? 'L' : 'M') + at(i); sv.setAttribute('viewBox', '0 0 160 160'); sv.setAttribute('aria-hidden', 'true');
   for (const [c, v] of [['road', d + 'Z'], ['line', `M${at(T.N - 9)}L${at(9)}`]]) { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', c); p.setAttribute('d', v); sv.append(p); } return sv;
 }
-/** Seite mit einer anderen Strecke neu laden; die Adresse behält ihre übrigen Angaben. run = danach gleich starten */
+/** Seite mit einer anderen Strecke neu laden; die Adresse behält ihre übrigen Angaben. run = danach gleich starten (der Ladebildschirm steht dann schon, splash.js) */
 export function reload(id, run) {
-  $('tracks').close(); $('clip').hidden = true; $('wait').hidden = false; $('waitT').textContent = 'Loading ' + (TRACKS[id]?.name || 'track'); $('waitBar').removeAttribute('value');
+  $('tracks').close(); if (!run) { $('clip').hidden = true; $('wait').hidden = false; $('waitT').textContent = 'Loading ' + (TRACKS[id]?.name || 'track'); $('waitBar').removeAttribute('value'); }
   const u = new URL(location.href); u.searchParams.set('track', id); if (run) u.searchParams.set('go', ''); else u.searchParams.delete('go'); location.replace(u);
 }
 
@@ -23,11 +23,11 @@ export function createTrackPick({ T, change }) {
   const btn = $('bTrack'), dlg = $('tracks'), list = $('trackList'); let why = null; $('trackName').textContent = T.name; $('trackInfo').textContent = facts(T);
   // Eine andere Strecke wird nur vorgemerkt (next) und als Flug gezeigt (models/track-<id>.avif über dem Standbild .webp, scripts/build_race_clips.mjs); geladen wird sie erst beim Start.
   // Bewegtes Bild statt <video>: Videos dekodiert die Grafikkarte, und stürzt sie dabei ab, ist auch das Spielbild weg
-  let next = null; const clip = $('clip'), film = $('clipV'), hide = () => { clip.hidden = true; film.removeAttribute('src'); };
-  const show = (t) => { $('clipT').textContent = t.name; $('clipS').src = `models/track-${t.id}.webp`; film.removeAttribute('src'); if (!still) film.src = `models/track-${t.id}.avif`; clip.hidden = false; };
+  let next = null; const clip = $('clip'), film = $('clipV'), flip = $('clipX'), hide = () => { clip.hidden = true; film.removeAttribute('src'); flip.textContent = 'Show track'; };
+  const show = (t) => { $('clipT').textContent = t.name; $('clipS').src = `models/track-${t.id}.webp`; film.removeAttribute('src'); if (!still) film.src = `models/track-${t.id}.avif`; clip.hidden = false; flip.textContent = 'Show vehicle'; };
   const take = (t) => { next = t === T ? null : t; $('trackName').textContent = t.name; $('trackInfo').textContent = facts(t); list.replaceChildren(); if (change) change(t); if (next) show(t); else hide(); };
   const go = (id) => { if (id === (next || T).id) { dlg.close(); return; } store.set('track', id); dlg.close(); take(id === T.id ? T : build(id)); btn.focus(); };
-  $('clipX').onclick = () => { hide(); btn.focus(); }; bus.on('choice', hide);
+  flip.onclick = () => { if (clip.hidden) show(next || T); else hide(); }; bus.on('choice', hide);
   // Wetter über den Karten: es wählt, welche Fassung die Karten laden
   let wet = !!T.wet; for (const i of dlg.querySelectorAll('[name=weather]')) { i.checked = (i.value === 'rain') === wet; i.onchange = () => { wet = i.value === 'rain'; fill(); }; }
   function fill() {

@@ -498,8 +498,8 @@ export const SPECS = {
     grip: 1.035, stab: 0.8, hood: [1.65, 0.6], man: [0.02, 0, 0.95], eye: [0.37, 1.12, -0.17], com: 0.42, front: 0.55, spring: [1.8, 1.9], damp: 0.6, roll: [12500, 7000], brake: 2250, bias: 0.6,
     drag: 0.5, aero: 0.25, travel: [0.05, 0.16], colors: ['#6e4a2b', '#9c2a1c', '#23486f', '#d9a21b', '#d9d5c8', '#1b1c1f']
   },
-  pbuggy: { // PUBG Buggy, race-tuned: Rohrrahmen mit 2,0-l-Vierzylinder im Heck (Sandrail der Achtziger, rund 120 PS), hier 175 PS mit Einzeldrosseln; grobe Reifen, kaum Gewicht, viel Luftwiderstand
-    cls: 'pubg', tyre: 'offroad', wear: 0.85, rust: 1, name: 'PUBG Buggy', year: 1985, engine: 'i4', drive: 'Rear-wheel drive', power: 175, mass: 850,
+  pbuggy: { // PUBG Buggy, race-tuned: Rohrrahmen mit 2,0-l-Vierzylinder im Heck (Sandrail der Achtziger, rund 120 PS), hier 175 PS mit Einzeldrosseln; grobe Matschreifen, kaum Gewicht, viel Luftwiderstand
+    cls: 'pubg', tyre: 'mud', wear: 0.6, patina: true, name: 'PUBG Buggy', year: 1985, engine: 'i4', drive: 'Rear-wheel drive', power: 175, mass: 850,
     torque: 215, rpm: [950, 7000], curve: [[0, 0.52], [0.35, 0.84], [0.62, 1], [0.84, 0.95], [1, 0.8]], inertia: 0.14,
     gears: [3.4, 2.1, 1.5, 1.14, 0.9], final: 4.3, shift: 0.17, up: 6750, down: 4100, split: [0, 1], lsd: 1.35,
     grip: 1.09, stab: 0.8, hood: [1.188, 0.528], man: [0.01, 0.03, 0.98], eye: [0, 1.03, -0.3], com: 0.37, front: 0.44, spring: [1.35, 1.4], damp: 0.52, roll: [3200, 2400], brake: 1500, bias: 0.57,

@@ -1,7 +1,7 @@
 /* Race – Wetter für alles, was nicht zur Landschaft gehört (Autos, Scheiben, Lichter). world.js stellt es vor dem ersten Auto ein und zählt time weiter.
- *   WX = { wet }, TIME (Uniform)
+ *   WX = { wet }, TIME (Uniform), DRY (Uniform: 1 = im Menü steht das Auto auf einer trockenen Strecke, plate.js)
  *   DROPS                GLSL für Scheiben: vec2 drops(Punkt am Auto, Flächennormale, Zeit) → Deckung, Helligkeit der Tropfen; die Frontscheibe wird dort frei, wo das Blatt gerade war (wipers.js) */
-export const WX = { wet: 0 }, TIME = { value: 0 };
+export const WX = { wet: 0 }, TIME = { value: 0 }, DRY = { value: 0 };
 export const DROPS = `uniform float wxT; float wh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // Sekunden, seit das Blatt hier war → 0 frisch gewischt … 1 voller Tropfen. wpO = Mitte und Hochachse der Scheibe (y, z), wpA = quer, hoch, Länge, Blatt, wpB = Seite, Winkel von, bis, wpT = Takt, Dauer, läuft
 uniform vec4 wpO, wpA[2]; uniform vec3 wpB[2], wpT;

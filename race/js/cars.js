@@ -1,7 +1,9 @@
 /* Race – Automodelle: laden (einmal je Typ), Lack und Schäden je Auto, drei Detailstufen, Räder nach der Physik stellen.
  *   make(tpl, color) → { root, pose(v, car, cam, me), setColor, dent(treffer), heal(), bumper(vorn), wheel(n), cockpit(an, Spiegelbild), free } */
-import { WX } from './weather.js';   // bei Regen brennt das Rücklicht
+import { DRY, WX } from './weather.js';   // bei Regen brennt das Rücklicht
 import { wear } from './wear.js';
+import { patina, ready as metal } from './patina.js';
+import { link, linked, rig } from './linkage.js';
 import { SPECS } from './specs.js';
 import * as THREE from 'three';
 import { ease } from './core.js';
@@ -30,7 +32,7 @@ function patch(scene) {
 }
 export async function load(id) {
   if (TPL.has(id)) return TPL.get(id);
-  const p = Promise.all([loader.loadAsync('models/' + id + '.glb'), ready()]).then(([g]) => {
+  const p = Promise.all([loader.loadAsync('models/' + id + '.glb'), ready(), SPECS[id]?.patina && metal()]).then(([g]) => {
     g.scene.updateMatrixWorld(true); const d = g.scene.userData, seen = new Map(); let silver = null;
     if (id === 'vette') patch(g.scene);
     g.scene.traverse((o) => {
@@ -44,6 +46,7 @@ export async function load(id) {
       const big = role === 'paint' || outer || /Base_|Carbon|3DWheel/.test(m.name) || /^(FL|FR|RL|RR)2?$/.test(part(o)) || (d.box.z1 - d.box.z0 > 5.2 && role === 'part' && !m.userData.inner); o.castShadow = big || role === 'glass' || (d.box.y1 > 1.7 && !!m.userData.inner); if (role === 'glass') o.customDepthMaterial = glassDepth(); else if (o.castShadow) o.material.shadowSide = THREE.DoubleSide; o.receiveShadow = role !== 'glass';
       if (/^(glass|red|orange|clear)$/.test(role)) o.renderOrder = 2;
     });
+    rig(id, g.scene, part);
     return { id, scene: g.scene, wheels: d.wheels, box: d.box, steer: d.steer, twin: d.twin, mirrors: d.mirrors };
   }); TPL.set(id, p); return p;
 }
@@ -124,10 +127,10 @@ function decal(m, U) {
 }
 let clearTex; const NOTEX = () => (clearTex ||= new THREE.DataTexture(new Uint8Array(4), 1, 1));
 export function make(tpl, color, spec) {
-  const root = new THREE.Group(), lods = [], own = [], D = dents(), { box } = tpl, paint = [], brake = [], hood = spec?.hood || [box.z1 - 0.75, 0.6], ST = { t: { value: NOTEX() }, r: { value: new THREE.Vector4(0, hood[0], hood[1], 0) }, dt: { value: NOTEX() }, dr: { value: new THREE.Vector4() }, dx: { value: 1 }, da: { value: 0 } }; let nd = 0, dash = null, mir = null, gone = [0, 0, 0, 0], out = [false, false];
+  const hub = { value: new THREE.Vector4() }, root = new THREE.Group(), lods = [], own = [], D = dents(), { box } = tpl, paint = [], brake = [], hood = spec?.hood || [box.z1 - 0.75, 0.6], ST = { t: { value: NOTEX() }, r: { value: new THREE.Vector4(0, hood[0], hood[1], 0) }, dt: { value: NOTEX() }, dr: { value: new THREE.Vector4() }, dx: { value: 1 }, da: { value: 0 } }; let nd = 0, dash = null, mir = null, gone = [0, 0, 0, 0], out = [false, false];
   const cab = spec?.cls === 'truck' && tpl.steer && box.z1 - tpl.steer.c[2] < 1.6;   // Frontlenker: das Armaturenbrett sitzt direkt hinter dem Blech; die Einbauten davor gehen nicht mit, also bleibt der Innenraum stehen
   const cl = tpl.scene.clone(true), mats = new Map(), tint = (m, k) => { const c = m.clone(); c.userData = { role: k, inner: m.userData.inner, cabin: m.userData.cabin }; return c; };
-  cl.traverse((o) => { if (!o.isMesh) return; const k = o.userData.role, n = part(o), hull = /^body/.test(n), key = o.material.uuid + hull + (n === 'steer'); if (!mats.has(key)) { let m = tint(o.material, k); if (hull && !(cab && m.userData.inner)) hurtable(m, D, k === 'paint' || k === 'accent' ? 'paint' : k === 'glass' ? 'glass' : k === 'red' || k === 'tail' ? 'lamp' : 'part'); if (hull && k === 'paint') decal(m, ST); cabin(m, n === 'steer'); ao(m, o.geometry, { wheel: /^(hub)?[FR][LR]2?$/.test(n), bus: spec?.cls === 'bus' || spec?.body === 'bus' }); if (spec?.wear) wear(m, spec.wear, { wheel: /^(hub)?[FR][LR]2?$/.test(n), rust: spec.rust, oxid: spec.oxid }); shade(m); if (k === 'paint') { m.color.set(color); paint.push(m); } if (k === 'red' || k === 'tail') brake.push(m); own.push(m); mats.set(key, m); } o.material = mats.get(key); });
+  cl.traverse((o) => { if (!o.isMesh) return; const k = o.userData.role, n = part(o), hull = /^body/.test(n), key = o.material.uuid + hull + (n === 'steer'); if (!mats.has(key)) { let m = tint(o.material, k); if (hull && !(cab && m.userData.inner)) hurtable(m, D, k === 'paint' || k === 'accent' ? 'paint' : k === 'glass' ? 'glass' : k === 'red' || k === 'tail' ? 'lamp' : 'part'); if (hull && k === 'paint') decal(m, ST); cabin(m, n === 'steer'); ao(m, o.geometry, { wheel: /^(hub)?[FR][LR]2?$/.test(n), bus: spec?.cls === 'bus' || spec?.body === 'bus' }); if (spec?.wear) wear(m, spec.wear, { wheel: /^(hub)?[FR][LR]2?$/.test(n), rust: spec.rust, oxid: spec.oxid }); if (spec?.patina) patina(m); if (hull && linked(tpl.id)) link(m, hub); shade(m); if (k === 'paint') { m.color.set(color); paint.push(m); } if (k === 'red' || k === 'tail') brake.push(m); own.push(m); mats.set(key, m); } o.material = mats.get(key); });
   for (let l = 0; l < 3; l++) {
     const g = cl.getObjectByName('lod' + l); root.add(g); const parts = {}; [...g.children].forEach((c) => { c.name = c.name.replace(/_\d+$/, ''); parts[c.name] = c; if (HULL(c.name)) { c.position.set(0, 0, 0); c.quaternion.identity(); c.scale.set(1, 1, 1); c.traverse((o) => { if (o !== c) { o.position.set(0, 0, 0); o.scale.set(1, 1, 1); o.quaternion.identity(); } }); } });
     if (parts.steer) parts.steer.position.set(...tpl.steer.c); lods.push({ g, parts }); g.visible = l === 0;
@@ -156,7 +159,7 @@ export function make(tpl, color, spec) {
     // Lage und Drehung der Räder für die Bewegungsunschärfe (post.js): Mitte, Halbmesser, Achse, halbe Breite, Drehung seit dem letzten Bild
     const roll = (n, x, y, z, w) => { if (dm.lost[n] || Math.abs(x) < 0.05 && n % 2) return; const s = (o.spin[ns] ??= {}), f = n < 2 ? v.steer : 0; let d = v.rot[n] - (s.rot ?? v.rot[n]); d += Math.PI * 2 * Math.round(((car.fwd || 0) / w.r * dt - d) / (Math.PI * 2)); s.rot = v.rot[n]; s.x = x; s.y = y; s.z = z; s.r = w.r; s.w = w.w / 2; s.ax = Math.cos(f); s.az = Math.sin(f); s.turn = d; ns++; };
     for (let n = 0; n < 4; n++) {
-      const tw = n > 1 && tpl.twin, w = tpl.wheels[IDS[n]], y = w.y + squash(car.attach[n] - v.susp[n] - w.y, car.spec.room?.[n >> 1]), a = P[IDS[n]], h = P['hub' + IDS[n]], bent = (1 - dm.wheel[n]) * (n % 2 ? -0.7 : 0.7); if (gone[n] && !dm.lost[n]) gone[n] = 0;
+      const tw = n > 1 && tpl.twin, w = tpl.wheels[IDS[n]], y = w.y + squash(car.attach[n] - v.susp[n] - w.y, car.spec.room?.[n >> 1]), a = P[IDS[n]], h = P['hub' + IDS[n]], bent = (1 - dm.wheel[n]) * (n % 2 ? -0.7 : 0.7); if (gone[n] && !dm.lost[n]) gone[n] = 0; hub.value.setComponent(n, dm.lost[n] ? 0 : y - w.y);
       Q.setFromAxisAngle(Y, (n < 2 ? -v.steer : 0) + bent * 0.35); if (bent) Q.multiply(QX.setFromAxisAngle(Z, -bent)); if (tw) { // Doppelachse: beide Räder folgen dem Boden, der durch Vorder- und Hinterrad bekannt ist
         const s = tw[IDS[n]], f = tpl.wheels[IDS[n - 2]], yf = car.attach[n - 2] - v.susp[n - 2] - f.r; if (s) { const k = (yf - y + w.r) / (f.z - w.z); QX.setFromAxisAngle(X, v.rot[n]); for (const [nm, z] of s) { const yy = y + clampY(k * (z - w.z)); roll(n, w.x, yy, z, w); const g = P[nm], hb = P['hub' + nm]; if (g) { g.visible = !dm.lost[n]; g.position.set(w.x, yy, z); g.quaternion.copy(Q).multiply(QX); } if (hb) { hb.position.set(w.x, yy, z); hb.quaternion.copy(Q); } } continue; } }
       if (w.cam) Q.multiply(QX.setFromAxisAngle(AZ, w.cam));   // Sturz außerhalb der Drehung, sonst eiert das Rad
@@ -166,7 +169,7 @@ export function make(tpl, color, spec) {
     if (P.steer) { // kleine Ausschläge (Tempo) 1:12 wie echt, große (Rangieren) laufen gegen knapp eine halbe Umdrehung; nie schneller, als Hände drehen
       const a = Math.abs(v.steer), soll = tpl.steer.grips ? -v.steer : -Math.sign(v.steer) * 2.7 * (1 - Math.exp(-a * 12 / 2.7)), turn = ease(hand, soll, 20, dt, 7.5); P.steer.quaternion.setFromAxisAngle(AX, turn); if (o.driver) { o.driver.pose(turn, car, dt); if (ped && l === 0 && o.driver.step) ped.set(o.driver.step); } }
     if (dash) dash.draw(car, dt);
-    if (wipe) o.turned = wipe.set(dt, car.speed || 0, WX.wet && !dm.wreck, l < 2);
+    if (wipe) o.turned = wipe.set(dt, car.speed || 0, WX.wet && !DRY.value && !dm.wreck, l < 2);
     sh.pose(v, car, dm, root); const on = dm.wreck ? 0 : car.brake > 0.1 ? 0.9 : WX.wet ? 0.34 : 0.05; for (const m of brake) m.emissiveIntensity = on * (dm.zone[1] > 0.55 ? 0.12 : 1);
   };
   /* ---- Schäden ---- */

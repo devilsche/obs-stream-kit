@@ -154,7 +154,7 @@ const DIALS = {
 const F126 = { at: [-0.062, 0.69, 0.4645], n: [0, 0.083, -0.9965], list: [{ k: 'gauge', f: 'boost', name: 'BOOST', unit: 'bar', marks: ['0', '1', '2'], red: [0.85, 1], x: -0.067, y: 0, z: 0, r: 0.0255 }, { k: 'gauge', f: 'oil', name: 'OIL', unit: 'bar', marks: ['0', '4', '8'], red: [0, 0.14], x: 0, y: 0, z: 0, r: 0.0255 }, { k: 'gauge', f: 'water', name: 'WATER', unit: '°C', marks: ['40', '80', '120'], red: [0.82, 1], x: 0.067, y: 0, z: 0, r: 0.0255 }] };   // die drei kleinen Uhren des Fiat 126, sein Bildschirm: dash-f126.js
 const PANEL = {
   a4dtm: [0.135, 0.104, 0.2035, 0.748, 0.0165, 0.09, -1],
-  f296: [0.153, 0.092, 0.3255, 0.7155, 0.7545, 0.175, -1],
+  f296: [0.19, 0.112, 0.3255, 0.7155, 0.7545, 0.175, -1],
   gt3r: [0.24, 0.0915, 0.3055, 0.774, 0.522, 0.05, -1],
   sf90: [0.27, 0.135, 0.343, 0.77, 0.772, 0.24, -0.97],
   f849: [0.24, 0.12, 0.3315, 0.784, 0.756, 0.17, -0.985],
@@ -195,7 +195,8 @@ export function createDash(kind, spec) {
   } else {
     // digitales Kombiinstrument und Beifahrerdisplay: dash-gt.js
     c.width = 1024; c.height = 512; const main = gtPanel(kind, spec, x), side = sidePanel(kind); if (side) { group.add(side.group); more.push(side); } const lamps = shift(kind, spec); if (lamps) { group.add(lamps.group); more.push(lamps); } let n = 0; paint = (car) => { main(car); lamps?.draw(car); if (side && !(n++ % 4)) side.draw(car); };   // Beifahrerdisplay ruhiger: zwei große Leinwände je Takt kosten Bildrate
-    const lit = plane(...(PANEL[kind] || PANEL.sf90), tex); lit.material.color.setScalar(1.9); group.add(lit); const P = PANEL[kind] || PANEL.sf90, set = dialSet(), f = frame([P[2], P[3], P[4]], [0, P[5], P[6]]); set.glass(f, [P[0], P[1]], 0.0015); f.updateMatrix(); set.close(group); solid = set;
+    const lit = plane(...(PANEL[kind] || PANEL.sf90), tex); lit.material.color.setScalar(1.5);   // darüber greift der Leuchteffekt (post.js) und die Schrift verschwimmt
+    group.add(lit); const P = PANEL[kind] || PANEL.sf90, set = dialSet(), f = frame([P[2], P[3], P[4]], [0, P[5], P[6]]); set.glass(f, [P[0], P[1]], 0.0015); f.updateMatrix(); set.close(group); solid = set;
     if (kind === 'laferrari') { const back = plane(0.33, 0.112, 0.3245, 0.7155, 0.8805, 0.05, -1, null); back.material.color.set(0x030406); group.add(back); }   // schwarzer Grund links und rechts des Drehzahlmessers
     if (kind === 'one1') { const back = plane(0.107, 0.08, 0.3235, 0.7245, 0.6598, 0.47, -0.88, null); back.material.color.set(0x030406); group.add(back); }   // deckt die gedruckte Anzeige des Modells ab   // Bildschirm leuchtet selbst
   }

@@ -121,14 +121,32 @@ textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--edge); border
 #vwShow { position: fixed; right: 20px; bottom: 20px; }
 
 /* Ergebnis und Dialoge */
-.loading { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; justify-items: center; background: #101216e6; font-size: 26px; font-weight: 700; }
+/* Ladebildschirm: Strecke und Auto, schräg geteilt */
+.loading { position: fixed; inset: 0; z-index: 5; overflow: hidden; background: #101216; }
+.loading[hidden] { display: none; }
+.loading img { position: absolute; top: 0; height: 100%; object-fit: cover; }
+.loading img:not([src]) { display: none; }
+.sp-track { left: 0; width: 58%; clip-path: polygon(0 0, 100% 0, 72% 100%, 0 100%); }
+.sp-car { right: 0; width: 57.4%; clip-path: polygon(28% 0, 100% 0, 100% 100%, 0 100%); }
+.loading::before { content: ""; position: absolute; inset: 0; background: var(--gold); clip-path: polygon(57% 0, 60% 0, 44% 100%, 41% 100%); }
+.solo::before { display: none; }
+.solo .sp-track { width: 100%; clip-path: none; }
+.sp-text { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 2px 32px; padding: 96px 48px 40px; background: linear-gradient(#10121600, #101216e8 62%); }
+.sp-text h2 { font-size: clamp(34px, 5vw, 72px); line-height: 1; font-weight: 800; }
+.sp-text p { font-size: 20px; }
+.sp-text #spFacts { grid-column: 1; }
+.sp-text .sp-veh { grid-area: 1 / 2 / 3; text-align: right; }
+.sp-veh b { display: block; font-size: clamp(22px, 2.6vw, 38px); line-height: 1.1; }
+.sp-text #loadT { grid-column: 1 / -1; margin-top: 18px; }
+.sp-text progress { grid-column: 1 / -1; }
+@media (max-width: 760px) { .loading img, .solo .sp-track { left: 0; width: 100%; height: 50%; clip-path: none; } .sp-car { top: 50% !important; } .loading::before { display: none; } .solo .sp-track { height: 100%; } .sp-text { padding: 60px 20px 24px; } }
 /* Streckenvorschau: Flug über die gewählte Strecke, solange sie noch nicht geladen ist */
 .clip { grid-area: 2 / 2; position: relative; min-height: 0; margin: 0; overflow: hidden; background: #101216; }
 .clip[hidden] { display: none; }
 .clip:not([hidden]) ~ .wait { display: none; }
 .clip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .clip img:not([src]) { display: none; }
-.clip figcaption { position: absolute; left: 24px; bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; max-width: calc(100% - 48px); padding: 12px 16px; background: #101216e0; border-left: 4px solid var(--gold); }
+.clip figcaption { position: absolute; left: 24px; top: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; max-width: calc(100% - 48px); padding: 12px 16px; background: #101216e0; border-left: 4px solid var(--gold); }
 .clip b { font-size: 20px; }
 @media (max-width: 1100px) { .menu > .clip { grid-area: auto; grid-column: 1 / -1; height: 40vh; } }
 /* Ladeanzeige in der freien Mitte des Menüs; der Ring dreht über transform und läuft deshalb auch weiter, wenn die Seite gerade rechnet */
@@ -142,7 +160,10 @@ textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--edge); border
 @media (max-width: 1100px) { .menu > .wait { display: none; } }
 #carload { width: 160px; height: 6px; accent-color: var(--gold); }
 #carload[hidden] { display: none; }
-.loading progress { width: 320px; height: 6px; accent-color: var(--gold); }
+.loading progress { width: 100%; height: 8px; accent-color: var(--gold); }
+.swap { grid-area: 2 / 2; place-self: end center; margin-bottom: 24px; background: #101216e0; z-index: 1; }
+.swap[hidden] { display: none; }
+@media (max-width: 1100px) { .menu > .swap { grid-area: auto; grid-column: 1 / -1; margin: 8px 0; } }
 .results { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(980px, calc(100vw - 48px)); max-height: calc(100vh - 48px); overflow: auto; padding: 28px 32px; background: var(--panel); border-top: 4px solid var(--gold); }
 .results h2 { font-size: 46px; line-height: 1.05; font-weight: 800; }
 #rSub { margin: 4px 0 16px; color: var(--soft); }
@@ -226,7 +247,7 @@ textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--edge); border
 @media (max-width: 1500px) { .head { grid-template-columns: 200px minmax(0, 1fr) auto; gap: 14px; } .classes label { padding: 10px; flex-basis: 128px; } .classes b { font-size: 16px; } .btn { padding: 0 14px; } .plate h3 { flex-basis: 210px; font-size: 20px; } .plate dl { gap: 18px; } }
 @media (max-height: 820px) { .side { gap: 12px; padding: 14px 20px; } .crew { grid-template-columns: 1fr 1fr; } .crew label { padding: 7px 12px; } .cars label { padding: 8px 14px; } }
 @media (max-width: 2300px) { .head { grid-template-columns: 1fr auto; } .classes { grid-column: 1 / -1; grid-row: 2; } .classes > div { min-height: 52px; } .classes label { flex: 1 1 auto; padding: 6px 12px; } }   /* elf Klassen passen erst auf sehr breiten Schirmen neben Titel und Knöpfe */
-@media (max-width: 1100px) { .menu { grid-template-columns: 1fr 1fr; overflow: auto; align-content: start; grid-template-rows: auto auto auto; } .head { grid-template-columns: 1fr auto; } .classes { grid-column: 1 / -1; grid-row: 2; } .classes > div { overflow: auto hidden; min-height: 56px; } .right { grid-column: 2; } .foot { grid-template-columns: 1fr; } .plate dl { grid-template-columns: 1fr 1fr; gap: 10px 18px; } }
+@media (max-width: 1100px) { .menu { grid-template-columns: 1fr 1fr; overflow: auto; align-content: start; grid-template-rows: auto auto auto; } .head { grid-template-columns: 1fr auto; } .classes { grid-column: 1 / -1; grid-row: 2; } .classes > div { overflow: auto hidden; min-height: 56px; } .classes label { flex: 0 0 auto; } .right { grid-column: 2; } .foot { grid-template-columns: 1fr; } .plate dl { grid-template-columns: 1fr 1fr; gap: 10px 18px; } }
 @media (max-width: 700px) { .menu { grid-template-columns: 1fr; } .left, .right { grid-column: 1; } .plate { display: block; } }
 body:has(#results:not([hidden])) #hud { display: none; }
 .classes label:has(:focus-visible), .pad .classes label:has(:focus) { outline-offset: -3px; }

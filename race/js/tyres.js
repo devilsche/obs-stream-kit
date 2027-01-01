@@ -16,6 +16,7 @@ export const TYRES = {
   sport: { name: 'Sport', road: 1, hold: [1, 0.96, 0.54, 0.49, 0.77, 0.65, 0.42, 0.48, 0.93], sink: 1.1, hum: 0, squeal: [1, 1], tread: 1, wet: 0.74, swim: 22 },
   road: { name: 'Road', road: 1, hold: [1, 0.96, 0.57, 0.51, 0.80, 0.70, 0.48, 0.53, 0.94], sink: 1, hum: 0.12, squeal: [1, 1.05], tread: 1, wet: 0.79, swim: 25 },
   offroad: { name: 'Off-road', road: 0.97, hold: [1, 0.97, 0.72, 0.66, 0.92, 0.87, 0.70, 0.74, 0.96], sink: 0.55, hum: 1, squeal: [0.84, 0.7], tread: 2, wet: 0.8, swim: 31 },
+  mud: { name: 'Mud-terrain', road: 0.95, hold: [1, 0.97, 0.86, 0.82, 0.98, 0.95, 0.90, 0.89, 0.98], sink: 0.35, hum: 1, squeal: [0.82, 0.6], tread: 2, wet: 0.87, swim: 40 },
   truck: { name: 'Truck', road: 1, hold: [1, 0.96, 0.60, 0.54, 0.82, 0.74, 0.55, 0.58, 0.96], sink: 0.85, hum: 0.45, squeal: [1, 1], tread: 3, wet: 0.8, swim: 34 },
   rain: { name: 'Rain', road: 0.94, hold: [1, 0.97, 0.58, 0.51, 0.80, 0.71, 0.50, 0.54, 0.98], sink: 1, hum: 0.2, squeal: [0.96, 0.8], tread: 1, wet: 0.9, swim: 38 }
 };

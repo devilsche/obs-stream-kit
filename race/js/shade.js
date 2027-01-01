@@ -24,7 +24,7 @@ export function patch(S, warm, tube, fog) {
   if (done) return; done = true; const C = THREE.ShaderChunk;
   C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogV;\n#endif'; C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogV = mvPosition.xyz;\n#endif';
   C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogV;') + '\n#ifdef USE_FOG\n' + haze(S, warm) + '#endif'; C.fog_fragment = C.fog_fragment.replace(/mix\( gl_FragColor\.rgb, fogColor, fogFactor \)/, 'mix( gl_FragColor.rgb, haze( fogColor, vFogV ), fogFactor )');
-  if (fog) { C.fog_pars_fragment += '\n#ifdef USE_FOG\n' + mistGLSL(fog) + '#endif'; C.fog_fragment += '\n#ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 1.08, mist(cameraPosition, (vec4(vFogV, 0.) * viewMatrix).xyz));\n#endif'; }
+  if (fog) { C.fog_pars_fragment += '\n#ifdef USE_FOG\n' + mistGLSL(fog) + '#endif'; C.fog_fragment += '\n#ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 1.08, mist(cameraPosition, (vec4(vFogV, 0.) * viewMatrix).xyz) * step(2e-5, fogDensity));\n#endif'; }   // fast kein Dunst = Bühne auf dem Rundumbild (plate.js): dort auch kein Bodennebel
   // Sonnenglanz auf Lack und Chrom: Helligkeit läuft weich gegen eine Obergrenze, sonst bläht der Leuchteffekt jeden Punkt zum Stern auf
   C.opaque_fragment += '\n{ float gl = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); if (gl > 1.6) gl_FragColor.rgb *= (1.6 + 1.5 * (1. - exp(-(gl - 1.6) / 1.5))) / gl; }';
   // Tunnel: Himmelslicht und Spiegelungen fallen weg, dafür Lampen in festem Abstand; gilt für alles, auch für Autos und Cockpit
