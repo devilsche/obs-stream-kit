@@ -120,9 +120,7 @@ export async function mount(game, place) {
   function lap(m) {
     const c = S?.car(m.slot); if (!c) return; if (m.ok) c.best = c.nb = Math.min(c.nb || 1e9, m.time); if (m.finish) c.done = m.finish; if (!m.ok && c.mine) game.message('Lap not counted', 3);
     else if (m.rec) game.message(`${c.mine ? 'New' : `${c.name}: new`} ${m.rec} record\n${fmt(m.time)}`, 4); else if (m.cut && c.mine) game.message('Off the track: this lap is no record', 4);
-    const mine = S.car(mySlot); if (m.finish && !done) setTimeout(() => { if (S && !done && (!mine || mine.done)) interim(); }, c.mine ? 3000 : 0);
   }
-  function interim() { let n = 0; result([...S.cars].sort((a, b) => (a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.prog - a.prog)).map((c) => ({ uid: c.uid, name: c.name, car: c.kind, place: ++n, time: c.done || 0, best: c.nb || 0, status: 'On track' }))); }
   // Endstand: erst die Siegerehrung, dann die Tafel. Die Autos stehen dabei auf jedem Rechner für sich, das Netz ist fertig
   function final(list) { if (!inRace()) return; if (game.state !== 'race') { result(list); return; } stopSync(); podium.play(list, () => { if (game.state !== 'race') return; game.finish(list); document.getElementById('rMenu').focus(); if (pay && shop) document.getElementById('rSub').textContent += `. You earn ${pay} coins`; }); }
   function result(list) { if (inRace()) game.finish(list); }

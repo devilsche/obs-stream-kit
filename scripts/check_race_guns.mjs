@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { build } from '../race/js/track.js';
 import { createWorld, DT } from '../race/js/physics.js';
-import { createDriver, boost } from '../race/js/ai.js';
+import { createDriver } from '../race/js/ai.js';
 import { createArms, ARMS } from '../race/js/guns.js';
 import { SPECS } from '../race/js/specs.js';
 const dir = process.argv[2] || 'data/race', lib = new URL('../race/vendor/', import.meta.url), J = await (await import(new URL('jolt-physics.wasm.js', lib))).default({ wasmBinary: readFileSync(new URL('jolt-physics.wasm.wasm', lib)) });
@@ -18,7 +18,7 @@ r = duel(['e30', 'e30'], 60, 4, (A, a, b, t) => { if (t < DT) { A.step(DT, 0, [a
 r = duel(['e30', 'xf95'], 60, 4, (A, a, b, t) => { if (t < DT) { A.step(DT, 0, [a, b]); A.arm(a).item = { w: 'rocket', n: 1 }; A.use(a); } }); say(r.b.total > 0.02 && r.b.total < 0.35, `Rakete gegen Lkw: ${Math.round(r.b.total * 100)} %`);
 { let hit = 0; const a = car('e30', S0, 0, 0), b = car('e30', S0 + 40, 0, 1), A = createArms({ T, W, random: rnd, tell: (e) => { if (e.k === 'boom') hit++; } }), V = new J.Vec3(0, 0, 0); a.held = b.held = false; A.step(DT, 0, [a, b]); A.arm(b).item = { w: 'mine', n: 1 }; A.use(b); for (let t = 0; t < 1; t += DT) { b.input.throttle = 1; A.step(DT, t, [a, b]); W.tick(); } V.Set(a.fx * 25, 0, a.fz * 25); a.body.SetLinearVelocity(V); for (let t = 1; t < 5; t += DT) { a.input.throttle = 0.5; A.step(DT, t, [a, b]); W.tick(); } say(hit === 1 && a.dmg.total > 0.2 && !a.dmg.wreck && a.uy > 0.5, `Mine: ${Math.round(a.dmg.total * 100)} % Schaden, steht auf den Rädern`); A.clear(); a.remove(); b.remove(); W.hits.length = W.dents.length = 0; }
 // Feld: sechs KI-Autos, zwei Runden
-const IDS = ['e30', 'golf2', 'e36', 'w201', 'civic', 'golf1'].filter((x) => SPECS[x]), cs = IDS.map((id, n) => { const k = 0.9 - n * 0.05, c = W.add(boost(SPECS[id], k), dims(id), { i: Math.floor(T.N - (9 + n * 10) / T.ds), q: n % 2 ? 2.6 : -2.6 }); return Object.assign(c, { slot: n, name: id, level: k, prog: c.loc.s - T.length, l: c.loc.s, done: 0, mine: false, ai: createDriver(T, c, k, n + 1) }); }), cnt = {}, laps = 2; let t = -0.5, bad2 = 0;
+const IDS = ['e30', 'golf2', 'e36', 'w201', 'civic', 'golf1'].filter((x) => SPECS[x]), cs = IDS.map((id, n) => { const k = 0.9 - n * 0.05, c = W.add(SPECS[id], dims(id), { i: Math.floor(T.N - (9 + n * 10) / T.ds), q: n % 2 ? 2.6 : -2.6 }); return Object.assign(c, { slot: n, name: id, level: k, prog: c.loc.s - T.length, l: c.loc.s, done: 0, mine: false, ai: createDriver(T, c, k, n + 1) }); }), cnt = {}, laps = 2; let t = -0.5, bad2 = 0;
 const A = createArms({ T, W, random: rnd, tell: (e) => { const k = e.k + (e.w ? ' ' + e.w : ''); cnt[k] = (cnt[k] || 0) + 1; } }); say(A.pickups.length >= 8, `${A.pickups.length} Abholpunkte`);
 for (; t < 420 && cs.some((c) => !c.done); t += DT) {
   if (t > 0) for (const c of cs) if (!c.down) c.held = false; A.step(DT, t, cs); for (const c of cs) { c.ai(DT, cs); if (c.dmg.wreck && !c.down) c.down = t; if (c.down && t - c.down > 3.5) { c.repair(); c.place(c.loc.i, 0); c.down = 0; } if (!Number.isFinite(c.cur.x + c.cur.vx)) bad2++; } W.tick(); W.hits.length = W.dents.length = 0;

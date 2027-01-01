@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join(ROOT, "race", "net.json")
 CLASSES = ("classic", "muscle", "sport", "super", "gt", "tuning", "small", "bus", "truck", "pubg", "nice")
 CELL = 24.0
-MARGIN = 0.9      # gerechnete Bestrunde aus net.json: gute Fahrer liegen bis zu 4 % darunter; Sprünge und Tempo prüft room.state() ohnehin
+MARGIN = 0.94      # gerechnete Bestrunde auf der Ideallinie aus net.json, mit Reserve für sehr gute Fahrer; Sprünge und Tempo prüft room.state() ohnehin
 CUT = 6.5 + 1.1 + 1.0      # halbe Fahrbahn + Randstein (track.js HALF, KERB) + 1 m: weiter außen steht das ganze Auto neben der Strecke
 
 

@@ -47,7 +47,9 @@ COUNTDOWN = 5.0
 MIN_VIEWERS = int(os.environ.get("RACE_MIN_VIEWERS", "1"))      # ab so vielen Zuschauern (ohne den Streamer) startet ein Rennen von selbst
 AUTO_START = 60.0        # sind genug da und kommt so lange niemand dazu, startet es von selbst
 TAKEOVER_GAP = 3.0       # so lange ohne Meldung → KI übernimmt
-FINISH_WINDOW = 60.0     # so lange dürfen die anderen nach dem Sieger noch ins Ziel
+FINISH_LAPS = 2.0        # Notbremse: so viele Mindestrunden nach dem Sieger ist spätestens Schluss (sonst zählt _passed)
+FINISH_AI = 15.0         # sind alle Menschen im Ziel, bekommt die KI höchstens so lange nach dem Sieger
+FINISH_VIEW = 5.0        # so lange sieht der letzte Mensch im Ziel noch seinen Platz, bevor die Ehrung kommt
 HELPER_REST = 15.0       # Übertragung, die nichts mehr meldet, wird so lange übergangen
 HOLD, HOLD_START = 45.0, 20.0      # nach einem Streckenwechsel lädt jede Seite neu: so lange bleibt der Platz; so lange lässt sich nicht starten
 EMPTY_END = 20.0         # Rennen ohne einen Fahrer (getrennt oder ausgestiegen) endet nach dieser Zeit
@@ -140,6 +142,7 @@ class Car:
         self.bot = bool(member and member.chat and not member.online)   # Platz per Chat, noch niemand am Steuer
         self.ai = not self.human or self.bot    # fährt gerade die KI?
         self.helped = False         # ein Mensch, für den die KI einen Teil gefahren ist
+        self.behind, self.passed = {}, False        # Runden Rückstand auf die Autos im Ziel, seitdem überholt? (Room._passed)
         self.idle = False           # verbunden, drückt aber nichts: sein eigener Rechner lässt die KI fahren
         self.at = None              # Empfangszeit der letzten Meldung
         self.ts = 0.0
@@ -175,6 +178,7 @@ class Room:
         self.members, self.cars = {}, {}
         self.phase, self.race_id, self.start_at, self.phase_at = "lobby", None, None, now
         self.first_finish = self.results = None
+        self.human_finish = 0.0     # wann der bisher letzte Mensch ins Ziel kam
         self.track = next(iter(data.tracks))
         self.laps, self.damage, self.level, self.fill = LAPS_START, 1.0, 0.6, 6
         cl = data.classes()
@@ -234,6 +238,17 @@ class Room:
                 "damage": self._hurt() if self.arms else self.damage, "cls": self.cls, "zone": self.zone.log if self.zone else None,
                 "arms": self.arms.state(self.active - self.start_at if self.start_at else 0.0) if self.arms else None, "cars": [c.spec() for c in self.cars.values()], "own": self.own_list(),
                 "at": [[c.slot, round(c.prog, 1), c.lap, c.finish, min((t for t, ok, _ in c.laps if ok), default=None)] for c in self.cars.values() if c.prog is not None]}
+
+    def _passed(self, people):
+        """Auf wen wartet das Rennen noch? Auf jeden Menschen unterwegs, bis ihn ein Auto überholt, das schon im Ziel war (die fahren mit der KI weiter)."""
+        done = [f for f in self.cars.values() if f.finish is not None and f.prog is not None]
+        size = self.data.tracks[self.track].length
+        for c in people:
+            for f in done:
+                laps = math.floor((f.prog - (c.prog or 0.0)) / size)     # so viele Runden liegt c zurück; eine mehr als beim Zieleinlauf von f = überholt
+                if laps > c.behind.setdefault(f.slot, laps):
+                    c.passed = True
+        return [c for c in people if not c.passed]
 
     def own_list(self):
         return [[c.slot, c.owner, c.ai] for c in self.cars.values()]
@@ -478,6 +493,7 @@ class Room:
         self.race_id, self.tops = "race-%s-%s" % (self.code, secrets.token_hex(5)), None      # tops: Bestzeiten, trägt der Dienst beim Start ein
         self.phase, self.phase_at, self.start_at = "load", now, None
         self.first_finish = self.results = self.empty_at = self.last_join = None
+        self.human_finish = 0.0
         self.bumps = {}
         tr = self.data.tracks[self.track]
         self.zone = zone.Zone(tr, self.data.zone, self.laps, self.rng) if self.drops and self._zoned() else None
@@ -680,9 +696,9 @@ class Room:
             live = live or any(c.owner in self.helpers and now - c.at < TAKEOVER_GAP for c in self.cars.values())      # die Übertragung fährt es zu Ende
             self.empty_at = None if live else (self.empty_at or now)
             left = [c for c in self.cars.values() if c.finish is None]
-            people = [c for c in left if c.human]
+            people = self._passed([c for c in left if c.human])
             ref = max(self.data.min_lap(c.car, self.track) for c in self.cars.values())
-            if (not left or (self.first_finish is not None and now > self.first_finish + (FINISH_WINDOW if people else 15.0))
+            if (not left or (self.first_finish is not None and now > (self.first_finish + FINISH_LAPS * ref if people else max(self.first_finish + FINISH_AI, self.human_finish + FINISH_VIEW)))
                     or (self.empty_at and now - self.empty_at > EMPTY_END) or now > self.start_at + self.laps * ref * 4 + 120):
                 self.results = self._results()
                 self.phase, self.phase_at = "done", now
@@ -768,6 +784,8 @@ class Room:
                 ev["finish"] = c.finish
                 if self.first_finish is None:
                     self.first_finish = now
+                if c.human:
+                    self.human_finish = now
             out.append(ev)
         return True, out
 

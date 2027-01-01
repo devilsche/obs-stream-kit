@@ -3,7 +3,7 @@
  * Dateien anlegen, hier in TRACKS eintragen, dann scripts/build_race_net.mjs laufen lassen.
  *   Definition: { id, name, short, about, pts: [[x, z, Höhe], …] }  und, wo sie vom Üblichen abweicht:
  *     edge(T, i, side, k)  Abstand Mitte → Leitplanke;  ground(T) → f(x, z) Geländehöhe;  tube { x, z, r, a0, a1 } Tunnel auf einem Kreisbogen;  wall(T, i, side) → 0 Leitplanke, 1 Mauer, 2 Tunnelwand
- *     dirt(T, i) → 0…1 Schotterfahrbahn (weniger Halt, Staub, keine Randsteine);  relief(s, q) → m Höhe von Wellen, Löchern und Wällen darauf, WET = ab dieser Tiefe steht Wasser;  lift [[s, halbe Länge, Höhe], …] Sprungkuppen;  sand  neben der Bahn Sand statt Gras;  dust [r, g, b] Farbe der Staubfahne;  tyres  Krümmung, ab der Reifenstapel stehen;  wild  kein Fangzaun außerhalb der Zielgeraden;  pace [Medium, Hard] gemessene KI-Runde durch gerechnete (ai.js match);  only [Klassen]
+ *     dirt(T, i) → 0…1 Schotterfahrbahn (weniger Halt, Staub, keine Randsteine);  relief(s, q) → m Höhe von Wellen, Löchern und Wällen darauf, WET = ab dieser Tiefe steht Wasser;  lift [[s, halbe Länge, Höhe], …] Sprungkuppen;  sand  neben der Bahn Sand statt Gras;  dust [r, g, b] Farbe der Staubfahne;  tyres  Krümmung, ab der Reifenstapel stehen;  wild  kein Fangzaun außerhalb der Zielgeraden;  pace [Medium, Hard] gemessene KI-Runde durch gerechnete (ai.js match);  eager  Zuschlag auf das Tempo der KI;  only [Klassen]
  * Richtung: s wächst in Fahrtrichtung; q = seitlicher Abstand zur Mitte in Metern, + = rechts.
  */
 import forest from './tracks/forest.js';
@@ -150,20 +150,8 @@ export function build(id = 'forest') {
   return T;
 }
 
-// Linie der KI: kürzester Weg (bleibt innen), auf der Bahn; dazu das machbare Tempo je Punkt
+// Ideallinie: kleinste Krümmung (nicht der kürzeste Weg, der klebt innen), also außen anfahren, innen am Scheitel, nach außen tragen lassen.
 // margin = Abstand der Wagenmitte zum Fahrbahnrand; die Spur hängt nur davon ab und wird je Strecke nur einmal gerechnet
-const PATHS = new WeakMap();
-function path(T, M) {
-  if (!PATHS.has(T)) PATHS.set(T, new Map()); const by = PATHS.get(T); if (by.has(M)) return by.get(M);
-  const N = T.N, q = new Float64Array(N), A = [0, 0, 0], B = [0, 0, 0];
-  for (const r of [32, 16, 8, 4, 2, 1]) for (let it = 0; it < 220; it++) for (let i = 0; i < N; i++) {
-    T.point(i - r, q[(i - r + N) % N], A); T.point(i + r, q[(i + r) % N], B);
-    const mx = (A[0] + B[0]) / 2 - T.X[i], mz = (A[2] + B[2]) / 2 - T.Z[i], w = -mx * T.TZ[i] + mz * T.TX[i];
-    q[i] += (Math.max(-M, Math.min(M, w)) - q[i]) * 0.5;
-  }
-  by.set(M, q); return q;
-}
-// Schnelle Linie: kleinste Krümmung statt kürzester Weg, also außen anfahren, innen am Scheitel, nach außen tragen lassen
 const ARCS = new WeakMap();
 export function arc(T, margin = 1.7) {
   if (!ARCS.has(T)) ARCS.set(T, new Map()); const by = ARCS.get(T); if (by.has(margin)) return by.get(margin);
@@ -174,7 +162,8 @@ export function arc(T, margin = 1.7) {
   }
   by.set(margin, q); return q;
 }
-export function line(T, mu, aero, amax, brake, vmax, margin = 1.7, loose = LOOSE, q = path(T, HALF - margin)) {
+// Ideallinie q und das machbare Tempo je Punkt
+export function line(T, mu, aero, amax, brake, vmax, margin = 1.7, loose = LOOSE, q = arc(T, margin)) {
   const N = T.N, P = [0, 0, 0], A = [0, 0, 0], B = [0, 0, 0];
   const v = new Float64Array(N), k = new Float64Array(N), hold = (i) => 1 - (1 - loose * (T.bump ? 0.94 : 1)) * T.loose(i);   // auf Wellen und Löchern fehlt immer wieder kurz Bodenkontakt
   for (let i = 0; i < N; i++) {

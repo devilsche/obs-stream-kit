@@ -26,6 +26,7 @@
         <p class="gun" id="hSec"><kbd>G</kbd> <span id="hSecT">Empty</span></p>
         <p class="gun">Wrecked <b id="hKills">0</b></p>
       </div>
+      <p class="tv" id="hTv" hidden><span id="hTvT">TV view</span> <kbd>C</kbd> Change camera</p>
       <p id="hBig" role="status" aria-live="assertive"></p>
     </div>
     <pre id="debug" hidden></pre>
@@ -106,7 +107,7 @@
       <label class="field">Motion blur <input id="blur" type="range" min="0" max="100" value="60"></label>
       <label class="field">Driver names above vehicles <select id="names"><option value="1" selected>On</option><option value="0">Off</option></select></label>
       <label class="field">Racing line (single race) <select id="guide" aria-describedby="guideNote"><option value="0" selected>Off</option><option value="1">On</option></select></label>
-      <p class="note" id="guideNote">Shows the fast line for your vehicle. Gold line: no braking needed. Red arrows: brake.</p>
+      <p class="note" id="guideNote">Leads from your vehicle onto the fast line and follows the way you drive. Gold line: your speed is fine. Red arrows: too fast, brake.</p>
       <form id="placeForm" class="find">
         <label class="field" for="place">Events near (postcode or city)</label>
         <div class="pair"><input id="place" type="text" maxlength="80" autocomplete="postal-code" spellcheck="false" aria-describedby="placeSaid placeNote"><button type="submit" class="btn">Find</button></div>
@@ -136,7 +137,7 @@
         <tr><th scope="row">Use power-up (PUBG class)</th><td>F</td><td>Left bumper</td></tr>
         <tr><th scope="row">Fire machine gun (Have a nice day)</th><td>Hold F</td><td>Hold left bumper</td></tr>
         <tr><th scope="row">Second weapon (Have a nice day)</th><td>G</td><td>Right bumper, handbrake stays on A</td></tr>
-        <tr><th scope="row">Change camera</th><td>C</td><td>Y</td></tr>
+        <tr><th scope="row">Change camera (after the finish also TV view)</th><td>C</td><td>Y</td></tr>
         <tr><th scope="row">Recover and repair</th><td>R</td><td>B</td></tr>
         <tr><th scope="row">Pause</th><td>Esc or P</td><td>Start</td></tr>
         <tr><th scope="row">Performance info</th><td>I</td><td>–</td></tr>

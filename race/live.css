@@ -45,6 +45,8 @@ ol { list-style: none; }
 .board li b { text-align: right; font-weight: 750; } .board li i { width: 6px; height: 22px; border-radius: 2px; background: var(--paint, #888); outline: 1px solid rgba(255, 255, 255, .35); }
 .board li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; } .board li em { font-style: normal; color: var(--theme-text-dim, #8a7d99); }
 .board li small, .driver small { display: none; margin-left: 8px; font-size: .68em; font-weight: 700; letter-spacing: .04em; opacity: .68; } .board .who { display: flex; align-items: baseline; min-width: 0; } .board li.bot small { display: block; } .driver small:not([hidden]) { display: inline; } .driver strong > span { font-size: inherit; color: inherit; }
+/* im Ziel: grün mit Häkchen */
+.board li.in { background: #1c6b38; color: #fff; } .board li.in em { color: inherit; } .board li.in em::before { content: ""; display: inline-block; width: .32em; height: .66em; margin-right: .5em; border: solid currentColor; border-width: 0 .14em .14em 0; transform: translateY(-.1em) rotate(45deg); }
 .board li.on { background: var(--theme-accent, #f2b705); color: var(--theme-bg, #0a0510); } .board li.on em { color: inherit; }
 .board .best { display: grid; grid-template-columns: 1fr auto; padding: 8px 16px 10px; background: var(--theme-surface-2, #1f1430); font-size: 17px; }
 .board .best[hidden] { display: none; } .board .best b { font-size: 20px; color: var(--theme-accent, #f2b705); } .board .best span:last-child { grid-column: 1 / 3; font-size: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

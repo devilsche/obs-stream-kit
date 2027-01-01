@@ -115,6 +115,8 @@ Spiel verkleinern: Streamer.bot fragt nach `!gp open`/`!gp start` die Phase ab (
 - `carrier.js` ist die Reserve: ein Worker mit eigener Verbindung (`hello {drive: true}`), der die Physik ohne Bild rechnet. Er hängt an keiner
   Bildfrequenz und läuft in beiden `mode`. Der Raum teilt ihm Autos zu (`race_srv/room.py` helpers), alles andere nimmt der Dienst von ihm nicht an.
   Gibt es mehrere Quellen, rechnet genau eine; meldet sie sich 3 s nicht, kommt die nächste dran. Kosten: rund 13 % eines Kerns bei 8 Autos.
+- `tv.js` ist dieselbe Regie im Spiel: Fernsehbild nach der eigenen Zieldurchfahrt, mit C umschaltbar. Die Zielregel steht in `race_srv/room.py`
+  (`_passed`, `FINISH_LAPS`, `FINISH_AI`, `FINISH_VIEW`): gewartet wird auf alle Menschen, höchstens bis sie ein Auto überholt, das schon im Ziel war.
 - `podium.js` + `podium.css` sind die Siegerehrung, auch im Spiel (dort mit „Skip to results“ oder Escape überspringbar). Es braucht mindestens
   zwei Autos und einen im Ziel. Mit „weniger Bewegung“ steht die Kamera still und das Konfetti fällt weg.
 - Reißt die Verbindung ab, bleibt das Bild 12 s stehen, dann blendet es aus; ist sie wieder da, läuft es weiter.

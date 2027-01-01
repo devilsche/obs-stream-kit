@@ -318,7 +318,7 @@ def test_results_rank_finishers_and_put_cheaters_last():
     r = running(3)
     lap(r, 0, "u0", TR.length + 12, 29.0, other=[(1, "u1"), (2, "u2")])
     r.cars[1].laps, r.cars[1].finish = [(50.0, False, False)], 51.0
-    now = r.start_at + 200
+    now = r.start_at + 420
     evs = r.tick(now)
     res = r.results or next(e for e in evs if e["t"] == "results")
     while not r.results:
@@ -329,6 +329,34 @@ def test_results_rank_finishers_and_put_cheaters_last():
     assert r.phase == "done"
     r.back_to_lobby(now)
     assert r.phase == "lobby" and not r.cars and all(not m.ready for m in r.members.values())
+
+
+def test_race_waits_for_every_human_until_a_finished_car_passes_them():
+    r = running(3)
+    _, t = lap(r, 0, "u0", TR.length + 12, 29.0, other=[(1, "u1"), (2, "u2")])
+    late = {1: 1500.0, 2: 500.0}        # beide noch unterwegs, der Sieger fährt weiter
+
+    def at(k, first):
+        now = r.start_at + t + k
+        for slot, s in [(0, 4 + first), *late.items()]:
+            r.cars[slot].prog, r.cars[slot].at = (TR.length + s if slot == 0 else s), now
+        r.tick(now)
+        return r.phase
+
+    assert at(70, 50) == "race"         # nach einer Minute ist nicht mehr Schluss
+    assert at(75, 700) == "race"        # einer ist überholt, auf den anderen wird gewartet
+    assert r.cars[2].passed and not r.cars[1].passed
+    assert at(80, 1600) == "done"
+
+
+def test_last_human_sees_the_place_before_the_podium():
+    r = running(1, fill=2)
+    _, t = lap(r, 0, "u0", TR.length + 12, 29.0)
+    r.first_finish -= 30                # die KI war lange vorher da, eine zweite fährt noch
+    r.tick(r.human_finish + 2)
+    assert r.phase == "race"
+    r.tick(r.human_finish + 6)
+    assert r.phase == "done"
 
 
 def test_empty_race_ends_and_room_expires():

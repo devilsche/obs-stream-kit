@@ -28,6 +28,7 @@ import { createPlace } from './place.js';
 import { createMenu } from './menu.js';
 import { createViewer } from './viewer.js';
 import { createRace } from './race.js';
+import { createTv } from './tv.js';
 import { ZONED } from './zone.js';
 import * as GA from './garage.js';
 import { cab } from './dustfree.js';
@@ -47,7 +48,7 @@ const canvas = $('view'), R = new THREE.WebGLRenderer({ canvas, antialias: false
 const gpu = (() => { const gl = R.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown'; })();
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = false; R.toneMapping = THREE.NoToneMapping;
 const cam = new THREE.PerspectiveCamera(60, 1, 0.12, 5000), trackId = [P.get('track'), store.get('track', 'forest')].find((x) => x && known(x)) || 'forest', T = build(trackId), picker = createTrackPick({ T });
-let oiled = false, viewer = null, world, post, fx, debris, guide, mirrors, W, view, race, hud, tags, perf, audio = null, lost = false, state = 'load', me = null, tail = 0;
+let oiled = false, viewer = null, world, post, fx, debris, guide, mirrors, W, view, race, hud, tags, perf, audio = null, lost = false, state = 'load', me = null, tail = 0, tv = null, own = null;   // own = eigene Kamera vor dem Ziel
 const say = (t) => { $('state').textContent = t; }, setState = (s) => { if (s === state) return; state = s; bus.emit('state', s); };
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (perf) perf.report('context-lost', {}); if (state !== 'load' && state !== 'wait') dead(); });
 // Grafik weg: alles anhalten, der große Knopf lädt die Seite neu
@@ -96,8 +97,11 @@ async function begin(o) {
 }
 // Ein Fehler im Klang darf das Rennen nicht anhalten: einmal melden, weiterfahren
 let deaf = false; function sound(f) { if (!audio) return; try { f(); } catch (e) { if (!deaf) console.error('Klang:', e); deaf = true; } }
+function onair(on) { if (!tv || on === tv.on) return; if (on) { own ??= clamp(+store.get('view', 0) || 0, 0, 3); tv.start(race.cars); seat(false); } else { tv.stop(); seat(view.cockpit); view.cut(); } $('hud').classList.toggle('on-tv', on); }
+// Nach dem Ziel: Fernsehbild der Autos, die noch fahren. C schaltet weiter durch die eigenen Kameras und wieder zurück
+function turn() { if (!me?.done || !me.mine || tail > 0 && !race.net) { view.next(); store.set('view', view.view); } else if (tv.on) { onair(false); view.set(0); } else if (view.view === 3) onair(true); else view.next(); }
 function hush() { sound(() => audio.stop()); }
-function tidy() { perf.report('race'); race.end(); me = null; aid(); hush(); fx.clear(); debris.clear(); menu.closePause(); $('results').hidden = true; }
+function tidy() { perf.report('race'); if (me?.done && own !== null) { onair(false); view.set(own); } own = null; $('hTv').hidden = true; race.end(); me = null; aid(); hush(); fx.clear(); debris.clear(); menu.closePause(); $('results').hidden = true; }
 function stop() { if (state === 'wait') halt = true; if (state !== 'race' && state !== 'pause') return; quiet(false); tidy(); setState('menu'); $('hud').hidden = true; menu.busy(''); menu.open(); say('Ready'); $('go').focus(); post.cut(); show(); }
 function leave() { stop(); bus.emit('leave'); }
 function again() { if (!lastRun || race.opt.net) return; quiet(false); begin({ ...lastRun }).catch(() => {}); }
@@ -140,7 +144,7 @@ function table() {   // Ergebnis allein; wird nachgeführt, bis alle im Ziel sin
 }
 
 /* ---------- Eingaben ---------- */
-const input = createInput({ armed: () => !!race?.arms, driving: () => state === 'race' && !document.querySelector('dialog[open]') && $('results').hidden, action(a) { if (a === 'info') $('debug').hidden = !$('debug').hidden; else if (state !== 'race') return; else if (a === 'view') { view.next(); store.set('view', view.view); } else if (a === 'reset') { if (me?.mine) race.reset(me); } else if (a === 'item') { if (me?.mine && !me.dmg.wreck) { if (race.opt.net) bus.emit('item'); else race.use(me); } } else if (a === 'second') { if (me?.mine) race.second(me); } else if (a === 'pause') pause(); } });
+const input = createInput({ armed: () => !!race?.arms, driving: () => state === 'race' && !document.querySelector('dialog[open]') && !listed(), action(a) { if (a === 'info') $('debug').hidden = !$('debug').hidden; else if (state !== 'race') return; else if (a === 'view') turn(); else if (a === 'reset') { if (me?.mine) race.reset(me); } else if (a === 'item') { if (me?.mine && !me.dmg.wreck) { if (race.opt.net) bus.emit('item'); else race.use(me); } } else if (a === 'second') { if (me?.mine) race.second(me); } else if (a === 'pause') pause(); } });
 
 /* ---------- Bildschleife ---------- */
 function size() { if (!innerWidth || !innerHeight) return; const p = Math.min(devicePixelRatio || 1, Q.px) * (perf ? perf.scale : Q.scale), w = Math.max(320, Math.round(innerWidth * p)), h = Math.max(200, Math.round(innerHeight * p)); if (canvas.width !== w || canvas.height !== h) R.setSize(w, h, false); post.size(w, h); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); if (tags) tags.size(); redraw = true; }
@@ -152,7 +156,7 @@ function frame(now) {
   requestAnimationFrame(frame); if (lost) return;
   const cap = +$('fps').value; if (cap) { if (now < dueT - 1) return; dueT = Math.max(dueT + 1000 / cap, now - 500 / cap); }   // Grenze im Mittel einhalten, auch wenn der Bildschirm kein Vielfaches davon zeigt
   const raw = Math.min(0.25, (now - lastT) / 1000) || 0.016; lastT = now;
-  if (state !== 'race' || document.querySelector('dialog[open]') || !$('results').hidden) input.menu(raw); else input.buttons();
+  if (state !== 'race' || document.querySelector('dialog[open]') || listed()) input.menu(raw); else input.buttons();
   if (state === 'wait' || (state === 'pause' && !redraw)) return; redraw = false; tickFrame(Math.min(raw, 0.1), now / 1000, raw);
 }
 
@@ -189,19 +193,23 @@ function tickFrame(dt, t, raw) {
     if (hv > 1) { view.jolt(hv * 0.12); hitFx = Math.min(1, hitFx + hv * 0.06); } hitFx = Math.max(0, hitFx - dt * 3);
     crashes(); W.eachProp(world.stack); for (const c of cars) W.view(c, c.v); if (me) me.model.root.quaternion.set(me.v.qx, me.v.qy, me.v.qz, me.v.qw);
   } else if (stageCar) { W.view(stageCar, stage.v); viewer.drive(stage, dt); }
-  if (me) view.follow(me, dt); else if (stage && viewer.on) viewer.look(stage, dt, mirrors.tex); else if (stage) { viewer.off(stage); view.show(stage, stageCar.cur, t); }
-  if (me) for (const c of cars) c.model.pose(c.v, c, cam, c === me, dt); else if (stage) stage.pose(stage.v, stageCar, cam, true, dt);
+  let shown = null; if (tv.on && (!me || pod())) onair(false); if (me && tv.on) { shown = tv.update(dt, race); if (!shown) onair(false); else if (shown.cut) post.cut(); }
+  const at = shown?.car || me, inside = view.cockpit && !shown; if (me && !shown) view.follow(me, dt); else if (me) { /* die Regie führt */ } else if (stage && viewer.on) viewer.look(stage, dt, mirrors.tex); else if (stage) { viewer.off(stage); view.show(stage, stageCar.cur, t); }
+  if (me) for (const c of cars) c.model.pose(c.v, c, shown ? tv.eye(c, shown) : cam, c === me && !shown, dt); else if (stage) stage.pose(stage.v, stageCar, cam, true, dt);
   if (me) for (const c of cars) if (c === me || c.model.root.position.distanceTo(cam.position) < 90) fx.car(c, c.v, dt, c.id + '_');
   if (eye && me) { const q = me.model.root.quaternion; cam.position.set(...eye).applyQuaternion(q).add(me.model.root.position); cam.up.set(0, 1, 0); cam.lookAt(me.v.x, me.v.y + 0.5, me.v.z); }
-  if (race && me) race.showArms(state === 'pause' ? 0 : dt, cam, me); cam.updateMatrixWorld(); debris.update(dt); cab(me?.v, me?.dims.box); fx.update(dt, canvas.height, cam, cars); setWindow((me?.model || stage)?.root, me ? (view.cockpit && !view.back ? (T.tunnel && T.under(me.loc.i) ? 0.12 : 1) : 0) : viewer.inside ? 1 : 0); cam.getWorldDirection(ahead); ahead.y = 0; if (!me && stage) tmp.copy(stage.root.position); else tmp.copy(cam.position).addScaledVector(ahead.normalize(), 27); world.update(dt, cam, tmp, me ? 44 : 14); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0', war: $('war').value !== '0', cam, zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
-  if (!skipDraw && me && view.cockpit && !view.back) mirrors.render(me.model); else if (!skipDraw && !me && stage && viewer.inside) mirrors.render(stage);
-  if (!skipDraw) post.render(world.scene, cam, me ? [me, ...cars.filter((c) => c !== me).sort((a, b) => a.model.root.position.distanceToSquared(cam.position) - b.model.root.position.distanceToSquared(cam.position))].map((c) => c.model) : stage ? [stage] : [], dt, still ? 0 : hitFx);
+  if (race && me) race.showArms(state === 'pause' ? 0 : dt, cam, at); cam.updateMatrixWorld(); debris.update(dt); cab(at?.v, at?.dims.box); fx.update(dt, canvas.height, cam, cars); setWindow((me?.model || stage)?.root, me ? (inside && !view.back ? (T.tunnel && T.under(me.loc.i) ? 0.12 : 1) : 0) : viewer.inside ? 1 : 0); cam.getWorldDirection(ahead); ahead.y = 0; if (!me && stage) tmp.copy(stage.root.position); else if (shown) tmp.copy(shown.focus); else tmp.copy(cam.position).addScaledVector(ahead.normalize(), 27); world.update(dt, cam, tmp, me ? 44 : 14); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0', war: $('war').value !== '0', cam, zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
+  if (!skipDraw && me && inside && !view.back) mirrors.render(me.model); else if (!skipDraw && !me && stage && viewer.inside) mirrors.render(stage);
+  if (!skipDraw) post.render(world.scene, cam, me ? [at, ...cars.filter((c) => c !== at).sort((a, b) => a.model.root.position.distanceToSquared(cam.position) - b.model.root.position.distanceToSquared(cam.position))].map((c) => c.model) : stage ? [stage] : [], dt, still ? 0 : hitFx);
   if (me && racing) { if (me.oily > 0 && !oiled) hud.big('Oil on the tyres', true, 1.4); oiled = me.oily > 0; }
-  aid(); if (me) { hud.update(dt, me, race); sound(() => { audio.cars(cars, me, cam, dt, view.cockpit); audio.show(world.show, cam, me, dt); if (hv > 0) audio.hit(hv, slide); else audio.quiet(); }); if (racing && tail > 0 && (tail -= dt) <= 0) { if (race.net) tail = 0; else { tail = 1; table(); } } }
-  tags.draw(cars, me, cam, state !== 'menu' && !$('hud').hidden && $('names').value !== '0'); perf.show(dt, me); perf.watch(raw || dt, performance.now() - t0, racing && race.clock > 0);
+  aid(); if (me) { hud.update(dt, me, race); sound(() => { audio.cars(cars, at, cam, dt, inside); audio.show(world.show, cam, at, dt); if (hv > 0) audio.hit(hv, slide); else audio.quiet(); }); if (racing && tail > 0 && (tail -= dt) <= 0) { if (!race.net) { tail = 1; table(); } else tail = 0; if (me?.done && own === null && !pod()) onair(true); } }
+  const line = !!(me?.mine && me.done && own !== null && !pod() && !listed()); if ($('hTv').hidden === line) $('hTv').hidden = !line; if (line) { const t = shown ? `TV view: ${shown.car.name}` : 'Your vehicle'; if ($('hTvT').textContent !== t) $('hTvT').textContent = t; }
+  tags.draw(cars, at, cam, state !== 'menu' && !$('hud').hidden && $('names').value !== '0'); perf.show(dt, me); perf.watch(raw || dt, performance.now() - t0, racing && race.clock > 0);
 }
+const listed = () => !$('results').hidden && !document.documentElement.classList.contains('podium-wait');   // steht die Ergebnistafel da? Vor der Ehrung ist sie noch unsichtbar
+const pod = () => document.documentElement.classList.contains('podium-on');   // die Siegerehrung stellt ihre eigene Kamera
 // Hilfslinie nur allein und nur für das eigene Auto
-function aid() { guide.show(me?.mine && !race.opt.net && $('guide').value === '1' ? me.spec : null); }
+function aid() { guide.show(me?.mine && !race.opt.net && $('guide').value === '1' && !me.dmg.wreck ? me : null); }
 function seat(on) { if (me) me.model.cockpit(!!on, mirrors.tex); }
 
 /* ---------- Schnittstelle für den Mehrspieler: lobby.js exportiert mount(game, platz) ---------- */
@@ -217,7 +225,7 @@ const game = {
     const scan = GA.scan(); W = createPhysics(await initJolt({ locateFile: (f) => 'vendor/' + f }), T); game.W = W; say('Building the track');
     $('stormRow').hidden = $('warRow').hidden = !T.def.sand; let first = null;   // das gezeigte Auto lädt neben der Strecke und bestellt seine Shader als Erstes
     post = createPost(R, { ...Q, blur: $('blur').value / 60 }); world = await createWorld(R, T, ideal(T, SPECS.sf90), { ...Q, early: async () => { if (!await scan) return null; menu.ready(); menu.soon(false); const o = menu.choice(), [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); first = make(tpl, o.color, SPECS[o.id]); first.spare(); await GA.board(first, tpl, SPECS[o.id], { ...o, stick: false }, 0, R, null); return first.root; } }); await settle(R); post.look(world); fx = createFx(world.scene, T, world.air && world.SUN); debris = createDebris(world.scene, T); guide = createGuide({ T, scene: world.scene }); mirrors = createMirrors(R, world.scene, Q.mirror);
-    race = createRace({ T, W, world, fx, debris, R }); hud = createHud(T, W, PERK); tags = createTags(T); view = createCamera({ cam, T, input, post, seat, view: clamp(+store.get('view', 0) || 0, 0, 3) });
+    race = createRace({ T, W, world, fx, debris, R }); hud = createHud(T, W, PERK); tv = createTv({ T, scene: world.scene, cam }); tags = createTags(T); view = createCamera({ cam, T, input, post, seat, view: clamp(+store.get('view', 0) || 0, 0, 3) });
     viewer = createViewer({ cam, post, still });
     perf = createPerf({ gpu, R, W, world, post, mirrors, Q, gfx, resize: () => { grow = true; }, info: () => ({ cars: race.cars.length, car: menu.choice().id, clock: Math.round(race.clock) }) }); size();
     say('Loading vehicles'); if (!await scan) throw new Error('no vehicles found'); state = 'menu'; menu.ready(); const o = menu.choice(); await Promise.all([GA.take(o.id), GA.crewReady(o)]); await show();

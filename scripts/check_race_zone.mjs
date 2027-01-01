@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { build } from '../race/js/track.js';
 import { createWorld, DT } from '../race/js/physics.js';
-import { createDriver, boost } from '../race/js/ai.js';
+import { createDriver } from '../race/js/ai.js';
 import { createZone, spots, RULES } from '../race/js/zone.js';
 import { SPECS } from '../race/js/specs.js';
 const dir = process.argv[2] || 'data/race', lib = new URL('../race/vendor/', import.meta.url), J = await (await import(new URL('jolt-physics.wasm.js', lib))).default({ wasmBinary: readFileSync(new URL('jolt-physics.wasm.wasm', lib)) });
@@ -29,7 +29,7 @@ const go = (id, b, f) => { const c = W.add(SPECS[id], dims(id), { i: 80, q: 0 })
 say(p[0] < o[0] * 0.75 && q[1] > o[1] * 1.05, `Powerups (Dacia): 0–100 in ${o[0].toFixed(1)} s, mit Schub ${p[0].toFixed(1)} s; Tempo nach 22 s ${o[1].toFixed(0)}, mit +10 % ${q[1].toFixed(0)} km/h`);
 
 // Feld aus sechs KI-Autos über zwei Runden mit eigenem Schiedsrichter
-const cs = IDS.map((id, n) => { const k = 0.9 - n * 0.05, c = W.add(boost(SPECS[id], k), dims(id), { i: Math.floor(T.N - (9 + n * 10) / T.ds), q: n % 2 ? 2.6 : -2.6 }); Object.assign(c, { slot: n, prog: c.loc.s - T.length, l: c.loc.s, done: 0, mine: false, ai: createDriver(T, c, k, n + 1) }); return c; }), cnt = {}, laps = 2; let wrecks = 0, t = -0.5;
+const cs = IDS.map((id, n) => { const k = 0.9 - n * 0.05, c = W.add(SPECS[id], dims(id), { i: Math.floor(T.N - (9 + n * 10) / T.ds), q: n % 2 ? 2.6 : -2.6 }); Object.assign(c, { slot: n, prog: c.loc.s - T.length, l: c.loc.s, done: 0, mine: false, ai: createDriver(T, c, k, n + 1) }); return c; }), cnt = {}, laps = 2; let wrecks = 0, t = -0.5;
 const Z = createZone({ W, T, solo: true, laps, random: rnd, tell: (e) => { cnt[e.k] = (cnt[e.k] || 0) + 1; } });
 for (; t < 330 && cs.some((c) => !c.done); t += DT) {
   if (t > 0) for (const c of cs) if (!c.down) c.held = false; Z.step(t, cs); for (const c of cs) { c.ai(DT, cs); if (c.dmg.wreck && !c.down) { c.down = t; wrecks++; } if (c.down && t - c.down > 5) { c.repair(); c.place(c.loc.i, 0); c.down = 0; } } W.tick(); W.hits.length = W.dents.length = 0;
