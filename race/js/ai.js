@@ -1,12 +1,13 @@
 /* Race – Gegner: fahren mit derselben Physik wie der Spieler, nur die Eingaben kommen von hier.
  * Ideallinie (außen anfahren, innen am Scheitel, nach außen tragen lassen: track.js arc()) und machbares Tempo aus track.js line(); Ausweichen nach vorn und zur Seite.
- *   ideal(T, spec)                    → { q, v, k } je Streckenpunkt;  lapTime(T, spec) = gerechnete Runde in s
+ *   ideal(T, spec)                    → { q, v, k } je Streckenpunkt;  lapTime(T, spec) = gerechnete Runde in s, real(T, spec) = gemessene auf Hard
  *   match(T, ref, skill, lap)         → Können und Stärke der Gegner nach der besten Runde des Spielers
  *   level(T, spec, ref, k)            → Fahrdaten, mit denen spec in die Nähe von ref rückt (gemischtes Feld)
  *   createDriver(T, car, skill, seed) → f(dt, cars), setzt car.input
  *   patience(T, car, cars)           → 0…1: wie sehr ein Gegner auf einen zurückgefallenen Menschen wartet
  * skill: 0,2 Easy, 0,6 Medium, 1 Hard = 86, 92 und 104,5 % des gerechneten Kurventempos (tempo()). */
 import { line, HALF, LOOSE } from './track.js';
+import { TRACKS } from './ai-pace.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), memo = new WeakMap(), of = (T) => { let m = memo.get(T); if (!m) memo.set(T, m = { cache: new Map(), times: new Map(), mixed: new Map() }); return m; };   // je Strecke eigene Werte
 const wide = (sp) => (sp.cls === 'truck' || sp.cls === 'bus' || sp.body === 'bus' ? 0.35 : 0);   // breite Fahrzeuge halten mehr Abstand zum Rand
 
@@ -32,21 +33,24 @@ function duty(T, L) {
   for (let i = 0; i < N; i++) W[i] = W[i] * W[i] * (3 - 2 * W[i]); return (L.need = W);
 }
 export function lapTime(T, sp) { const { times } = of(T); if (!times.has(sp)) { let t = 0; for (const v of ideal(T, sp).v) t += T.ds / v; times.set(sp, t); } return times.get(sp); }
+// Runde, die die KI auf Hard wirklich fährt: gerechnet mal gemessenes Verhältnis (ai-pace.js), es schwankt je Auto und Strecke um bis zu 8 %
+export const real = (T, sp) => lapTime(T, sp) * (sp.pace?.[TRACKS.indexOf(T.id)] || 1);
 // Kleine Anpassung der Leistung (und ein Hauch Grip), nur für die KI: Ein BMW 2002 bleibt langsamer als ein M3, aber nicht hoffnungslos.
 // KEEP = Anteil des echten Abstands je Runde, der erhalten bleibt; schnellere Autos einer Klasse bleiben damit vorn.
 const KEEP = 0.6;
 // k < 1: so viel schneller als ref (der Spieler fährt schneller, als die KI es mit gleichem Auto könnte), dann bis +60 % Leistung
 export function level(T, sp, ref, k = 1) {
   const { cache, times, mixed } = of(T); if (!ref || (sp === ref && k === 1)) return sp; if (!mixed.has(sp)) mixed.set(sp, new Map()); const by = mixed.get(sp), key = ref; if (!by.has(key)) by.set(key, new Map()); if (by.get(key).has(k)) return by.get(key).get(k);
-  const a = lapTime(T, ref), goal = (a + (lapTime(T, sp) - a) * KEEP) * k; let best = sp, d0 = Math.abs(lapTime(T, sp) - goal);
-  if (d0 / goal > 0.002) for (let f = 0.66; f < (k < 1 ? 1.601 : 1.201); f += 0.02) { const s = { ...sp, power: sp.power * f, torque: sp.torque * f, grip: sp.grip * (1 + (f - 1) * 0.35) }, d = Math.abs(lapTime(T, s) - goal); cache.delete(s); times.delete(s); if (d < d0) { d0 = d; best = s; } }
+  const a = real(T, ref), goal = (a + (real(T, sp) - a) * KEEP) * k; let best = sp, d0 = Math.abs(real(T, sp) - goal);
+  if (d0 / goal > 0.002) for (let f = 0.66; f < (k < 1 ? 1.601 : 1.201); f += 0.02) { const s = { ...sp, power: sp.power * f, torque: sp.torque * f, grip: sp.grip * (1 + (f - 1) * 0.35) }, d = Math.abs(real(T, s) - goal); cache.delete(s); times.delete(s); if (d < d0) { d0 = d; best = s; } }
   by.get(key).set(k, best); return best;
 }
-/* Gegner nach dem Spieler richten: lap = seine beste fliegende Runde mit dem Auto ref, skill = Stufe. Easy fährt knapp 4 % langsamer, Medium gut 1 %, Hard gut 1 % schneller.
+/* Gegner nach dem Spieler richten: lap = seine beste fliegende Runde mit dem Auto ref, skill = Stufe. Easy fährt gut 4 % langsamer, Medium 2 %, Hard knapp 1 % schneller:
+ * Die Bestzeit fährt man nicht jede Runde, mit Medium soll man also mithalten können.
  * → { skill, k } für createDriver und level; über das Können der KI hinaus (skill 1) hilft ein stärkeres Auto (k). Ohne Runde gilt die Stufe selbst. */
 export function match(T, ref, skill, lap) {
-  if (!lap) return { skill, k: 1 }; const calc = lapTime(T, ref), want = lap * (1.012 - (skill - 0.6) * 0.065), [a, b] = T.def?.pace || [1.110, 1.043], fl = ref.cls === 'gt' ? 0.985 : 1, s = 0.6 + (a * fl - want / calc) / ((a - b) * fl) * 0.4;   // a, b = gemessene Runde auf Medium und Hard, geteilt durch die gerechnete; fl: mit viel Abtrieb sind fliegende Runden schneller als gerechnet
-  return s <= 1 ? { skill: Math.max(-0.4, s), k: 1 } : { skill: 1, k: Math.max(0.8, Math.round(want / (calc * b * fl) * 100) / 100) };
+  if (!lap) return { skill, k: 1 }; const hard = real(T, ref), want = lap * (1.02 - (skill - 0.6) * 0.07), mid = T.def?.mid || 1.069, s = 0.6 + (mid - want / hard) / (mid - 1) * 0.4;   // mid = Runde auf Medium geteilt durch die auf Hard
+  return s <= 1 ? { skill: Math.max(-0.4, s), k: 1 } : { skill: 1, k: Math.max(0.8, Math.round(want / hard * 100) / 100) };
 }
 
 // Anteil des gerechneten Tempos je Können: Easy 0,86, Medium 0,92, Hard 1,045 (PUSH = Reserve des Autos und des Bodens); weiter oben gewinnt nichts mehr, die Autos rutschen nur nach außen

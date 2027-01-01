@@ -5,6 +5,7 @@
  * body = 'bus': Bulli in einer anderen Klasse (hoher Schwerpunkt für die KI, Motorklang von hinten, Blech wie bei den Bussen),
  * cls = Klasse (classic, muscle, sport, super, gt, tuning, bus, truck, pubg, nice), hood = Mitte und Größe des Aufklebers auf der Haube (Meter, Autoachsen: +x links, +z vorn). */
 import { fit } from './tyres.js';
+import { PACE } from './ai-pace.js';
 export const SPECS = {
   m3: {
     cls: 'classic', name: 'BMW M3 Sport Evolution', year: 1990, engine: 'i4', drive: 'Rear-wheel drive', power: 238, mass: 1200,
@@ -638,4 +639,4 @@ export const SPECS = {
     drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#0f6a4b', '#101114', '#a80f1a', '#e8b13a', '#2b3f9c', '#ece5d3']
   }
 };
-fit(SPECS);
+fit(SPECS); for (const id in SPECS) SPECS[id].pace = PACE[id];   // gemessenes Tempo der KI je Strecke (ai.js real)
