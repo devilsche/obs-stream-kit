@@ -127,6 +127,19 @@ def _json(obj, status=200):
 
 # ---- Seiten ----
 
+def _live():
+    """Ausgelieferter Stand: {at: Unixzeit des letzten Deploys, rev} aus dem Git-Protokoll (git pull schreibt es), sonst None."""
+    try:
+        with open(os.path.join(_root(), ".git", "logs", "HEAD"), "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 4096))
+            last = f.read().decode("utf-8", "replace").strip().rsplit("\n", 1)[-1]
+    except OSError:
+        return None
+    m = re.match(r"[0-9a-f]{40} ([0-9a-f]{40}) .*?> (\d+) [+-]\d{4}", last)
+    return {"at": int(m.group(2)), "rev": m.group(1)[:8]} if m else None
+
+
 def _page(cfg):
     base = _base()
     with open(os.path.join(_root(), "race", "index.html"), encoding="utf-8") as f:
@@ -134,7 +147,7 @@ def _page(cfg):
     # <base> gilt auch für reine Sprungmarken, die müssen auf dieser Seite bleiben
     html = html.replace('href="#', 'href="%s#' % (request.script_root + request.path))
     html = html.replace("<head>", '<head>\n  <base href="%sa/">' % base, 1)
-    js = json.dumps(dict(cfg, credits="CREDITS.md")).replace("<", "\\u003c")
+    js = json.dumps(dict(cfg, credits="CREDITS.md", live=_live())).replace("<", "\\u003c")
     html = html.replace("</head>", "  <script>window.__RACE_NET__ = %s;</script>\n</head>" % js, 1)
     r = make_response(html)
     r.headers["Content-Type"] = "text/html; charset=utf-8"

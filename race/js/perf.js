@@ -24,9 +24,11 @@ export function createPerf({ R, W, world, post, mirrors, Q, gfx, resize, info, g
     } else if (fps > cap * 0.965 && scale < top && Math.random() < 0.12) { scale = Math.min(top, scale + 0.05); upAt = performance.now(); was = 0; resize(); }
     if (fps < 20 && fps < best * 0.5 && performance.now() - last > 20000) { last = performance.now(); report('drop', { fps: +fps.toFixed(1), best: +best.toFixed(1), ...summary() }); }
   }
+  // wann dieser Stand auf den Server kam (app/views_race_net.py), in der Zeit des Betrachters
+  const live = window.__RACE_NET__?.live, stand = live ? `Live since ${new Date(live.at * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} (${live.rev})` : 'Local version';
   function show(dt, me) {
     calls = R.info.render.calls; tris = R.info.render.triangles; if ($('debug').hidden || (wait -= dt) > 0) return; wait = 0.3; const m = memory(), h = performance.memory;
-    $('debug').textContent = `${fps.toFixed(0)} fps, lowest ${low.toFixed(0)}, script ${cpu.toFixed(1)} ms\n${canvas.width} x ${canvas.height} (${Math.round(scale * 100)} %), ${calls} draw calls, ${(tris / 1e6).toFixed(2)} M triangles\nGraphics memory about ${m.all.toFixed(0)} of ${BUDGET} MB (textures ${m.tex.toFixed(0)}, models ${m.geo.toFixed(0)}, buffers ${m.rt.toFixed(0)})\nObjects: ${R.info.memory.geometries} models, ${R.info.memory.textures} textures${h ? ', heap ' + Math.round(h.usedJSHeapSize / 1048576) + ' MB' : ''}\n${gpu}` + (me ? `\nrpm ${me.rpm.toFixed(0)}, slip ${me.slip.map((x) => x.toFixed(2)).join(' ')}, drift ${(me.beta * 57.3).toFixed(0)}, off ${me.loc.q.toFixed(1)} m` : '');
+    $('debug').textContent = `${stand}\n${fps.toFixed(0)} fps, lowest ${low.toFixed(0)}, script ${cpu.toFixed(1)} ms\n${canvas.width} x ${canvas.height} (${Math.round(scale * 100)} %), ${calls} draw calls, ${(tris / 1e6).toFixed(2)} M triangles\nGraphics memory about ${m.all.toFixed(0)} of ${BUDGET} MB (textures ${m.tex.toFixed(0)}, models ${m.geo.toFixed(0)}, buffers ${m.rt.toFixed(0)})\nObjects: ${R.info.memory.geometries} models, ${R.info.memory.textures} textures${h ? ', heap ' + Math.round(h.usedJSHeapSize / 1048576) + ' MB' : ''}\n${gpu}` + (me ? `\nrpm ${me.rpm.toFixed(0)}, slip ${me.slip.map((x) => x.toFixed(2)).join(' ')}, drift ${(me.beta * 57.3).toFixed(0)}, off ${me.loc.q.toFixed(1)} m` : '');
   }
   return { memory, summary, report, watch, show, start() { log = []; top = Q.scale; was = vain = slow = 0; }, get scale() { return scale; } };
 }

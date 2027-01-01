@@ -74,6 +74,16 @@ def test_room_page(client, monkeypatch):
     assert client.get("/race/abcdef/").status_code == 503
 
 
+def test_page_says_when_it_went_live(client, tmp_path, monkeypatch):
+    from app import views_race_net as v
+    log = tmp_path / ".git" / "logs"
+    log.mkdir(parents=True)
+    monkeypatch.setattr(v, "_root", lambda: str(tmp_path))
+    assert v._live() is None
+    (log / "HEAD").write_text("%s %s a b <x@y> 100 +0100\tclone\n%s %s root <r@s> 1798768302 +0000\tpull --ff-only: Fast-forward\n" % ("0" * 40, "a" * 40, "a" * 40, "9a00d594" + "b" * 32))
+    assert v._live() == {"at": 1798768302, "rev": "9a00d594"}
+
+
 def test_names_cannot_break_out_of_the_script(client):
     client.set_cookie(drive_auth.VIEWER_COOKIE, drive_auth.make_viewer({"id": "5", "login": "x", "display_name": "</script><script>alert(1)//"}))
     r = client.get("/race/abcdef/")
