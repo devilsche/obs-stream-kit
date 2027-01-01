@@ -53,9 +53,11 @@ def dumps(o):
 
 
 class RaceServer:
-    """secret = Schlüssel der Tickets; record(tenant, results) wird nach jedem Rennen in einem Thread gerufen (optional)."""
+    """secret = Schlüssel der Tickets; record(tenant, results) wird nach jedem Rennen in einem Thread gerufen, tops(tenant, track, cls) vor
+    jedem (Bestzeiten, für die Rekord-Meldung). Beides ist freiwillig."""
 
-    def __init__(self, secret=None, record=None, clock=time.time, hub=None):
+    def __init__(self, secret=None, record=None, clock=time.time, hub=None, tops=None):
+        self.tops = tops
         self.secret, self.record, self.clock, self.hub = secret, record, clock, hub or rm.Hub()
         self.key = auth.internal_key(secret)
         self.conns, self.views = {}, {}      # Code → Verbindungen; views = Rolle „view“, kein Mitglied des Raums
@@ -415,6 +417,8 @@ class RaceServer:
         for r in list(self.hub.rooms.values()):
             for ev in r.tick(now):
                 self.all(r.code, ev)
+                if ev["t"] == "go" and self.tops:
+                    asyncio.get_running_loop().create_task(self._tops(r))
                 if ev["t"] == "results" and self.record:
                     asyncio.get_running_loop().create_task(self._record(r.tenant, dict(ev)))
             if r.spent(now) or r.stale(now):
@@ -432,6 +436,15 @@ class RaceServer:
             if r:
                 self.lobby_at[code] = now
                 self.all(code, r.lobby_msg())
+
+    async def _tops(self, r):
+        race = r.race_id
+        try:
+            top = await asyncio.get_running_loop().run_in_executor(None, self.tops, r.tenant, r.track, r.cls)
+            if r.race_id == race:
+                r.tops = top
+        except Exception:
+            log.exception("race: loading the records of %s failed", race)      # dann läuft das Rennen ohne Rekord-Meldung
 
     async def _record(self, tenant, res):
         try:

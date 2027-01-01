@@ -1,17 +1,14 @@
-/* Race – Siegerehrung der ersten drei: Autos auf der Zielgeraden, Kamerafahrt, Namen, Konfetti. Für die OBS-Quelle (stage.js, live.js) und das Spiel (lobby.js).
- *   winners(liste)                       aus Ergebniszeilen die ersten drei Gewerteten; [] = keine Ehrung (niemand im Ziel oder nur ein Auto am Start)
+/* Race – Siegerehrung der ersten drei: Autos auf der Zielgeraden, Kamerafahrt, Namen, Konfetti. Für die OBS-Quelle (stage.js) und das Spiel (lobby.js). Namen und Konfetti: podium-card.js
  *   lineup({ T, cars, top })             stellt die Autos auf (top = Autos in der Reihenfolge der Plätze), das übrige Feld steht dahinter → Blickpunkt. Neben den ersten dreien jubelt die Boxencrew
  *   dismiss()                            schickt die Crew wieder weg
  *   shot({ T, cam, spot, t })            Kamera zur Zeit t (s seit Beginn); ohne Bewegung bei prefers-reduced-motion
- *   card(eltern) → { show(liste), hide() }   Namen und Konfetti (podium.css). Das Konfetti läuft hinter einer Maske: am Bildrand ist es immer schon durchsichtig
  *   mountGame(game) → { play(liste, weiter), stop(), on }    Ehrung im Spiel als überspringbarer Dialog; hängt sich von außen in die Kamera */
 import * as THREE from 'three';
 import { el, still } from './core.js';
 import { folk, ready } from './folk.js';
-export const LENGTH = 9;
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ORD = ['1st', '2nd', '3rd'];
+import { card, LENGTH, winners } from './podium-card.js';
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
-export const winners = (list) => (list.length < 2 ? [] : list.filter((r) => r.place >= 1 && r.place <= 3 && r.time > 0).sort((a, b) => a.place - b.place).slice(0, 3));
 
 // Boxencrew in den Lücken zwischen den Autos, im Overall in Gold, Silber und Bronze
 let crew = null; export const dismiss = () => { crew?.removeFromParent(); crew?.traverse((o) => { if (o.isInstancedMesh) { o.geometry.dispose(); o.dispose(); } }); crew = null; };
@@ -36,24 +33,6 @@ export function shot({ T, cam, spot, t }) {
   const k = still ? 0.3 : clamp(t / LENGTH, 0, 1), e = k * k * (3 - 2 * k), i = Math.round(spot.s / T.ds), tx = T.TX[i], tz = T.TZ[i], a = (e - 0.5) * 0.85, need = Math.max((spot.side * 2 + 3.2) * Math.max(1, 16 / 9 / cam.aspect), spot.tall * 4.4), D = need * 0.46 / Math.tan(17 * Math.PI / 180) / Math.max(1.35, cam.aspect * 0.95) + 0.6;
   const P = T.point(i - Math.round(spot.big * 0.25 / T.ds), 0), y = T.surf(i, 0), c = Math.cos(a), s = Math.sin(a), dx = tx * c - tz * s, dz = tz * c + tx * s; cam.fov = 34; cam.updateProjectionMatrix();
   cam.position.set(P[0] + dx * (D + spot.big * 0.25), y + 0.9 + spot.tall * 0.55 + e * 0.5, P[2] + dz * (D + spot.big * 0.25)); cam.up.set(0, 1, 0); cam.lookAt(P[0], y + spot.tall * 0.85, P[2]);
-}
-
-export function card(parent, names) {
-  const list = el('ol'), sky = el('canvas', { class: 'confetti', width: 960, height: 540 }), box = el('section', { class: 'podium', 'aria-label': 'Podium' }, el('h2', { text: 'Podium' }), list); sky.setAttribute('aria-hidden', 'true'); parent.append(sky, box); let g = null, run = 0, bits = [], last = 0;
-  const INK = ['#f2b705', '#ffd95e', '#8a4bb0', '#c79be0', '#ffffff'];
-  const born = (b, y) => Object.assign(b, { x: Math.random() * 960, y, v: 70 + Math.random() * 70, w: 5 + Math.random() * 6, h: 3 + Math.random() * 4, a: Math.random() * 7, r: 1 + Math.random() * 3, f: Math.random() * 7, c: INK[Math.floor(Math.random() * INK.length)] });
-  function fall(now, id) {
-    if (id !== run) return; const dt = Math.min(0.05, (now - last) / 1000) || 0.016; last = now; g.clearRect(0, 0, 960, 540);
-    for (const b of bits) { b.y += b.v * dt; b.f += b.r * dt; b.a += b.r * 0.7 * dt; if (b.y > 552) born(b, -12); g.save(); g.translate(b.x + Math.sin(b.f) * 16, b.y); g.rotate(b.a); g.scale(1, Math.cos(b.f * 2.3)); g.fillStyle = b.c; g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); g.restore(); }
-    requestAnimationFrame((t) => fall(t, id));
-  }
-  return {
-    box, show(rows) {
-      list.replaceChildren(...rows.map((r) => el('li', { class: 'p' + r.place }, el('b', { text: ORD[r.place - 1] }), el('strong', { text: r.driver || r.name }), el('span', { text: names(r.car) })))); box.classList.add('on'); if (still) return;
-      g ||= sky.getContext('2d'); const id = ++run; bits = Array.from({ length: 150 }, () => born({}, -12 - Math.random() * 600)); last = 0; sky.classList.add('on'); requestAnimationFrame((t) => fall(t, id));   // fällt von oben ins Bild, nichts erscheint mitten darin
-    },
-    hide() { box.classList.remove('on'); sky.classList.remove('on'); const id = run; setTimeout(() => { if (id === run && g) { run++; g.clearRect(0, 0, 960, 540); } }, 900); }
-  };
 }
 
 export function mountGame(game) {

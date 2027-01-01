@@ -2,7 +2,7 @@
  *   mount(game, platz)      von main.js aufgerufen; game = Schnittstelle dort, platz = <div id="mp"> im Menü
  * Den Raum nennt die Seite über window.__RACE_NET__ = { ticket, login } (app/views_race_net.py). Ohne diese Angabe fragt lobby.js nach
  * net/ticket: das gibt es nur auf dem Testserver (scripts/race_dev.py). Kommt nichts Brauchbares, bleibt der Mehrspieler unsichtbar. */
-import { el, store } from './core.js';
+import { el, store, fmt } from './core.js';
 import { connect } from './net.js';
 import { createSync } from './netphys.js';
 import { mountGame } from './podium.js';
@@ -119,6 +119,7 @@ export async function mount(game, place) {
   // Der Server zählt: seine Zeiten ersetzen die eigenen
   function lap(m) {
     const c = S?.car(m.slot); if (!c) return; if (m.ok) c.best = c.nb = Math.min(c.nb || 1e9, m.time); if (m.finish) c.done = m.finish; if (!m.ok && c.mine) game.message('Lap not counted', 3);
+    else if (m.rec) game.message(`${c.mine ? 'New' : `${c.name}: new`} ${m.rec} record\n${fmt(m.time)}`, 4); else if (m.cut && c.mine) game.message('Off the track: this lap is no record', 4);
     const mine = S.car(mySlot); if (m.finish && !done) setTimeout(() => { if (S && !done && (!mine || mine.done)) interim(); }, c.mine ? 3000 : 0);
   }
   function interim() { let n = 0; result([...S.cars].sort((a, b) => (a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.prog - a.prog)).map((c) => ({ uid: c.uid, name: c.name, car: c.kind, place: ++n, time: c.done || 0, best: c.nb || 0, status: 'On track' }))); }

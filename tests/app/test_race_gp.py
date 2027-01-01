@@ -9,7 +9,7 @@ from core import features
 from core.db_compat import SqliteCompatConn
 from fx import drive_auth, race_db
 from race_srv import auth, prefs, results
-from tests.fx.test_race_gp import check_results, race, row
+from tests.fx.test_race_gp import check_results, check_solo, race, row
 from tests.fx.test_race_gp_shop import check_money, check_ranks
 from webcore import sessions
 
@@ -65,6 +65,23 @@ def test_migration_and_results_on_postgres(two):
     # nach einem Doppelten ist die Verbindung weiter benutzbar, mit dem Tenant verschwinden seine Ergebnisse
     conn.execute("DELETE FROM tenants WHERE id = ?", (two["b"],))
     assert conn.execute("SELECT count(*) AS n FROM race_gp_result WHERE tenant_id = ?", (two["b"],)).fetchone()["n"] == 0
+
+
+def test_solo_laps_on_postgres_and_over_http(two):
+    conn = SqliteCompatConn(two["conn"])
+    check_solo(conn, two["a"], two["b"])
+    conn.execute("DELETE FROM race_gp_result")
+    features.set_enabled(two["conn"], two["b"], ["race", "race-beta"])
+    c, lap = two["client"](api_app.create_app, two["sid_b"]), {"track": "forest", "car": "gt3r", "time": 69.5}
+    assert two["client"]().post("/race/records", json=lap).status_code == 401
+    assert c.post("/race/records", json=dict(lap, cut=True)).json == {"ok": True, "cut": True} and c.get("/race/records?solo=1").json["drivers"] == []
+    assert c.post("/race/records", json=lap).json == {"ok": True, "mine": True, "rec": "class"}
+    for bad in ({"time": 20}, {"time": "69"}, {"time": True}, {"time": float("nan")}, {"track": "moon"}, {"car": ["gt3r"]}, {"car": "x"}):
+        assert c.post("/race/records", json=dict(lap, **bad)).status_code == 400, bad
+    assert c.post("/race/records", data=lap).status_code == 400      # nur JSON: ein fremdes Formular kann nichts eintragen
+    r = c.get("/race/records?solo=1").json
+    assert [(x["name"], x["car"], x["time"], x["mine"]) for x in r["drivers"]] == [("B", "gt3r", 69.5, True)] and c.get("/race/records").json["drivers"] == []
+    assert two["client"](api_app.create_app, two["sid_a"]).get("/race/records?solo=1").json["drivers"] == []
 
 
 def test_page_needs_login_and_both_features(two):

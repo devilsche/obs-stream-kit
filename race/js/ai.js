@@ -51,8 +51,8 @@ export function boost(sp, skill) { const f = Math.round(clamp((skill - 0.6) / 0.
 /* Gegner nach dem Spieler richten: lap = seine beste fliegende Runde mit dem Auto ref, skill = Stufe. Easy fährt knapp 4 % langsamer, Medium gut 1 %, Hard gut 1 % schneller.
  * → { skill, k } für createDriver und level; über das Können der KI hinaus (skill 1) hilft ein stärkeres Auto (k). Ohne Runde gilt die Stufe selbst. */
 export function match(T, ref, skill, lap) {
-  if (!lap) return { skill, k: 1 }; const calc = lapTime(T, ref), want = lap * (1.012 - (skill - 0.6) * 0.065), [a, b] = T.def?.pace || (T.def?.sand ? [1.002, 0.969] : [0.989, 0.954]), s = 0.6 + (a - want / calc) / (a - b) * 0.4;   // a, b = gemessene Runde auf Medium und Hard ohne Zugabe, geteilt durch die gerechnete
-  return s <= 1 ? { skill: Math.max(-0.4, s), k: 1 } : { skill: 1, k: Math.max(0.8, Math.round(want / (calc * b) * 100) / 100) };
+  if (!lap) return { skill, k: 1 }; const calc = lapTime(T, ref), want = lap * (1.012 - (skill - 0.6) * 0.065), [a, b] = T.def?.pace || (T.def?.sand ? [1.002, 0.969] : [0.989, 0.954]), fl = ref.cls === 'gt' ? 0.978 : 1, s = 0.6 + (a * fl - want / calc) / ((a - b) * fl) * 0.4;   // a, b = gemessene Runde auf Medium und Hard ohne Zugabe, geteilt durch die gerechnete; fl: mit viel Abtrieb sind fliegende Runden schneller als gerechnet
+  return s <= 1 ? { skill: Math.max(-0.4, s), k: 1 } : { skill: 1, k: Math.max(0.8, Math.round(want / (calc * b * fl) * 100) / 100) };
 }
 
 export function createDriver(T, car, skill, seed) {

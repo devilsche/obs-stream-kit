@@ -5,17 +5,19 @@
  * Autos mit c.remote gehören einem anderen Rechner: sie bekommen hier keine KI, kein Zurücksetzen und keine Bergung (race/js/net.js führt sie).
  * zone: true = Redzone und Kisten mit eigenem Schiedsrichter (allein), Liste = Protokoll des Servers (race/js/zone.js), sonst aus; .use(c) setzt ein Powerup ein
  * nice: true = Fahrmodus „Have a nice day“ (race/js/guns.js; dann ohne Redzone), im Mehrspieler arms: { start, log, send } vom Raum; .second(c) setzt die zweite Waffe ein
- * Ereignisse über core.js bus: 'arms' (ereignis), 'zone' (ereignis, alt), 'go', 'count' (n), 'lap' (c, n, zeit, beste), 'finish' (c, zeit, beste), 'wreck' (c), 'over' (c, liegt auf dem Dach: ja/nein), 'reset' (c). */
+ * Ereignisse über core.js bus: 'arms' (ereignis), 'zone' (ereignis, alt), 'go', 'count' (n), 'lap' (c, n, zeit, beste), 'solo' (c, zeit, neben der Strecke: eigene Runde allein gegen die KI), 'finish' (c, zeit, beste), 'wreck' (c), 'over' (c, liegt auf dem Dach: ja/nein), 'reset' (c). */
 import * as THREE from 'three';
 import { SPECS } from './specs.js';
 import { make } from './cars.js';
 import { createDriver, level, match, boost, lapTime } from './ai.js';
 import { bus, clamp, store } from './core.js';
 import { deal, seedOf } from './livery.js';
+import { HALF, KERB } from './track.js';
 import { createZone, ZONED } from './zone.js';
 import { createArms, ARMS } from './guns.js';
 import { createGunView } from './guns-view.js';
 import * as GA from './garage.js';
+const CUT = HALF + KERB + 1;   // weiter außen steht das ganze Auto neben der Strecke (wie race_srv/track.py CUT)
 const MARK = 40;   // alle 40 m eine Zeitmarke für die Abstände
 
 const onReset = (c) => bus.emit('reset', c);   // außerhalb von begin(): dort hielte sie sämtliche Vorlagen des Rennens fest
@@ -41,7 +43,7 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
     for (const [k, e] of list.entries()) {
       const slot = e.slot ?? k, t = tpl[e.id], robot = opt.net ? /^ai-/.test(e.uid) : !e.mine, sp0 = !robot || !ref ? SPECS[e.id] : level(T, SPECS[e.id], ref, aim(e.skill ?? 0.6).k), spec = robot && !pace ? boost(sp0, e.skill ?? 0.6) : sp0, c = W.add(spec, t, { i: Math.floor(T.N - (6.5 + slot * gap + t.box.z1) / T.ds), q: slot % 2 ? 2.6 : -2.6 });
       Object.assign(c, { kind: e.id, mine: !!e.mine, remote: !!e.remote, uid: e.uid ?? k, name: e.name || 'Driver ' + (k + 1), slot, prog: c.loc.s - T.length, lastS: c.loc.s, lap: 0, done: 0, best: 0, last: 0, lapT: 0, t0: 0, marks: [], wreckT: 0, moved: 0, wait: 0, v: {}, onReset });
-      c.model = make(t, e.color || SPECS[e.id].colors[k % SPECS[e.id].colors.length], spec); c.model.spec = spec; c.level = e.skill ?? 0.6; c.gain = spec === sp0 ? 1 : lapTime(T, spec) / lapTime(T, sp0); c.skill = ref && !e.mine ? aim(c.level).skill : c.level; c.ai = createDriver(T, c, c.skill, slot + 1); cars.push(c); world.scene.add(c.model.root); W.view(c, c.v);
+      c.model = make(t, e.color || SPECS[e.id].colors[k % SPECS[e.id].colors.length], spec); c.model.spec = spec; c.level = e.skill ?? 0.6; c.gain = spec === sp0 ? 1 : lapTime(T, spec) / lapTime(T, sp0); c.skill = ref && !e.mine ? aim(c.level).skill : c.level; c.ai = createDriver(T, c, c.skill, slot + 1); c.cut = false; cars.push(c); world.scene.add(c.model.root); W.view(c, c.v);
       await GA.board(c.model, t, spec, { who: e.who || GA.homeCrew(SPECS[e.id].cls), outfit: e.outfit, stick: e.stick, deco: decos[k], no: slot + 1, paint: e.color || SPECS[e.id].colors[0] }, e.mine ? 0 : k + 1, R, world.scene.environment);
     }
     if (opt.net ? opt.arms : opt.nice) { armsView ||= createGunView({ T, scene: world.scene, fx }); arms = createArms({ T, W, net: opt.net ? { ...opt.arms, cars } : null, tell: (e) => { armsView.on(e); bus.emit('arms', e); } }); W.damage = Math.max(ARMS.least, W.damage); armsView.mount(cars, arms); }   // ohne Schaden wären die Waffen wirkungslos
@@ -78,11 +80,12 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
         if (c.dmg.wreck) { if (!c.wreckT) bus.emit('wreck', c); c.wreckT += dt; if (c.wreckT > (arms ? 3.5 : 5)) { revive(c); c.held = true; c.wait = 0.8; } }
       }
       let d = c.loc.s - c.lastS; if (d > T.length / 2) d -= T.length; if (d < -T.length / 2) d += T.length; c.prog += d; c.lastS = c.loc.s;
+      if (Math.abs(c.loc.q) > CUT) c.cut = true;
       const m = Math.floor(c.prog / MARK); if (m >= c.marks.length && m >= 0) { while (c.marks.length < m) c.marks.push(clock); c.marks.push(clock); }
       c.lapT = c.done ? c.last : c.lap > 0 ? Math.max(0, clock - c.t0) : 0;   // laufende Runde fürs Kombiinstrument
       const l = Math.floor(c.prog / T.length) + 1; if (l <= c.lap) continue; c.lap = l;
       const t = clock - clamp((c.prog - (l - 1) * T.length) / Math.max(1, c.fwd), 0, dt);   // Zeitpunkt der Linie zwischen zwei Schritten
-      if (l > 1 && !c.done) { const lt = t - c.t0, rec = !c.best || lt < c.best; if (rec) c.best = lt; c.last = lt; bus.emit('lap', c, l - 1, lt, rec); if (c.mine && own && !c.perked && !arms) learn(lt, l > 2, c); } c.perked = false; c.t0 = t;
+      if (l > 1 && !c.done) { const lt = t - c.t0, rec = !c.best || lt < c.best; if (rec) c.best = lt; c.last = lt; bus.emit('lap', c, l - 1, lt, rec); if (c.mine && own && !c.perked && !arms) { learn(lt, l > 2, c); bus.emit('solo', c, lt, !!c.cut); } } c.perked = c.cut = false; c.t0 = t;
       if (l > opt.laps && !c.done && !c.remote) { c.done = t; bus.emit('finish', c, t, c.best); }
     }
   }

@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS race_gp_result (
     laps       INTEGER NOT NULL,
     field      INTEGER NOT NULL,               -- Autos am Start, KI mitgezählt
     place      INTEGER,                        -- NULL = nicht gewertet
-    status     TEXT NOT NULL,                  -- finished | dnf | invalid
+    status     TEXT NOT NULL,                  -- finished | dnf | invalid | solo (Einzelrennen, race_id = solo:<Strecke>:<Auto>)
     helped     INTEGER NOT NULL DEFAULT 0,     -- 1 = die KI ist einen Teil gefahren
     time_s     DOUBLE PRECISION,               -- Rennzeit, nur gewertet
     best_s     DOUBLE PRECISION                -- beste Runde, nur gewertet und ohne KI-Hilfe

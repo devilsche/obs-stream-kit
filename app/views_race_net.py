@@ -23,7 +23,8 @@ Coins und Garage (race_srv/shop.py)
   GET  /race/<code>/shop         Guthaben und Preise des angemeldeten Zuschauers;  POST {car} kauft
 
 Bestenliste
-  GET  /race/records · /race/<code>/records?cls=&car=&track=      nur der eigene Tenant bzw. der des Raums; ?table=month|all = Wertung nach Punkten
+  GET  /race/records · /race/<code>/records?cls=&car=&track=      nur der eigene Tenant bzw. der des Raums; ?table=month|all = Wertung nach Punkten,
+                                 ?solo=1 = Einzelrennen;  POST /race/records {track, car, time, cut} merkt die Runde eines Einzelrennens
 """
 import json
 import os
@@ -438,7 +439,7 @@ def _records(tid, user_id):
     if track not in data.tracks or (cls and cls not in data.classes()) or (car and car not in data.cars):
         return _json({"ok": False, "error": "Unknown class, vehicle or track."}, 400)
     try:
-        b = _db(lambda conn: results.board(conn, tid, track, cls, car, user_id))
+        b = _db(lambda conn: results.board(conn, tid, track, cls, car, user_id, request.args.get("solo") == "1"))
     except Exception:
         current_app.logger.exception("race: records failed")
         return _json({"ok": False, "error": "The lap records are not available right now."}, 503)
@@ -449,14 +450,33 @@ def _records(tid, user_id):
     return _json({"ok": True, "track": track, "cls": cls, "car": car, "drivers": [row(r) for r in b["drivers"]], "cars": [row(r) for r in b["cars"]], "mine": row(b["mine"])})
 
 
-@bp_race_net.route("/race/records")
+def _solo(u):
+    """Runde aus einem Einzelrennen: der Browser meldet sie, geprüft wird nur, ob sie möglich ist."""
+    b, data = request.get_json(silent=True) if request.is_json else None, trk.load()
+    track, car, t = (b.get("track"), b.get("car"), b.get("time")) if isinstance(b, dict) else (None, None, None)
+    if not isinstance(track, str) or not isinstance(car, str) or track not in data.tracks or car not in data.cars or type(t) not in (int, float) \
+            or not data.min_lap(car, track) <= t < 1800:
+        return _json({"ok": False, "error": "This lap cannot be saved."}, 400)
+    t, cls, uid = round(t, 3), data.cars[car]["cls"], str(u.get("twitch_user_id") or "")
+    if not data.fits(track, cls) or not uid:
+        return _json({"ok": False, "error": "This lap cannot be saved."}, 400)
+    try:
+        if b.get("cut"):      # neben der Strecke: nicht speichern, aber sagen, wenn es sonst gereicht hätte
+            return _json({"ok": True, "cut": bool(results.beats(_db(lambda conn: results.tops(conn, u["tenant_id"], track, cls, True)), t))})
+        return _json({"ok": True, **_db(lambda conn: results.solo(conn, u["tenant_id"], uid, u.get("display_name"), track, cls, car, t))})
+    except Exception:
+        current_app.logger.exception("race: saving a solo lap failed")
+        return _json({"ok": False, "error": "The lap could not be saved."}, 503)
+
+
+@bp_race_net.route("/race/records", methods=["GET", "POST"])
 def own_records():
     u = _streamer()
     if not u:
         return _json({"ok": False, "error": "Sign in to the dashboard first."}, 401)
     if not _allowed(u["tenant_id"]):
         return _json({"ok": False, "error": "This feature is not enabled for your account."}, 403)
-    return _records(u["tenant_id"], u.get("twitch_user_id"))
+    return _solo(u) if request.method == "POST" else _records(u["tenant_id"], u.get("twitch_user_id"))
 
 
 @bp_race_net.route("/race/<code>/records")

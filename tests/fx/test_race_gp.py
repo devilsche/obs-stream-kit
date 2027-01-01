@@ -143,6 +143,25 @@ def test_results_and_board(conn):
     check_results(conn, 1, 2)
 
 
+def check_solo(conn, a, b):
+    """Einzelrennen: eigene Liste, eine Zeile je Fahrer, Strecke und Auto, ohne Einfluss auf Rekorde und Wertung aus Rennen."""
+    results.save(conn, a, race("s1", dict(row("1", best=100.0), clean=101.0), dict(row("2", best=95.0), clean=None), dict(row("3", best=99.0, place=None, status="dnf"), clean=99.0)))
+    assert [(r["user_id"], r["best_s"]) for r in results.board(conn, a, "forest", "bus")["drivers"]] == [("3", 99.0), ("1", 101.0)]      # nur saubere Runden, auch nach einem Ausfall
+    assert results.tops(conn, a, "forest", "bus") == {"track": 99.0, "class": 99.0} and results.tops(conn, a, "forest", "gt") == {"track": 99.0, "class": None}
+    before = results.ranks(conn, a, "all")
+    assert results.solo(conn, a, "1", "N1", "forest", "bus", "t1", 80.0) == {"mine": True, "rec": "class"}
+    assert results.solo(conn, a, "1", "N1", "forest", "bus", "t1", 82.0) == {"mine": False, "rec": None}
+    assert results.solo(conn, a, "1", "N1", "forest", "bus", "t1", 79.0) == {"mine": True, "rec": "track"}
+    assert results.solo(conn, a, "1", "N1", "forest", "gt", "gt3r", 85.0)["rec"] == "class"
+    assert results.solo(conn, b, "9", "N9", "forest", "bus", "t1", 90.0)["rec"] == "class"      # anderer Tenant, eigene Liste
+    assert [(r["car"], r["best_s"]) for r in results.board(conn, a, "forest", alone=True)["cars"]] == [("t1", 79.0), ("gt3r", 85.0)]
+    assert results.board(conn, a, "forest", user="1")["mine"]["best_s"] == 101.0 and results.ranks(conn, a, "all") == before
+
+
+def test_solo_laps_have_their_own_list(conn):
+    check_solo(conn, 1, 2)
+
+
 def test_lap_records_are_kept_per_track(conn):
     results.save(conn, 1, race("r1", row("1", best=100.0)), "2026-01-01T00:00:00+00:00")
     results.save(conn, 1, dict(race("r2", row("1", best=120.0), row("2", best=121.0)), track="coast"), "2026-01-02T00:00:00+00:00")

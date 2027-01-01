@@ -55,6 +55,7 @@ ol { list-style: none; }
 .lights[data-n="1"] i:nth-child(-n+1), .lights[data-n="2"] i:nth-child(-n+2), .lights[data-n="3"] i:nth-child(-n+3), .lights[data-n="4"] i:nth-child(-n+4), .lights[data-n="5"] i { background: #ff2a2a; box-shadow: inset 0 0 0 3px #3b3d44, 0 0 26px rgba(255, 42, 42, .7); }
 .lights[data-n="go"] i { background: #28e06a; box-shadow: inset 0 0 0 3px #3b3d44, 0 0 26px rgba(40, 224, 106, .7); }
 .flash { bottom: 176px; left: 48px; padding: 10px 18px; border-radius: var(--theme-radius, 8px); background: var(--theme-accent, #f2b705); color: var(--theme-bg, #0a0510); font-size: 24px; font-weight: 750; --fade: .4s; }
+.flash.rec { padding: 16px 26px; font-size: 38px; font-weight: 800; }
 .live[data-side="right"] .flash { left: auto; right: 48px; } .live[data-pic="off"] .flash { bottom: 48px; }
 
 /* Bauchbinde, Karte */

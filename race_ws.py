@@ -14,7 +14,7 @@ Client → Server (JSON): join {car, color, who, outfit, stick} · leave · read
   quit (KI fährt weiter) · bump {from, to, v, nx, ny, nz, x, y, z, ts} · dent {slot, d, dmg} · ping {c, rtt};
   nur der Host: set {…} · start {force} · lobby. Fahrzustände binär (race_srv/wire.py), 30 Hz, bei Kontakt sofort.
 Server → Client: welcome {id, host, code, now, garage} · lobby {phase, settings, list} · joined {ok, msg} · denied {msg} · race {race_id, phase,
-  start_at, laps, track, damage, cls, cars, own} · go {start_at} · own {list: [[slot, uid des Rechners, KI?], …]} · lap {slot, lap, time, ok,
+  start_at, laps, track, damage, cls, cars, own} · go {start_at} · own {list: [[slot, uid des Rechners, KI?], …]} · lap {slot, lap, time, ok, rec?: track|class, cut?,
   finish?} · results {list} · bump · dent · pong {c, s} · pings {list} · garage {list} · closed {msg} · error {msg}. Binär: geprüfte Zustände der anderen.
 """
 import asyncio
@@ -27,4 +27,4 @@ from race_srv.server import RaceServer, run
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("websockets").setLevel(logging.WARNING)      # sonst eine Zeile je Anfrage aus Flask
-    asyncio.run(run(RaceServer(record=results.record), "127.0.0.1", int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 9012))
+    asyncio.run(run(RaceServer(record=results.record, tops=results.load_tops), "127.0.0.1", int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 9012))

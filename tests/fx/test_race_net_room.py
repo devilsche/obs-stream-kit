@@ -158,6 +158,43 @@ def test_clean_lap_is_timed_on_the_line():
     assert r.cars[0].reasons == []
 
 
+def record_lap(v, tops, q=0.0):
+    r = rm.Room("ABCDEF", 7, DATA, T0)
+    r.enter(ident("1", "host"), T0)      # Rekorde gibt es nur für echte Twitch-Konten
+    r.configure({"cls": "classic", "fill": 0, "laps": 1}, T0)
+    r.join("1", {}, T0)
+    r.ready("1", True)
+    assert r.start(T0)[0] and r.loaded("1", r.race_id)
+    r.tick(T0 + 1)
+    r.tops, now = tops, r.start_at
+    r.tick(now)
+    evs = []
+    for k in range(int((TR.length + 12) / v * 10) + 1):
+        ok, ev = r.state("1", now + k * 0.1, rec(0, -8.0 + v * k * 0.1, q if 100 < k < 110 else 0.0, v), now + k * 0.1)
+        assert ok
+        evs += ev
+    return r, evs[0]
+
+
+def test_records_are_announced_and_cut_laps_are_not():
+    r, e = record_lap(30.0, {"track": 500.0, "class": 600.0})
+    assert e["rec"] == "track" and r.tops == {"track": e["time"], "class": e["time"]} and r._results()["list"][0]["clean"] == e["time"]
+    assert record_lap(30.0, {"track": 60.0, "class": 600.0})[1]["rec"] == "class"
+    assert record_lap(30.0, {"track": None, "class": None})[1]["rec"] == "class"      # erste Runde einer leeren Strecke
+    assert "rec" not in record_lap(30.0, {"track": 60.0, "class": 61.0})[1] and "rec" not in record_lap(30.0, None)[1]
+    r, e = record_lap(30.0, {"track": 500.0, "class": 600.0}, q=9.5)      # ganzes Auto neben der Strecke: gewertet, aber kein Rekord
+    x = r._results()["list"][0]
+    assert e["ok"] and e["cut"] and "rec" not in e and x["status"] == "finished" and x["best"] == e["time"] and x["clean"] is None
+
+
+def test_a_very_fast_but_possible_lap_counts():
+    v = TR.length / (DATA.cars["m3"]["lap"]["forest"] * 0.96)      # 4 % unter der gerechneten Bestrunde
+    r = running(1)
+    r.cars[0].car = "m3"
+    evs, _ = lap(r, 0, "u0", TR.length + 12, v)
+    assert evs[0]["ok"] and r.cars[0].reasons == []
+
+
 def test_impossible_lap_teleport_and_foreign_car_do_not_count():
     r = running(2)
     evs, _ = lap(r, 0, "u0", TR.length + 30, 69.0, other=[(1, "u1")])     # schneller, als der Wagen je fahren kann

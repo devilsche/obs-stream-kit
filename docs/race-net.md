@@ -20,7 +20,7 @@ Testserver lässt ohne Anmeldung fahren.
 | `/race/net/notes` | nur Admin | Notizen aus dem Viewer lesen und speichern (`data/race-notes.json`) |
 | `/race/<code>/` | jeder mit dem Link; fahren nur mit Twitch-Anmeldung | der Raum; ist er zu, kommt eine Hinweisseite |
 | `/race/a/…` | öffentlich | Dateien des Spiels und `data/race/*.glb`, sonst nichts aus `data/race` |
-| `/race/net/room`, `/race/records`, `/race/<code>/records` | wie oben | Räume steuern, Bestenliste; `?table=month` oder `all` = Wertung nach Punkten |
+| `/race/net/room`, `/race/records`, `/race/<code>/records` | wie oben | Räume steuern, Bestenliste; `?table=month` oder `all` = Wertung nach Punkten, `?solo=1` = Einzelrennen |
 | `/race/<code>/shop` | angemeldete Zuschauer | Guthaben und Preise (GET), Kauf (POST `{car}`) |
 | `/s/<token>/api/race/gp` | Streamer.bot | Chatbefehl |
 | `/s/<token>/effects/race-live.html` | OBS | Übertragung „Race live“ |
@@ -162,8 +162,16 @@ Die Punkte des alten Rennens (`fx_race_result`) bleiben unberührt und fließen 
 
 ## Ergebnisse
 Eine Zeile je Rennen und Mensch in `obs.race_gp_result`. Rundenzeiten misst der Dienst selbst. `best_s` bleibt leer, wenn das Rennen nicht
-gewertet wurde oder die KI einen Teil gefahren ist; solche Zeiten stehen in keiner Bestenliste. Einzelrennen werden nicht gespeichert, weil
-niemand sie prüft.
+gewertet wurde oder die KI einen Teil gefahren ist; solche Zeiten stehen in keiner Bestenliste. Eine Runde, in der das ganze Auto neben der
+Strecke war (`CUT` in `race_srv/track.py`), zählt im Rennen, aber nicht als Bestzeit. Als unmöglich gilt eine Runde unter 90 % der gerechneten
+Bestrunde (`MARGIN`); dann ist das Rennen ungültig.
+
+**Rekord-Meldung:** Beim Start liest der Dienst Strecken- und Klassenrekord (`results.tops`). Fällt einer, trägt das Ereignis `lap` `rec: track|class`;
+Spiel und OBS-Übertragung zeigen „New track record“ bzw. „New class record“. `cut: true` heißt: schnell genug, aber neben der Strecke.
+
+**Einzelrennen:** Der Browser meldet jede Runde ohne Extras und Waffen an `POST /race/records` (`{track, car, time, cut}`, nur `/race/`, nicht im Raum).
+Gespeichert wird die beste je Fahrer, Strecke und Auto als Zeile mit `status = 'solo'`. Niemand prüft diese Zeiten, deshalb stehen sie in einer eigenen
+Liste („Solo lap records“, `?solo=1`) und zählen nicht für Rekorde aus Rennen oder die Wertung.
 
 ## Prüfen
 - `python3 -m pytest tests/fx/test_race_net_room.py tests/fx/test_race_net_arms.py tests/fx/test_race_net_server.py tests/fx/test_race_net_views.py tests/fx/test_race_net_live.py tests/fx/test_race_net_reserve.py tests/fx/test_race_gp.py tests/fx/test_race_gp_shop.py tests/app/test_race_gp.py`

@@ -11,7 +11,7 @@ import { build, known, TRACKS } from './track.js';
 import { connect } from './net.js';
 import { SPECS } from './specs.js';
 import { createModel } from './live-model.js';
-import { card, winners, LENGTH } from './podium.js';
+import { card, winners, LENGTH } from './podium-card.js';
 
 const FULL = P.get('mode') !== 'panel', POLL = 4000, RESULTS = 14000, LAST = 3500, FRESH = 5, CLASS = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', gt: 'Race cars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG', nice: 'Armed cruisers' }, STATUS = { dnf: 'Did not finish', invalid: 'Not counted' };
 const PIP = P.get('pip') === '1', API = (window.__SERVE_BASE__ || '/') + 'api/race/live', live = $('live'), later = new Set(); let T = build(), M = createModel(T);
@@ -72,7 +72,7 @@ function text(m) {
   else if (m.t === 'zone') { if (race?.zone) race.zone.push(m.ev); if (stage.api) stage.api.zone(m.ev); }
   else if (m.t === 'arm') { armLog.push(m); if (stage.api) stage.api.arm(m); }
   else if (m.t === 'own') { M.owners(m.list); if (stage.api) stage.api.own(m.list); } else if (m.t === 'dent') { dents.push(m); if (dents.length > 60) dents.shift(); if (stage.on) stage.api.dent(m); }
-  else if (m.t === 'lap') { const rec = M.lap(m); if (stage.api) stage.api.lap(m); if (rec) flash(`Fastest lap ${fmt(rec.time)}  ${rec.name}`); board(); } else if (m.t === 'results') results(m); else if (m.t === 'closed') closeRoom();
+  else if (m.t === 'lap') { const rec = M.lap(m); if (stage.api) stage.api.lap(m); if (m.rec) flash(`New ${m.rec} record ${fmt(m.time)}  ${race?.cars.find((c) => c.slot === m.slot)?.name || ''}`, true); else if (rec) flash(`Fastest lap ${fmt(rec.time)}  ${rec.name}`); board(); } else if (m.t === 'results') results(m); else if (m.t === 'closed') closeRoom();
 }
 function states(ts, l) { M.push(ts, l); if (stage.api && stage.want) stage.api.states(ts, l); }
 
@@ -125,7 +125,7 @@ function driver() {
   const r = shown && M.rows().find((x) => x.slot === shown.slot); if (!r) return; put('drPlace', String(r.place)); put('drName', r.name); $('drBot').hidden = !r.bot; put('drCar', carName(r.car) + (r.bot && r.human ? ', driven by the AI' : ''));
   const rows = M.rows(), a = rows[r.place - 2], b = rows[r.place], ok = M.time(net ? net.now() : 0) > 4 && !r.done, t = ok && a && !a.done ? ['+' + r.ahead.toFixed(1), 'behind ' + a.name] : ok && b && r.place === 1 ? [b.ahead.toFixed(1), 'ahead of ' + b.name] : ['', '']; put('drGap', t[0]); put('drGapTo', t[1]);
 }
-let flashT = null; function flash(t) { put('flash', t); $('flash').classList.add('show'); clearTimeout(flashT); flashT = setTimeout(() => $('flash').classList.remove('show'), 5000); }
+let flashT = null; let recT = 0; function flash(t, rec = false) { if (!rec && performance.now() < recT) return; if (rec) recT = performance.now() + 9000; put('flash', t); $('flash').classList.toggle('rec', rec); $('flash').classList.add('show'); clearTimeout(flashT); flashT = setTimeout(() => $('flash').classList.remove('show'), rec ? 9000 : 5000); }   // ein Rekord bleibt länger stehen, eine schnellste Runde verdrängt ihn nicht
 let lit = ''; function lamps(t) { const n = t < -3 || t > 2 || view !== 'race' ? '' : t >= 0 ? 'go' : t >= -1 ? '5' : t >= -2 ? '4' : '2'; if (n === lit) return; lit = n; if (n) $('lights').dataset.n = n; $('lights').classList.toggle('show', !!n); }
 
 const cv = $('map'), g2 = cv.getContext('2d'), SC = cv.width; let road = null, bx = 0, bz = 0, ms = 1; const mp = (x, z) => [SC / 2 - (x - bx) * ms, SC / 2 - (z - bz) * ms];

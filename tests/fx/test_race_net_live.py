@@ -1,6 +1,8 @@
 """Race: Übertragung für OBS (Rolle „view“) und Mitfahren per Chat (!gp join / leave), Übernahme des Platzes, Wertung."""
 import asyncio
 import json
+import os
+import re
 import shutil
 import subprocess
 
@@ -354,3 +356,19 @@ def test_overlay_reports_its_frame_rate(client, monkeypatch, tmp_path):  # noqa:
     assert client.post("/s/tok/api/race/perf", data="x" * 3000).status_code == 204
     lines = [p.read_text() for p in tmp_path.rglob("race-perf*")]
     assert len(lines) == 1 and lines[0].count("\n") == 1 and '"avg":41' in lines[0]
+
+
+def test_the_broadcast_page_loads_without_three():
+    """effects/race-live.html hat keine importmap: Zieht live.js irgendwo three.js herein, bleibt die OBS-Quelle leer."""
+    seen, todo = set(), ["race/js/live.js"]
+    while todo:
+        f = todo.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        with open(f, encoding="utf-8") as h:
+            for m in re.findall(r"^(?:import|export)\b[^;]*?from '([^']+)'|^import '([^']+)'", h.read(), re.M):
+                name = m[0] or m[1]
+                assert name.startswith("."), "%s lädt %s" % (f, name)
+                todo.append(os.path.normpath(os.path.join(os.path.dirname(f), name)))
+    assert len(seen) > 5

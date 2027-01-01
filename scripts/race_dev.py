@@ -48,7 +48,7 @@ class Net:
         self.db.row_factory = sqlite3.Row
         self.db.executescript(results.SCHEMA)
         race_db.init_schema(self.db)
-        self.srv = server.RaceServer(secret=self.secret, record=self._save)
+        self.srv = server.RaceServer(secret=self.secret, record=self._save, tops=self._tops)
         with socket.socket() as p:
             p.bind(("127.0.0.1", 0)); port = p.getsockname()[1]
         self.loop = asyncio.new_event_loop()
@@ -80,13 +80,26 @@ class Net:
             auth.call("garage", tenant=0, id=uid, garage=",".join(c["id"] for c in out["cars"] if c["owned"]))
         return dict(out, ok=st in (None, "ok"), status=st)
 
+    def _tops(self, tenant, track, cls):
+        from race_srv import results
+        with self.lock:
+            return results.tops(self.db, tenant, track, cls)
+
+    def solo(self, b):
+        from race_srv import results, track
+        with self.lock:
+            cls = track.load().cars[b["car"]]["cls"]
+            if b.get("cut"):
+                return {"ok": True, "cut": bool(results.beats(results.tops(self.db, 0, b["track"], cls, True), b["time"]))}
+            return dict(results.solo(self.db, 0, "1", "Test driver", b["track"], cls, b["car"], b["time"]), ok=True)
+
     def records(self, q, base):
         from race_srv import results, track
         with self.lock:
             if q.get("table"):
                 l = [dict(r, name=r["display"]) for r in results.ranks(self.db, 0, q["table"], 20)]
                 return {"ok": True, "table": q["table"], "list": l, "mine": None}
-            b = results.board(self.db, 0, q.get("track") or "forest", q.get("cls"), q.get("car"))
+            b = results.board(self.db, 0, q.get("track") or "forest", q.get("cls"), q.get("car"), alone=q.get("solo") == "1")
         row = lambda r: {"name": r["display"], "car_name": track.load().cars[r["car"]]["name"], "time": r["best_s"], "at": r["at"]}
         return {"ok": True, "drivers": [row(r) for r in b["drivers"]], "cars": [row(r) for r in b["cars"]], "mine": None}
 
@@ -222,11 +235,12 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length") or 0)
         u = urllib.parse.urlsplit(self.path)
-        if u.path == "/net/shop" and self.server.net.port is not None and 0 < n < 1024:
+        if u.path in ("/net/shop", "/net/records") and self.server.net.port is not None and 0 < n < 1024:
             try:
-                b = json.dumps(self.server.net.shop(dict(urllib.parse.parse_qsl(u.query)), "", json.loads(self.rfile.read(n)))).encode()
+                d = json.loads(self.rfile.read(n))
+                b = json.dumps(self.server.net.solo(d) if u.path == "/net/records" else self.server.net.shop(dict(urllib.parse.parse_qsl(u.query)), "", d)).encode()
                 self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
-            except (ValueError, AttributeError):
+            except (ValueError, AttributeError, KeyError):
                 self.send_response(400); self.send_header("Content-Length", "0"); self.end_headers()
             return
         if u.path == "/net/notes" and 0 < n < 8192:

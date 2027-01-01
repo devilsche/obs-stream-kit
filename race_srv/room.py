@@ -34,7 +34,7 @@ import re
 import secrets
 import time
 
-from race_srv import arms, shop, track as trk, zone
+from race_srv import arms, results, shop, track as trk, zone
 
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LEN = 6
@@ -151,6 +151,7 @@ class Car:
         self.base = None            # Weg auf dem Startplatz
         self.prog = None            # Weg seit der Startlinie (m), auf dem Startplatz negativ
         self.lap, self.lap_t0, self.lap_bad, self.lap_ai = 0, None, False, False
+        self.lap_cut, self.clean = False, None      # neben der Strecke gewesen; beste Runde, die als Rekord zählt
         self.laps = []              # [(Zeit, gültig, KI)]
         self.finish = None
         self.sub = member.sub if member else 0      # Sub-Stufe aus dem Chat, nur für die Coins
@@ -474,7 +475,7 @@ class Room:
             m.loaded, m.away, m.hold = None, False, 0.0
         for h in self.helpers.values():
             h.update(loaded=None, bad=0.0)
-        self.race_id = "race-%s-%s" % (self.code, secrets.token_hex(5))
+        self.race_id, self.tops = "race-%s-%s" % (self.code, secrets.token_hex(5)), None      # tops: Bestzeiten, trägt der Dienst beim Start ein
         self.phase, self.phase_at, self.start_at = "load", now, None
         self.first_finish = self.results = self.empty_at = self.last_join = None
         self.bumps = {}
@@ -716,6 +717,7 @@ class Room:
             c.dents, c.dmg = [], None
         t = ts - self.start_at
         q0, c.q = c.q, q
+        c.lap_cut = c.lap_cut or abs(q) > trk.CUT
         prev, c.ts, c.last, c.raw, c.vel = c.last, ts, (ts, s.x, s.z, sp, i), s.raw, (s.vx, s.vz)
         if prev is None:
             c.prog = c.base = tr.step(0.0, sp)
@@ -750,16 +752,17 @@ class Room:
             f = (goal - p0) / (c.prog - p0) if c.prog > p0 else 1.0
             at = max(0.0, t - dt * (1 - min(1.0, max(0.0, f))))
             if c.lap_t0 is None:
-                c.lap_t0 = at
+                c.lap_t0, c.lap_cut = at, False
                 continue
             lt = at - c.lap_t0
             if lt < self.data.min_lap(c.car, self.track):
                 c.flag("lap time")
             c.lap += 1
             ok = not c.lap_bad
-            c.laps.append((round(lt, 3), ok, c.lap_ai))
-            c.lap_t0, c.lap_bad, c.lap_ai = at, False, c.ai or c.idle
-            ev = {"t": "lap", "slot": c.slot, "lap": c.lap, "time": round(lt, 3), "ok": ok}
+            lt = round(lt, 3)
+            c.laps.append((lt, ok, c.lap_ai))
+            ev = {"t": "lap", "slot": c.slot, "lap": c.lap, "time": lt, "ok": ok, **self._record(c, lt, ok and c.human and not c.helped)}
+            c.lap_t0, c.lap_bad, c.lap_ai, c.lap_cut = at, False, c.ai or c.idle, False
             if c.lap >= self.laps:
                 c.finish = round(at, 3)
                 ev["finish"] = c.finish
@@ -850,6 +853,22 @@ class Room:
             m.ping = int(v)
 
     # ---- Wertung ----
+    def _record(self, c, t, fair):
+        """Rekord? → {"rec": "track" | "class"}; wäre es einer, das Auto war aber neben der Strecke: {"cut": True}. tops trägt der Dienst ein."""
+        if not fair:
+            return {}
+        if not c.lap_cut:
+            c.clean = min(t, c.clean or t)
+        if self.tops is None or not str(c.uid).isdigit():
+            return {}
+        rec = results.beats(self.tops, t)
+        if not rec:
+            return {}
+        if c.lap_cut:
+            return {"cut": True}
+        self.tops = {"track": min(t, self.tops["track"] or t), "class": t}
+        return {"rec": rec}
+
     def _results(self):
         cs = list(self.cars.values())
 
@@ -865,7 +884,7 @@ class Room:
             fin = st[c.slot] == "finished"
             place += fin
             out.append({"slot": c.slot, "uid": c.uid, "name": c.name, "car": c.car, "human": c.human, "place": place if fin else None,
-                        "time": c.finish, "best": min((t for t, ok, ai in c.laps if ok), default=None), "laps": len(c.laps),
+                        "time": c.finish, "best": min((t for t, ok, ai in c.laps if ok), default=None), "clean": c.clean, "laps": len(c.laps),
                         "status": st[c.slot], "helped": c.helped, "chat": c.bot, "reasons": list(c.reasons)})
             if c.human:
                 out[-1]["coins"] = shop.earn(st[c.slot], place if fin else None, c.sub, any_in)
