@@ -14,6 +14,7 @@
  * Gegner: Schall braucht Zeit (343 m/s) – die mitlaufende Verzögerung ergibt den Doppler-Effekt; Luft schluckt Höhen; von vorn hört man
  * mehr Motorraum, von hinten mehr Auspuff. Ohne AudioWorklet (Seite ohne https) spielen die Aufnahmen aus js/car-engine-audio.js. */
 import { DATA } from './engines.js';
+import { voiceOf } from './voices.js';
 import { TYRES } from './tyres.js';
 import { build } from './track.js';
 import { createShowSound } from './audio-show.js';
@@ -49,7 +50,7 @@ export function createAudio(vol, o = {}) {
   function voice(c, mine, i) {
     const type = engineOf(c.spec), v = { type, mine, gain: G(0), pan: ctx.createStereoPanner(), air: F('lowpass', 18000, 0.5), gear: 1, d: -1, on: false, det: mine ? 1 : 0.985 + 0.03 * ((i * 0.618) % 1), blip: 0, load: 0, miss: 0, brk: 0, wasBrk: false };
     if (E) { v.old = E[mine ? 'own' : 'out'].voice(OLD[c.spec.engine] || c.spec.engine, { gain: mine ? 0.85 : 0.6, seed: c.kind, lite: !mine }); return v; } if (!ready) return null;
-    v.n = new AudioWorkletNode(ctx, 'race-engine', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { type, seed: 1000 + i * 7919, idle: c.spec.rpm[0], red: c.spec.rpm[1] } }); v.p = Object.fromEntries(['rpm', 'load', 'ex', 'fr', 'on'].map((k) => [k, v.n.parameters.get(k)])); v.n.port.onmessage = () => { nan++; }; v.n.onprocessorerror = () => { nan++; v.dead = true; };
+    v.n = new AudioWorkletNode(ctx, 'race-engine', { numberOfInputs: 0, outputChannelCount: [1], processorOptions: { type, seed: 1000 + i * 7919, idle: c.spec.rpm[0], red: c.spec.rpm[1], ...voiceOf(c.kind, type) } }); v.p = Object.fromEntries(['rpm', 'load', 'ex', 'fr', 'on'].map((k) => [k, v.n.parameters.get(k)])); v.n.port.onmessage = () => { nan++; }; v.n.onprocessorerror = () => { nan++; v.dead = true; };
     if (mine) chain(v.n, v.gain, own); else { v.delay = ctx.createDelay(1.2); chain(v.n, v.air, v.delay, v.gain, v.pan, out); } return v;
   }
   function drop(v) { if (v.old) v.old.stop(); if (v.n) { v.gain.gain.setTargetAtTime(0, now(), 0.05); setTimeout(() => { v.n.port.postMessage('stop'); v.n.port.onmessage = null; v.n.port.close(); v.n.disconnect(); v.pan.disconnect(); v.gain.disconnect(); if (v.delay) v.delay.disconnect(); }, 400); } }
@@ -129,13 +130,13 @@ export function createAudio(vol, o = {}) {
   const falloff = (d, ref) => ref / (ref + Math.max(0, d - ref)) * clamp((340 - d) / 80, 0, 1);
   function motors(cars, me, cam, dt, w) {
     const e = cam.matrixWorld.elements, L2 = [], ref = me.mine ? 7 : 16;   // Zuschauerbild: niemand sitzt drin, jedes Auto klingt aus seiner Richtung; die Kamera steht weiter weg
-    cars.forEach((c, i) => { let v = V.get(c); if (!v) { v = voice(c, c === me && !!c.mine, i); if (!v) return; V.set(c, v); if (c === me) held = c.held; } const s = c.cur, dx = s.x - camP[0], dy = s.y - camP[1], dz = s.z - camP[2], d = Math.hypot(dx, dy, dz) || 1; v.now = { c, v, d, dx, dy, dz, pan: clamp((dx * e[0] + dy * e[1] + dz * e[2]) / d, -1, 1), a: c === me ? 9 : falloff(d, ref) * (0.55 + 0.45 * c.gas) * (v.on ? 1.15 : 1) }; L2.push(v.now); });
+    cars.forEach((c, i) => { let v = V.get(c); if (v && v.mine !== (c === me && !!c.mine)) { drop(v); V.delete(c); v = null; } if (!v) { v = voice(c, c === me && !!c.mine, i); if (!v) return; V.set(c, v); if (c === me) held = c.held; } const s = c.cur, dx = s.x - camP[0], dy = s.y - camP[1], dz = s.z - camP[2], d = Math.hypot(dx, dy, dz) || 1; v.now = { c, v, d, dx, dy, dz, pan: clamp((dx * e[0] + dy * e[1] + dz * e[2]) / d, -1, 1), a: c === me ? 9 : falloff(d, ref) * (0.55 + 0.45 * c.gas) * (v.on ? 1.15 : 1) }; L2.push(v.now); });
     for (const [c, v] of V) if (!cars.includes(c)) { drop(v); V.delete(c); }
     L2.sort((a, b) => b.a - a.a).forEach((q, n) => {
       const { c, v, d } = q, mine = c === me && !!c.mine, dead = c.dmg.wreck && c.wreckT > 0.4, act = !dead && !v.dead && (mine || (n <= MAXV && q.a > 0.012)); let load = clamp(c.gas * (c.tc ?? 1), 0, 1), rpm = c.rpm;
       const up = c.gear > v.gear && v.gear > 0, down = c.gear > 0 && c.gear < v.gear; v.gear = c.gear; if (down && load < 0.3) v.blip = 0.14; if (v.blip > 0) { v.blip -= dt; load = Math.max(load, 0.45); }
       // Gegner spielen in der Startaufstellung mit dem Gas
-      if (c.held && !mine && v.type !== 'ev') { v.rev = (v.rev || 0) - dt; if (v.rev < -0.35 && Math.random() < dt * 0.55) v.rev = 0.25 + 0.35 * Math.random(); const g = v.rev > 0; v.idle = (v.idle || 0) + ((g ? 0.62 : 0) - (v.idle || 0)) * (1 - Math.exp(-dt / (g ? 0.22 : 0.38))); rpm = c.spec.rpm[0] + (c.spec.rpm[1] - c.spec.rpm[0]) * v.idle; load = g ? 0.8 : 0; }
+      if (c.held && !mine && !(c.human && c.remote && c.rpm > c.spec.rpm[0] * 1.15) && v.type !== 'ev') { v.rev = (v.rev || 0) - dt; if (v.rev < -0.35 && Math.random() < dt * 0.55) v.rev = 0.25 + 0.35 * Math.random(); const g = v.rev > 0; v.idle = (v.idle || 0) + ((g ? 0.62 : 0) - (v.idle || 0)) * (1 - Math.exp(-dt / (g ? 0.22 : 0.38))); rpm = c.spec.rpm[0] + (c.spec.rpm[1] - c.spec.rpm[0]) * v.idle; load = g ? 0.8 : 0; }
       // beschädigter Motor setzt aus
       if (c.dmg.power < 0.85 && v.n && Math.random() < dt * 14 * (1 - c.dmg.power)) v.n.port.postMessage({ shift: 0.05 + 0.05 * Math.random() });
       air(c, v, d, q.pan, mine, dt);

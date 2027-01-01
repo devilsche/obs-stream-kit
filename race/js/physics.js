@@ -268,7 +268,7 @@ export function createWorld(J, T) {
     c.rx = -(1 - 2 * (qy * qy + qz * qz)); c.ry = -2 * (qx * qy + qw * qz); c.rz = -2 * (qx * qz - qw * qy); c.uy = 1 - 2 * (qx * qx + qz * qz);
     c.fwd = s.vx * c.fx + s.vy * c.fy + s.vz * c.fz; c.side = s.vx * c.rx + s.vy * c.ry + s.vz * c.rz; c.speed = Math.hypot(s.vx, s.vy, s.vz);
     c.beta = Math.abs(c.fwd) > 3 ? Math.atan2(c.side, Math.abs(c.fwd)) : 0;
-    c.rpm = c.ctl.GetEngine().GetCurrentRPM(); const g0 = c.gear; c.gear = c.ctl.GetTransmission().GetCurrentGear();
+    c.rpm = c.turns = c.ctl.GetEngine().GetCurrentRPM(); if (c.rev || (c.held && c.input.throttle > 0.02)) idle(c); const g0 = c.gear; c.gear = c.ctl.GetTransmission().GetCurrentGear();
     // Zwischengas: beim Herunterschalten dreht der Motor auf die neue Drehzahl, sonst müssten ihn die Räder hochreißen und verlören beim Bremsen Grip
     if (g0 > 1 && c.gear > 0 && c.gear < g0) { const sp = c.spec, r = c.fwd / c.dims.wheels.RL.r * sp.gears[c.gear - 1] * sp.final * 9.549; if (r > c.rpm) c.ctl.GetEngine().SetCurrentRPM(Math.min(sp.rpm[1], r)); }
   }
@@ -296,6 +296,13 @@ export function createWorld(J, T) {
     const s = c.cur, e = Math.abs(c.side) - DIG.from, a = c.side > 0 ? 1 : 0; let k = 0; if (touch && e > 0) for (const n of [a, a + 2]) if (c.wheels[n].HasContact()) k += DIG.soft[c.surf[n]] / 2;   // Räder 1 und 3 sind rechts
     c.dig += (Math.min(1, k * e * 0.25) - c.dig) * 0.1; if (!k) return; const f = -Math.sign(c.side) * Math.min(DIG.max, e * DIG.push) * k * c.spec.mass; F.Set(c.rx * f, 0, c.rz * f); FP.Set(s.x, s.y, s.z); c.body.AddForce(F, FP);
   }
+  /* Gasgeben im Leerlauf (Startaufstellung): das Auto steht gebremst im Gang, der Motor dreht nur für Ton, Drehzahlmesser und Pedal hoch. Am Antrieb ändert das nichts;
+     nach dem Start fällt die Anzeige weich auf die echte Drehzahl (turns). Nur Menschen: die KI gibt schon vor dem Start Vollgas, ihr Spiel mit dem Gas macht audio.js */
+  function idle(c) {
+    const sp = c.spec; if (!(c.mine || c.human) || c.done || c.dmg.wreck || sp.engine === 'ev') { c.rev = 0; return; }
+    const lo = sp.rpm[0], up = 0.2 + sp.inertia * 0.7, on = c.held && c.input.throttle > 0.02, want = on ? lo + (sp.rpm[1] - lo) * Math.pow(c.input.throttle, 0.8) : lo; c.rev ||= lo;
+    c.rev += (want - c.rev) * (1 - Math.exp(-DT / (want > c.rev ? up : c.held ? up * 1.5 : 0.16))); if (!on && c.rev < lo * 1.02) { c.rev = 0; return; } c.rpm = Math.max(c.turns, c.rev);
+  }
   // Hochschalten trotz Schlupf: Jolts Automatik wartet, bis die Antriebsräder greifen, und hängt beim Durchdrehen so lange im Begrenzer. Passt das Tempo
   // zum nächsten Gang (je länger am Begrenzer, desto großzügiger), schaltet das hier: Gas weg, Gang rein, Kupplung kommen lassen. Liefert den Anteil des Gases
   function upshift(c) {
@@ -305,7 +312,7 @@ export function createWorld(J, T) {
       const s = c.shift; s.t += DT; const k = clamp((s.t - sp.shift) / (sp.shift * 0.8), 0, 1); G.Set(s.g, k); if (k < 1) return s.t < sp.shift ? 0 : k;
       G.mMode = J.ETransmissionMode_Auto; c.shift = null; c.revs = -0.35; return 1;
     }
-    if (c.remote || g < 1 || g >= sp.gears.length || c.rpm <= sp.up || c.gas < 0.3 || c.held || G.IsSwitchingGear()) { c.revs = Math.min(0, (c.revs || 0) + DT); return 1; }
+    if (c.remote || g < 1 || g >= sp.gears.length || c.turns <= sp.up || c.gas < 0.3 || c.held || G.IsSwitchingGear()) { c.revs = Math.min(0, (c.revs || 0) + DT); return 1; }
     c.revs = (c.revs || 0) + DT; const next = c.fwd / c.dims.wheels.RL.r * sp.gears[g] * sp.final * 9.549;
     if (c.revs < 0.06 || next < downAt(sp) * (0.85 - 0.35 * Math.min(1, c.revs))) return 1;
     c.shift = { g: g + 1, t: 0 }; G.mMode = J.ETransmissionMode_Manual; G.Set(g + 1, 0); return 0;
@@ -349,7 +356,7 @@ export function createWorld(J, T) {
     const tc = I.tc === false ? 1 : clamp(1 - (dr - 0.2) * 5, Math.max(0.15, 0.85 * (c.loose || 0)), 1); c.tc = (c.tc || 1) + (tc - (c.tc || 1)) * (tc < (c.tc || 1) ? 0.6 : 0.12);
     // Je Rad: hebt die verwundene Fahrbahn eines an, blockiert nur dieses. Achsweise geregelt ließ die ganze Bremse los und der Bremsweg wurde doppelt so lang.
     let low = 1; for (let n = 0; n < 4; n++) { const b = c.disc[n], ab = v > 4 ? clamp(1 + (c.lon[n] + 0.13 + 4.2 / Math.max(9, v)) * 7, 0.3, 1) : 1; b.k += (ab - b.k) * (ab < b.k ? 0.7 : 0.2); b.w.mMaxBrakeTorque = b.m * b.k; low = Math.min(low, b.k); } c.abs = low;
-    c.gas = fwd > 0 ? fwd : 0; c.brake = br;
+    c.gas = fwd > 0 ? fwd : c.held && c.rev ? I.throttle : 0; c.brake = br;
     c.ctl.SetDriverInput(rev && fwd < 0 ? fwd : fwd * c.tc * upshift(c), c.steer / 0.62, br, br > 0.3 && v < 2.5 ? 1 : I.hand);   // im Stand mitbremsen, sonst kriecht der Leerlauf
 
     // Luft: Widerstand gegen die Fahrtrichtung, Abtrieb nach Gewichtsverteilung; loser Boden bremst
