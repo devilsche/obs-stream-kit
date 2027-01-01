@@ -21,6 +21,8 @@ export const sky = {
 };
 // Tunnel für die Licht-Bausteine (shade.js): Bogen, Fahrbahnhöhe an beiden Enden, halbe Breite, Lampenabstand
 export const tube = (T) => { const { a, b } = T.tunnel, A = (i) => { const w = Math.atan2(T.Z[i] - TUBE.z, T.X[i] - TUBE.x); return w < 0 ? w + 2 * Math.PI : w; }; return { x: TUBE.x, z: TUBE.z, r: TUBE.r, a0: A(a), a1: A(b), y0: T.Y[a], y1: T.Y[b], hw: HW + 1.4, top: CROWN + 0.6, lamp: LAMP }; };
+// Regenmorgen: das Tal mit dem See liegt im Nebel, oben fährt man darüber (shade.js mistGLSL)
+export const mist = { y: 12, h: 9, d: 0.0130 };
 export const load = async ({ tex, glb, aniso }) => {
   const F = {}, two = (k, p, n = 4) => [tex(p + '.webp', 1).then((t) => { F[k] = t; t.anisotropy = Math.min(aniso, n); }), tex(p + '_n.webp').then((t) => { F[k + 'N'] = t; t.anisotropy = 2; })], pic = (k, p) => [tex(p + '.webp', 1, false).then((t) => { F[k] = t; }), tex(p + '_n.webp', 0, false).then((t) => { F[k + 'N'] = t; })];
   await Promise.all([...two('turf', 'assets/turf'), ...two('peb', 'assets/pebbles'), ...two('litter', 'assets/litter'), ...two('rock', 'assets/coast/rock'), ...two('wall', 'assets/coast/wall'), ...two('trk', 'assets/dustline/track'), ...two('plank', 'assets/dustline/plank'),

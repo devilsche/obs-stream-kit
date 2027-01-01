@@ -16,7 +16,7 @@ import { breathe } from './core.js';
 import { WET, clouds, dull, overcast } from './overcast.js';
 import { createRain } from './rain.js';
 import { TIME, WX } from './weather.js';
-import { patch, haze, shade, bake, link, FAR, FARLIT } from './shade.js';
+import { patch, haze, veil, shade, bake, link, FAR, FARLIT } from './shade.js';
 
 const CH = 32, rand = (s) => () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
 const soften = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, v3 = (a) => `vec3(${a.join(', ')})`;
@@ -35,7 +35,7 @@ export function finder({ X, Z, N }) {
 export async function createWorld(renderer, T, best, opts) {
   WX.wet = T.wet;   // vor dem ersten Auto
   const look = await import(`./tracks/${T.base}-world.js`), S = T.wet ? overcast(look.sky) : look.sky, SUN = new THREE.Vector3(...S.sun).normalize(), FOG = new THREE.Color(...S.fog), WARM = S.warm.map((x) => String(x)).join(', ');
-  patch(SUN, WARM, look.tube?.(T)); const idealQ = best.q, HAZE = haze(SUN, WARM), rich = opts.msaa > 2 ? 2 : opts.grass ? 1 : 0; try { await document.fonts.load('800 40px "DM Sans"'); } catch { /* Ersatzschrift */ }
+  patch(SUN, WARM, look.tube?.(T), T.wet ? look.mist : null); const idealQ = best.q, HAZE = haze(SUN, WARM), rich = opts.msaa > 2 ? 2 : opts.grass ? 1 : 0; try { await document.fonts.load('800 40px "DM Sans"'); } catch { /* Ersatzschrift */ }
   // Beim Aufbau wird zehntausendfach weit abseits gesucht: alle Punkte durchgehen ist dort viel schneller als die Feldsuche (gleiches Ergebnis)
   const nearest = T.nearest, near0 = finder(T); T.nearest = (x, z, hint) => hint >= 0 ? nearest(x, z, hint) : near0(x, z);
   const scene = new THREE.Scene(), tl = new THREE.TextureLoader(), aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -62,7 +62,7 @@ export async function createWorld(renderer, T, best, opts) {
   }
   // Shader schon jetzt in Auftrag geben: der Treiber baut sie nebenher, während hier noch gerechnet wird. Ziel und Licht müssen dabei stimmen, sonst
   // entstehen andere Fassungen als später im Bild (post.js rendert linear in einen Puffer). Jeder Aufruf nimmt nur, was neu dazugekommen ist
-  const kt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), kc = new THREE.PerspectiveCamera(), kick = (o) => { renderer.setRenderTarget(kt); try { renderer.compile(o, kc, scene); } finally { renderer.setRenderTarget(null); } };
+  const kt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), kc = new THREE.PerspectiveCamera(), kick = (o) => { veil(o, T.wet && look.mist); renderer.setRenderTarget(kt); try { renderer.compile(o, kc, scene); } finally { renderer.setRenderTarget(null); } };
   if (guest) kick(guest);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(2400, 48, 24, 0, Math.PI * 2, 0, Math.PI * 1200 / 2048), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { m: { value: sky }, f: { value: FOG } },
@@ -263,5 +263,6 @@ export async function createWorld(renderer, T, best, opts) {
     if (show) return; const [{ createShow }, { mergeGeometries }, { cargo }, box] = await Promise.all([import('./tracks/dustline-show.js'), import('three/addons/utils/BufferGeometryUtils.js'), import('./tracks/village.js'), glb('models/village.glb').catch((e) => { console.warn('Einfache Kisten:', e); return null; })]); if (show) return;
     show = createShow({ T, scene, gnd, cargo: cargo(box, shade), merge: mergeGeometries, SUN, plain: true, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })), flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })) });
   }
+  veil(scene, T.wet && look.mist);
   return { scene, sun, SUN, wet: T.wet, ads: scenery.ads, get life() { return own.life; }, air: S.air && { ...S.air, sun: SUN, fog: FOG, warm: S.warm.map(Number) }, bloom: S.bloom, update, stack, airdrop, eye: own.eye || (() => 1), inside: own.inside || (() => 0), get show() { return show; }, get homes() { return own.homes; }, trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
 }

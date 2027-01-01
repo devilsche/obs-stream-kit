@@ -6,7 +6,7 @@
 Derselbe Port nimmt http und https an. Aus dem Netz wird http auf https umgeleitet: Chrome gibt den berechneten
 Motorklang (AudioWorklet) nur auf sicheren Seiten frei. Das Zertifikat ist selbst ausgestellt (data/race/dev-*.pem),
 der Browser warnt deshalb einmal. localhost geht auch ohne https.
-Gibt ausschließlich frei: race/ (Seite), effects/*.html, widgets/*.css, data/race/*.glb (Modelle), assets/textures|sounds und die Klang-Skripte.
+Gibt ausschließlich frei: race/ (Seite), effects/*.html, widgets/*.css, data/race/*.glb|webp|avif (Modelle, Streckenflüge), assets/textures|sounds und die Klang-Skripte.
 Schreiben kann die Seite nur /perf (Bildraten-Protokoll, data/race/perf.jsonl, höchstens 1 MB).
 
 Mehrspieler zum Ausprobieren: Testraum TESTME ohne Anmeldung, auch von anderen Rechnern im Netz (zweites Fenster = zweiter
@@ -18,9 +18,9 @@ nur mit RACE_DEV_SHOP=1 (dann fährt jeder außer dem Host, was er gekauft hat, 
 import asyncio, hashlib, http.server, json, os, re, secrets, select, socket, sqlite3, ssl, subprocess, sys, threading, time, urllib.parse
 ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
-MAP = [("/widgets-static/", "widgets/", (".css",)), ("/effects/", "effects/", (".html",)), ("/models/", "data/race/", (".glb", ".webp")), ("/assets/textures/", "assets/textures/", (".jpg", ".png", ".webp", ".hdr")),
+MAP = [("/widgets-static/", "widgets/", (".css",)), ("/effects/", "effects/", (".html",)), ("/models/", "data/race/", (".glb", ".webp", ".avif")), ("/assets/textures/", "assets/textures/", (".jpg", ".png", ".webp", ".hdr")),
        ("/assets/sounds/", "assets/sounds/", (".mp3", ".ogg", ".json", ".m4a", ".wav", ".webm", ".opus")), ("/js/car-", "js/car-", (".js",)), ("/js/rubber-duck", "js/rubber-duck", (".js",)), ("/", "race/", None)]
-TYPES = {".js": "text/javascript", ".wasm": "application/wasm", ".glb": "model/gltf-binary", ".hdr": "application/octet-stream", ".webp": "image/webp"}
+TYPES = {".js": "text/javascript", ".wasm": "application/wasm", ".glb": "model/gltf-binary", ".hdr": "application/octet-stream", ".webp": "image/webp", ".avif": "image/avif"}
 
 
 class Net:

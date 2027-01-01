@@ -198,7 +198,14 @@ export function make(tpl, color, spec) {
   const seat = () => { if (o.driver && o.left) o.driver.root.visible = false; }; o.leave = (v) => { o.left = v; if (o.driver) { o.driver.lod(o.lod); seat(); } };   // ausgestiegen (Siegerehrung)
   // Fahrer: Ergebnis von seatMan/seatDuck (driver.js), sitzt in Autoachsen
   o.drive = (d) => { if (o.driver) o.driver.free(); o.driver = d; if (d) { root.add(d.root); d.lod(o.lod); } };
+  // Außenblech hat nur eine Seite: wo innen keine Verkleidung davor liegt (Dach, Säulen, Türfugen), sähe man aus dem Cockpit ins Freie. Für die eigene Sicht bekommt es eine dunkle Rückseite
+  let lining = null; const line = () => {
+    const m = hurtable(new THREE.MeshStandardMaterial({ color: '#15161a', roughness: 1, metalness: 0, side: THREE.BackSide }), D, 'part'), l = []; own.push(m);
+    lods[0].g.traverse((c) => { if (c.isMesh && /^body/.test(part(c)) && /^(paint|accent|part)$/.test(c.userData.role) && !c.userData.away && !c.material.userData.inner && !c.material.transparent && !c.material.alphaTest && c.material.side === THREE.FrontSide) l.push(c); });
+    return l.map((c) => { const b = new THREE.Mesh(c.geometry, m); b.castShadow = b.receiveShadow = false; c.add(b); return b; });
+  };
   o.cockpit = (on, tex) => {
+    if (on) lining ||= line(); if (lining) for (const b of lining) b.visible = on;
     if (o.driver) o.driver.cockpit(on); lods[0].g.traverse((c) => { if (c.userData.away) c.visible = !on; });   // Käfigrohre vor der Scheibe (Bauregel away)
     if (on && !dash && lods[0].parts.steer) { dash = createDash(tpl.id, o.spec || { rpm: [1000, 8000] }); lods[0].g.add(dash.group); } if (dash) dash.group.visible = on;
     for (const k in MIRUV) { const m = lods[0].parts[k]; if (!m) continue; m.traverse((c) => { if (!c.isMesh) return; if (!c.userData.std) c.userData.std = c.material; if (on && tex) { if (!c.userData.glass) { const [a, b, y0, y1] = glassUV(tpl, k), g = c.geometry.clone(), u = g.attributes.uv, U = new Float32Array(u.count * 2); for (let i = 0; i < u.count; i++) { U[i * 2] = 1 - (a + (b - a) * u.getX(i)); U[i * 2 + 1] = y0 + (y1 - y0) * u.getY(i); } g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); c.userData.glass = new THREE.MeshBasicMaterial({ map: tex, color: 0xd9dee2, fog: false }); c.geometry = g; own.push(g, c.userData.glass); } c.material = c.userData.glass; } else c.material = c.userData.std; }); }

@@ -8,7 +8,7 @@ import { SPECS } from './specs.js';
 import * as GA from './garage.js';
 const num = (x) => Math.round(x).toLocaleString('en-US');
 
-export function createMenu(on) { const { track } = on;
+export function createMenu(on) { let { track } = on;
   const form = $('menu'), key = (k) => k + '.' + cls; let cls = store.get('cls', 'classic'), id = null, locked = null, armed = true, may = null, crew = {}, listed = false;
 
   /* ---------- Klassen ---------- */
@@ -26,7 +26,7 @@ export function createMenu(on) { const { track } = on;
 
   /* ---------- Autos ---------- */
   function list() {
-    $('cars').replaceChildren(...GA.cars().map((c) => { const s = SPECS[c], i = el('input', { type: 'radio', name: 'car', value: c }); i.onchange = () => (s.cls === cls ? pick(c) : setClass(s.cls, c)); const l = el('label', {}, i, el('b', { text: s.name }), el('span', { text: `${s.year}, ${num(s.power)} hp, ${s.drive.toLowerCase()}` })); l.dataset.cls = s.cls; return l; }));
+    $('cars').replaceChildren(...GA.cars().map((c) => { const s = SPECS[c], i = el('input', { type: 'radio', name: 'car', value: c }); i.onchange = () => (s.cls === cls ? pick(c) : setClass(s.cls, c)); const l = el('label', {}, i, el('b', { text: s.name }), el('span', { text: `${s.year}, ${num(s.power)} hp, ${s.drive.toLowerCase()}` })); l.dataset.cls = s.cls; let t = 0; l.onpointerenter = () => { t = setTimeout(() => GA.peek(c), 120); }; l.onpointerleave = () => clearTimeout(t); return l; }));
   }
   function pick(c) {
     id = c; store.set(key('car'), c); const s = SPECS[c]; for (const i of form.querySelectorAll('[name=car]')) i.checked = i.value === c; paints(); $('plateName').textContent = s.name;
@@ -81,7 +81,10 @@ export function createMenu(on) { const { track } = on;
 
   const choice = () => ({ cls, id, color: color(), who: crew.who, outfit: crew.outfit, stick: crew.stick, deco: crew.deco, tyre: store.get('tyre.' + (on.course?.wet ? 'wet.' : '') + id, '') });
   return {
-    ready() { list(); classes(); setClass(cls); }, choice, setClass, results, pause: openPause, closePause() { act = () => {}; if (pause.open) pause.close(); act = null; },
+    ready() { list(); classes(); setClass(cls); }, choice,
+    // andere Strecke vorgemerkt: Klassen und Reifen richten sich danach
+    course(t) { track = t.id; on.course = t; classes(); setClass(cls); },
+    setClass, results, pause: openPause, closePause() { act = () => {}; if (pause.open) pause.close(); act = null; },
     // l = Autos, die man in diesem Raum fahren darf (null = alle), arms = fahren dort Waffen mit?
     lock(c, l = null, arms = true) { const old = nice(); armed = !!arms; const was = String(may); locked = c && c in GA.CLASSES ? c : null; may = locked ? l : null; classes(); if ((locked && cls !== locked) || String(may) !== was) setClass(locked || cls); else if (old !== nice()) on.show(); },
     options: () => ({ opp: +$('opp').value, laps: +$('laps').value, level: +$('level').value, damage: +$('hurt').value, nice: nice() }),

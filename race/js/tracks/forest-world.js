@@ -8,6 +8,8 @@ export const sky = {
   disc: 'c += vec3(1., .93, .8) * pow(max(dot(n, vec3(0.553, 0.743, 0.377)), 0.), 900.) * 14.;',
   leaf: [['5.6', '5.2', '4.5'], ['1.7', '2.', '2.4']], blade: [['5.', '4.7', '4.'], ['1.35', '1.6', '1.9'], ['.38', '.50', '.62'], ['.60', '.57', '.66']]
 };
+// Regenmorgen: Nebelbänke in der Senke um Start und Ziel, oben im Wald lichter (shade.js mistGLSL)
+export const mist = { y: 1.5, h: 6, d: 0.0115 };
 export const load = async ({ tex, glb, aniso }) => {
   const [tuD, tuN, peD, peN, liD, liN, meD, fir, firN, leaf, leafN, fir2, fir2N, plants, props, pit] = await Promise.all([
     tex('assets/turf.webp', 1), tex('assets/turf_n.webp'), tex('assets/pebbles.webp', 1), tex('assets/pebbles_n.webp'), tex('assets/litter.webp', 1), tex('assets/litter_n.webp'), tex('assets/meadow.jpg', 1),

@@ -19,7 +19,7 @@ Testserver lässt ohne Anmeldung fahren.
 | `/race/` | Streamer, im Dashboard angemeldet, mit „race“ und „race-beta“ | das Spiel, „Host multiplayer“, „Records“ |
 | `/race/net/notes` | nur Admin | Notizen aus dem Viewer lesen und speichern (`data/race-notes.json`) |
 | `/race/<code>/` | jeder mit dem Link; fahren nur mit Twitch-Anmeldung | der Raum; ist er zu, kommt eine Hinweisseite |
-| `/race/a/…` | öffentlich | Dateien des Spiels und `data/race/*.glb`, sonst nichts aus `data/race` |
+| `/race/a/…` | öffentlich | Dateien des Spiels und `data/race/*.glb`, `*.webp`, `*.avif`, sonst nichts aus `data/race` |
 | `/race/net/room`, `/race/records`, `/race/<code>/records` | wie oben | Räume steuern, Bestenliste; `?table=month` oder `all` = Wertung nach Punkten, `?solo=1` = Einzelrennen |
 | `/race/<code>/shop` | angemeldete Zuschauer | Guthaben und Preise (GET), Kauf (POST `{car}`) |
 | `/s/<token>/api/race/gp` | Streamer.bot | Chatbefehl |
@@ -218,8 +218,8 @@ Erst nach ausdrücklicher Freigabe. Server `S=root@31.70.95.217`, Schlüssel `~/
 1. **Lokal prüfen:** `node scripts/build_race_net.mjs --check` und die Tests oben. Committen, pushen. `assets/sounds/race/` und
    `race/assets/dm-sans.woff2` müssen im Commit sein.
 2. **Modelle übertragen** (`data/` ist nicht im Repo). Am 2026-12-28 waren es 22 Dateien, rund 55 MB (20 Fahrzeuge, 2 Fahrerfiguren); Stand
-   abfragen mit `du -cb data/race/*.glb | tail -1`. Nur `.glb`, nie das ganze Verzeichnis: daneben liegen Testschlüssel und Protokolle.
-   `rsync -tv --chmod=F644 --chown=obskit:obskit -e "ssh -i ~/.ssh/obskit" data/race/*.glb data/race/*.webp $S:/opt/obs-stream-kit/data/race/`
+   abfragen mit `du -cb data/race/*.glb | tail -1`. Nur `.glb`, `.webp` und `.avif`, nie das ganze Verzeichnis: daneben liegen Testschlüssel und Protokolle.
+   `rsync -tv --chmod=F644 --chown=obskit:obskit -e "ssh -i ~/.ssh/obskit" data/race/*.glb data/race/*.webp data/race/*.avif $S:/opt/obs-stream-kit/data/race/`
    (vorher `mkdir -p data/race` auf dem Server; kein `--delete`). `-t` erhält die Zeitstempel, daran hängt der Zwischenspeicher.
 3. **Tabelle anlegen**, nach dem Pull aus Schritt 4 oder mit kopierter Datei:
    `cd /opt/obs-stream-kit && LC_ALL=C sudo -u postgres psql -d obs_stream_kit -v ON_ERROR_STOP=1 -1 < core/schema_race_gp.sql`

@@ -21,6 +21,8 @@ export const cars = (cls) => Object.keys(SPECS).filter((id) => have.has(id) && (
 export const loaner = (cls, id, seed = 0) => { const l = cars(cls); return l.includes(id) ? id : l.length ? l[Math.abs(Math.floor(seed)) % l.length] : null; };
 
 export async function take(id) { used.set(id, ++tick); try { return await load(id); } catch (e) { have.delete(id); used.delete(id); unload(id); throw e; } }
+/** Modell schon einmal holen und auspacken, weil der Zeiger darauf steht; Fehler meldet erst die echte Wahl */
+export function peek(id) { if (used.has(id) || !have.has(id)) return; used.set(id, ++tick); load(id).catch(() => { used.delete(id); unload(id); }); }
 export function trim(keep, max = 5) { const old = [...used].filter(([id]) => !keep.includes(id)).sort((a, b) => a[1] - b[1]); while (used.size > Math.max(max, keep.length) && old.length) { const [id] = old.shift(); used.delete(id); unload(id); } }
 export const held = () => used.size;
 

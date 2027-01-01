@@ -1,8 +1,8 @@
 /* Race – Streckenwahl: Dialog mit einer Karte je Strecke (track.js TRACKS), geöffnet aus dem Menükopf.
- *   createTrackPick({ T, change }) → { name, lock(grund | null), go(id) }      change() läuft kurz vor dem Neuladen
+ *   createTrackPick({ T, change }) → { picked, next, lock(grund | null), go(id) }      change(strecke) bei neuer Wahl; next = vorgemerkte Strecke, die reload(id, true) beim Start lädt
  *   sketch(T) → <svg> mit dem Streckenverlauf
- * Die Seite lädt beim Wechsel neu: Sonne, Dunst und Tunnel stecken fest in den Shadern, und so ist der Speicher der alten Strecke sicher frei. */
-import { $, P, el, store } from './core.js';
+ * Die Seite lädt dafür neu: Sonne, Dunst und Tunnel stecken fest in den Shadern, und so ist der Speicher der alten Strecke sicher frei. */
+import { $, el, store, still, bus } from './core.js';
 import { TRACKS, build } from './track.js';
 import { CLASSES } from './garage.js';
 
@@ -13,17 +13,26 @@ export function sketch(T) {
   for (let i = 0; i < T.N; i += 6) d += (i ? 'L' : 'M') + at(i); sv.setAttribute('viewBox', '0 0 160 160'); sv.setAttribute('aria-hidden', 'true');
   for (const [c, v] of [['road', d + 'Z'], ['line', `M${at(T.N - 9)}L${at(9)}`]]) { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', c); p.setAttribute('d', v); sv.append(p); } return sv;
 }
-/** Seite mit einer anderen Strecke neu laden; die Adresse behält ihre übrigen Angaben. */
-export function reload(id) { const u = new URL(location.href); u.searchParams.set('track', id); location.replace(u); }
+/** Seite mit einer anderen Strecke neu laden; die Adresse behält ihre übrigen Angaben. run = danach gleich starten */
+export function reload(id, run) {
+  $('tracks').close(); $('clip').hidden = true; $('wait').hidden = false; $('waitT').textContent = 'Loading ' + (TRACKS[id]?.name || 'track'); $('waitBar').removeAttribute('value');
+  const u = new URL(location.href); u.searchParams.set('track', id); if (run) u.searchParams.set('go', ''); else u.searchParams.delete('go'); location.replace(u);
+}
 
 export function createTrackPick({ T, change }) {
   const btn = $('bTrack'), dlg = $('tracks'), list = $('trackList'); let why = null; $('trackName').textContent = T.name; $('trackInfo').textContent = facts(T);
-  const go = (id) => { if (id === T.id) { dlg.close(); return; } store.set('track', id); try { sessionStorage.setItem('race.focus', 'bTrack'); } catch { /* ohne Speicher */ } if (change) change(); reload(id); };
+  // Eine andere Strecke wird nur vorgemerkt (next) und als Flug gezeigt (models/track-<id>.avif über dem Standbild .webp, scripts/build_race_clips.mjs); geladen wird sie erst beim Start.
+  // Bewegtes Bild statt <video>: Videos dekodiert die Grafikkarte, und stürzt sie dabei ab, ist auch das Spielbild weg
+  let next = null; const clip = $('clip'), film = $('clipV'), hide = () => { clip.hidden = true; film.removeAttribute('src'); };
+  const show = (t) => { $('clipT').textContent = t.name; $('clipS').src = `models/track-${t.id}.webp`; film.removeAttribute('src'); if (!still) film.src = `models/track-${t.id}.avif`; clip.hidden = false; };
+  const take = (t) => { next = t === T ? null : t; $('trackName').textContent = t.name; $('trackInfo').textContent = facts(t); list.replaceChildren(); if (change) change(t); if (next) show(t); else hide(); };
+  const go = (id) => { if (id === (next || T).id) { dlg.close(); return; } store.set('track', id); dlg.close(); take(id === T.id ? T : build(id)); btn.focus(); };
+  $('clipX').onclick = () => { hide(); btn.focus(); }; bus.on('choice', hide);
   // Wetter über den Karten: es wählt, welche Fassung die Karten laden
   let wet = !!T.wet; for (const i of dlg.querySelectorAll('[name=weather]')) { i.checked = (i.value === 'rain') === wet; i.onchange = () => { wet = i.value === 'rain'; fill(); }; }
   function fill() {
-    list.replaceChildren(...Object.values(TRACKS).filter((d) => !!d.wet === wet).map((d) => { const t = d.id === T.id ? T : build(d.id), b = el('button', { type: 'button', class: 'tcard' }, sketch(t), el('b', { text: d.name }), el('span', { text: facts(t) }), el('span', { text: d.about + (d.only ? `. ${d.only.map((c) => CLASSES[c] || c).join(', ')} class only` : '') }), el('em', { text: d.id === T.id ? 'Selected' : '' })); b.setAttribute('aria-pressed', String(d.id === T.id)); b.onclick = () => go(d.id); return el('li', {}, b); }));
+    list.replaceChildren(...Object.values(TRACKS).filter((d) => !!d.wet === wet).map((d) => { const t = d.id === T.id ? T : build(d.id), b = el('button', { type: 'button', class: 'tcard' }, sketch(t), el('b', { text: d.name }), el('span', { text: facts(t) }), el('span', { text: d.about + (d.only ? `. ${d.only.map((c) => CLASSES[c] || c).join(', ')} class only` : '') }), el('em', { text: d.id === (next || T).id ? 'Selected' : '' })); b.setAttribute('aria-pressed', String(d.id === (next || T).id)); b.onclick = () => go(d.id); return el('li', {}, b); }));
   }
   btn.onclick = () => { if (!list.childElementCount) fill(); dlg.showModal(); list.querySelector('[aria-pressed=true]')?.focus(); };
-  return { name: T.name, go, lock(t) { why = t; btn.hidden = !!why; if (why && dlg.open) dlg.close(); }, focus() { try { if (sessionStorage.getItem('race.focus') === 'bTrack') { sessionStorage.removeItem('race.focus'); btn.focus(); } } catch { /* ohne Speicher */ } } };
+  return { get picked() { return (next || T).id; }, get next() { return next; }, go, lock(t) { why = t; btn.hidden = !!why; if (why && dlg.open) dlg.close(); if (why && next) take(T); }, focus() { try { if (sessionStorage.getItem('race.focus') === 'bTrack') { sessionStorage.removeItem('race.focus'); btn.focus(); } } catch { /* ohne Speicher */ } } };
 }

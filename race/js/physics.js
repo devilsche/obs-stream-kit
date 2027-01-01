@@ -329,8 +329,8 @@ export function createWorld(J, T) {
     for (let n = 0; n < 4; n++) {
       const w = c.wheels[n], W = c.dims.wheels[IDS[n]], wx = s.x - c.rx * W.x + c.fx * W.z, wz = s.z - c.rz * W.x + c.fz * W.z;
       const k = c.loc.i, a = (wx - T.X[k]) * -T.TZ[k] + (wz - T.Z[k]) * T.TX[k], q = Math.abs(a), sd = a < 0 ? -1 : 1;
-      const sf = T.kind(k, q, sd, k * T.ds + (wx - T.X[k]) * T.TX[k] + (wz - T.Z[k]) * T.TZ[k]);
-      c.surf[n] = sf; c.grip[n] = grab[sf] * (sf === 8 ? aqua(sp, v) : 1) * dm.wheel[n] * (dm.lost[n] ? 0.45 : 1); const on = w.HasContact(); if (on) { touch++; off += DRAG[sf] * (sf === 8 ? Math.min(1.5, v / 20) : sf > 1 ? ty.sink : 0); }
+      const at = k * T.ds + (wx - T.X[k]) * T.TX[k] + (wz - T.Z[k]) * T.TZ[k], sf = T.kind(k, q, sd, at), pool = sf === 8 || sf === 6 && !T.mud(k, a, at);
+      c.surf[n] = sf; c.grip[n] = (sf === 6 && pool ? grab[4] * 0.95 : grab[sf]) * (pool ? aqua(sp, v) : 1) * dm.wheel[n] * (dm.lost[n] ? 0.45 : 1); const on = w.HasContact(); if (on) { touch++; off += pool ? DRAG[8] * Math.min(1.5, v / 20) + (sf === 6 ? DRAG[4] * ty.sink : 0) : DRAG[sf] * (sf > 1 ? ty.sink : 0); }   // Wasser auf festem Grund bremst mit dem Tempo, Matsch immer
       for (const h of near) if ((wx - h.x) ** 2 + (wz - h.z) ** 2 < h.r * h.r) { if (h.k === 'oil') { if (on) { if (n > 1 && !(c.film[2] || c.film[3])) slip(c, h); c.oily = OIL.hold; c.film[n] = 1; } } else { c.grip[n] *= 0.7; if (on) off += 12; } }
       // Der Fleck ist bei Tempo in 0,1 s überfahren – der Film bleibt am Reifen und lässt erst nach und nach los
       if (c.film[n] > 0) { c.grip[n] *= 1 - OIL.loss[n >> 1] * Math.min(1, c.film[n] * 1.6); c.film[n] = Math.max(0, c.film[n] - DT / OIL.hold); }

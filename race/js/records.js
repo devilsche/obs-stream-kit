@@ -31,7 +31,7 @@ export function mount(game, place) {
     rows.replaceChildren(...list.map((r, k) => el('tr', { class: r.mine ? 'me' : '' }, el('td', { text: String(k + 1) }), el('th', { scope: 'row', text: r.name + (r.mine ? ' (you)' : '') }), el('td', { text: r.car_name }), el('td', { class: 'n', text: fmt(r.time) }), el('td', { class: 'n', text: day(r.at) }))));
   }
   function cars(want) { car.replaceChildren(new Option('All, best per driver', ''), new Option('All, best per vehicle', 'each'), ...ids().map((id) => new Option(game.SPECS[id].name, id))); car.value = want || ''; }
-  cls.onchange = () => { cars(); load(); }; car.onchange = track.onchange = load; view.onchange = () => { frame(); load(); }; open.onclick = () => { frame(); cls.value = game.choice().cls; cars(); load(); dlg.showModal(); };
+  cls.onchange = () => { cars(); load(); }; car.onchange = track.onchange = load; view.onchange = () => { frame(); load(); }; open.onclick = () => { track.value = game.track; frame(); cls.value = game.choice().cls; cars(); load(); dlg.showModal(); };
   // Einzelrennen auf der eigenen Seite: Runde melden, der Server sagt, ob es ein Rekord ist
   if (window.__RACE_NET__.mode === 'solo' && !new URLSearchParams(location.search).has('auto')) bus.on('solo', async (c, t, cut) => {
     let d; try { d = await (await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ track: game.T.id, car: c.kind, time: +t.toFixed(3), cut }) })).json(); } catch { return; }

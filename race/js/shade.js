@@ -2,6 +2,7 @@
  * eine zweite, einmal beim Laden gerechnete Karte der ganzen Strecke. Überblendet wird am Rand der nahen Karte, deshalb
  * taucht kein Baumschatten plötzlich auf.
  *   patch(SUN, warm, tube)                  einmal vor dem ersten Bild: erweitert die Licht-Bausteine von three.js, dazu Dunst mit Sonnenseite und gezähmte Glanzpunkte
+ *                               fog = { y, h, d } Nebelbänke (mistGLSL)
  *   haze(SUN)                   GLSL: vec3 haze(Dunstfarbe, Blickrichtung im Kameraraum) für eigene Shader
  *   shade(mat)                  Material nutzt die Fernkarte mit
  *   FAR = { farMap, farM, farN } Uniforms (auch für eigene Shader; FARLIT = GLSL-Funktion farLit(Weltpunkt) → 0..1)
@@ -10,11 +11,20 @@ import * as THREE from 'three';
 export const FAR = { farMap: { value: null }, farM: { value: new THREE.Matrix4() }, farN: { value: new THREE.Matrix4() } };
 export const FARLIT = 'uniform highp sampler2DShadow farMap; uniform mat4 farM; float farLit(vec3 p){ vec3 c = (farM * vec4(p, 1.)).xyz; if (min(c.x, c.y) < 0. || max(c.x, c.y) > 1.) return 1.; return texture(farMap, vec3(c.xy, c.z - .0015)); }\n';
 export const haze = (S, warm = '.86, .74, .58') => `vec3 haze(vec3 f, vec3 v){ vec3 s = normalize((viewMatrix * vec4(${S.x.toFixed(4)}, 0., ${S.z.toFixed(4)}, 0.)).xyz); float k = max(dot(normalize(v), s), 0.); return mix(f, vec3(${warm}), .62 * k * k * k); }\n`;
+// Nebelbänke am Boden (Regenmorgen): Dichte d je Meter auf Höhe y, nach oben je h Meter auf ein Drittel; liegt in Schwaden, auf dem Gipfel schaut man darüber hinweg
+export const mistGLSL = ({ y, h, d }) => `float bank(vec2 p){ return smoothstep(-.35, .75, sin(p.x * .0190 + 1.9 * sin(p.y * .0113 + .7)) * sin(p.y * .0171 + 2.1 * sin(p.x * .0087 + 2.)) + .35 * sin(p.x * .051 + p.y * .043)); }
+float mist(vec3 c, vec3 r){ float l = length(r), k = clamp(r.y / ${h.toFixed(2)}, -24., 24.), f = abs(k) > .001 ? (1. - exp(-k)) / k : 1., n = min(1., 320. / max(l, 1.)); float b = .12 + .88 * (.3 * bank(c.xz + r.xz * n * .2) + .35 * bank(c.xz + r.xz * n * .55) + .35 * bank(c.xz + r.xz * n)); return 1. - exp(-${d.toFixed(5)} * b * l * f * exp(-clamp((c.y - ${y.toFixed(2)}) / ${h.toFixed(2)}, -1., 24.))); }\n`;
+// Eigene Shader mit haze(f, vV) bekommen den Nebel nachträglich (world.js vor dem Übersetzen)
+export function veil(root, fog) {
+  if (fog) root.traverse((o) => { for (const m of [o.material].flat()) if (m?.isShaderMaterial && !m.userData.mist && m.fragmentShader.includes('haze(f, vV)')) { m.userData.mist = true; const t = m.fragmentShader, e = t.lastIndexOf('}');
+    m.fragmentShader = t.slice(0, e).replace('void main', mistGLSL(fog) + 'void main') + ' gl_FragColor.rgb = mix(gl_FragColor.rgb, f * 1.08, mist(cameraPosition, (vec4(vV, 0.) * viewMatrix).xyz)); }'; m.needsUpdate = true; } });
+}
 let done = false;
-export function patch(S, warm, tube) {
+export function patch(S, warm, tube, fog) {
   if (done) return; done = true; const C = THREE.ShaderChunk;
   C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogV;\n#endif'; C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogV = mvPosition.xyz;\n#endif';
   C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogV;') + '\n#ifdef USE_FOG\n' + haze(S, warm) + '#endif'; C.fog_fragment = C.fog_fragment.replace(/mix\( gl_FragColor\.rgb, fogColor, fogFactor \)/, 'mix( gl_FragColor.rgb, haze( fogColor, vFogV ), fogFactor )');
+  if (fog) { C.fog_pars_fragment += '\n#ifdef USE_FOG\n' + mistGLSL(fog) + '#endif'; C.fog_fragment += '\n#ifdef USE_FOG\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 1.08, mist(cameraPosition, (vec4(vFogV, 0.) * viewMatrix).xyz));\n#endif'; }
   // Sonnenglanz auf Lack und Chrom: Helligkeit läuft weich gegen eine Obergrenze, sonst bläht der Leuchteffekt jeden Punkt zum Stern auf
   C.opaque_fragment += '\n{ float gl = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); if (gl > 1.6) gl_FragColor.rgb *= (1.6 + 1.5 * (1. - exp(-(gl - 1.6) / 1.5))) / gl; }';
   // Tunnel: Himmelslicht und Spiegelungen fallen weg, dafür Lampen in festem Abstand; gilt für alles, auch für Autos und Cockpit

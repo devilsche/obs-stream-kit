@@ -113,7 +113,28 @@ export function createPost(R, opts) {
   // Fertige Shader behalten: three wirft sie mit dem letzten Material weg, das nächste Auto braucht aber fast dieselben, und neu übersetzen hält das Bild bis zu Sekunden an
   let held = 0; const keep = () => { const l = R.info.programs; if (l.length === held) return; for (const p of l) if (!p.held) { p.held = true; p.usedTimes++; } held = l.length; };
   // Shader eines Autos übersetzen, bevor es ins Bild kommt (Lichter und Nebel von scene); das Bild läuft dabei weiter
-  async function ready(obj, scene, cam) { R.setRenderTarget(rt || null); let p; try { p = R.compileAsync(obj, cam, scene); } finally { R.setRenderTarget(null); } keep(); await p; }
+  async function ready(obj, scene, cam, ok = () => true) {
+    const order = (o) => { R.setRenderTarget(rt || null); try { return R.compileAsync(o, cam, scene); } finally { R.setRenderTarget(null); } }, seen = new Set(), list = []; obj.traverse((o) => { if (o.isMesh && !o.children.length && !seen.has(o.material)) { seen.add(o.material); list.push(o); } });
+    for (const o of list) { const n = R.info.programs.length, p = order(o); keep(); if (R.info.programs.length > n) { await p; await frame(); } else p.catch(() => {}); if (!ok()) return; }   // einzeln bestellen: alle auf einmal hielten das Bild an
+    const p = order(obj); keep(); await p; if (ok()) await breakin(obj, scene, cam, ok);
+  }
+  // Der Treiber stellt einen Shader erst beim ersten Zeichnen wirklich fertig. Damit das beim Tausch nicht alles in ein Bild fällt, steht das Auto vorher für alle
+  // Kameras unsichtbar (keine Ebene) in der Szene und zeichnet je Bild ein Netz mit neuem Shader; seine Bilder gehen ebenso einzeln auf die Grafikkarte
+  const drawn = new WeakSet(), frame = () => new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => { clearTimeout(t); setTimeout(r); }); });
+  async function breakin(obj, scene, cam, ok) {
+    const masks = [], todo = [], pics = new Set(), prog = (m) => R.properties.get(m).currentProgram;
+    obj.traverse((o) => { masks.push([o, o.layers.mask]); o.layers.mask = 0; }); scene.add(obj);
+    obj.traverseVisible((o) => { if (!o.isMesh) return; for (const m of [o.material].flat()) { const g = prog(m); if (g && !drawn.has(g)) { drawn.add(g); todo.push([o, g]); } for (const k in m) if (m[k]?.isTexture && m[k].image && !m[k].isRenderTargetTexture && R.properties.get(m[k]).__version !== m[k].version) pics.add(m[k]); } });
+    let n = 0;
+    try {
+      for (const t of pics) { await frame(); if (!ok()) return; R.initTexture(t); }
+      for (; n < todo.length; n++) {
+        await frame(); if (!ok()) return; const o = todo[n][0], mask = cam.layers.mask, cull = o.frustumCulled, auto = R.shadowMap.autoUpdate, lit = []; scene.traverseVisible((l) => { if (l.isLight) { lit.push([l, l.layers.mask]); l.layers.enable(STEP); } });
+        o.layers.set(STEP); o.frustumCulled = false; cam.layers.set(STEP); R.shadowMap.autoUpdate = false;
+        try { R.setRenderTarget(rt); R.render(scene, cam); } finally { R.setRenderTarget(null); R.shadowMap.autoUpdate = auto; cam.layers.mask = mask; o.layers.mask = 0; o.frustumCulled = cull; lit.forEach(([l, v]) => { l.layers.mask = v; }); }
+      }
+    } finally { for (; n < todo.length; n++) drawn.delete(todo[n][1]); scene.remove(obj); for (const [o, v] of masks) o.layers.mask = v; }
+  }
   function render(scene, cam, cars, dt, hit) {
     keep();
     R.setRenderTarget(rt); R.clear(); R.render(scene, cam); VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const u = blur.uniforms; if (first) pVP.copy(VP);

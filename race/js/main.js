@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import initJolt from '../vendor/jolt-physics.wasm.js';
 import { $, P, bus, clamp, fmt, nth, still, store } from './core.js';
 import { build, HALF, known } from './track.js';
-import { createTrackPick } from './trackpick.js';
+import { createTrackPick, reload } from './trackpick.js';
 import { createWorld as createPhysics } from './physics.js';
 import { createWorld } from './world.js';
 import { ideal } from './ai.js';
@@ -48,12 +48,14 @@ const canvas = $('view'), R = new THREE.WebGLRenderer({ canvas, antialias: false
 // gleich zu Beginn fragen: später wartet die Antwort auf alle Shader, die schon bestellt sind
 const gpu = (() => { const gl = R.getContext(), d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown'; })();
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = false; R.toneMapping = THREE.NoToneMapping;
-const cam = new THREE.PerspectiveCamera(60, 1, 0.12, 5000), trackId = [P.get('track'), store.get('track', 'forest')].find((x) => x && known(x)) || 'forest', T = build(trackId), picker = createTrackPick({ T });
+const cam = new THREE.PerspectiveCamera(60, 1, 0.12, 5000), trackId = [P.get('track'), store.get('track', 'forest')].find((x) => x && known(x)) || 'forest', T = build(trackId), picker = createTrackPick({ T, change: (t) => { rows(t); menu.course(t); } });
 let oiled = false, viewer = null, world, post, fx, debris, guide, mirrors, W, view, race, hud, tags, perf, audio = null, lost = false, state = 'load', me = null, tail = 0, tv = null, own = null;   // own = eigene Kamera vor dem Ziel
+// Ladeanzeige in der Mitte: wait(Text, 0…1) – ohne Zahl läuft der Balken unbestimmt, wait('') blendet aus; zurück läuft er beim Laden der Seite nie
+const wait = (t, k) => { const b = $('waitBar'); $('wait').hidden = !t; if (t) $('waitT').textContent = t; if (!t || k === undefined) b.removeAttribute('value'); else b.value = Math.max(b.value, k); };
 const say = (t) => { $('state').textContent = t; }, setState = (s) => { if (s === state) return; state = s; bus.emit('state', s); };
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (perf) perf.report('context-lost', {}); if (state !== 'load' && state !== 'wait') dead(); });
 // Grafik weg: alles anhalten, der große Knopf lädt die Seite neu
-function dead() { quiet(false); if (race) race.end(); me = null; hush(); setState('lost'); menu.closePause(); menu.open(); $('hud').hidden = $('loading').hidden = true; menu.busy(''); say('The graphics driver stopped. Reload the page to continue.'); const b = $('go'); b.type = 'button'; b.textContent = 'Reload page'; b.onclick = () => location.reload(); b.focus(); }
+function dead() { quiet(false); if (race) race.end(); me = null; hush(); setState('lost'); menu.closePause(); menu.open(); $('hud').hidden = $('loading').hidden = true; menu.busy(''); wait(''); say('The graphics driver stopped. Reload the page to continue.'); const b = $('go'); b.type = 'button'; b.textContent = 'Reload page'; b.onclick = () => location.reload(); b.focus(); }
 
 /* ---------- Menü und Ausstellung ---------- */
 const menu = createMenu({ track: T.id, course: T, start: () => start(), show: () => show(), paint: (c) => { if (stage) { stage.setColor(c); show(); } }, volume: (v) => { if (audio) audio.volume(v); }, blur: (v) => { if (view) view.blur(v); }, resume, restart: () => again(), leave });
@@ -67,10 +69,10 @@ async function show() {
   if (same) { stage.setColor(o.color); race.showroom({ model: stage, dims: stageCar.dims }, nice, own); const s = stage; await GA.board(s, tpl, spec, o, 0, R, env, () => s === stage && n === shows); if (live()) loaded(); return; }
   // Neues Auto: fertig aufbauen und seine Shader im Hintergrund übersetzen, erst dann tauschen; so lange bleibt das alte stehen
   const next = make(tpl, o.color, spec), car = W.add(spec, tpl, { i: 40, q: 0.5 }), swap = () => { unstage(); stage = next; stageCar = car; car.place(4, 0.5); world.scene.add(next.root); GA.trim([o.id], 3); loaded(); }; next.spec = spec; next.v = {}; let done = false;
-  try { race.showroom({ model: next, dims: car.dims }, nice, own); await GA.board(next, tpl, spec, o, 0, R, env, live); if (live() && stage) await post.ready(next.root, world.scene, cam); if (live()) { swap(); done = true; } } finally { if (!done) { next.free(); car.remove(); } }
+  try { race.showroom({ model: next, dims: car.dims }, nice, own); await GA.board(next, tpl, spec, o, 0, R, env, live); if (live() && stage) await post.ready(next.root, world.scene, cam, live); if (live()) { swap(); done = true; } } finally { if (!done) { next.free(); car.remove(); } }
 }
 // Balken erst, wenn es spürbar dauert
-let loadT = 0; const loading = () => { clearTimeout(loadT); loadT = setTimeout(() => { if (state === 'menu' && cleanSay) { $('carload').hidden = false; say('Loading vehicle'); } }, 250); }, loaded = () => { clearTimeout(loadT); $('carload').hidden = true; if (cleanSay) say('Ready'); };
+let loadT = 0; const loading = () => { clearTimeout(loadT); loadT = setTimeout(() => { if (state === 'menu' && cleanSay) { $('carload').hidden = false; wait('Loading ' + SPECS[menu.choice().id].name); say('Loading vehicle'); } }, 250); }, loaded = () => { clearTimeout(loadT); $('carload').hidden = true; if (cleanSay) { wait(''); say('Ready'); } };
 function unstage() { if (stage) stage.free(); if (stageCar) stageCar.remove(); stage = stageCar = null; }
 let cleanSay = false;
 
@@ -81,9 +83,12 @@ function rivals(o, n) {
   const list = GA.cars(o.cls), kinds = [...mix(list.filter((x) => x !== o.id)), o.id].slice(0, Math.max(1, Q.models - 1)), names = mix(NAMES), used = [[o.id, o.color]];
   return Array.from({ length: n }, (_, k) => { const id = kinds[k % kinds.length], color = fresh(id, mix(SPECS[id].colors), used); used.push([id, color]); return { id, color, name: names[k % names.length], who: GA.homeCrew(o.cls, WOMEN.test(names[k % names.length])) }; });
 }
+// Felder, die es nur auf Sandstrecken gibt
+function rows(t) { $('warRow').hidden = !t.def.sand; $('stormRow').hidden = !t.def.sand || !!t.wet; }
 let lastRun = null;
 let early = false;   // schon beim Laden auf Start gedrückt: das Rennen beginnt, sobald alles bereit ist (noch ein Druck nimmt es zurück)
 async function start() {
+  if (picker.next && !lost) { reload(picker.next.id, true); return; }
   if (!cleanSay && !lost && (state === 'load' || state === 'menu')) { early = !early; menu.soon(early); return; }
   if (state !== 'menu') return; const o = menu.choice(), p = menu.options(), slot = Math.min(p.opp, Math.ceil(p.opp * 0.7)), foes = rivals(o, p.opp);
   const cars = Array.from({ length: p.opp + 1 }, (_, k) => { const mine = k === slot, e = mine ? { id: o.id, color: o.color, name: 'You', who: o.who, outfit: o.outfit, stick: o.stick, deco: o.deco, tyre: o.tyre } : foes.pop(); return { ...e, slot: k, mine, skill: p.level - k * 0.05 }; });
@@ -91,11 +96,11 @@ async function start() {
 }
 let halt = false;   // stop() während des Ladens
 async function begin(o) {
-  if (state === 'load' || state === 'wait' || lost) throw new Error('Not ready'); halt = false; if (state !== 'menu') tidy(); setState('wait'); if (viewer) { viewer.toggle(false); viewer.off(stage); } menu.close(); $('hud').hidden = true; menu.busy('Loading'); say('Loading vehicles'); $('loading').hidden = false; shows++; unstage();
+  if (state === 'load' || state === 'wait' || lost) throw new Error('Not ready'); halt = false; if (state !== 'menu') tidy(); setState('wait'); if (viewer) { viewer.toggle(false); viewer.off(stage); } menu.close(); $('hud').hidden = true; menu.busy('Loading'); say('Loading vehicles'); $('loadBar').removeAttribute('value'); $('loading').hidden = false; shows++; unstage();
   const vol = $('vol').value / 100; if (audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); audio.volume(vol); if (o.nice || o.arms) sound(() => audio.arms()); else if (o.zone && o.cls === ZONED) sound(() => audio.airdrop()); }
   world.ads.refresh(place.at());   // läuft nebenher, das Rennen wartet nicht darauf
   try {
-    const list = await race.begin(o); me = race.cars.find((c) => c.mine) || race.cars[0]; tail = 0; view.blur($('blur').value / 60); view.set(view.view); view.follow(me, 0); seat(true); aid(); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); seat(view.cockpit); if (halt || lost) throw new Error('Cancelled');
+    const list = await race.begin(o); me = race.cars.find((c) => c.mine) || race.cars[0]; tail = 0; view.blur($('blur').value / 60); view.set(view.view); view.follow(me, 0); seat(true); aid(); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam, (k) => { $('loadBar').value = k; }); seat(view.cockpit); if (halt || lost) throw new Error('Cancelled');
     input.clear(); hud.fresh(); $('hud').hidden = false; $('loading').hidden = true; if (P.has('nohud')) $('hud').hidden = true; canvas.focus(); view.cut(); perf.start(); race.rewind(); setState('race'); return list;
   } catch (e) { if (lost) { dead(); throw e; } if (!halt) console.error(e); $('loading').hidden = true; race.end(); me = null; setState('menu'); menu.busy(''); menu.open(); say(halt ? 'Ready' : 'Could not start the race: ' + e.message); $('go').focus(); show(); throw e; }
 }
@@ -225,21 +230,23 @@ function seat(on) { if (me) me.model.cockpit(!!on, mirrors.tex); }
 const game = {
   begin, stop, on: bus.on, get state() { return state; }, get clock() { return race.clock; }, get racers() { return race.cars; }, get me() { return me; }, drop: (c) => { if (c === me) me = null; race.drop(c); },
   setNet: (n) => race.setNet(n), finish: (rows) => { if (state === 'race') menu.results(rows.map((r) => ({ ...r, car: r.car || race.cars.find((c) => c.uid === r.uid)?.kind, mine: r.mine ?? race.cars.some((c) => c.uid === r.uid && c.mine), gap: r.gap ?? (r.time && rows[0].time ? r.time - rows[0].time : 0) })), { net: true, sub: `${T.name}, ${race.opt.laps} ${race.opt.laps === 1 ? 'lap' : 'laps'}` }); },
-  gift: (ev) => race.gifts && race.gifts.on(ev), zone: (ev) => race.zone && race.zone.on(ev), arm: (m) => race.arms && race.opt.net && race.arms.on(m), choice: menu.choice, setClass: menu.setClass, lockClass: menu.lock, CLASSES: GA.CLASSES, cars: GA.cars, loaner: GA.loaner, SPECS, message: (t, s = 2) => hud.big(t, true, s), W, T, lockTrack: picker.lock
+  gift: (ev) => race.gifts && race.gifts.on(ev), zone: (ev) => race.zone && race.zone.on(ev), arm: (m) => race.arms && race.opt.net && race.arms.on(m), choice: menu.choice, setClass: menu.setClass, lockClass: menu.lock, CLASSES: GA.CLASSES, cars: GA.cars, loaner: GA.loaner, SPECS, message: (t, s = 2) => hud.big(t, true, s), W, T, lockTrack: picker.lock, get track() { return picker.picked; }
 };
 
 /* ---------- Laden ---------- */
 (async () => {
   try {
+    const named = 'Loading ' + T.name; wait(named, 0.03); THREE.DefaultLoadingManager.onProgress = (_, n, all) => { if (!cleanSay) wait(named, 0.05 + 0.4 * n / Math.max(all, 40)); };
     const scan = GA.scan(); W = createPhysics(await initJolt({ locateFile: (f) => 'vendor/' + f }), T); game.W = W; say('Building the track');
-    $('warRow').hidden = !T.def.sand; $('stormRow').hidden = !T.def.sand || !!T.wet; let first = null;   // das gezeigte Auto lädt neben der Strecke und bestellt seine Shader als Erstes
+    if (P.has('go')) { const u = new URL(location.href); u.searchParams.delete('go'); history.replaceState(null, '', u); }   // gilt nur für dieses eine Laden
+    rows(T); let first = null;   // das gezeigte Auto lädt neben der Strecke und bestellt seine Shader als Erstes
     post = createPost(R, { ...Q, blur: $('blur').value / 60 }); world = await createWorld(R, T, ideal(T, SPECS.sf90), { ...Q, early: async () => { if (!await scan) return null; menu.ready(); menu.soon(false); const o = menu.choice(), [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); first = make(tpl, o.color, SPECS[o.id]); first.spare(); await GA.board(first, tpl, SPECS[o.id], { ...o, stick: false }, 0, R, null); return first.root; } }); await settle(R); post.look(world); fx = createFx(world.scene, T, world.air && world.SUN); debris = createDebris(world.scene, T); guide = createGuide({ T, scene: world.scene }); mirrors = createMirrors(R, world.scene, Q.mirror);
     race = createRace({ T, W, world, fx, debris, R }); hud = createHud(T, W, PERK); tv = createTv({ T, scene: world.scene, cam }); tags = createTags(T); view = createCamera({ cam, T, input, post, seat, view: clamp(+store.get('view', 0) || 0, 0, 3) });
     viewer = createViewer({ cam, post, still });
     perf = createPerf({ gpu, R, W, world, post, mirrors, Q, gfx, resize: () => { grow = true; }, info: () => ({ cars: race.cars.length, car: menu.choice().id, clock: Math.round(race.clock) }) }); size();
-    say('Loading vehicles'); if (!await scan) throw new Error('no vehicles found'); state = 'menu'; menu.ready(); const o = menu.choice(); await Promise.all([GA.take(o.id), GA.crewReady(o)]); await show();
-    say('Preparing graphics'); if (stage) view.show(stage, stageCar.cur, 0); if (!early) await post.warm(world.scene, cam, (k) => say(`Preparing graphics ${Math.round(k * 100)}%`)); if (first) first.free(); first = null; if (lost) { dead(); return; } menu.busy(''); say('Ready'); cleanSay = true; bus.emit('state', 'menu'); picker.focus(); lobby(); extras(); if (!P.has('manual')) requestAnimationFrame(frame); if (P.has('go') || early) start(); else if (viewer.wanted) viewer.toggle(true);
-  } catch (e) { console.error(e); say('Could not start: ' + e.message); }
+    say('Loading vehicles'); wait(named, 0.5); if (!await scan) throw new Error('no vehicles found'); state = 'menu'; menu.ready(); const o = menu.choice(); await Promise.all([GA.take(o.id), GA.crewReady(o)]); await show();
+    say('Preparing graphics'); wait(named, 0.58); if (stage) view.show(stage, stageCar.cur, 0); if (!early) await post.warm(world.scene, cam, (k) => { say(`Preparing graphics ${Math.round(k * 100)}%`); wait(named, 0.58 + 0.42 * k); }); if (first) first.free(); first = null; if (lost) { dead(); return; } menu.busy(''); wait(''); say('Ready'); cleanSay = true; bus.emit('state', 'menu'); picker.focus(); lobby(); extras(); if (!P.has('manual')) requestAnimationFrame(frame); if (P.has('go') || early) start(); else if (viewer.wanted) viewer.toggle(true);
+  } catch (e) { console.error(e); wait(''); say('Could not start: ' + e.message); }
 })();
 // Nur in der Webanwendung (app/views_race_net.py): Bestenliste, Raum öffnen und teilen
 async function extras() { if (!window.__RACE_NET__) return; document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'extras.css' })); for (const f of ['host', 'records', 'follow']) try { (await import(`./${f}.js`)).mount(game, $('mp')); } catch (e) { console.error(f + ':', e); } }

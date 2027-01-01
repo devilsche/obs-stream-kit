@@ -79,6 +79,7 @@ export function build(id = 'forest') {
   // Belag an Punkt i, Abstand q (ohne Vorzeichen), Seite, s = genaue Stelle: 0 Asphalt, 1 Randstein, 2 Gras, 3 Kiesbett, 4 festgefahrener Schotter, 5 loser Schotter, 6 Matsch und Wasserlöcher, 7 Sand, 8 Pfütze auf Asphalt (nur bei Regen)
   let PL = null; T.pools = () => (T.wet ? (PL ||= pools(T, arc(T))) : null); const HOLE = 0.006 - WET * (T.wet ? 0.6 : 1);   // bei Regen laufen auch flache Schlaglöcher voll
   const PT = D.patches?.list, near = PT && Array.from({ length: N }, (_, i) => PT.filter((p) => Math.abs(i * ds - p[0]) < p[2] * 1.25 + 2 * ds)), side2 = D.sand ? 7 : 2;
+  T.mud = (i, q, s = i * ds) => { if (near && D.patches.kind === 6 && near[i].length) for (const p of near[i]) if (blot(p, s, q) < 1) return true; return false; };   // echte Matschstelle, q mit Vorzeichen; sonst ist 6 eine Pfütze auf festem Schotter
   T.kind = (i, q, sd, s = i * ds) => {
     if (near && near[i].length && q < HALF + 0.6) for (const p of near[i]) if (blot(p, s, q * sd) < 1) return D.patches.kind;
     const wet = T.wet && q < HALF && T.pools().at(s, q * sd) > POND;

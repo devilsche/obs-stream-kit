@@ -4,7 +4,7 @@ Seiten
   GET  /race/                    das Spiel für den angemeldeten Streamer (Dashboard, Reiter „Race“), Freischaltung „race-beta“
                                  /race/?follow=1 wechselt von selbst in den eigenen offenen Raum und danach zurück (race/js/follow.js)
   GET  /race/<code>/             offener Raum: Zuschauer („Sign in with Twitch“) und Streamer
-  GET  /race/a/<datei>           Dateien des Spiels: race/, assets/textures|sounds, js/car-*, js/rubber-duck*, models/ = data/race/*.glb|webp
+  GET  /race/a/<datei>           Dateien des Spiels: race/, assets/textures|sounds, js/car-*, js/rubber-duck*, models/ = data/race/*.glb|webp|avif
   POST /race/a/perf              Bildraten-Meldung angemeldeter Fahrer → data/drive-logs/race-perf.jsonl
 Beide Seiten sind race/index.html mit <base href="/race/a/">: alle Räume teilen sich dadurch den Zwischenspeicher des Browsers.
 window.__RACE_NET__ sagt der Seite, was sie darf (race/js/lobby.js, records.js, host.js, follow.js).
@@ -42,11 +42,11 @@ bp_race_net = Blueprint("race_net", __name__)
 FEATURE = "race-beta"
 _CODE = re.compile(r"^[A-Za-z2-9]{6}$")
 _IMG, _SND = (".jpg", ".png", ".webp", ".hdr"), (".mp3", ".ogg", ".json", ".m4a", ".wav", ".webm", ".opus")
-_MAP = (("models/", "data/race", (".glb", ".webp")), ("assets/textures/", "assets/textures", _IMG), ("assets/sounds/", "assets/sounds", _SND),
+_MAP = (("models/", "data/race", (".glb", ".webp", ".avif")), ("assets/textures/", "assets/textures", _IMG), ("assets/sounds/", "assets/sounds", _SND),
         ("js/car-", "js", (".js",)), ("js/rubber-duck", "js", (".js",)))
 _OWN = (".js", ".css", ".wasm", ".glb", ".woff2", ".txt", ".md") + _IMG      # aus race/ selbst; index.html nur über die Seiten
 _TYPES = {".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".glb": "model/gltf-binary", ".css": "text/css", ".json": "application/json",
-          ".woff2": "font/woff2", ".hdr": "application/octet-stream", ".webp": "image/webp", ".md": "text/plain", ".opus": "audio/ogg"}
+          ".woff2": "font/woff2", ".hdr": "application/octet-stream", ".webp": "image/webp", ".avif": "image/avif", ".md": "text/plain", ".opus": "audio/ogg"}
 _STAGE = "stage.html"      # 3D-Teil der OBS-Übertragung, läuft in einem Rahmen (race/js/live.js)
 _LAZY = _IMG + (".woff2",)      # hängen an nichts anderem: einen Tag ohne Nachfrage. Alles Übrige fragt nach (304), sonst passt es nach einem Deploy nicht zusammen
 

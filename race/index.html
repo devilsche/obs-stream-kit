@@ -32,6 +32,8 @@
     <pre id="debug" hidden></pre>
 
     <form id="menu" class="menu">
+      <figure id="clip" class="clip" hidden><img id="clipS" alt=""><img id="clipV" alt=""><figcaption><b id="clipT"></b><span>Loads when you start the race</span><button id="clipX" type="button" class="btn">Show vehicle</button></figcaption></figure>
+      <div id="wait" class="wait" aria-hidden="true"><i class="spin"></i><b id="waitT">Loading track</b><progress id="waitBar" max="1"></progress></div>
       <header class="head">
         <div class="track"><h2 id="trackName">Track</h2><p id="trackInfo"></p><button type="button" class="btn" id="bTrack" aria-haspopup="dialog">Change track</button></div>
         <fieldset class="classes"><legend class="sr">Vehicle class</legend><div id="classes"></div></fieldset>
@@ -83,7 +85,7 @@
 
     <button type="button" class="btn" id="vwShow" hidden>Show panels (H)</button>
 
-    <div id="loading" class="loading" role="status" hidden><p>Loading vehicles</p><progress aria-label="Loading"></progress></div>
+    <div id="loading" class="loading" role="status" hidden><i class="spin" aria-hidden="true"></i><p>Loading vehicles</p><progress id="loadBar" max="1" aria-label="Loading"></progress></div>
 
     <section id="results" class="results" aria-labelledby="rTitle" hidden>
       <h2 id="rTitle">Results</h2><p id="rSub"></p>
