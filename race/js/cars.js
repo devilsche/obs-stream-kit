@@ -145,7 +145,7 @@ export function make(tpl, color, spec) {
   const o = { root, lods, tpl, lod: 0, prev: new THREE.Matrix4(), now: new THREE.Matrix4(), D, spin: [] }, AX = tpl.steer ? new THREE.Vector3(...tpl.steer.axis).normalize() : null, hand = { x: 0, v: 0 };
   o.pose = (v, car, cam, me, dt = 0) => {
     o.prev.copy(o.now); root.position.set(v.x, v.y, v.z); root.quaternion.set(v.qx, v.qy, v.qz, v.qw); root.updateMatrix(); root.matrixWorld.copy(root.matrix); o.now.copy(root.matrix);
-    const d = cam.position.distanceTo(root.position), l = me || d < 16 ? 0 : d < 70 ? 1 : 2; if (l !== o.lod) { lods[o.lod].g.visible = false; lods[l].g.visible = true; o.lod = l; if (o.driver) o.driver.lod(l); }
+    const d = cam.position.distanceTo(root.position), l = me || d < 16 ? 0 : d < 70 ? 1 : 2; if (l !== o.lod) { lods[o.lod].g.visible = false; lods[l].g.visible = true; o.lod = l; if (o.driver) o.driver.lod(l); seat(); }
     const P = lods[l].parts, dm = car.dmg; let ns = 0;
     // Lage und Drehung der Räder für die Bewegungsunschärfe (post.js): Mitte, Halbmesser, Achse, halbe Breite, Drehung seit dem letzten Bild
     const roll = (n, x, y, z, w) => { if (dm.lost[n] || Math.abs(x) < 0.05 && n % 2) return; const s = (o.spin[ns] ??= {}), f = n < 2 ? v.steer : 0; let d = v.rot[n] - (s.rot ?? v.rot[n]); d += Math.PI * 2 * Math.round(((car.fwd || 0) / w.r * dt - d) / (Math.PI * 2)); s.rot = v.rot[n]; s.x = x; s.y = y; s.z = z; s.r = w.r; s.w = w.w / 2; s.ax = Math.cos(f); s.az = Math.sin(f); s.turn = d; ns++; };
@@ -187,6 +187,7 @@ export function make(tpl, color, spec) {
   o.sticker = (t) => { ST.t.value = t || NOTEX(); if (t) lay(); else ST.r.value.w = 0; }; o.keep = (l) => { shut = l; if (ST.r.value.w) lay(); };
   // Folierung (livery.js) über alle lackierten Flächen
   o.skin = paintBox(tpl); o.wrap = (t) => { const [z0, z1, y0, y1, x] = o.skin; ST.dt.value = t || NOTEX(); ST.dr.value.set(z0, z1, y0, y1); ST.dx.value = x; ST.da.value = t ? 1 : 0; };
+  const seat = () => { if (o.driver && o.left) o.driver.root.visible = false; }; o.leave = (v) => { o.left = v; if (o.driver) { o.driver.lod(o.lod); seat(); } };   // ausgestiegen (Siegerehrung)
   // Fahrer: Ergebnis von seatMan/seatDuck (driver.js), sitzt in Autoachsen
   o.drive = (d) => { if (o.driver) o.driver.free(); o.driver = d; if (d) { root.add(d.root); d.lod(o.lod); } };
   o.cockpit = (on, tex) => {

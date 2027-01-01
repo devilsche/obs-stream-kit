@@ -36,7 +36,8 @@ const rig = (url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsyn
   return { names, rest, inv, parts, piv: Object.fromEntries(Object.entries(piv).map(([k, a]) => [k, V(a)])), can, wrist: V(wrist) };
 });
 export const loadDriver = () => (man ||= rig('models/driver.glb'));
-function look(n, m, tone) {
+// out = steht draußen (Siegerehrung), sonst gilt das Licht im Auto
+export function look(n, m, tone, out) {
   let o; const [suit, stripe, shell] = tone.map((c) => new THREE.Color(c));
   if (n === 'helm') {
     o = new THREE.MeshPhysicalMaterial({ color: shell, roughness: 0.32, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04 });
@@ -48,7 +49,7 @@ function look(n, m, tone) {
   else { o = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalness: 0, roughness: m.roughness, color: m.color, side: n === 'suit' ? THREE.DoubleSide : m.side }); if (/^glove/.test(n)) { o.normalScale.set(1.25, 1.25); o.color.set(0xd4d4d8); }
     if (n === 'suit') { // die violetten Flächen der Textur bekommen die Farbe des Fahrers
       o.onBeforeCompile = (s) => { s.uniforms.sA = { value: suit }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sA;').replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 c = diffuseColor.rgb; float k = smoothstep(.25, .6, (min(c.r, c.b) - c.g) / max(.004, max(c.r, c.b))); diffuseColor.rgb = mix(c, sA * (c.b / .107), k); }'); }; o.customProgramCacheKey = () => 'suit'; o.userData.cabin = { s: 'suit' }; cabin(o, true); } }
-  o.name = n; return shade(windowLight(o, 0.45));
+  o.name = n; return shade(out ? o : windowLight(o, 0.45));
 }
 // Kranz des Lenkrads aus dem Netz: Radius der Mittellinie und Lage entlang der Achse
 export function rimOf(tpl) {
@@ -92,13 +93,13 @@ export function seatMan(D, tpl, spec, tone = TONES[0]) {
 
 /* ---------- Hippie ---------- */
 // Haar, Drehung der Batikfarben (Bogenmaß), Weste, Stirnband (Drehung), Gläser; der erste ist der eigene Fahrer
-const HIPPIES = [['#7a4a24', 0, '#ffffff', 0, '#b4641c'], ['#d9a860', 2.1, '#8f8a86', 2.4, '#4c6fa8'], ['#2a1d16', -1.5, '#e0b890', 4.1, '#a8385c'], ['#a8421a', 3.4, '#6d5a50', 1.2, '#3f7a4a'], ['#8d8a86', 4.4, '#c98a70', 3.2, '#6a4a9a'], ['#4a2f1c', 1.0, '#b8c0a0', 5.2, '#c0861c']];
+export const HIPPIES = [['#7a4a24', 0, '#ffffff', 0, '#b4641c'], ['#d9a860', 2.1, '#8f8a86', 2.4, '#4c6fa8'], ['#2a1d16', -1.5, '#e0b890', 4.1, '#a8385c'], ['#a8421a', 3.4, '#6d5a50', 1.2, '#3f7a4a'], ['#8d8a86', 4.4, '#c98a70', 3.2, '#6a4a9a'], ['#4a2f1c', 1.0, '#b8c0a0', 5.2, '#c0861c']];
 const hue = (o, name, a) => { if (!a) return; o.onBeforeCompile = (s) => { s.uniforms.hT = { value: a }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float hT;').replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 k = vec3(.57735), c = diffuseColor.rgb; diffuseColor.rgb = max(vec3(0.), c * cos(hT) + cross(k, c) * sin(hT) + k * dot(k, c) * (1. - cos(hT))); }'); }; o.customProgramCacheKey = () => name; };
-function lookHippie(n, m, [hair, dye, vest, band, lens]) {
+export function lookHippie(n, m, [hair, dye, vest, band, lens], out) {
   let o; if (n === 'lens') { o = new THREE.MeshPhysicalMaterial({ color: lens, roughness: 0.04, transparent: true, opacity: 0.5, clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false }); o.name = n; return o; }
   o = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, color: m.color, roughness: m.roughness, metalness: n === 'frame' ? 1 : 0, alphaTest: m.alphaTest, side: THREE.DoubleSide });
   if (n === 'hair' || n === 'beard' || n === 'brows') { o.color.set(hair); if (n !== 'hair') o.color.multiplyScalar(1.15); } else if (n === 'vest') o.color.set(vest); else if (n === 'shirt') hue(o, 'batik', dye); else if (n === 'band') hue(o, 'batik', band); else if (n === 'eyes') o.envMapIntensity = 0.6;
-  o.name = n; return shade(windowLight(o, 0.45));
+  o.name = n; return shade(out ? o : windowLight(o, 0.45));
 }
 export const loadHippie = () => (hip ||= rig('models/hippie.glb').then((H) => Object.assign(H, { look: lookHippie, fwd: 0.03, head: /^(face|eyes|beard|brows|hair|band|lens|frame)/ })).catch((e) => { hip = null; throw e; }));
 export const seatHippie = (H, tpl, spec, T, tone = 0) => seatMan(H, tpl, spec, HIPPIES[tone % HIPPIES.length]);
@@ -112,7 +113,7 @@ export const loadDuck = () => (duckJob ||= (async () => {
   window.THREE = { ...THREE, CanvasTexture, sRGBEncoding: 1 }; await tag('js/rubber-duck.js'); await tag('js/rubber-duck-outfits.js'); RD = window.RubberDuck; return RD;
 })());
 export const outfits = () => RD.OUTFITS;
-function buildDuck(outfit, seated) { const g = raw(() => RD.build({ outfit, seated, noProps: seated, noWings: seated })), seen = new Set(); g.traverse((o) => { if (!o.isMesh) return; o.receiveShadow = true; for (const m of [].concat(o.material)) if (!seen.has(m)) { seen.add(m); m.envMapIntensity = Math.max(0.5, m.envMapIntensity ?? 1); if (m.isMeshStandardMaterial) shade(m); } }); return [g, () => { g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); seen.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); }]; }
+export function buildDuck(outfit, seated) { const g = raw(() => RD.build({ outfit, seated, noProps: seated, noWings: seated })), seen = new Set(); g.traverse((o) => { if (!o.isMesh) return; o.receiveShadow = true; for (const m of [].concat(o.material)) if (!seen.has(m)) { seen.add(m); m.envMapIntensity = Math.max(0.5, m.envMapIntensity ?? 1); if (m.isMeshStandardMaterial) shade(m); } }); return [g, () => { g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); seen.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); }]; }
 // Hand: x = vom Kranz nach außen, y = am Kranz entlang, z = zum Fahrer; Finger laufen von außen über die Vorderseite nach innen
 function tube(pts, wid, thk, n = 12) {
   const c = new THREE.CatmullRomCurve3(pts), N = 18, P = [], U = [], I = [], a = V(), tg = V(), nr = V(), Y = V([0, 1, 0]); for (let i = 0; i <= N; i++) { const u = i / N, e = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (u - 0.72) / 0.28), 2))) * Math.sqrt(Math.min(1, 0.35 + u * 4)); c.getPoint(u, a); c.getTangent(u, tg); nr.crossVectors(tg, Y).normalize(); for (let j = 0; j <= n; j++) { const f = j / n * Math.PI * 2; P.push(a.x + nr.x * Math.sin(f) * thk * e, a.y + nr.y * Math.sin(f) * thk * e + Math.cos(f) * wid * e, a.z + nr.z * Math.sin(f) * thk * e); U.push(u, j / n); if (i && j) { const q = i * (n + 1) + j; I.push(q, q - 1, q - n - 1, q - 1, q - n - 2, q - n - 1); } } }

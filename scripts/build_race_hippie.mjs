@@ -2,6 +2,8 @@
  * Haut von Mindfront (CC0), Schuhe von MargaretToigo (CC0); Batik, Weste mit Fransen, Stirnband, Bart, Brauen und Augen selbst gemacht.
  *   RACE_NPM=<Ordner mit node_modules> node scripts/build_race_hippie.mjs <MakeHuman-Ordner> <Ordner mit den Paketen> <ziel.glb>
  * Pakete (files.makehumancommunity.org/asset_packs): hair02, shirts02, pants02, skins02, glasses01, jeweils in einen Ordner gleichen Namens entpackt.
+ * STAND=<Ordner mit den Bewegungen und model.glb aus Mesh2Motion> DRIVER=<driver.glb>: dieselbe Figur stehend, dazu Rennfahrer ohne Helm und
+ * ihre Jubelbewegungen (scripts/build_race_crew.mjs) → data/race/crew.glb für die Siegerehrung.
  * Aufbau des Ergebnisses wie beim Rennfahrer (scripts/build_race_driver.mjs): gleiche Knochen, Ruhehaltung = Fahrhaltung, Ursprung
  * zwischen den Augen. Unterschied: die Hände gehören zum Körper, die Finger schließen sich nackt um den Kranz. */
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire, register } from 'node:module'; import { pathToFileURL } from 'node:url';
@@ -12,7 +14,7 @@ const req = createRequire((process.env.RACE_NPM || HERE) + '/x.js'), load = (n) 
 const { NodeIO, Document } = await load('@gltf-transform/core'), { ALL_EXTENSIONS } = await load('@gltf-transform/extensions'), F = await load('@gltf-transform/functions'), { MeshoptEncoder, MeshoptSimplifier, MeshoptDecoder } = await load('meshoptimizer'), sharp = (await load('sharp')).default; await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready, MeshoptDecoder.ready]);
 const [, , MH, PK, OUT] = process.argv, io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 const v3 = (a, b, c) => (Array.isArray(a) ? new THREE.Vector3(...a) : new THREE.Vector3(a, b, c)), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t), hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const STAND = process.env.STAND; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 /* ---------- MakeHuman lesen ---------- */
 function obj(f) {
@@ -28,11 +30,12 @@ const at = (P, i) => v3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), joint = (n) => { 
 const NV = base.P.length / 3;
 
 /* ---------- wenige Knochen; Finger behalten ihre eigenen Gewichte, bis die Faust steht ---------- */
-const BONES = ['torso', 'head', 'uaL', 'faL', 'ftL', 'haL', 'uaR', 'faR', 'ftR', 'haR', 'thL', 'shL', 'foL', 'thR', 'shR', 'foR'], BI = Object.fromEntries(BONES.map((b, i) => [b, i])), NB = BONES.length;
+const BONES = ['torso', 'head', 'uaL', 'faL', 'ftL', 'haL', 'uaR', 'faR', 'ftR', 'haR', 'thL', 'shL', 'foL', 'thR', 'shR', 'foR', ...(process.env.STAND ? ['hip', 'sp1', 'sp2', 'neck', 'clL', 'clR'] : [])], BI = Object.fromEntries(BONES.map((b, i) => [b, i])), NB = BONES.length;
 function target(n) {
   const s = n.slice(-2) === '.L' ? 'L' : 'R', b = n.replace(/\.[LR]$/, '');
   if (/^upperarm/.test(b)) return [['ua' + s, 1]]; if (b === 'lowerarm01') return [['fa' + s, 1]]; if (b === 'lowerarm02') return [['ft' + s, 1]]; if (/^(wrist|metacarpal|finger)/.test(b)) return [['ha' + s, 1]];
   if (/^upperleg/.test(b)) return [['th' + s, 1]]; if (/^lowerleg/.test(b)) return [['sh' + s, 1]]; if (/^(foot|toe)/.test(b)) return [['fo' + s, 1]];
+  if (STAND) { if (/^neck/.test(b)) return [['neck', 1]]; if (/^(root|pelvis|spine05)/.test(b)) return [['hip', 1]]; if (/^spine0[34]/.test(b)) return [['sp1', 1]]; if (b === 'spine02') return [['sp2', 1]]; if (/^(clavicle|shoulder)/.test(b)) return [['cl' + s, 1]]; }
   if (b === 'neck01') return [['torso', 0.6], ['head', 0.4]]; if (b === 'neck02') return [['torso', 0.3], ['head', 0.7]]; if (/^(root|pelvis|spine|breast|clavicle|shoulder)/.test(b)) return [['torso', 1]]; return [['head', 1]];
 }
 const W = new Float32Array(NV * NB), FW = Array.from({ length: NV }, () => null); for (const [n, l] of Object.entries(wj)) { for (const [t, k] of target(n)) for (const [i, w] of l) W[i * NB + BI[t]] += w * k; const m = /^finger(\d)-(\d)\.[LR]$/.exec(n); if (m) for (const [i, w] of l) (FW[i] ||= []).push([+m[1] - 1, +m[2], w]); }
@@ -74,6 +77,9 @@ const RIM = 0.0155; let HAND; {
 /* ---------- Fahrhaltung (wie beim Rennfahrer) ---------- */
 const eyeC = (s) => { const o = v3(0, 0, 0), l = [...new Set(base.faces.filter((f) => f.g === `helper-${s}-eye`).flatMap((f) => f.v))]; let lo = v3(9, 9, 9), hi = v3(-9, -9, -9); for (const i of l) { const p = at(base.P, i); lo.min(p); hi.max(p); } o.addVectors(lo, hi).multiplyScalar(0.5); return { c: o, r: (hi.y - lo.y) / 2 }; }, EL = eyeC('l'), ER = eyeC('r'), eye = EL.c.clone().add(ER.c).multiplyScalar(0.5), rx = (a) => new THREE.Quaternion().setFromAxisAngle(v3(1, 0, 0), a * Math.PI / 180);
 const CAN = { wheel: v3(0, -0.27, 0.47), axis: v3(0, 0.39, -0.92).normalize(), r: 0.182, hand: 0.14, roll: +(process.env.ROLL || 0.05), tilt: +(process.env.TILT || -0.45), lean: -21, pedal: [0.1, -0.79, 0.8] };
+if (STAND) { // Lächeln: Mundwinkel nach außen oben, Wangen mit, Unterlippe etwas tiefer
+  const my = eye.y - 0.066, g = (d, r) => Math.exp(-((d / r) ** 2)); for (const i of new Set(base.faces.filter((f) => f.g === 'body').flatMap((f) => f.v))) { const p = at(base.P, i), x = Math.abs(p.x), y = p.y - my; if (p.z < eye.z - 0.04 || Math.abs(y) > 0.06 || x > 0.07) continue; const c = g(Math.hypot(x - 0.026, y), 0.013), w = g(Math.hypot(x - 0.038, y - 0.026), 0.018), lo = g(x, 0.02) * g(y + 0.009, 0.006); base.P[i * 3] += Math.sign(p.x) * (c * 0.005 + w * 0.002); base.P[i * 3 + 1] += c * 0.0065 + w * 0.0035 - lo * 0.002; base.P[i * 3 + 2] += w * 0.003 - c * 0.002; }
+}
 const DRV = {}, hipM = J('upperleg01.L').add(J('upperleg01.R')).multiplyScalar(0.5), neck = J('neck01'), mat = (q, from, to) => new THREE.Matrix4().makeTranslation(...to.toArray()).multiply(new THREE.Matrix4().makeRotationFromQuaternion(q)).multiply(new THREE.Matrix4().makeTranslation(...from.clone().negate().toArray()));
 const X = {}; {
   const torso0 = mat(rx(CAN.lean), hipM, v3(0, 0, 0)), neckT = neck.clone().applyMatrix4(torso0), head0 = mat(rx(-15), neck, neckT), sh = new THREE.Matrix4().makeTranslation(...eye.clone().applyMatrix4(head0).negate().toArray()); X.torso = sh.clone().multiply(torso0); X.head = sh.clone().multiply(head0); DRV.head = neck.clone().applyMatrix4(X.torso);
@@ -85,6 +91,10 @@ const X = {}; {
     const T0 = J('upperleg01.' + s), K0 = J('lowerleg01.' + s), F0 = J('foot.' + s), T1 = T0.clone().applyMatrix4(X.torso), F1 = v3(sd * CAN.pedal[0], CAN.pedal[1], CAN.pedal[2]), K1 = bend(T1, F1, T0.distanceTo(K0), K0.distanceTo(F0), v3(sd * 0.32, 1, 0.1)), zb = v3(0, 0, -1), k0 = v3(0, 0, 0).crossVectors(K0.clone().sub(T0), zb), k1 = v3(0, 0, 0).crossVectors(K1.clone().sub(T1), F1.clone().sub(K1));
     X['th' + s] = f(T0, K0, T1, K1, k0, k1); X['sh' + s] = f(K0, F0, K1, F1, k0, k1); X['fo' + s] = mat(rx(-38), F0, F1); Object.assign(DRV, { ['T' + s]: T1, ['K' + s]: K1, ['F' + s]: F1 });
   }
+}
+if (STAND) { // stehen bleiben: keine Fahrhaltung, Hände offen
+  for (const b of BONES) X[b] = new THREE.Matrix4(); HAND.map = (p) => p; DRV.head = J('head');
+  for (const s of 'LR') Object.assign(DRV, { ['S' + s]: J('upperarm01.' + s), ['E' + s]: J('lowerarm01.' + s), ['H' + s]: J('wrist.' + s), ['G' + s]: J('wrist.' + s), ['Q' + s]: new THREE.Quaternion(), ['T' + s]: J('upperleg01.' + s), ['K' + s]: J('lowerleg01.' + s), ['F' + s]: J('foot.' + s) });
 }
 // Stand → Fahrhaltung; an den Händen führt der Weg über das Handmodell. fw = Fingergewichte (nur Körper)
 const XM = BONES.map((b) => X[b].elements), HL = BI.haL, HR = BI.haR, pose = (P, W, fw) => { const O = new Float64Array(P.length); for (let i = 0, n = P.length / 3; i < n; i++) { const p = at(P, i); for (let b = 0; b < NB; b++) { const w = W[i * NB + b]; if (w < 1e-5) continue; const m = XM[b], q = b === HL || b === HR ? HAND.map(p, fw?.[i], b === HL ? 1 : -1) : p; for (let k = 0; k < 3; k++) O[i * 3 + k] += w * (m[k] * q.x + m[4 + k] * q.y + m[8 + k] * q.z + m[12 + k]); } } return O; };
@@ -133,11 +143,13 @@ function batik(x, y, z) {
 /* ---------- Ausgabe ---------- */
 const doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene('hippie'); doc.createExtension(ALL_EXTENSIONS.find((e) => e.EXTENSION_NAME === 'EXT_texture_webp')).setRequired(true);
 const nodes = BONES.map((b) => doc.createNode(b)), PIV = { torso: v3(0, 0, 0), head: DRV.head }; for (const s of 'LR') Object.assign(PIV, { ['ua' + s]: DRV['S' + s], ['fa' + s]: DRV['E' + s], ['ft' + s]: DRV['E' + s], ['ha' + s]: DRV['G' + s], ['th' + s]: DRV['T' + s], ['sh' + s]: DRV['K' + s], ['fo' + s]: DRV['F' + s] });
+if (STAND) Object.assign(PIV, { torso: J('spine01'), hip: J('spine05'), sp1: J('spine04'), sp2: J('spine02'), neck: J('neck01'), clL: J('clavicle.L'), clR: J('clavicle.R') });
 nodes.forEach((o, i) => { const b = BONES[i]; o.setTranslation(PIV[b].toArray()); if (/^ha/.test(b)) o.setRotation(DRV['Q' + b[2]].toArray()); scene.addChild(o); });
 const ibm = new Float32Array(NB * 16); BONES.forEach((b, i) => { const q = /^ha/.test(b) ? DRV['Q' + b[2]] : new THREE.Quaternion(); new THREE.Matrix4().compose(PIV[b], q, v3(1, 1, 1)).invert().toArray(ibm, i * 16); });
 const acc = (a, t) => doc.createAccessor().setArray(a).setType(t).setBuffer(buf), skin = doc.createSkin('hippie').setInverseBindMatrices(acc(ibm, 'MAT4')); nodes.forEach((o) => skin.addJoint(o));
-const webp = async (img, w, q, h = w) => new Uint8Array(await sharp(img).resize(w, h, { withoutEnlargement: true, fit: 'fill' }).webp({ quality: q, alphaQuality: 90 }).toBuffer()), raw = (b, w, h = w) => sharp(b, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer(), texture = (name, d) => doc.createTexture(name).setMimeType('image/webp').setImage(d), LOD = [[0, 1], [1, 0.18]];
+const webp = async (img, w, q, h = w) => new Uint8Array(await sharp(img).resize(STAND ? Math.min(w, 1024) : w, STAND ? Math.min(h, 1024) : h, { withoutEnlargement: true, fit: 'fill' }).webp({ quality: q, alphaQuality: 90 }).toBuffer()), raw = (b, w, h = w) => sharp(b, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer(), texture = (name, d) => doc.createTexture(name).setMimeType('image/webp').setImage(d), LOD = [[0, 1], [1, 0.18]];
 function mesh(name, l, mt, P, N, UV, WG, T, tri) {
+  if (STAND && l) return;
   const ct = P.length / 3, w4 = new Float32Array(ct * 4), j4 = new Uint8Array(ct * 4); for (let i = 0; i < ct; i++) { const r = [...WG.subarray(i * NB, i * NB + NB)].map((x, k) => [x, k]).sort((a, b) => b[0] - a[0]).slice(0, 4), s = r.reduce((a, b) => a + b[0], 0); r.forEach(([x, k], j) => { w4[i * 4 + j] = x / s; j4[i * 4 + j] = x > 0 ? k : 0; }); }
   let I = Uint32Array.from(T); const p = Float32Array.from(P), at5 = new Float32Array(ct * 5); for (let i = 0; i < ct; i++) at5.set([N[i * 3], N[i * 3 + 1], N[i * 3 + 2], UV[i * 2], UV[i * 2 + 1]], i * 5); if (I.length / 3 > tri) I = MeshoptSimplifier.simplifyWithAttributes(I, p, 3, at5, 5, [0.35, 0.35, 0.35, 0.2, 0.2], null, Math.round(tri) * 3, 0.05, [])[0];
   const pr = doc.createPrimitive().setIndices(acc(I, 'SCALAR')).setAttribute('POSITION', acc(p, 'VEC3')).setAttribute('NORMAL', acc(Float32Array.from(N), 'VEC3')).setAttribute('TEXCOORD_0', acc(Float32Array.from(UV), 'VEC2')).setAttribute('JOINTS_0', acc(j4, 'VEC4')).setAttribute('WEIGHTS_0', acc(w4, 'VEC4')).setMaterial(mt); scene.addChild(doc.createNode(`${name}_${l}`).setMesh(doc.createMesh(name).addPrimitive(pr)).setSkin(skin)); console.log(name, l, I.length / 3, 'Dreiecke');
@@ -212,5 +224,6 @@ const M_ = { beard: mat0('beard', 0.72), brows: mat0('brows', 0.8) }; { const N 
 /* Schuhe */
 { const d = `${MH}/x/clothes/toigo_ankle_boots_male`, rel = path.relative(PK, d), b = clothes(rel), P = pose(b.P, b.W); put('boots', mat0('boots', 0.85, [0.16, 0.085, 0.04]), corner(b.faces, P, normals(P, b.faces.map((f) => f.v)), b.UV, b.W), 2600); }
 
+if (STAND) await (await import('./build_race_crew.mjs')).crew({ THREE, sharp, io, doc, acc, nodes, scene, BONES, BI, NB, W, PIV, MH, PK, OUT, base, body, bodyN, bodyF, used, J, at, col, eye, EL, ER, BEARD, clothes, split, weld, drape, normals, corner, mat0, mesh, put, webp, raw, texture, raster, fbm, sm, clamp, v3, near, pose });
 const V = (v) => v.toArray().map((x) => +x.toFixed(4)); scene.setExtras({ can: { r: CAN.r, hand: CAN.hand, roll: CAN.roll, tilt: CAN.tilt, axis: V(CAN.axis) }, piv: Object.fromEntries(Object.entries(DRV).filter(([k]) => k[0] !== 'Q').map(([k, v]) => [k, V(v)])), wrist: V(HAND.wrist) });
 await doc.transform(F.prune({ keepAttributes: true, keepLeaves: true, keepExtras: true }), F.dedup(), F.meshopt({ encoder: MeshoptEncoder, level: 'high' })); await io.write(OUT, doc); console.log(OUT, (fs.statSync(OUT).size / 1024).toFixed(0), 'KB');
