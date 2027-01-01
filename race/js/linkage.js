@@ -14,11 +14,12 @@ const RULE = {
   pbuggy({ m, lo, hi, c }) {
     const f = c[2] > 0.8 && c[2] < 1.32, r = c[2] < -0.85 && c[2] > -1.35, a = Math.abs(c[0]); if (!f && !r || a < 0.3 && !/lenker/.test(m)) return null;
     const [x0, x1, foot, y0, y1, top] = f ? [0.46, 0.76, 0.55, 0.36, 0.65, 0.6] : [0.49, 0.78, 0.69, 0.5, 0.8, 0.72], L = c[0] > 0, own = (w) => (L ? [w, 0, f] : [0, w, f]), in0 = Math.min(Math.abs(lo[0]), Math.abs(hi[0])), out = Math.max(Math.abs(lo[0]), Math.abs(hi[0]));
-    if (in0 > 0.64 && c[1] < top) return () => own(1);                                     // Radträger und äußere Gelenke
-    if (/lenker/.test(m)) return (x) => own(lerp(in0 + 0.02, out - 0.03, Math.abs(x)));    // Lenker, Spurstange, Antriebswelle
     if (/feder/.test(m)) return (x, y) => own(foot * (1 - lerp(y0, y1, y)));
+    if (c[1] > top || /bolzen/.test(m) && hi[1] > y1 - 0.02 && a > x0 && a < 0.64) return null;   // obere Gelenke, Kappe und Kolbenstange sitzen fest am Rahmen
+    if (in0 > 0.64) return () => own(1);                                                   // Radträger und äußere Gelenke
+    if (/lenker/.test(m)) return out - in0 > 0.14 ? (x) => own(lerp(in0 + 0.02, out - 0.03, Math.abs(x))) : () => own(lerp(x0, x1, a));   // Lenker, Spurstange, Antriebswelle; kurze Gelenke gehen als Ganzes mit
     if (/daempfer/.test(m)) return () => own(foot);
-    if (/bolzen/.test(m) && c[1] < top) return () => own(lerp(x0, x1, a));
+    if (/bolzen/.test(m)) return () => own(lerp(x0, x1, a));
     return null;
   },
   hotrod({ m, lo, hi, c }) {
