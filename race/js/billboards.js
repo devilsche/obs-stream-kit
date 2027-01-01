@@ -4,7 +4,7 @@
  * ads = [[Punkt, Seite], …] aus dem Plan der Strecke; old: verwitterte Holztafeln statt Stahl. Die Texte holt refresh() im Hintergrund von net/ads
  * (race_srv/billboards.py); ohne Antwort bleibt die Werbung für Entry stehen. Jede dritte Tafel wirbt immer für Entry selbst. */
 import * as THREE from 'three';
-const W = 20, H = 10, LOW = 3.2, OFF = 1.5, PX = 1024, PY = 512, VIOLET = '#3d1560', GOLD = '#f2b705';
+const W = 16, H = 8, LOW = 3.2, OFF = 1.5, PX = 1024, PY = 512, VIOLET = '#3d1560', GOLD = '#f2b705';
 const SPOTS = [['Find your', 'next show'], ['Concerts', 'near you'], ['Never miss', 'a show']];
 
 export function open(T, ads = []) {
@@ -54,7 +54,7 @@ export function createBillboards(k, ads = [], old = false) {
     const base = Math.max(foot(-W / 2, 0), foot(W / 2, 0), 0), y = base + LOW + H / 2, g = [B(back, W + 0.3, H + 0.3, 0.16, 0, y, -0.1)], col = old ? wood : steel;
     for (const x of [-W * 0.36, 0, W * 0.36]) { const a = foot(x, -0.35) - 0.4; g.push(RD(col, V(x, a, -0.35), V(x, y + H * 0.42, -0.35), old ? 0.3 : 0.24, old ? 0.24 : 0.24, 8), RD(col, V(x, foot(x, -4) - 0.3, -4), V(x, y - 0.3, -0.4), 0.13, 0.13, 6)); }
     for (const v of [-1, 1]) g.push(B(col, W + 0.44, 0.14, 0.3, 0, y + v * (H / 2 + 0.1), -0.05), B(col, 0.14, H + 0.34, 0.3, v * (W / 2 + 0.15), y, -0.05));
-    if (!old) { g.push(B(steel, W, 0.07, 0.7, 0, y - H / 2 - 0.35, 0.4)); for (const x of [-7, 0, 7]) g.push(B(0x22252a, 0.5, 0.16, 0.22, x, y - H / 2 - 0.24, 0.72)); }
+    if (!old) { g.push(B(steel, W, 0.07, 0.7, 0, y - H / 2 - 0.35, 0.4)); for (const x of [-5.6, 0, 5.6]) g.push(B(0x22252a, 0.5, 0.16, 0.22, x, y - H / 2 - 0.24, 0.72)); }
     put(g, at);
     const c = document.createElement('canvas'); c.width = PX; c.height = PY; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
     const o = new THREE.Mesh(new THREE.PlaneGeometry(W, H), shade(sharp(new THREE.MeshStandardMaterial({ map: t, roughness: old ? 0.92 : 0.6, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.16 })))); o.applyMatrix4(at.clone().multiply(M4().makeTranslation(0, y, 0.02))); o.receiveShadow = true; o.name = 'billboard'; scene.add(o);
