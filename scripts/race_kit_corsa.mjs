@@ -81,7 +81,7 @@ function aussen(K, env) {
 }
 
 function innen(K, env) {
-  const H = B.skinOf(env, (g) => /interior$/.test(g.name)), wand = (y, z) => { const t = cast(H, 0.45, y, z, 1, 1e-6, 1e-6, 0.6); return t < 0.6 ? 0.45 + t : 0.69; };
+  const H = B.skinOf(env, (g) => /interior$/.test(g.name)), wand = (y, z) => { const t = cast(H, 0.6, y, z, 1, 1e-6, 1e-6, 0.4); return t < 0.4 ? 0.6 + t : 0.69; };
   // Hülle nach Lage in Himmel, Boden, Türen trennen; Vordersitze, Lenkrad, Innenspiegel ersetzen, Rückbank bleibt
   for (const g of env.body) if (/interior$/.test(g.name)) { slash(g, env, (x, y) => y - 0.788); slash(g, env, (x, y) => y - 0.25); }
   split(K, env, (g) => /interior$/.test(g.name), (s) => { const { c, n } = s, w = s.hi[0] - s.lo[0]; if (w > 1.3 && s.lo[2] > 0) return 'brett'; if (w > 1.3) return c[1] < 0.25 || (n[1] > 0.6 && c[1] < 0.6) ? 'matte' : c[1] < 0.788 ? 'tuer' : 'himmel'; if (w > 1 && s.hi[2] < -0.3) return Math.abs(c[0]) > 0.52 || Math.abs(n[0]) > 0.75 || n[1] < -0.3 ? 'wange' : 'sitz'; return false; });

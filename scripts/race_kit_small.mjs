@@ -25,7 +25,8 @@ export function bucket(K, x, y, z, { w = 0.5, lean = 18, tall = 0.8, deep = 0.48
   for (const s of [1, -1]) both(edge((t) => pt(t, s, 0), (t) => pt(t, s * 1.03, -0.035), n)); for (const t of [0, 1]) both(edge((i) => pt(t, lerp(-1, 1, i), 0), (i) => pt(t, lerp(-1.03, 1.03, i), -0.035), u));
   if (piping) for (const s of [1, -1]) K.add(piping, tube(Array.from({ length: 24 }, (_, i) => pt(i / 23, s * 0.99, 0.003)), 0.0045, 90, 7));
   for (const s of [1, -1]) K.add('matt', box(0.02, 0.12, deep * 0.8, 0.005, [4, 4, 4]), [x + s * w * 0.4, y - 0.04, z + deep * 0.48]);   // Laufschienen, bis in die Schale
-  if (belt) { for (const s of [1, -1]) sheet(K, belt, (i, j) => { const t = lerp(0.36, 0.86, j), c = s * lerp(0.1, 0.4, sm(0, 0.8, j)); return pt(t, c + (i - 0.5) * 0.2, 0.008); }, 3, 26, up, 'part', 40); K.add('titan', cyl(0.027, 0.03, 0.016, 28).rotateX(0.55), [x, y + 0.05, z + 0.055]); for (const s of [1, -1]) sheet(K, belt, (i, j) => { const a = pt(0.33 + (i - 0.5) * 0.05, s * lerp(0.05, 0.96, j), 0.01); return a; }, 3, 12, up, 'part', 40); }
+  if (belt) { const taut = (t, s, off) => pt(t, s, off - 0.004 * Math.cos(t * 95) * (1 - sm(0.42, 0.56, Math.abs(s)))); for (const s of [1, -1]) sheet(K, belt, (i, j) => {   // straff über die Steppnähte
+     const t = lerp(0.36, 0.86, j), c = s * lerp(0.1, 0.4, sm(0, 0.8, j)); return taut(t, c + (i - 0.5) * 0.2, 0.015); }, 4, 64, up, 'part', 40); K.add('titan', cyl(0.027, 0.03, 0.016, 28).rotateX(0.55), [x, y + 0.05, z + 0.055]); for (const s of [1, -1]) sheet(K, belt, (i, j) => { const a = taut(0.33 + (i - 0.5) * 0.05, s * lerp(0.05, 0.96, j), 0.015); return a; }, 3, 24, up, 'part', 40); }
 }
 
 export function pod(K, dials, { n = [0, 0.3, -0.95], deep = 0.055, m = 'brett', ring = 'chrome', hood = 0.03 } = {}) {

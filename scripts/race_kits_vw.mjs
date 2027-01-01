@@ -82,6 +82,8 @@ function t1low(K, env) {
   const c = [0.3044, 1.15 - D, 1.55], h = helm(K, c, [0, 0.9, -0.436], 0.185, { rim: 'leder', metal: 'alu', spokes: [[0, 0.032], [Math.PI, 0.032], [Math.PI / 2, 0.036]], hub: 0.046, horn: 'black', drop: 0.05 }), at = (d) => [c[0], c[1] + h.ax.y * d, c[2] + h.ax.z * d]; K.add('black', tube([at(-0.05), at(-0.12), at(-0.2)], 0.032, 8, 20));
   gauge(K, [0.07, 1.27 - D, 1.72], [0.2, 0.3, -0.93], 0.042, 'black', 0.06, 'black'); K.add('black', tube([[0.063, 1.235 - D, 1.755], [0.06, 1.15 - D, 1.775]], 0.01, 6, 12));   // rechts neben der Hand am Lenkrad
   wells(K, env, skin, 0.46, 0.72, 0.52, [0.72, 0.9], 0.2);
+  // Radkästen innen mit Teppich: der Radausschnitt nimmt auch eine Ecke der Sitzbank mit
+  K.mats.teppich = ['carpet', '#232325']; for (const k of ['FL', 'FR']) { const w = env.wheels[k], r = w.r + 0.062, s = Math.sign(w.x), L = [[0.001, 0.452], [r - 0.03, 0.452], [r - 0.009, 0.461], [r, 0.482], [r, 0.79]].map(([a, b]) => new THREE.Vector2(a, b)); K.add('teppich', new THREE.LatheGeometry(L, 48, s > 0 ? Math.PI : 0, Math.PI).rotateZ(-s * Math.PI / 2), [0, w.y, w.z]); }
 }
 // Rahmen um die ovalen Rückleuchten
 function slotRing(a, b) { const P = []; for (let i = 0; i <= 48; i++) { const t = i / 48 * Math.PI * 2, x = Math.cos(t), y = Math.sin(t); P.push(V(a * x, (b - a) * Math.sign(y) * Math.min(1, Math.abs(y) * 4) + a * y, 0)); } return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.slice(0, -1), true), 80, 0.008, 10, true); }
