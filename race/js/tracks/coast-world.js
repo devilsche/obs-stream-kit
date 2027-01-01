@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, KERB, noise } from '../track.js';
 import { TUBE, shoreX } from './coast.js';
 import { PLAN, ZONES } from './coast-plan.js';
+export { ADS } from './coast-plan.js';
 const SUN = [0.8827, 0.2250, 0.4121];
 export const sky = {
   sun: SUN, warm: ['1.0', '.60', '.30'], fog: [0.40, 0.49, 0.60], density: 0.00042, light: 0xffbe80, power: 6.8, env: 0.52, cap: 7, dome: 'assets/coast/sky.jpg', hdr: 'assets/coast/sky.hdr',

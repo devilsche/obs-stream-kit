@@ -5,6 +5,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { HALF, KERB, WET, noise, smooth } from '../track.js';
 import { DIRT, GORGE, LAKE, TUBE, barrier, cut, fall, gorge, lake, lane } from './ridge.js';
 import { PLAN, ZONES } from './ridge-plan.js';
+export { ADS } from './ridge-plan.js';
 import { relief } from './ridge-relief.js';
 import { life } from './ridge-life.js';
 import { arches, dent, mouth, pit } from './ridge-rocks.js';

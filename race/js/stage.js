@@ -49,7 +49,7 @@ const ready = (async () => {
 ready.catch((e) => console.error('Übertragung:', e));
 
 async function begin(r, o) {
-  if (r.track && r.track !== T.id) throw new Error('stage shows another track'); const n = ++run; await ready; await probe; if (n !== run || dead) throw new Error('superseded'); stop(); link = o; own = r.own; wait = [];
+  if (r.track && r.track !== T.id) throw new Error('stage shows another track'); const n = ++run; await ready; await probe; if (n !== run || dead) throw new Error('superseded'); stop(); link = o; own = r.own; wait = []; world.ads.refresh();
   const list = await race.begin({ cls: r.cls, laps: r.laps, damage: r.damage, zone: r.zone || false, arms: r.arms ? { start: r.arms, log: r.armLog || [], send() {} } : null, net: true, clock: () => { const a = o.startAt(); return a === null ? -9 : (S ? S.time : o.now()) - a; },
     cars: r.cars.map((c) => ({ id: c.car, slot: c.slot, color: SPECS[c.car]?.colors[c.color] || '#888888', mine: false, remote: true, name: c.name, skill: c.skill, uid: c.uid, who: c.who, outfit: c.outfit, stick: c.stick, deco: c.deco || undefined })) });
   if (n !== run || dead) { race.end(); throw new Error('superseded'); }

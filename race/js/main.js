@@ -85,6 +85,7 @@ let halt = false;   // stop() während des Ladens
 async function begin(o) {
   if (state === 'load' || state === 'wait' || lost) throw new Error('Not ready'); halt = false; if (state !== 'menu') tidy(); setState('wait'); if (viewer) { viewer.toggle(false); viewer.off(stage); } menu.close(); $('hud').hidden = true; menu.busy('Loading'); say('Loading vehicles'); $('loading').hidden = false; shows++; unstage();
   const vol = $('vol').value / 100; if (audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); audio.volume(vol); if (o.nice || o.arms) sound(() => audio.arms()); else if (o.zone && o.cls === ZONED) sound(() => audio.airdrop()); }
+  world.ads.refresh();   // läuft nebenher, das Rennen wartet nicht darauf
   try {
     const list = await race.begin(o); me = race.cars.find((c) => c.mine) || race.cars[0]; tail = 0; view.blur($('blur').value / 60); view.set(view.view); view.follow(me, 0); seat(true); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); seat(view.cockpit); if (halt || lost) throw new Error('Cancelled');
     input.clear(); hud.fresh(); $('hud').hidden = false; $('loading').hidden = true; if (P.has('nohud')) $('hud').hidden = true; canvas.focus(); view.cut(); perf.start(); race.rewind(); setState('race'); return list;

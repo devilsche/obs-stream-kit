@@ -211,8 +211,29 @@ def room(code):
     if mine:
         cfg["host"] = _base() + "net/room"
     elif v:
+        if not u:
+            cfg["ads"] = _base() + "a/net/ads?near=1"
         cfg.update(user=v.get("display") or v.get("login"), logout=_base() + "logout?code=" + code)
     return _page(cfg)
+
+
+@bp_race_net.route("/race/a/net/ads")
+def ads():
+    """Termine für die Reklametafeln. In der Nähe (?near=1) nur für angemeldete Zuschauer: beim Streamer und in der OBS-Übertragung wäre sonst sein Wohnort im Bild."""
+    from race_srv import billboards, geo
+    near = request.args.get("near") == "1" and _viewer() and not _streamer()
+    return _json({"ok": True, "list": billboards.pick(8, geo.place(_root(), request.remote_addr) if near else None)})
+
+
+@bp_race_net.route("/race/a/net/ads/<eid>")
+def ad_picture(eid):
+    from race_srv import billboards
+    p = billboards.picture(eid)
+    if not p:
+        abort(404)
+    r = make_response(p[1])
+    r.headers.update({"Content-Type": p[0], "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
+    return r
 
 
 @bp_race_net.route("/race/a/<path:name>")

@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bus, still } from './core.js';
 import { shade } from './shade.js';
 import { box, rod, ball, tint, crowd, crowdTime, CLOTH, TONE } from './stand.js';
+import { createBillboards } from './billboards.js';
 import { folk as people, ready } from './folk.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TAU = Math.PI * 2;
 
@@ -82,6 +83,7 @@ export async function createScenery({ T, scene, gnd, asphalt, aniso, rand, q: Q,
   function gantry(i, text, back, bg, fg, first) { const k = wrap(i), a = -(T.rail(k, -1) + 1.3), b = T.rail(k, 1) + 1.3, w = b - a, m = (a + b) / 2, g = [...truss(a, b, 5.7, 1.5, 1)]; for (const x of [a, b]) { for (const u of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) g.push(RD(0x9aa1a6, V(x + u, 0, z), V(x + u, 7.2, z), 0.06)); for (let y = 0.2; y < 6.6; y += 1.05) g.push(RD(0x9aa1a6, V(x - 0.5, y, 0.5), V(x + 0.5, y + 1.05, 0.5), 0.03, 0.03, 4), RD(0x9aa1a6, V(x + 0.5, y, -0.5), V(x - 0.5, y + 1.05, -0.5), 0.03, 0.03, 4)); g.push(B(0xb9b5ab, 1.6, 0.5, 1.6, x, 0.05, 0)); }
     g.push(quad(A.text(text, w - 2.4, 1.5, bg, fg, 1500), w - 2.4, 1.5, m, 6.45, 0.6, 0), quad(A.text(back, w - 2.4, 1.5, bg, fg, 1100), w - 2.4, 1.5, m, 6.45, -0.6, Math.PI), B(0x22252a, w - 2.3, 1.56, 0.06, m, 6.45, 0.54), B(0x22252a, w - 2.3, 1.56, 0.06, m, 6.45, -0.54)); if (first) { for (let n = 0; n < 5; n++) { const x = (n - 2) * 1.15; g.push(B(0x101114, 0.8, 1.5, 0.3, x, 4.75, 0.75), RD(0x9aa1a6, V(x, 5.4, 0.6), V(x, 5.8, 0.5), 0.04)); for (const y of [5.08, 4.42]) lamps.push(road(i).multiply(M4().makeTranslation(x, y, 0.92))); } } put(g, road(i)); }
   for (const g of plan.gantries) gantry(...g);
+  const ads = createBillboards({ T, scene, aniso, road, put, B, RD, V, M4, gnd, shade }, plan.ads, plan.adsOld);
   const lm = new THREE.InstancedMesh(new THREE.CircleGeometry(0.24, 18), new THREE.MeshBasicMaterial({ color: 0xffffff }), lamps.length), col = new THREE.Color(); lamps.forEach((m, i) => lm.setMatrixAt(i, m)); let lampOff = 0; const lights = (n, c) => { for (let i = 0; i < lamps.length; i++) lm.setColorAt(i, col.setRGB(...(i < n * 2 ? c : [0.05, 0.012, 0.012]))); lm.instanceColor.needsUpdate = true; }; lights(0); scene.add(lm); bus.on('count', (n) => { lampOff = 0; lights({ 3: 2, 2: 4, 1: 5 }[n] || 0, [1.15, 0.0, 0.0]); }); bus.on('go', () => { lights(5, [0.02, 2.4, 0.12]); lampOff = 4; });
   // Bogen in Reifenform über der Bahn
   if (plan.arch) { const i = plan.arch.i, k = wrap(i), a = T.rail(k, -1) + 2.2, b = T.rail(k, 1) + 2.2, m = (b - a) / 2, R = (a + b) / 2, H = 8.6, n = 44, D = 1.7, cell = A.text(plan.arch.text, 30, 1.5, '#17181b', '#e0a408', 2000, 0.72), P = [], U = [], C = [], I = [], e = (t, o) => [m - Math.cos(t) * (R + o), Math.sin(t) * (H + o) - 0.6], add = (p, u, c) => { P.push(...p); U.push(...u); C.push(...c); };
@@ -147,5 +149,5 @@ export async function createScenery({ T, scene, gnd, asphalt, aniso, rand, q: Q,
     air.forEach((o, i) => { o.position.y = o.userData.y + Math.sin(t * 0.07 + i * 2) * 7; }); const a = t * 0.075; const [hx, hy, hz] = plan.heli; heli.position.set(cx + Math.cos(a) * hx, hy + Math.sin(a * 3) * 9, cz + Math.sin(a) * hz); heli.rotation.set(0.14, Math.atan2(-Math.sin(a) * hx, Math.cos(a) * hz), 0.16, 'YXZ'); rot.rotation.y = t * 30; own?.(dt, t, cam);
     if ((nt -= dt) < 0) { nt = 0.25; for (const [n, f] of groups) { const d = f.boundingSphere.center.distanceTo(cam.position) - f.boundingSphere.radius, x = d < 28; n.visible = x; f.visible = !x && d < 620; } }
   }
-  update(0, { position: V(0, 0, 0) }); return { update };
+  update(0, { position: V(0, 0, 0) }); return { update, ads };
 }

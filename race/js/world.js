@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { HALF, KERB, blotGL } from './track.js';
 import { createStand } from './stand.js';
 import { createScenery } from './scenery.js';
+import { open } from './billboards.js';
 import { ready, setFolk } from './folk.js';
 import { breathe } from './core.js';
 import { patch, haze, shade, bake, link, FAR, FARLIT } from './shade.js';
@@ -153,9 +154,10 @@ export async function createWorld(renderer, T, best, opts) {
     for (let i = 0; i < i1 - i0; i++) if (!T.wall(i0 + i, sd)) for (const o of [0, 8]) for (let j = 0; j < 7; j++) { const a = i * 16 + o + j, c = a + 16; I.push(a, a + 1, c, a + 1, c + 1, c); }
     if (!I.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const m = new THREE.Mesh(g, steel); m.castShadow = m.receiveShadow = true; scene.add(m);
   }
+  const seen = open(T, look.ADS);   // Sicht auf die Reklametafeln frei halten
   const small = [];   // Kleinzeug: ab dieser Entfernung weglassen
   function inst(geo, mat, list, cast = true, cell = 160, far = 0) {   // Instanzen nach Feldern gruppiert, damit die Kamera ganze Felder auslassen kann
-    const by = new Map(); for (const m of list) { const k = Math.floor(m.elements[12] / cell) + ',' + Math.floor(m.elements[14] / cell); if (!by.has(k)) by.set(k, []); by.get(k).push(m); }
+    const by = new Map(); for (const m of list) { if (cast && !seen(m.elements[12], m.elements[14])) continue; const k = Math.floor(m.elements[12] / cell) + ',' + Math.floor(m.elements[14] / cell); if (!by.has(k)) by.set(k, []); by.get(k).push(m); }
     for (const l of by.values()) { const o = new THREE.InstancedMesh(geo, mat, l.length); l.forEach((m, i) => o.setMatrixAt(i, m)); o.castShadow = cast; o.receiveShadow = true; o.computeBoundingSphere(); scene.add(o); if (far) small.push([o, far]); }
   }
   inst(new THREE.BoxGeometry(0.09, 1.35, 0.12), post, pm4);
@@ -164,7 +166,7 @@ export async function createWorld(renderer, T, best, opts) {
   const time = { value: 0 }, soft = opts.msaa > 0;
   function trees(map, nmap, list, w, h, foot, tint, up = 0) {   // up: Schattenprobe höher ansetzen (kleine Büsche liegen sonst in der groben Fernkarte im Boden)
       // list: [x, y, z, Größe, Drehung, Helligkeit]
-    const by = new Map(), cell = 200; for (const t of list) { const k = Math.floor(t[0] / cell) + ',' + Math.floor(t[2] / cell); if (!by.has(k)) by.set(k, []); by.get(k).push(t); }
+    const by = new Map(), cell = 200; for (const t of list) { if (!seen(t[0], t[2])) continue; const k = Math.floor(t[0] / cell) + ',' + Math.floor(t[2] / cell); if (!by.has(k)) by.set(k, []); by.get(k).push(t); }
     const VERT = (sun) => `attribute vec4 t; attribute vec2 r; varying vec2 vU, vU2, vT; varying float vL, vM, vD, vY, vS, vF; varying vec3 vV; uniform float time; ${sun ? '' : FARLIT}
       void main(){ vec3 c = t.xyz; vec3 e = ${sun ? `c + vec3(${SUN.x}, ${SUN.y}, ${SUN.z}) * 100.` : 'cameraPosition'}; vec2 d = normalize(e.xz - c.xz); vec3 side = vec3(d.y, 0., -d.x);
         // zwei benachbarte Ansichten überblenden (kein Umspringen beim Vorbeifahren), jeder zweite Baum gespiegelt
@@ -246,5 +248,5 @@ export async function createWorld(renderer, T, best, opts) {
     if (show) return; const [{ createShow }, { mergeGeometries }] = await Promise.all([import('./tracks/dustline-show.js'), import('three/addons/utils/BufferGeometryUtils.js')]); if (show) return;
     show = createShow({ T, scene, gnd, merge: mergeGeometries, SUN, plain: true, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })), flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })) });
   }
-  return { scene, sun, SUN, get life() { return own.life; }, air: S.air && { ...S.air, sun: SUN, fog: FOG, warm: S.warm.map(Number) }, bloom: S.bloom, update, stack, airdrop, eye: own.eye || (() => 1), inside: own.inside || (() => 0), get show() { return show; }, trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
+  return { scene, sun, SUN, ads: scenery.ads, get life() { return own.life; }, air: S.air && { ...S.air, sun: SUN, fog: FOG, warm: S.warm.map(Number) }, bloom: S.bloom, update, stack, airdrop, eye: own.eye || (() => 1), inside: own.inside || (() => 0), get show() { return show; }, trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
 }

@@ -2,9 +2,10 @@
  * Bootssteg, Gipfelkreuz, Wegweiser. Alle Namen auf Schildern sind erfunden. Zahlen sind Streckenpunkte (2 m), negativ = vor der Linie. Örtliche Achsen: −x = Straßenseite, y oben, Meter. */
 import { GORGE, LAKE, lake } from './ridge.js';
 export const ZONES = [{ i: 252, sd: 1, food: 'SAUSAGES', bg: '#8c1f1a' }, { i: 415, sd: -1 }, { i: 590, sd: 1, food: 'HOT SOUP', bg: '#1d3a2c' }, { i: 1366, sd: -1, food: 'COFFEE', bg: '#3b2417' }, { i: 1722, sd: 1, food: 'PANCAKES', bg: '#a8741a' }, { i: 1880, sd: 1 }].map((z) => ({ n: 11, deep: 18, ...z }));
+export const ADS = [[225, -1], [560, -1], [760, 1], [1230, 1], [1475, -1], [1960, -1]];   // Reklametafeln: [Punkt, Seite] (billboards.js)
 const BRANDS = [['RIDGE GP', '#1d3a2c', '#f0c14b'], ['GRIP LAB', '#e8e8ea', '#b01218'], ['NORDTAL', '#14432a', '#f3f3f5'], ['KERB KINGS', '#b01218', '#ffffff'], ['PEAK BREW', '#d9a441', '#2a1a10'], ['OAK + IRON', '#1a1b1f', '#e0a408']];
 export const PLAN = (o) => ({
-  tone: 0x1d3a2c, brands: BRANDS, zones: ZONES, gantries: [[0, 'START  /  FINISH', 'RIDGE GP', '#1d3a2c', '#f0c14b', true], [140, 'PEAK BREW', 'PEAK BREW', '#d9a441', '#2a1a10']],
+  tone: 0x1d3a2c, ads: ADS, adsOld: true, brands: BRANDS, zones: ZONES, gantries: [[0, 'START  /  FINISH', 'RIDGE GP', '#1d3a2c', '#f0c14b', true], [140, 'PEAK BREW', 'PEAK BREW', '#d9a441', '#2a1a10']],
   foot: 0, towers: [[206, 1], [722, -1], [1290, 1], [1700, -1], [1810, -1], [96, -1]], crane: [180, 1], nopost: (i) => Math.abs(i - GORGE / 2) < 30 || (i > 980 && i < 1170),
   bare: (i, sd) => (i > 170 && i < 2020) || (sd < 0 && i % 40 > 16),      // am Berg keine Werbung, zum See hin Lücken
   balloons: [[0.35, 760, 210, 0xb01218, 0xe4e2da, 1], [0.8, 1050, 260, 0x1d3a2c, 0xf0c14b, 1]], heli: [330, 210, 560], extra: (k) => alps(k, o)

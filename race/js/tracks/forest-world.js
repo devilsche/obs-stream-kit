@@ -1,6 +1,7 @@
 /* Race – Aussehen der Strecke „Forest“: Rasen, Waldboden, Wald aus gebackenen Baumbildern, Unterholz, Felsen, bewaldete Berge. Vormittagssonne. */
 import { HALF, KERB, noise } from '../track.js';
 import { ZONES, PLAN } from './forest-plan.js';
+export { ADS } from './forest-plan.js';
 export const sky = {
   sun: [0.553, 0.743, 0.377], warm: ['.86', '.74', '.58'], fog: [0.50, 0.60, 0.74], density: 0.00085, light: 0xffeed6, power: 4.5, env: 0.95, cap: 14, dome: 'assets/sky.jpg', hdr: 'assets/sky.hdr',
   grade: 'c = c * c * .5 + c * .8; c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, .84) * vec3(1.03, 1.02, .97);', rise: 'smoothstep(-.02, .2, n.y) * .94 + .06 * smoothstep(.2, .5, n.y)',

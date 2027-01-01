@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, KERB, noise } from '../track.js';
 import { DIRT, FACE, GORGE, barrier, face, gorge, wash } from './dustline.js';
 import { PLAN, ZONES } from './dustline-plan.js';
+export { ADS } from './dustline-plan.js';
 import { createShow } from './dustline-show.js';
 const SUN = [-0.6229, 0.5878, -0.5161];
 export const sky = {
