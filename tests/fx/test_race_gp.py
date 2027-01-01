@@ -11,7 +11,7 @@ NEW = track.load()
 
 @pytest.mark.parametrize("text,cmd,opts", [
     ("open bus 3", "open", {"cls": "bus", "laps": 3}), ("OPEN Bulli", "open", {"cls": "bus"}), ("open 5 trucks", "open", {"cls": "truck", "laps": 5}),
-    ("open", "open", {}), ("open bus 3 coast", "open", {"cls": "bus", "laps": 3, "track": "coast"}), ("open Coast circuit", "open", {"track": "coast"}), ("open forest", "open", {"track": "forest"}), ("start", "start", {}), ("close now", "close", {}), ("link", "link", {}), ("", "link", {}), (None, "link", {}), ("%rawInput%", "link", {})])
+    ("open", "open", {}), ("open bus 3 coast", "open", {"cls": "bus", "laps": 3, "track": "coast"}), ("open Coast circuit", "open", {"track": "coast"}), ("open forest", "open", {"track": "forest"}), ("open rain", "open", {"track": "forest-rain"}), ("open rain bus coast 3", "open", {"cls": "bus", "laps": 3, "track": "coast-rain"}), ("open pubg dustline wet", "open", {"cls": "pubg", "track": "dustline-rain"}), ("start", "start", {}), ("close now", "close", {}), ("link", "link", {}), ("", "link", {}), (None, "link", {}), ("%rawInput%", "link", {})])
 def test_parse(text, cmd, opts):
     assert chat.parse(text) == (cmd, opts, None)
 
@@ -23,11 +23,11 @@ def test_parse_errors(text):
 
 
 def test_tracks_are_the_same_in_chat_and_game_and_an_unknown_one_is_named():
-    assert list(chat.TRACKS) == list(NEW.tracks) and set(chat.TRACK_OF.values()) == set(chat.TRACKS) and not set(chat.TRACK_OF) & set(chat.CLASS_OF)
-    src = "".join(open("race/js/tracks/%s.js" % t, encoding="utf-8").read() for t in chat.TRACKS)
-    assert all("name: '%s'" % n in src for n in chat.TRACKS.values())
+    assert list(chat.TRACKS) == list(NEW.tracks) and set(chat.TRACK_OF.values()) == {t for t in chat.TRACKS if not t.endswith("-rain")} and not set(chat.TRACK_OF) & set(chat.CLASS_OF)
+    src = "".join(open("race/js/tracks/%s.js" % t, encoding="utf-8").read() for t in chat._TRACK_WORDS)
+    assert all("name: '%s'" % n.removesuffix(", rain") in src for n in chat.TRACKS.values())
     err = chat.parse("open bus moonbase")[2]
-    assert "moonbase" in err and "coast" in err and "classic" in err and all(t in chat.HELP for t in chat.TRACKS)
+    assert "moonbase" in err and "coast" in err and "classic" in err and all(t in chat.HELP for t in chat._TRACK_WORDS) and "[rain]" in chat.HELP
 
 
 def test_roles():
@@ -193,3 +193,14 @@ def test_a_track_for_one_class_only_says_so_and_matches_the_game():
     assert chat.parse("open pubg desert")[2] is None
     assert chat.parse("open bus dustline")[2] == "Dustline is for the PUBG class only."
     assert {t: tuple(d.only) for t, d in NEW.tracks.items() if d.only} == chat.ONLY
+
+
+def test_rain_shares_the_road_but_not_the_lap_times():
+    assert NEW.tracks["coast-rain"] is NEW.tracks["coast"] and chat.clash({"cls": "bus", "track": "dustline-rain"})
+    assert all(c["lap"]["forest-rain"] > c["lap"]["forest"] for c in NEW.cars.values())
+
+
+def test_tyre_choice_is_checked():
+    from race_srv.room import TYRES
+    src = open("race/js/tyres.js", encoding="utf-8").read()
+    assert TYRES[0] == "" and all(t + ":" in src for t in TYRES[1:])

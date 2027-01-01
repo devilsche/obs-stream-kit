@@ -13,7 +13,7 @@ export async function settle(R, max = 20000) { const t = performance.now(); whil
 export function createPost(R, opts) {
   const HF = THREE.HalfFloatType; let w = 0, h = 0, rt, mb;
   const box = { c: [], b: [], i: [], p: [], m: [], wc: [], wa: [], wt: new Array(MAX).fill(0) }; for (let k = 0; k < MAX * WH; k++) { box.wc.push(new THREE.Vector4()); box.wa.push(new THREE.Vector4()); } for (let k = 0; k < MAX; k++) box.m.push(new THREE.Matrix4()); for (let k = 0; k < MAX; k++) { box.c.push(new THREE.Vector3()); box.b.push(new THREE.Vector3()); box.i.push(new THREE.Matrix4()); box.p.push(new THREE.Matrix4()); }
-  const blur = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { S: opts.blurSamples }, uniforms: { t: { value: null }, d: { value: null }, iVP: { value: new THREE.Matrix4() }, pVP: { value: new THREE.Matrix4() }, n: { value: 0 }, bc: { value: box.c }, bb: { value: box.b }, bi: { value: box.i }, bp: { value: box.p }, bm: { value: box.m }, wc: { value: box.wc }, wa: { value: box.wa }, wt: { value: box.wt }, amt: { value: 1 }, asp: { value: 1 }, fr: { value: 0 }, eyeP: { value: new THREE.Vector3() }, sk: { value: new THREE.Vector4() }, sc: { value: new THREE.Vector3() }, st: { value: new THREE.Vector3(0, 0, 1) }, ray: { value: null }, mi: { value: new THREE.Vector4() }, mc: { value: new THREE.Vector3() }, ms: { value: new THREE.Vector3() }, sunD: { value: new THREE.Vector3(0, 1, 0) } }, vertexShader: VS,
+  const blur = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { S: opts.blurSamples }, uniforms: { t: { value: null }, d: { value: null }, iVP: { value: new THREE.Matrix4() }, pVP: { value: new THREE.Matrix4() }, n: { value: 0 }, bc: { value: box.c }, bb: { value: box.b }, bi: { value: box.i }, bp: { value: box.p }, bm: { value: box.m }, wc: { value: box.wc }, wa: { value: box.wa }, wt: { value: box.wt }, amt: { value: 1 }, asp: { value: 1 }, fr: { value: 0 }, eyeP: { value: new THREE.Vector3() }, sk: { value: new THREE.Vector4() }, sc: { value: new THREE.Vector3() }, st: { value: new THREE.Vector3(0, 0, 1) }, ray: { value: null }, mi: { value: new THREE.Vector4() }, mc: { value: new THREE.Vector3() }, ms: { value: new THREE.Vector3() }, sunD: { value: new THREE.Vector3(0, 1, 0) }, cVP: { value: new THREE.Matrix4() } }, vertexShader: VS,
     fragmentShader: `varying vec2 v; uniform sampler2D ray; uniform vec4 mi; uniform vec3 mc, ms, sunD; uniform vec3 eyeP, sc, st; uniform vec4 sk; uniform sampler2D t, d; uniform mat4 iVP, pVP, bi[${MAX}], bp[${MAX}], bm[${MAX}]; uniform vec4 wc[${MAX * WH}], wa[${MAX * WH}]; uniform vec3 bc[${MAX}], bb[${MAX}]; uniform float wt[${MAX}]; uniform int n; uniform float amt, asp, fr;
       vec3 world(vec2 u){ float z = texture2D(d, u).r; vec4 p = iVP * vec4(vec3(u, z) * 2. - 1., 1.); return p.xyz / p.w; }
       // Räder (außen knapp, da sitzt der Kotflügel; innen weiter, damit der Blick durch die Felge dazugehört): wc = Mitte und Halbmesser, wa = Achse (x, z), halbe Breite, Drehwinkel des Bildes
@@ -33,6 +33,21 @@ export function createPost(R, opts) {
         float dl = min(t1 - t0, 190.) / 7., j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453), tr = 1.; vec3 s = vec3(0.);
         for (int k = 0; k < 7; k++) { float z = t0 + (float(k) + j) * dl; vec3 w = eyeP + r * z, e = a + b * z; float out1 = 1. - dot(e, e); vec3 g = w - sc; float an = sk.y * .085; vec3 m = vec3(g.x * cos(an) - g.z * sin(an), g.y - sk.y * 3.2, g.x * sin(an) + g.z * cos(an)) * .017; float n = n3(m) * .55 + n3(m * 2.3 + 5.) * .28 + n3(m * 5.1 + 9.) * .17, de = smoothstep(0., .34, out1 + (n - .62) * .85) * (.35 + 1.1 * n) * .034, q = 1. - exp(-de * dl); vec3 col = mix(vec3(.15, .072, .034), vec3(.66, .38, .19), clamp(e.y * .75 + n * 1.5 - .52, 0., 1.)); s += tr * q * col; tr *= 1. - q; }
         return mix(c, c * tr + s, sk.x); }
+      // Nasse Fahrbahn (Alphawert 1…1,9 aus world.js): der gespiegelte Sehstrahl sucht im fertigen Bild, was sich dort spiegelt; ohne Treffer bleibt der Himmel aus der Umgebungskarte
+      #ifdef WETR
+      uniform mat4 cVP;
+      vec3 shine(vec3 c, vec3 p, float a){ float k = (a - 1.) / .9; if (k < .05 || a > 2.) return c; vec3 V = p - eyeP; float len = length(V); V /= len; if (len > 160. || V.y > -.004) return c; float j = fract(sin(dot(gl_FragCoord.xy + fr, vec2(12.9898, 78.233))) * 43758.5453), rough = (1. - smoothstep(.45, .95, k)) * .016 + .003;
+        vec3 N = normalize(vec3((n3(p * 9.) - .5) * rough * 1.6, 1., (n3(p * 9. + 40.) - .5) * rough * 1.6)), R = reflect(V, N); R.y = abs(R.y) + (j - .5) * rough * 1.5; float F = .03 + .97 * pow(1. - max(dot(-V, N), 0.), 3.4), z = .12 + .2 * j, was = 0.; vec2 u = v; bool hit = false;
+        for (int i = 0; i < 30; i++) { vec3 q = p + R * z; vec4 o = cVP * vec4(q, 1.); if (o.w <= 0.) break; vec3 s = o.xyz / o.w * .5 + .5; if (min(s.x, s.y) < 0. || max(s.x, s.y) > 1.) break; if (texture2D(d, s.xy).r < s.z) { float gap = distance(eyeP, q) - distance(eyeP, world(s.xy)); if (gap < .5 + (z - was) * 1.8) {
+            float lo = was, hi = z; for (int b = 0; b < 4; b++) { float m = .5 * (lo + hi); vec4 o2 = cVP * vec4(p + R * m, 1.); vec3 s2 = o2.xyz / o2.w * .5 + .5; if (texture2D(d, s2.xy).r < s2.z) { hi = m; s = s2; } else lo = m; } u = s.xy; hit = true; break; } }
+          was = z; z *= 1.19; z += .10; if (z > 190.) break; }
+        if (!hit) return c; vec2 e = min(u, 1. - u); float keep = smoothstep(0., .07, e.x) * smoothstep(0., .05, e.y); return mix(c, min(texture2D(t, u).rgb, vec3(3.)), clamp(F * (.5 + .5 * k) * keep, 0., .85)); }
+      #endif
+      #ifdef WETR
+      #define SHINE(x) shine(x, p, c.a)
+      #else
+      #define SHINE(x) (x)
+      #endif
       void main(){ vec3 p = world(v), l; int me = who(p, l); vec3 q = p; for (int k = 0; k < ${MAX}; k++) if (k == me) q = (bp[k] * vec4(l, 1.)).xyz;
         vec4 o = pVP * vec4(q, 1.); vec2 e = (v - (o.xy / o.w * .5 + .5)) * amt; if (o.w <= 0.) e = vec2(0.); float m = length(e * vec2(asp, 1.)); e *= min(1., .055 / max(m, 1e-5));
         vec4 c = texture2D(t, v); int wi = me < 0 ? -1 : wheel(me, l);
@@ -41,10 +56,10 @@ export function createPost(R, opts) {
           for (int k = 0; k < S; k++) { float f = (float(k) + .5 + j) / float(S) - .5, b = wa[wi].w * f; vec4 o2 = M * vec4(wc[wi].xyz + a * x + h * cos(b) + g * sin(b), 1.); vec2 u = o2.xy / o2.w * .5 + .5 + e * f; if (!on(C, A, (I * vec4(world(u), 1.)).xyz)) continue; s += min(texture2D(t, u).rgb, vec3(24.)); w += 1.; }
           gl_FragColor = vec4(storm(s / w, p), 1.); return; }
         if (m < .0012 || c.a > 2.) {   // c.a > 2: Reklametafel (billboards.js), bleibt lesbar
-          gl_FragColor = vec4(storm(c.rgb, p), 1.); return; }
+          gl_FragColor = vec4(storm(SHINE(c.rgb), p), 1.); return; }
         float j = fract(sin(dot(gl_FragCoord.xy + fr, vec2(12.9898, 78.233))) * 43758.5453) - .5; vec3 s = c.rgb; float w = 1.;
         for (int k = 0; k < S; k++) { vec2 u = v + e * ((float(k) + .5 + j) / float(S) - .5); vec3 l2; int a = who(world(u), l2); if (a != me) continue; vec4 b = texture2D(t, u); if (b.a > 2.) continue; s += min(b.rgb, vec3(24.)); w += 1.; }
-        gl_FragColor = vec4(storm(s / w, p), 1.); }` });
+        gl_FragColor = vec4(storm(SHINE(s / w), p), 1.); }` });
   const out = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, ex: { value: 0.98 }, px: { value: new THREE.Vector2() }, hit: { value: 0 }, sh: { value: 0.22 } }, vertexShader: VS,
     fragmentShader: `varying vec2 v; uniform sampler2D t; uniform float ex, hit, sh; uniform vec2 px;
       vec3 aces(vec3 c){ const mat3 a = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777), b = mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602); c = a * c; c = (c * (c + .0245786) - .000090537) / (c * (.983729 * c + .4329510) + .238081); return clamp(b * c, 0., 1.); }
@@ -61,6 +76,7 @@ export function createPost(R, opts) {
   const qr = new FullScreenQuad(beam), qs = new FullScreenQuad(soft); let r1, r2, air = null;
   /** Luft und Leuchten der Strecke (sky.air, sky.bloom in <Strecke>-world.js); auf kleiner Grafik aus */
   function look(world) {
+    if (world.wet && opts.bloom) { blur.defines.WETR = 1; blur.needsUpdate = true; }
     if (world.bloom && bloom) [bloom.strength, bloom.radius, bloom.threshold] = world.bloom; if (!world.air || !opts.bloom) return;
     air = world.air; const u = blur.uniforms; blur.defines.AIR = 1; blur.needsUpdate = true; u.sunD.value.set(...(air.sun.toArray ? air.sun.toArray() : air.sun)).normalize(); u.mi.value.set(air.mist, air.base, air.high, 1); u.mc.value.set(air.fog.r, air.fog.g, air.fog.b); u.ms.value.set(...air.warm); beam.uniforms.li.value.set(...air.light).multiplyScalar(air.rays); first = true;
   }
@@ -96,7 +112,7 @@ export function createPost(R, opts) {
   }
   function render(scene, cam, cars, dt, hit) {
     R.setRenderTarget(rt); R.clear(); R.render(scene, cam); VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const u = blur.uniforms; if (first) pVP.copy(VP);
-    u.t.value = rt.texture; u.d.value = rt.depthTexture; u.iVP.value.copy(VP).invert(); cam.getWorldPosition(u.eyeP.value); u.pVP.value.copy(pVP); u.n.value = Math.min(MAX, cars.length); u.fr.value = (fr = (fr + 7.3) % 91);
+    u.t.value = rt.texture; u.d.value = rt.depthTexture; u.iVP.value.copy(VP).invert(); u.cVP.value.copy(VP); cam.getWorldPosition(u.eyeP.value); u.pVP.value.copy(pVP); u.n.value = Math.min(MAX, cars.length); u.fr.value = (fr = (fr + 7.3) % 91);
     // Verschlusszeit unabhängig von der Bildrate: immer die Bewegung von rund 1/75 s
     u.amt.value = first ? 0 : Math.min(1.6, (1 / 75) / Math.max(dt, 0.004)) * opts.blur;
     cars.slice(0, MAX).forEach((c, k) => { const b = c.tpl.box; box.c[k].set(0, (b.y1 + b.y0) / 2 + 0.03, (b.z0 + b.z1) / 2); box.b[k].set(b.x + 0.08, (b.y1 - b.y0) / 2 + 0.1, (b.z1 - b.z0) / 2 + 0.1); box.i[k].copy(c.now).invert(); box.p[k].copy(c.prev); box.m[k].multiplyMatrices(VP, c.now);

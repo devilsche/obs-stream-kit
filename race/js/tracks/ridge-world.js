@@ -177,7 +177,7 @@ export async function build(kit) {
         vec3 rf = textureLod(m, q, 1. + 2.2 * wind).rgb; float fr = .02 + .98 * pow(1. - max(dot(-v, N), 0.), 5.), sunny = farLit(vW + vec3(0., .4, 0.));
         vec3 deep = mix(vec3(.060, .105, .080), vec3(.004, .022, .027), smoothstep(.05, 3.6, vD)) * (.55 + .45 * sunny), o = mix(deep, rf, min(fr * 1.15, .96));
         // Glitzern: viele kleine Wellenflächen, von denen immer nur einzelne die Sonne treffen
-        vec3 G = normalize(vec3((n.x * .16 + n2.x * .34) * (.5 + .7 * wind), 1., (n.y * .16 + n2.y * .34) * (.5 + .7 * wind))); vec3 rg = reflect(v, G); float sd = max(dot(rg, S), 0.), gl = pow(sd, 420.) * 34. + pow(sd, 40.) * .22; o += vec3(1., .90, .72) * min(gl, 14.) * sunny;
+        vec3 G = normalize(vec3((n.x * .16 + n2.x * .34) * (.5 + .7 * wind), 1., (n.y * .16 + n2.y * .34) * (.5 + .7 * wind))); vec3 rg = reflect(v, G); float sd = max(dot(rg, S), 0.), gl = pow(sd, 420.) * 34. + pow(sd, 40.) * .22; o += vec3(1., .90, .72) * min(gl, 14.) * sunny${kit.wet ? ' * 0.' : ''};
         float foam = smoothstep(.16, .02, vD) * smoothstep(.45, .7, n2.x + .5 + .25 * sin(t * .9 + p.x * .3 + p.y * .2)) * .35; o = mix(o, vec3(.55, .60, .60), foam);
         float al = smoothstep(-.02, .45, vD) * .95; al = max(al, min(fr * 1.15, 1.)); al *= smoothstep(-.04, .05, vD); gl_FragColor = vec4(mix(o, haze(f, vV), 1. - exp(-D * D * ${(sky.density ** 2).toExponential(3)})), al); }` })); water.renderOrder = 3; water.userData.sea = true; scene.add(water); }
   const after = (R) => { const c = new THREE.CubeCamera(1, 5200, mirror); c.position.copy(MID); water.visible = false; time.value = 1; scene.add(c); c.updateMatrixWorld(true); c.update(R, scene); scene.remove(c); water.visible = true; };

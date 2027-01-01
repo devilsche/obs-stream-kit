@@ -12,6 +12,7 @@ import { createGifts } from './gifts.js';
 import { createSync } from './netphys.js';
 import { connect } from './net.js';
 import { SPECS } from './specs.js';
+import { tyred } from './tyres.js';
 const DT = 1 / 120, STEP = 8, AFTER = 8000, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export function carrier({ J, T, url, ticket, dims, onLost, WebSocket }) {
@@ -22,7 +23,7 @@ export function carrier({ J, T, url, ticket, dims, onLost, WebSocket }) {
   async function begin(r) {
     end(); race = r; r.armLog ||= []; start = r.start_at; const n = ++busy, size = {}; for (const id of new Set(r.cars.map((c) => c.car))) size[id] = await dims(id); if (n !== busy) return;
     if (r.track && r.track !== T.id) { if (!isTrack(r.track)) throw new Error('unknown track ' + r.track); T = build(r.track); } if (!worlds.has(T.id)) worlds.set(T.id, createWorld(J, T)); W = worlds.get(T.id); W.damage = r.damage; W.hits.length = W.dents.length = 0; W.resetProps(() => {}); const len = Math.max(...r.cars.map((c) => size[c.car].box.z1 - size[c.car].box.z0)), gap = len > 8.5 ? 10 * Math.ceil((len + 2) / 10) : 10;   // Startplätze wie race.js begin()
-    cars = r.cars.map((c) => { const d = size[c.car], k = W.add(SPECS[c.car], d, { i: Math.floor(T.N - (6.5 + c.slot * gap + d.box.z1) / T.ds), q: c.slot % 2 ? 2.6 : -2.6 }); Object.assign(k, { prog: k.loc.s - T.length, lastS: k.loc.s, human: !/^ai-/.test(c.uid) && (start === null || net.now() < start), slot: c.slot, level: c.skill ?? 0.6, wait: 0, wreckT: 0, moved: 0, off: start === null || net.now() < start }); k.held = k.off; k.ai = createDriver(T, k, c.skill ?? 0.6, c.slot + 1); k.remote = true; return k; }); if (race.zone && race.cls === ZONED) zone = createZone({ W, T, log: race.zone, laps: race.laps });
+    cars = r.cars.map((c) => { const d = size[c.car], k = W.add(tyred(SPECS[c.car], c.tyre), d, { i: Math.floor(T.N - (6.5 + c.slot * gap + d.box.z1) / T.ds), q: c.slot % 2 ? 2.6 : -2.6 }); Object.assign(k, { prog: k.loc.s - T.length, lastS: k.loc.s, human: !/^ai-/.test(c.uid) && (start === null || net.now() < start), slot: c.slot, level: c.skill ?? 0.6, wait: 0, wreckT: 0, moved: 0, off: start === null || net.now() < start }); k.held = k.off; k.ai = createDriver(T, k, c.skill ?? 0.6, c.slot + 1); k.remote = true; return k; }); if (race.zone && race.cls === ZONED) zone = createZone({ W, T, log: race.zone, laps: race.laps });
     if (r.gifts) gifts = createGifts({ log: r.gifts, send: net.send });
     if (r.arms) arms = createArms({ T, W, net: { start: r.arms, log: r.armLog, send: net.send, cars } });
     S = createSync({ W, T, now: net.now, states: net.states, send: net.send }); S.attach(cars); for (const [ts, q] of seen.values()) S.push(ts, [q]); seen.clear(); for (const d of dents) S.dent({ ...d, old: true }); S.owners(race.own, me); last = performance.now(); net.send({ t: 'loaded', race_id: r.race_id });

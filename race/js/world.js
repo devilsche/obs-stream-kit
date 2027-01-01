@@ -13,6 +13,9 @@ import { createScenery } from './scenery.js';
 import { open } from './billboards.js';
 import { ready, setFolk } from './folk.js';
 import { breathe } from './core.js';
+import { WET, clouds, dull, overcast } from './overcast.js';
+import { createRain } from './rain.js';
+import { TIME, WX } from './weather.js';
 import { patch, haze, shade, bake, link, FAR, FARLIT } from './shade.js';
 
 const CH = 32, rand = (s) => () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
@@ -30,7 +33,8 @@ export function finder({ X, Z, N }) {
 }
 
 export async function createWorld(renderer, T, best, opts) {
-  const look = await import(`./tracks/${T.id}-world.js`), S = look.sky, SUN = new THREE.Vector3(...S.sun).normalize(), FOG = new THREE.Color(...S.fog), WARM = S.warm.map((x) => String(x)).join(', ');
+  WX.wet = T.wet;   // vor dem ersten Auto
+  const look = await import(`./tracks/${T.base}-world.js`), S = T.wet ? overcast(look.sky) : look.sky, SUN = new THREE.Vector3(...S.sun).normalize(), FOG = new THREE.Color(...S.fog), WARM = S.warm.map((x) => String(x)).join(', ');
   patch(SUN, WARM, look.tube?.(T)); const idealQ = best.q, HAZE = haze(SUN, WARM), rich = opts.msaa > 2 ? 2 : opts.grass ? 1 : 0; try { await document.fonts.load('800 40px "DM Sans"'); } catch { /* Ersatzschrift */ }
   // Beim Aufbau wird zehntausendfach weit abseits gesucht: alle Punkte durchgehen ist dort viel schneller als die Feldsuche (gleiches Ergebnis)
   const nearest = T.nearest, near0 = finder(T); T.nearest = (x, z, hint) => hint >= 0 ? nearest(x, z, hint) : near0(x, z);
@@ -40,7 +44,7 @@ export async function createWorld(renderer, T, best, opts) {
   const guests = ready() ? null : glb('assets/folk.glb').then(setFolk).catch((e) => console.warn('Ohne Zuschauerfiguren:', e));   // dann stehen dort die einfachen Figuren
   const [guest, asD, asN, asR, sky, hdr, files] = await Promise.all([opts.early ? opts.early().catch((e) => { console.warn('Vorab-Auto:', e.message); return null; }) : null,
     tex('assets/textures/track/asphalt_track_diff_1k.jpg', 1), tex('assets/textures/track/asphalt_track_nor_gl_1k.jpg'), tex('assets/textures/track/asphalt_track_rough_1k.jpg'),
-    tex(S.dome, 1), new HDRLoader().loadAsync(S.hdr), look.load({ tex, glb, aniso, rich })]);
+    T.wet ? clouds(S.tone) : tex(S.dome, 1), T.wet ? dull(S.tone) : new HDRLoader().loadAsync(S.hdr), look.load({ tex, glb, aniso, rich })]);
 
   sky.generateMipmaps = false; sky.minFilter = THREE.LinearFilter;   // der Himmel liest nur die oberste Stufe
 
@@ -89,22 +93,33 @@ export async function createWorld(renderer, T, best, opts) {
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = !!o.cast; m.renderOrder = 1; scene.add(m);
     }
   }
+  const time = { value: 0 };
+  const PL = T.pools(), pond = PL && { value: Object.assign(new THREE.DataTexture(PL.data, PL.w, PL.h, THREE.RGFormat), { wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true }) };
   const NOISE = `float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }${T.def.patches ? blotGL('blot', T.def.patches.list) : ''}`;
   // Material mit Texturen nach Weltkoordinaten und eigener Farbrechnung; body setzt vec3 col, float ro, vec3 nm
   // deep: Material für ferne Berge; body darf dann gWn (Weltnormale, w = Anteil) und gSh (Anteil Sonnenlicht) setzen und time lesen
-  function ground(body, uni, { deep, ...o } = {}) {
+  // Regen: gate = wie nass (GLSL). Fahrbahn und Randstein: vA = (q, s); Pfützen aus puddles.js, der Alphawert sagt post.js, wie stark sich die Umgebung spiegelt
+  const DAMP = `{ vec4 pw = texture2D(pond, vec2(vA.y / ${T.length.toFixed(3)}, (vA.x / ${HALF.toFixed(2)} + 1.) * .5)); float wt = pw.g, n0 = vn(vW.xz * 1.7), edge = 1. - smoothstep(${(HALF - 0.25).toFixed(2)}, ${(HALF + 0.1).toFixed(2)}, abs(vA.x)), pd = smoothstep(.36, .60, pw.r + .22 * (n0 - .5)) * edge;
+      float film = wt * (.50 + .24 * vn(vW.xz * .23) + .16 * vn(vec2(vA.y * .06, vA.x * 1.1))), run = wt * smoothstep(.55, .8, vn(vec2(vA.y * .9, vA.x * 2.6 - time * .5))) * smoothstep(40., 8., far) * .1; gWet = max(film * .62 + run, pd);
+      col *= mix(1., .50, film); col = mix(col, col * vec3(.42, .43, .44), pd); ro = mix(ro, .30, film); ro = mix(ro, .03, pd); nm *= 1. - .55 * film; nm = mix(nm, vec3(0.), pd);
+      if (far < 26.) nm.xy += ringe(vW.xz, time) * (.16 * pd + .035 * wt) * smoothstep(26., 9., far);
+      // aufspritzende Tropfen, nur ganz nah
+      if (far < 11.) { vec2 dc = floor(vW.xz * 7.), df = fract(vW.xz * 7.) - .5; float dt = time * 5. + h2(dc) * 9., fw = fwidth(vW.x) * 7.; col += vec3(.22) * wt * step(.975, h2(dc + floor(dt))) * smoothstep(.30 + fw, .08, length(df)) * (1. - fract(dt)) * smoothstep(11., 4., far); } }`;
+  function ground(body, uni, { deep, damp, ...o } = {}) {
+    if (T.wet) { if (!deep) body += damp ? DAMP : '\n { float wf = .8 + .2 * vn(vW.xz * .3); col *= mix(1., .66, wf); ro = mix(ro, ro * .62, wf); }'; if (damp) uni = { ...uni, pond }; }
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...o }); m.defines = { USE_UV: '' };
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, uni, deep ? { time } : {});
+      Object.assign(s.uniforms, uni, deep || damp && T.wet ? { time } : {});
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 a; varying vec4 vA; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = a; vW = (modelMatrix * vec4(position, 1.)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vA; varying vec3 vW; ${Object.keys(uni).map((k) => `uniform sampler2D ${k};`).join('')} ${NOISE} vec3 gCol; float gRo; vec3 gN;${deep ? ' uniform float time; vec4 gWn = vec4(0.); float gSh = 1.;' : ''}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vA; varying vec3 vW; ${Object.keys(uni).map((k) => `uniform sampler2D ${k};`).join('')} ${NOISE} vec3 gCol; float gRo; vec3 gN;${deep ? ' uniform float time; vec4 gWn = vec4(0.); float gSh = 1.;' : damp && T.wet ? ` uniform float time; float gWet = 0.; ${WET}` : ''}`)
         .replace('#include <map_fragment>', `{ vec3 col = vec3(.5); float ro = 1.; vec3 nm = vec3(0., 0., 1.); float far = length(cameraPosition - vW); ${body}\n gCol = col; gRo = ro; gN = nm; } diffuseColor.rgb = gCol;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRo;')
         .replace('#include <normal_fragment_maps>', (deep ? 'normal = normalize(mix(normal, (viewMatrix * vec4(gWn.xyz, 0.)).xyz, gWn.w));\n' : '') + 'normal = normalize(normal + (viewMatrix * vec4(gN.x, 0., gN.y, 0.)).xyz);');
+      if (damp && T.wet) s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 1. + .9 * gWet;');
       if (deep) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= gSh; reflectedLight.directSpecular *= gSh;');
     };
-    m.customProgramCacheKey = () => body.length + body.slice(0, 40); return shade(m);
+    m.customProgramCacheKey = () => (damp ? 'nass' : '') + body.length + body.slice(0, 40); return shade(m);
   }
   const more = look.road?.(files), moreK = look.kerb?.(files);   // Eigenes der Strecke obendrauf (Schotter, Sand auf dem Asphalt)
   const road = ground(`
@@ -131,14 +146,14 @@ export async function createWorld(renderer, T, best, opts) {
     float gl = inb * step(abs(q - qs), 1.55) * min(1., smoothstep(.12, .08, abs(slot - .1)) + step(slot, .75) * smoothstep(.1, .06, abs(abs(q - qs) - 1.47)));
     float pw = max(ed, gl) * wear; col = mix(col, vec3(.62), pw * .92); ro = mix(ro, .55, pw); col = mix(col, chk * .78 + .03, fin * wear);
     float dust = smoothstep(4.6, 6.5, abs(q)) * vn(vW.xz * .4); col = mix(col, vec3(.30, .27, .21), dust * .3);
-    vec3 n = texture2D(asN, u).xyz * 2. - 1.; nm = vec3(n.xy * .55 * (1. - .4 * lane) * smoothstep(90., 20., far), 0.);${more?.body || ''}`, { asD: { value: asD }, asN: { value: asN }, asR: { value: asR }, ...more?.uni });
+    vec3 n = texture2D(asN, u).xyz * 2. - 1.; nm = vec3(n.xy * .55 * (1. - .4 * lane) * smoothstep(90., 20., far), 0.);${more?.body || ''}`, { asD: { value: asD }, asN: { value: asN }, asR: { value: asR }, ...more?.uni }, { damp: true });
   const kerb = ground(`
     float s = vA.y, t = (abs(vA.x) - ${HALF}) / ${KERB}, p = s / 1.6, fw = fwidth(p) + .004; float k = clamp((abs(fract(p * .5) - .5) - .25) / fw + .5, 0., 1.); vec2 u = vW.xz / 1.4; float g = dot(texture2D(asD, u).rgb, vec3(.33)) * 3.;
     float n1 = vn(vW.xz * 2.1), n2 = vn(vec2(s * .35, t * 5.)), n3 = vn(vW.xz * 31.) * .6 + vn(vW.xz * 13.) * .4; col = mix(vec3(.56, .55, .515), vec3(.42, .04, .032), k) * (.66 + .36 * g);
     // abgeplatzte Farbe, Fugen der Betonsteine, Gummi längs überfahrener Bahnen (stärker, wo die Ideallinie nah ist), Erde außen
     col = mix(col, vec3(.27, .26, .24) * (.6 + g * .5), smoothstep(.66, .8, n3 * .6 + n1 * .5) * .6); float jt = abs(fract(p) - .5) * 1.6; col *= 1. - .45 * smoothstep(.79 - fwidth(s), .795, jt);
     float side = vA.x < 0. ? -1. : 1., use = smoothstep(4.2, 1.6, abs(vA.x - vA.z)); float rub = smoothstep(.4, .85, n2) * (1. - .7 * t) * (.35 + .65 * use); col = mix(col, vec3(.045, .043, .042), rub * .78); col = mix(col, vec3(.12, .105, .07), smoothstep(.7, 1.05, t + (n1 - .5) * .4) * .7); ro = mix(.7, .55, rub);
-    nm = vec3((texture2D(asN, u).xy - .5) * .9, 0.) * smoothstep(60., 15., far); nm.xy += vec2(sin(s * 15.7) * .10) * smoothstep(40., 10., far);${moreK?.body || ''}`, { asD: { value: asD }, asN: { value: asN }, ...moreK?.uni });
+    nm = vec3((texture2D(asN, u).xy - .5) * .9, 0.) * smoothstep(60., 15., far); nm.xy += vec2(sin(s * 15.7) * .10) * smoothstep(40., 10., far);${moreK?.body || ''}`, { asD: { value: asD }, asN: { value: asN }, ...moreK?.uni }, { damp: true });
   const R = HALF, K = KERB, prof = [0, 0.05, 0.05 * Math.sin(Math.PI * 0.75), 0];
   band(() => [[-R, 0], [-4.2, 0], [-1.6, 0], [1.6, 0], [4.2, 0], [R, 0]], road, { fine: [-R, R], w: (k) => { let b = 0; for (let j = -10; j <= 10; j++) { const a = (k + j + N) % N, c = (a + 4) % N; b += Math.max(0, best.v[a] - best.v[c]) / 21; } return Math.min(1, b * 0.9); } });
   band(() => [[-R - K, -0.06], [-R - K * 0.8, 0], [-R - K * 0.4, 0], [-R, 0.004]], kerb, { fine: [-R - K, -R] }); band(() => [[R, 0.004], [R + K * 0.4, 0], [R + K * 0.8, 0], [R + K, -0.06]], kerb, { fine: [R, R + K] });
@@ -163,7 +178,7 @@ export async function createWorld(renderer, T, best, opts) {
   inst(new THREE.BoxGeometry(0.09, 1.35, 0.12), post, pm4);
 
   /* ---------- Bäume: Bilder aus acht Richtungen, zur Kamera gedreht ---------- */
-  const time = { value: 0 }, soft = opts.msaa > 0;
+  const soft = opts.msaa > 0;
   function trees(map, nmap, list, w, h, foot, tint, up = 0) {   // up: Schattenprobe höher ansetzen (kleine Büsche liegen sonst in der groben Fernkarte im Boden)
       // list: [x, y, z, Größe, Drehung, Helligkeit]
     const by = new Map(), cell = 200; for (const t of list) { if (!seen(t[0], t[2])) continue; const k = Math.floor(t[0] / cell) + ',' + Math.floor(t[2] / cell); if (!by.has(k)) by.set(k, []); by.get(k).push(t); }
@@ -211,7 +226,7 @@ export async function createWorld(renderer, T, best, opts) {
   const mt = (c, r, m = 0, o) => shade(new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o }));
   function sign(text, w, h, bg, fg) { const c = document.createElement('canvas'); c.width = w > h * 2 ? 1024 : 256; c.height = Math.round(c.width * h / w); const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height); x.fillStyle = fg; x.font = `800 ${c.height * 0.62}px "DM Sans", Arial, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, c.width / 2, c.height * 0.53, c.width * 0.94); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return shade(new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.12 })); }
   const near = [], home = (i) => i < T.after + 14 || i > N - T.before - 8;   // die ganze Zielgerade bekommt Banden und Fangzaun
-  const kit = { THREE, renderer, T, N, CH, rows, scene, opts, rich, soft, time, best, files, tex, aniso, sky, SUN, FOG, HAZE, WARM, NOISE, FAR, FARLIT, asD, asN, asR, steel, post, loc, gnd, home, rand, soften, shade, band, ground, inst, trees, cards, mt, sign, near, small };
+  const kit = { wet: T.wet, THREE, renderer, T, N, CH, rows, scene, opts, rich, soft, time, best, files, tex, aniso, sky, SUN, FOG, HAZE, WARM, NOISE, FAR, FARLIT, asD, asN, asR, steel, post, loc, gnd, home, rand, soften, shade, band, ground, inst, trees, cards, mt, sign, near, small };
   kick(scene); const own = await look.build(kit); kick(scene);
 
   /* ---------- Tribüne; alles Übrige am Streckenrand steht in scenery.js ---------- */
@@ -241,12 +256,12 @@ export async function createWorld(renderer, T, best, opts) {
     bake(renderer, scene, sun, new THREE.Box3(new THREE.Vector3(bx0 - 70, own.box[0], bz0 - 70), new THREE.Vector3(bx1 + 70, own.box[1], bz1 + 70)), far); own.after?.(renderer);   // was das fertige Bild der Landschaft braucht (Spiegelung im See)
     off.forEach((o) => { o.visible = true; }); sun.position.copy(at[0]); sun.target.position.copy(at[1]); link(sun);
   };
-  const v = new THREE.Vector3(); let nt = 0;
-  function update(dt, cam, focus, reach) { time.value += dt; follow(focus, reach); scenery.update(dt, cam); own.update?.(dt, cam); stand.userData.lod(stand.position.distanceTo(cam.position), cam.position); if ((nt -= dt) < 0) { nt = 0.2; for (const [o, f] of small) o.visible = o.boundingSphere.center.distanceTo(cam.position) - o.boundingSphere.radius < f; for (const m of near) { const d = v.copy(m.geometry.boundingSphere.center).distanceTo(cam.position) - m.geometry.boundingSphere.radius; m.visible = d < m.userData.near; m.geometry.instanceCount = Math.ceil(m.userData.n * Math.min(1, (d < 38 ? 1 : d < 78 ? 1.12 - 0.5 * soften(20, 60, d - 18) : 0.62 - 0.32 * soften(60, 100, d - 18)))); } } }
+  const v = new THREE.Vector3(), rain = T.wet ? createRain({ T, scene, rich, tone: S.tone }) : null; let nt = 0;
+  function update(dt, cam, focus, reach) { time.value += dt; TIME.value = time.value; follow(focus, reach); rain?.update(dt, cam, T.tunnel ? own.inside?.(cam.position) || 0 : 0); scenery.update(dt, cam); own.update?.(dt, cam); stand.userData.lod(stand.position.distanceTo(cam.position), cam.position); if ((nt -= dt) < 0) { nt = 0.2; for (const [o, f] of small) o.visible = o.boundingSphere.center.distanceTo(cam.position) - o.boundingSphere.radius < f; for (const m of near) { const d = v.copy(m.geometry.boundingSphere.center).distanceTo(cam.position) - m.geometry.boundingSphere.radius; m.visible = d < m.userData.near; m.geometry.instanceCount = Math.ceil(m.userData.n * Math.min(1, (d < 38 ? 1 : d < 78 ? 1.12 - 0.5 * soften(20, 60, d - 18) : 0.62 - 0.32 * soften(60, 100, d - 18)))); } } }
   // Flugzeug, Kisten und Redzone der PUBG-Klasse: „Dustline“ hat sie schon in ihrer Schau, sonst entstehen sie beim ersten solchen Rennen
   let show = own.show; async function airdrop() {
-    if (show) return; const [{ createShow }, { mergeGeometries }] = await Promise.all([import('./tracks/dustline-show.js'), import('three/addons/utils/BufferGeometryUtils.js')]); if (show) return;
-    show = createShow({ T, scene, gnd, merge: mergeGeometries, SUN, plain: true, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })), flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })) });
+    if (show) return; const [{ createShow }, { mergeGeometries }, { cargo }, box] = await Promise.all([import('./tracks/dustline-show.js'), import('three/addons/utils/BufferGeometryUtils.js'), import('./tracks/village.js'), glb('models/village.glb').catch((e) => { console.warn('Einfache Kisten:', e); return null; })]); if (show) return;
+    show = createShow({ T, scene, gnd, cargo: cargo(box, shade), merge: mergeGeometries, SUN, plain: true, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })), flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })) });
   }
-  return { scene, sun, SUN, ads: scenery.ads, get life() { return own.life; }, air: S.air && { ...S.air, sun: SUN, fog: FOG, warm: S.warm.map(Number) }, bloom: S.bloom, update, stack, airdrop, eye: own.eye || (() => 1), inside: own.inside || (() => 0), get show() { return show; }, trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
+  return { scene, sun, SUN, wet: T.wet, ads: scenery.ads, get life() { return own.life; }, air: S.air && { ...S.air, sun: SUN, fog: FOG, warm: S.warm.map(Number) }, bloom: S.bloom, update, stack, airdrop, eye: own.eye || (() => 1), inside: own.inside || (() => 0), get show() { return show; }, get homes() { return own.homes; }, trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
 }

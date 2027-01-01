@@ -51,7 +51,7 @@ ready.catch((e) => console.error('Übertragung:', e));
 async function begin(r, o) {
   if (r.track && r.track !== T.id) throw new Error('stage shows another track'); const n = ++run; await ready; await probe; if (n !== run || dead) throw new Error('superseded'); stop(); link = o; own = r.own; wait = []; world.ads.refresh();
   figures(); const list = await race.begin({ cls: r.cls, laps: r.laps, damage: r.damage, zone: r.zone || false, arms: r.arms ? { start: r.arms, log: r.armLog || [], send() {} } : null, gifts: r.gifts ? { log: r.gifts } : null, net: true, clock: () => { const a = o.startAt(); return a === null ? -9 : (S ? S.time : o.now()) - a; },
-    cars: r.cars.map((c) => ({ id: c.car, slot: c.slot, color: SPECS[c.car]?.colors[c.color] || '#888888', mine: false, remote: true, name: c.name, skill: c.skill, uid: c.uid, who: c.who, outfit: c.outfit, stick: c.stick, deco: c.deco || undefined })) });
+    cars: r.cars.map((c) => ({ id: c.car, slot: c.slot, color: SPECS[c.car]?.colors[c.color] || '#888888', mine: false, remote: true, name: c.name, skill: c.skill, uid: c.uid, who: c.who, outfit: c.outfit, stick: c.stick, deco: c.deco || undefined, tyre: c.tyre })) });
   if (n !== run || dead) { race.end(); throw new Error('superseded'); }
   S = createSync({ W, T, now: o.now, states() {}, send() {} }); S.attach(list); S.owners(own, '-view-'); for (const [f, ...a] of wait) S[f](...a); wait = []; D.start(list); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); if (n !== run || dead) throw new Error('superseded');
   if (loud && audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); if (r.arms) sound(() => audio.arms()); else if (r.zone && r.cls === ZONED) sound(() => audio.airdrop()); } post.cut(); race.rewind(); slow = { t: 0, n: 0, bad: 0 }; meter = { id: r.race_id, t: 0, n: 0, low: 0, worst: 0, from: scale }; shown = null; on = true;
@@ -62,7 +62,7 @@ let probe = Promise.resolve();
 function warm(cls) {
   const n = run; return probe = probe.then(async () => {
     await ready; const free1 = () => n === run && !on && !dead && !link, ids = GA.cars(cls); for (const id of ids) if (free1()) await GA.take(id); if (!free1() || !ids.length) return;
-    try { await race.begin({ cls, laps: 1, damage: 0, net: true, clock: () => -9, cars: ids.map((id, k) => ({ id, slot: k, color: SPECS[id].colors[0], mine: false, remote: true, name: '', skill: 0.6, uid: 'warm' + k, who: k % 2 ? 'man' : GA.homeCrew(cls) })) }); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); } finally { race.end(); }
+    try { await race.begin({ cls, laps: 1, damage: 0, net: true, clock: () => -9, cars: ids.map((id, k) => ({ id, slot: k, color: SPECS[id].colors[0], mine: false, remote: true, name: '', skill: 0.6, uid: 'warm' + k, who: k % 3 === 1 ? 'man' : k % 3 ? 'woman' : GA.homeCrew(cls) })) }); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); } finally { race.end(); }
   }).catch((e) => console.warn('Vorladen:', e.message));
 }
 const feed = (f, ...a) => { if (S) S[f](...a); else if (f !== 'push') wait.push([f, ...a]); };

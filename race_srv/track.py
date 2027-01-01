@@ -81,7 +81,9 @@ class Data:
     """Inhalt von race/net.json: tracks {id: Track}, cars {id: {cls, name, mass, vtop, lap, colors}}."""
 
     def __init__(self, raw):
-        self.tracks = {k: Track(v) for k, v in raw["tracks"].items()}
+        # Regenfassungen (base) teilen sich Verlauf und Leitplanken mit der trockenen Strecke
+        built = {k: Track(v) for k, v in raw["tracks"].items() if "base" not in v}
+        self.tracks = {k: built[v.get("base", k)] for k, v in raw["tracks"].items()}
         self.cars = raw["cars"]
         self.zone = raw.get("zone")
         self.arms = raw.get("arms")

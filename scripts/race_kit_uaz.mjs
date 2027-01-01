@@ -23,9 +23,15 @@ function hardtop(K, env, m) {
   // runde Ecken zwischen Seite und Rückwand, außen Lack, innen Anstrich
   for (const s of [1, -1]) for (const [d, mat, role] of [[0, 'lack', 'paint'], [0.024, 'innen', 'part']]) { const P = [], N = [], I = [], n = 10, ys = [1.286, 1.62, 1.955]; for (const y of ys) for (let i = 0; i <= n; i++) { const a = i / n * Math.PI / 2, R = 0.092 - d, nx = Math.cos(a), nz = -Math.sin(a), cz = SZ(y) + 0.092; P.push(s * (SX(y) - 0.092 + nx * R), y, cz + nz * R); N.push((d ? -1 : 1) * s * nx, (d ? -1 : 1) * 0.13, (d ? -1 : 1) * nz); } for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + n + 1; (s > 0) !== !!d ? I.push(a, a + 1, b, a + 1, b + 1, b) : I.push(a, b, a + 1, a + 1, b, b + 1); } K.add(mat, raw(P, I, N), [0, 0, 0], [0, 0, 0], role); }
   // Dach: leicht gewölbt, rundum Kante; Regenrinne
-  const z0 = -2.0, z1 = 0.335, mid = (z0 + z1) / 2; K.add('lack', box(1.58, 0.075, z1 - z0, 0.034, [16, 8, 20], (v) => { const t = v.x / 0.79; if (v.y > 0) v.y += 0.022 * (1 - t * t) * (1 - (2 * v.z / (z1 - z0)) ** 4); }), [0, 1.976, mid], [0, 0, 0], 'paint'); K.add('innen', box(1.48, 0.008, z1 - z0 - 0.08, 0.003, [8, 4, 10]), [0, 1.934, mid]);
+  const z0 = -2.0, z1 = 0.335, mid = (z0 + z1) / 2; K.add('lack', box(1.6, 0.104, z1 - z0 + 0.03, 0.05, [16, 10, 20], (v) => { const t = v.x / 0.79; if (v.y > 0) v.y += 0.022 * (1 - t * t) * (1 - (2 * v.z / (z1 - z0)) ** 4); }), [0, 1.99, mid - 0.01], [0, 0, 0], 'paint'); K.add('innen', box(1.48, 0.008, z1 - z0 - 0.08, 0.003, [8, 4, 10]), [0, 1.934, mid]);
   { const p = rund([[-0.785, z0 + 0.01], [0.785, z0 + 0.01], [0.785, z1 - 0.012], [-0.785, z1 - 0.012]], 0.05).getPoints(5).slice(0, -1).map(([x, z]) => V(x, 1.944, z)); void p; const c = new THREE.CatmullRomCurve3(rund([[-0.785, z0 + 0.01], [0.785, z0 + 0.01], [0.785, z1 - 0.012], [-0.785, z1 - 0.012]], 0.05).getPoints(5).slice(0, -1).map((a) => V(a.x, 1.946, a.y)), true, 'catmullrom', 0.1); K.add('lack', new THREE.TubeGeometry(c, 160, 0.011, 8, true), [0, 0, 0], [0, 0, 0], 'paint'); }
-  for (const x of [-0.45, 0.42]) { K.add('schwarzmetall', box(0.05, 0.02, 0.05, 0.006, [4, 4, 4]), [x, 2.018, 0.2]); K.add('schwarzmetall', torus(0.016, 0.005, 8, 20, Math.PI), [x, 2.026, 0.2]); }
+  for (const x of [-0.45, 0.42]) { K.add('schwarzmetall', box(0.05, 0.02, 0.05, 0.006, [4, 4, 4]), [x, 2.046, 0.2]); K.add('schwarzmetall', torus(0.016, 0.005, 8, 20, Math.PI), [x, 2.054, 0.2]); }
+}
+/* Leiter aus Rohr am Heck: vom Dachrand über die Scheibe bis unter das Reserverad, wie am Original hinter der Rückwand */
+function leiter(K) {
+  const X = [0.2, 0.62], P = [[1.985, -1.97], [2.005, -2.03], [1.97, -2.085], [1.86, -2.115], [1.5, -2.165], [1.2, -2.2], [1.1, -2.185], [1.06, -2.1]];
+  for (const x of X) { K.add('leiter', tube(P.map(([y, z]) => [x, y, z]), 0.0135, 60, 12)); K.add('leiter', box(0.05, 0.05, 0.02, 0.005, [4, 4, 4]), [x, 1.062, -2.088]); }
+  for (const [y, z] of [[1.86, -2.115], [1.62, -2.148], [1.38, -2.18], [1.17, -2.2]]) K.add('leiter', tube([[X[0], y, z], [(X[0] + X[1]) / 2, y, z], [X[1], y, z]], 0.0105, 6, 10));
 }
 /* Front: glattes Blech mit eingeprägtem Feld, darunter ein Trapez aus Drahtgitter mit zwei Zusatzlampen, dunkle Scheinwerfer, kleine Blinker,
  * Suchscheinwerfer vor der A-Säule, Warndreieck auf der Stoßstange, lange Antenne */
@@ -50,8 +56,8 @@ function front(K, env, m) {
 }
 function uaz(K, env) {
   Object.assign(K.mats, {
-    blech: ['plastic', '#6e7563'], innen: ['plastic', '#7f8571'], tuer: ['leather', '#5b4a35'], sitz: ['leather', '#7b4b2c'], keder: ['leather', '#2c1d14'], streif: [null, '#a9a596', 0, 0.6], schwarzmetall: [null, '#1b1c1c', 0.4, 0.5], reflex: [null, '#2c2f31', 0.85, 0.3], linse: [null, '#aeb4b4', 0.5, 0.18], blinkrot: [null, '#5e2a18', 0, 0.4], antenne: [null, '#3a3b3a', 0.6, 0.5], gitter: [null, '#26261f', 0.3, 0.6], tiefe: [null, '#080808', 0, 0.95], scheibe: [null, '#0b1012', 0.1, 0.05], weiss: [null, '#d8d6cc', 0, 0.6], dichtung: [null, '#141414', 0, 0.85], matte: ['plastic', '#1d1e1f'], bakelit: [null, '#111113', 0, 0.36], stahl: [null, '#9a9d9f', 0.9, 0.42],
-    lack: [null, '#ffffff', 0.3, 0.4], rot: [null, '#a31d16', 0.1, 0.36], holz: ['wood', '#7a5a38'], leder: ['leather', '#8a6a45'], schwarz: ['plastic', '#1a1b1c'], seat: ['leather', '#8a5532'], seat2: ['leather', '#3a2416'], seatbox: ['plastic', '#4c5145']
+    blech: ['plastic', '#6e7563'], innen: ['plastic', '#7f8571'], tuer: ['leather', '#5b4a35'], sitz: ['leather', '#7b4b2c'], keder: ['leather', '#2c1d14'], schwarzmetall: [null, '#1b1c1c', 0.4, 0.5], reflex: [null, '#2c2f31', 0.85, 0.3], linse: [null, '#aeb4b4', 0.5, 0.18], blinkrot: [null, '#5e2a18', 0, 0.4], antenne: [null, '#3a3b3a', 0.6, 0.5], gitter: [null, '#26261f', 0.3, 0.6], tiefe: [null, '#080808', 0, 0.95], scheibe: [null, '#0b1012', 0.1, 0.05], weiss: [null, '#d8d6cc', 0, 0.6], dichtung: [null, '#141414', 0, 0.85], matte: ['plastic', '#1d1e1f'], bakelit: [null, '#111113', 0, 0.36], stahl: [null, '#9a9d9f', 0.9, 0.42],
+    leiter: [null, '#33382a', 0.3, 0.6], lack: [null, '#ffffff', 0.3, 0.4], rot: [null, '#a31d16', 0.1, 0.36], holz: ['wood', '#7a5a38'], leder: ['leather', '#8a6a45'], schwarz: ['plastic', '#1a1b1c'], seat: ['leather', '#8a5532'], seat2: ['leather', '#3a2416'], seatbox: ['plastic', '#4c5145']
   });
   const m = (g, x) => new RegExp('\\|' + x + '$').test(g.full), old = (s) => inside(s, [0.2, 1.13, 0.18, 0.66, 1.54, 0.56]) && s.t > 9 || s.lo[1] > 1.76 && inside({ lo: [Math.min(Math.abs(s.lo[0]), Math.abs(s.hi[0])), s.lo[1], s.lo[2]], hi: [Math.max(Math.abs(s.lo[0]), Math.abs(s.hi[0])), s.hi[1], s.hi[2]] }, [0.2, 1.76, 0.29, 0.66, 1.95, 0.4]);
   split(K, env, (g) => m(g, 'Interior_4') || m(g, 'Number'), () => false);
@@ -59,9 +65,10 @@ function uaz(K, env) {
   split(K, env, (g) => m(g, 'Interior_2'), (s) => (inside(s, [0.59, 1.2, 0.44, 0.68, 1.29, 0.52]) ? false : inside(s, [-0.87, 0.6, -2.1, 0.87, 0.69, -1.6]) ? 'lack|paint' : null));
   split(K, env, (g) => m(g, 'Interior_3'), ({ c }) => (c[2] > -0.45 ? false : 'sitz'));
   split(K, env, (g) => m(g, 'Paint_body\\.001'), ({ c, n }) => (n[0] * Math.sign(c[0]) > 0.45 && Math.abs(c[0]) > 0.76 || c[1] > 1.36 && c[2] > 0.3 && n[2] > 0.25 ? 'lack|paint' : c[2] > 0.2 && c[1] > 1.12 && c[1] < 1.42 ? 'blech' : c[1] < 0.8 && n[1] > 0.7 ? 'matte' : 'innen'));
-  split(K, env, (g) => m(g, 'Paint_body'), ({ c, n }) => { const ax = Math.abs(c[0]), out = n[0] * Math.sign(c[0]); if (out > 0.93 && ax > 0.8 && ax < 0.931 && c[1] > 0.94 && c[1] < 1.032 && c[2] < 1.68) return 'streif'; return ax > 0.74 && out < -0.4 && c[1] > 0.62 && c[1] < 1.45 && c[2] > -1.3 && c[2] < 0.7 ? (c[1] < 1.16 && c[1] > 0.72 ? 'tuer' : 'innen') : c[2] < -1.2 && n[2] > 0.6 && ax < 0.8 && c[1] > 0.7 && c[1] < 1.35 || c[2] > 0.3 && c[2] < 0.95 && c[1] > 0.6 && c[1] < 1.2 && ax < 0.93 && (n[2] < -0.2 || out < -0.2) ? 'innen' : null; }, [[1, 1.16, [-0.96, 0.6, -1.3, 0.96, 1.5, 0.7]], [1, 0.72, [-0.96, 0.5, -1.3, 0.96, 1.5, 0.7]], ...[0.94, 1.032].map((y) => [1, y, [-0.98, 0.6, -2.1, 0.98, 1.4, 1.85]]), [2, 1.68, [-0.98, 0.7, 1.2, 0.98, 1.2, 1.9]]]);
+  split(K, env, (g) => m(g, 'Paint_body'), ({ c, n }) => { const ax = Math.abs(c[0]), out = n[0] * Math.sign(c[0]); return ax > 0.74 && out < -0.4 && c[1] > 0.62 && c[1] < 1.45 && c[2] > -1.3 && c[2] < 0.7 ? (c[1] < 1.16 && c[1] > 0.72 ? 'tuer' : 'innen') : c[2] < -1.2 && n[2] > 0.6 && ax < 0.8 && c[1] > 0.7 && c[1] < 1.35 || c[2] > 0.3 && c[2] < 0.95 && c[1] > 0.6 && c[1] < 1.2 && ax < 0.93 && (n[2] < -0.2 || out < -0.2) ? 'innen' : null; }, [[1, 1.16, [-0.96, 0.6, -1.3, 0.96, 1.5, 0.7]], [1, 0.72, [-0.96, 0.5, -1.3, 0.96, 1.5, 0.7]]]);
   split(K, env, (g) => m(g, 'Roof'), () => false);
   hardtop(K, env, m);
+  leiter(K);
   front(K, env, m);
   tighten(env);
   // Lenkrad: Kranz wie im Modell, eine Speiche nach unten; Säule bleibt

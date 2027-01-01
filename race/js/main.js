@@ -41,7 +41,7 @@ const GFX = {
   high: { mirror: 1024, shadow: 3072, far: 4096, trees: 8, grass: true, msaa: 4, bloom: true, blurSamples: 12, px: 1.5, scale: 1, models: 6 }
 };
 const want = P.get('gfx') || store.get('gfx', 'high'), gfx = want in GFX ? want : 'high', Q = GFX[gfx], auto = P.has('auto');
-const NAMES = ['Lena Brandt', 'Marco Vitti', 'Jonas Falk', 'Aiko Mori', 'Tom Hale', 'Sofia Lund', 'Pavel Novak', 'Emma Clarke'];
+const NAMES = ['Lena Brandt', 'Marco Vitti', 'Jonas Falk', 'Aiko Mori', 'Tom Hale', 'Sofia Lund', 'Pavel Novak', 'Emma Clarke'], WOMEN = /^(Lena|Aiko|Sofia|Emma) /;
 $('gfx').value = gfx;
 
 const canvas = $('view'), R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
@@ -56,7 +56,7 @@ canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = 
 function dead() { quiet(false); if (race) race.end(); me = null; hush(); setState('lost'); menu.closePause(); menu.open(); $('hud').hidden = $('loading').hidden = true; menu.busy(''); say('The graphics driver stopped. Reload the page to continue.'); const b = $('go'); b.type = 'button'; b.textContent = 'Reload page'; b.onclick = () => location.reload(); b.focus(); }
 
 /* ---------- Menü und Ausstellung ---------- */
-const menu = createMenu({ track: T.id, start: () => start(), show: () => show(), paint: (c) => { if (stage) { stage.setColor(c); show(); } }, volume: (v) => { if (audio) audio.volume(v); }, blur: (v) => { if (view) view.blur(v); }, resume, restart: () => again(), leave });
+const menu = createMenu({ track: T.id, course: T, start: () => start(), show: () => show(), paint: (c) => { if (stage) { stage.setColor(c); show(); } }, volume: (v) => { if (audio) audio.volume(v); }, blur: (v) => { if (view) view.blur(v); }, resume, restart: () => again(), leave });
 const place = createPlace((at) => world?.ads.refresh(at));
 let stage = null, stageCar = null, shows = 0, showing = null;
 // Gleiches Auto: Modell stehen lassen, nur Lack, Fahrer, Aufkleber und Design tauschen (garage.js board)
@@ -76,14 +76,14 @@ let cleanSay = false;
 function rivals(o, n) {
   const mix = (l) => { l = [...l]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
   const list = GA.cars(o.cls), kinds = [...mix(list.filter((x) => x !== o.id)), o.id].slice(0, Math.max(1, Q.models - 1)), names = mix(NAMES), used = [[o.id, o.color]];
-  return Array.from({ length: n }, (_, k) => { const id = kinds[k % kinds.length], color = fresh(id, mix(SPECS[id].colors), used); used.push([id, color]); return { id, color, name: names[k % names.length], who: GA.homeCrew(o.cls) }; });
+  return Array.from({ length: n }, (_, k) => { const id = kinds[k % kinds.length], color = fresh(id, mix(SPECS[id].colors), used); used.push([id, color]); return { id, color, name: names[k % names.length], who: GA.homeCrew(o.cls, WOMEN.test(names[k % names.length])) }; });
 }
 let lastRun = null;
 let early = false;   // schon beim Laden auf Start gedrückt: das Rennen beginnt, sobald alles bereit ist (noch ein Druck nimmt es zurück)
 async function start() {
   if (!cleanSay && !lost && (state === 'load' || state === 'menu')) { early = !early; menu.soon(early); return; }
   if (state !== 'menu') return; const o = menu.choice(), p = menu.options(), slot = Math.min(p.opp, Math.ceil(p.opp * 0.7)), foes = rivals(o, p.opp);
-  const cars = Array.from({ length: p.opp + 1 }, (_, k) => { const mine = k === slot, e = mine ? { id: o.id, color: o.color, name: 'You', who: o.who, outfit: o.outfit, stick: o.stick, deco: o.deco } : foes.pop(); return { ...e, slot: k, mine, skill: p.level - k * 0.05 }; });
+  const cars = Array.from({ length: p.opp + 1 }, (_, k) => { const mine = k === slot, e = mine ? { id: o.id, color: o.color, name: 'You', who: o.who, outfit: o.outfit, stick: o.stick, deco: o.deco, tyre: o.tyre } : foes.pop(); return { ...e, slot: k, mine, skill: p.level - k * 0.05 }; });
   lastRun = { cars, cls: o.cls, laps: p.laps, damage: p.damage, zone: $('zone').value !== '0', nice: p.nice }; await begin(lastRun).catch(() => {});
 }
 let halt = false;   // stop() während des Ladens
@@ -204,7 +204,7 @@ function tickFrame(dt, t, raw) {
   if (me) for (const c of cars) c.model.pose(c.v, c, shown ? tv.eye(c, shown) : cam, c === me && !shown, dt); else if (stage) stage.pose(stage.v, stageCar, cam, true, dt);
   if (me) for (const c of cars) if (c === me || c.model.root.position.distanceTo(cam.position) < 90) fx.car(c, c.v, dt, c.id + '_');
   if (eye && me) { const q = me.model.root.quaternion; cam.position.set(...eye).applyQuaternion(q).add(me.model.root.position); cam.up.set(0, 1, 0); cam.lookAt(me.v.x, me.v.y + 0.5, me.v.z); }
-  if (race && me) { race.showArms(state === 'pause' ? 0 : dt, cam, at); race.show(state === 'pause' ? 0 : dt, cam); } cam.updateMatrixWorld(); debris.update(dt); cab(at?.v, at?.dims.box); fx.update(dt, canvas.height, cam, cars); setWindow((me?.model || stage)?.root, me ? (inside && !view.back ? (T.tunnel && T.under(me.loc.i) ? 0.12 : 1) : 0) : viewer.inside ? 1 : 0); cam.getWorldDirection(ahead); ahead.y = 0; if (!me && stage) tmp.copy(stage.root.position); else if (shown) tmp.copy(shown.focus); else tmp.copy(cam.position).addScaledVector(ahead.normalize(), 27); world.update(dt, cam, tmp, me ? 44 : 14); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: $('storm').value !== '0', war: $('war').value !== '0', cam, zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
+  if (race && me) { race.showArms(state === 'pause' ? 0 : dt, cam, at); race.show(state === 'pause' ? 0 : dt, cam); } cam.updateMatrixWorld(); debris.update(dt); cab(at?.v, at?.dims.box); fx.update(dt, canvas.height, cam, cars); setWindow((me?.model || stage)?.root, me ? (inside && !view.back ? (T.tunnel && T.under(me.loc.i) ? 0.12 : 1) : 0) : viewer.inside ? 1 : 0); cam.getWorldDirection(ahead); ahead.y = 0; if (!me && stage) tmp.copy(stage.root.position); else if (shown) tmp.copy(shown.focus); else tmp.copy(cam.position).addScaledVector(ahead.normalize(), 27); world.update(dt, cam, tmp, me ? 44 : 14); if (world.show) post.storm(world.show(state === 'pause' ? 0 : dt, { cars, me, clock: me ? race.clock : 0, net: !!race?.opt?.net, storm: !T.wet && $('storm').value !== '0', war: $('war').value !== '0', cam, zone: race?.zone }), dt); post.eye(world.eye()); R.info.reset();
   if (!skipDraw && me && inside && !view.back) mirrors.render(me.model); else if (!skipDraw && !me && stage && viewer.inside) mirrors.render(stage);
   if (!skipDraw) post.render(world.scene, cam, me ? [at, ...cars.filter((c) => c !== at).sort((a, b) => a.model.root.position.distanceToSquared(cam.position) - b.model.root.position.distanceToSquared(cam.position))].map((c) => c.model) : stage ? [stage] : [], dt, still ? 0 : hitFx);
   if (me && racing) { if (me.oily > 0 && !oiled) hud.big('Oil on the tyres', true, 1.4); oiled = me.oily > 0; }
@@ -229,7 +229,7 @@ const game = {
 (async () => {
   try {
     const scan = GA.scan(); W = createPhysics(await initJolt({ locateFile: (f) => 'vendor/' + f }), T); game.W = W; say('Building the track');
-    $('stormRow').hidden = $('warRow').hidden = !T.def.sand; let first = null;   // das gezeigte Auto lädt neben der Strecke und bestellt seine Shader als Erstes
+    $('warRow').hidden = !T.def.sand; $('stormRow').hidden = !T.def.sand || !!T.wet; let first = null;   // das gezeigte Auto lädt neben der Strecke und bestellt seine Shader als Erstes
     post = createPost(R, { ...Q, blur: $('blur').value / 60 }); world = await createWorld(R, T, ideal(T, SPECS.sf90), { ...Q, early: async () => { if (!await scan) return null; menu.ready(); menu.soon(false); const o = menu.choice(), [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); first = make(tpl, o.color, SPECS[o.id]); first.spare(); await GA.board(first, tpl, SPECS[o.id], { ...o, stick: false }, 0, R, null); return first.root; } }); await settle(R); post.look(world); fx = createFx(world.scene, T, world.air && world.SUN); debris = createDebris(world.scene, T); guide = createGuide({ T, scene: world.scene }); mirrors = createMirrors(R, world.scene, Q.mirror);
     race = createRace({ T, W, world, fx, debris, R }); hud = createHud(T, W, PERK); tv = createTv({ T, scene: world.scene, cam }); tags = createTags(T); view = createCamera({ cam, T, input, post, seat, view: clamp(+store.get('view', 0) || 0, 0, 3) });
     viewer = createViewer({ cam, post, still });

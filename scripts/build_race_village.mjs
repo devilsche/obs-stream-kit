@@ -1,0 +1,28 @@
+/* Race – Häuser und Versorgungskiste im Stil von PUBG für „Dustline“ und die Redzone-Rennen, eine Datei (data/race/village.glb).
+ *   RACE_NPM=<Ordner mit node_modules> node scripts/build_race_village.mjs <Ordner mit <8 Zeichen der Sketchfab-Kennung>.glb> data/race/village.glb
+ * Knoten house0…houseN (Meter, Mitte im Ursprung, y = 0 Geländehöhe, Sockel reicht darunter, Eingang zeigt nach −x wie in dustline-plan.js) teilen sich ein
+ * Material; crate = Kiste mit Plane, 1,7 m breit, steht auf y = 0. Maße der Häuser stehen in den extras der Szene (size = [Tiefe, Höhe, Breite]). Quellen: race/CREDITS.md */
+import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url'; import { existsSync } from 'node:fs';
+const HERE = path.resolve(path.dirname(process.argv[1]), '..'), THREE = await import(pathToFileURL(HERE + '/race/vendor/three.module.js').href);
+const req = createRequire((process.env.RACE_NPM || HERE) + '/x.js'), load = (n) => import(pathToFileURL(req.resolve(n)).href);
+const { NodeIO, Document } = await load('@gltf-transform/core'), { ALL_EXTENSIONS, EXTTextureWebP } = await load('@gltf-transform/extensions'), F = await load('@gltf-transform/functions'), { MeshoptDecoder, MeshoptEncoder } = await load('meshoptimizer'), sharp = (await load('sharp')).default;
+await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]); const [, , SRC, OUT] = process.argv;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder }), out = new Document(), buf = out.createBuffer(), scene = out.createScene('village'), size = {}; out.createExtension(EXTTextureWebP).setRequired(true);
+// Kennung, Vierteldrehungen (Eingang nach −x), Geländehöhe im Modell; schräg im Modell stehende Häuser werden vorher gerade gerichtet
+const HOUSES = [['5ef3c170', 1, 0], ['2ef9ce46', 1, 0], ['6a690599', 1, 0], ['cbcc892b', 0, 0], ['946480b6', 3, 0], ['dc1861ba', 3, 1.7]];
+const pic = async (i, n, q) => out.createTexture(n).setMimeType('image/webp').setImage(new Uint8Array(await sharp(i).resize(1024, 1024, { fit: 'fill' }).webp({ quality: q }).toBuffer()));
+// Winkel, bei dem der Grundriss das kleinste Rechteck füllt
+function square(d) { const P = [], v = new THREE.Vector3(), e = []; for (const n of d.getRoot().listNodes()) { if (!n.getMesh()) continue; const M = new THREE.Matrix4().fromArray(n.getWorldMatrix()); for (const p of n.getMesh().listPrimitives()) { const A = p.getAttribute('POSITION'); for (let i = 0; i < A.getCount(); i++) { v.fromArray(A.getElement(i, e)).applyMatrix4(M); P.push([v.x, v.z]); } } }
+  let b = [1e18, 0]; for (let a = -45; a < 45; a += 0.25) { const c = Math.cos(a * Math.PI / 180), s = Math.sin(a * Math.PI / 180); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of P) { const X = x * c + z * s, Z = z * c - x * s; x0 = Math.min(x0, X); x1 = Math.max(x1, X); z0 = Math.min(z0, Z); z1 = Math.max(z1, Z); } const q = (x1 - x0) * (z1 - z0); if (q < b[0]) b = [q, a * Math.PI / 180]; } return b[1]; }
+async function bring(id, name, turn, ground, width) {
+  const d = await io.read(`${SRC}/${id}.glb`), P = [], N = [], U = [], box = new THREE.Box3(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), R = new THREE.Matrix4().makeRotationY((width ? 0 : square(d)) + turn * Math.PI / 2); let src = null;
+  for (const n of d.getRoot().listNodes()) { if (!n.getMesh()) continue; const M = R.clone().multiply(new THREE.Matrix4().fromArray(n.getWorldMatrix())); nm.getNormalMatrix(M);
+    for (const p of n.getMesh().listPrimitives()) { src ||= p.getMaterial(); const A = ['POSITION', 'NORMAL', 'TEXCOORD_0'].map((k) => p.getAttribute(k)), I = p.getIndices().getArray(), e = []; for (const i of I) { v.fromArray(A[0].getElement(i, e)).applyMatrix4(M); box.expandByPoint(v); P.push(v.x, v.y, v.z); v.fromArray(A[1].getElement(i, e)).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); A[2].getElement(i, e); U.push(e[0], e[1]); } } }
+  const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), k = width ? width / Math.max(s.x, s.z) : 1, y0 = width ? box.min.y : ground; for (let i = 0; i < P.length; i += 3) { P[i] = (P[i] - c.x) * k; P[i + 1] = (P[i + 1] - y0) * k; P[i + 2] = (P[i + 2] - c.z) * k; }
+  size[name] = [s.x * k, (box.max.y - y0) * k, s.z * k].map((x) => +x.toFixed(2)); const at = (t, a) => out.createAccessor().setBuffer(buf).setType(t).setArray(new Float32Array(a)), mesh = out.createMesh(name); scene.addChild(out.createNode(name).setMesh(mesh));
+  console.log(name, id, size[name].join(' × '), P.length / 9 + ' Dreiecke'); return { src, add: (mat) => mesh.addPrimitive(out.createPrimitive().setMaterial(mat).setAttribute('POSITION', at('VEC3', P)).setAttribute('NORMAL', at('VEC3', N)).setAttribute('TEXCOORD_0', at('VEC2', U))) };
+}
+const make = async (n, src, rough) => out.createMaterial(n).setBaseColorTexture(await pic(src.getBaseColorTexture().getImage(), n, 80)).setNormalTexture(await pic(src.getNormalTexture().getImage(), n + '-n', 86)).setMetallicFactor(0).setRoughnessFactor(rough).setDoubleSided(true);
+let wall = null, n = 0; for (const [id, turn, y] of HOUSES) { const h = await bring(id, 'house' + n++, turn, y); wall ||= await make('house', h.src, 0.9); h.add(wall); }
+if (existsSync(`${SRC}/ed80ad57.glb`)) { const c = await bring('ed80ad57', 'crate', 0, 0, 1.8); c.add(await make('crate', c.src, 0.7)); }
+scene.setExtras({ size }); await out.transform(F.weld(), F.dedup(), F.reorder({ encoder: MeshoptEncoder }), F.quantize(), F.meshopt({ encoder: MeshoptEncoder, level: 'medium' })); await io.write(OUT, out);

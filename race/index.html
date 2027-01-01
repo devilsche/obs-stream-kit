@@ -48,6 +48,7 @@
           <div class="crew" id="who"></div>
           <label class="tick"><input type="checkbox" id="stick"> Duck sticker on the bonnet</label>
           <label class="field">Design <select id="deco"></select></label>
+          <label class="field">Tyres <select id="tyre"></select></label>
           <label class="field" id="outfitRow" hidden>Duck outfit <select id="outfit"></select></label>
         </fieldset>
         <fieldset id="fView" hidden><legend>Viewer</legend>
@@ -92,6 +93,7 @@
 
     <dialog id="tracks" class="box-d wide" aria-labelledby="tTitle">
       <h2 id="tTitle">Choose a track</h2><p class="note">The page reloads when you pick another track.</p>
+      <fieldset class="weather"><legend>Weather</legend><label class="tick"><input type="radio" name="weather" value="dry"> Dry</label><label class="tick"><input type="radio" name="weather" value="rain"> Rain</label></fieldset>
       <ul id="trackList" class="tcards"></ul>
       <div class="acts"><button type="button" class="btn shut">Cancel</button></div>
     </dialog>

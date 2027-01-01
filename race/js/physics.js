@@ -18,7 +18,7 @@
  * Von uns: Luftwiderstand/Abtrieb, Reibkreis je Reifen, Lenkhilfe, Schlupfregelung, ABS, Bremsen im Kies.
  */
 import { HALF, KERB, LOOSE } from './track.js';
-import { DRAG, TYRES } from './tyres.js';
+import { DRAG, TYRES, aqua, rig } from './tyres.js';
 // Rückschaltdrehzahl: höchstens so hoch, dass der Motor im nächstkleineren Gang noch 10 % unter der Hochschaltdrehzahl bleibt – sonst hängt er
 // nach dem Zurückschalten im Begrenzer und bremst bei Vollgas (großer Sprung vom ersten zum zweiten Gang)
 export const downAt = (sp) => sp.gears.reduce((d, g, i) => (i ? Math.min(d, sp.up * 0.9 * g / sp.gears[i - 1]) : d), sp.down);
@@ -26,7 +26,7 @@ export const DT = 1 / 120;
 // Windschatten: Reichweite hinter dem Vordermann (m, Stoßstange zu Stoßstange), halbe Breite und größter Anteil, um den der Luftwiderstand sinkt.
 // 0.42 bringt höchstens 20 % mehr Endtempo; der Raumserver muss das zulassen (SPEED_MARGIN in race_srv/room.py)
 const TOW = { far: 45, wide: 2.2, drag: 0.42 };
-const DIG = { from: 9, soft: [0, 0, 0.5, 1, 0.3, 0.55, 0.6, 0.8], push: 1.5, max: 22 };   // quer rutschende Räder graben sich ein: ab diesem Quertempo (m/s), je Untergrund (Liste in tyres.js), Kraft je m/s darüber und höchstens (m/s²)
+const DIG = { from: 9, soft: [0, 0, 0.5, 1, 0.3, 0.55, 0.6, 0.8, 0], push: 1.5, max: 22 };   // quer rutschende Räder graben sich ein: ab diesem Quertempo (m/s), je Untergrund (Liste in tyres.js), Kraft je m/s darüber und höchstens (m/s²)
 // Drift (nur Menschen): die Handbremse nimmt der Hinterachse sofort viel Seitenführung (rear) und lässt die Vorderräder etwas weiter einschlagen (front),
 // das Heck kommt also früh. Dafür wächst der Winkel gebremst: base = Restdämpfung, grow = solange er zunimmt, far = zusätzlich ab at (rad), back = beim Zurückschwenken
 // unter Gegenlenken, sonst pendelt es. Ohne Gegenlenken wirkt nur ein Teil (lazy). gas = so viel Seitenführung hinten kostet Vollgas im Drift: damit hält man ihn.
@@ -145,7 +145,7 @@ export function createWorld(J, T) {
   /* ---------- Autos ---------- */
   function curve(c, pts) { c.Clear(); pts.forEach((p) => c.AddPoint(p[0], p[1])); }
   const shapes = new Map();   // Karosserieform je Autotyp nur einmal bauen
-  function add(spec, dims, at) {
+  function add(spec, dims, at) { spec = rig(T, spec);   // bei Regen gelten nasse Werte
     const box = dims.box, wh = dims.wheels, ids = ['FL', 'FR', 'RL', 'RR'], hw = Math.max(wh.FL.x + wh.FL.w / 2, wh.RL.x + wh.RL.w / 2) + 0.015;
     const wb = wh.FL.z - wh.RL.z;
     if (!shapes.has(spec)) {
@@ -325,12 +325,12 @@ export function createWorld(J, T) {
     const I = c.input, sp = c.spec, s = c.cur, v = Math.abs(c.fwd);
     T.locate(s.x, s.z, c.loc.i, c.loc);
     // Untergrund je Rad (Liste und Halt je Reifentyp: tyres.js)
-    const ty = TYRES[sp.tyre] || TYRES.road; let off = 0, touch = 0; const dm = c.dmg; near.length = 0; for (const h of haz) if (h.on && h.k !== 'crate' && Math.abs(h.x - s.x) < 9 && Math.abs(h.z - s.z) < 9) near.push(h);
+    const ty = TYRES[sp.tyre] || TYRES.road, grab = sp.hold || ty.hold; let off = 0, touch = 0; const dm = c.dmg; near.length = 0; for (const h of haz) if (h.on && h.k !== 'crate' && Math.abs(h.x - s.x) < 9 && Math.abs(h.z - s.z) < 9) near.push(h);
     for (let n = 0; n < 4; n++) {
       const w = c.wheels[n], W = c.dims.wheels[IDS[n]], wx = s.x - c.rx * W.x + c.fx * W.z, wz = s.z - c.rz * W.x + c.fz * W.z;
       const k = c.loc.i, a = (wx - T.X[k]) * -T.TZ[k] + (wz - T.Z[k]) * T.TX[k], q = Math.abs(a), sd = a < 0 ? -1 : 1;
       const sf = T.kind(k, q, sd, k * T.ds + (wx - T.X[k]) * T.TX[k] + (wz - T.Z[k]) * T.TZ[k]);
-      c.surf[n] = sf; c.grip[n] = ty.hold[sf] * dm.wheel[n] * (dm.lost[n] ? 0.45 : 1); const on = w.HasContact(); if (on) { touch++; off += DRAG[sf] * (sf > 1 ? ty.sink : 0); }
+      c.surf[n] = sf; c.grip[n] = grab[sf] * (sf === 8 ? aqua(sp, v) : 1) * dm.wheel[n] * (dm.lost[n] ? 0.45 : 1); const on = w.HasContact(); if (on) { touch++; off += DRAG[sf] * (sf === 8 ? Math.min(1.5, v / 20) : sf > 1 ? ty.sink : 0); }
       for (const h of near) if ((wx - h.x) ** 2 + (wz - h.z) ** 2 < h.r * h.r) { if (h.k === 'oil') { if (on) { if (n > 1 && !(c.film[2] || c.film[3])) slip(c, h); c.oily = OIL.hold; c.film[n] = 1; } } else { c.grip[n] *= 0.7; if (on) off += 12; } }
       // Der Fleck ist bei Tempo in 0,1 s überfahren – der Film bleibt am Reifen und lässt erst nach und nach los
       if (c.film[n] > 0) { c.grip[n] *= 1 - OIL.loss[n >> 1] * Math.min(1, c.film[n] * 1.6); c.film[n] = Math.max(0, c.film[n] - DT / OIL.hold); }

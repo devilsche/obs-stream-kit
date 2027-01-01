@@ -79,7 +79,7 @@ export function build(kit) {
         vec3 deep = mix(vec3(.010, .052, .070), vec3(.018, .085, .098), sw), sho = vec3(.055, .175, .160); vec3 c = mix(deep, sho, exp(-max(d, 0.) / 16.) * (1. - .5 * port));
         c += vec3(.05, .11, .09) * max(0., n.x * SUNX + n.y * SUNZ) * .8; vec3 o = mix(c, rf, fr);
         // Sonnenglitzern: enge Spitzen nah, weiches Band fern
-        float sd = max(dot(r, vec3(${SUN.join(', ')})), 0.), g = pow(sd, mix(620., 210., smoothstep(100., 900., D))) * mix(13., 2.4, smoothstep(100., 900., D)); o += vec3(1., .64, .34) * min(g, 3.6) + vec3(1., .58, .28) * pow(sd, 22.) * .13;
+        float sd = max(dot(r, vec3(${SUN.join(', ')})), 0.), g = pow(sd, mix(620., 210., smoothstep(100., 900., D))) * mix(13., 2.4, smoothstep(100., 900., D)); ${kit.wet ? 'g = 0.; sd = 0.;' : ''} o += vec3(1., .64, .34) * min(g, 3.6) + vec3(1., .58, .28) * pow(sd, 22.) * .13;
         // Brandung: zwei auslaufende Säume und Schaumflocken; an der Kaimauer nur ein Rand
         float q = vn(p * .32 + vec2(0., t * .1)) * 3. + vn(p * 1.4) * 1.2, wv = d + q - 2.2 - 2.2 * sin(t * .55 + vn(vec2(p.y * .03, 1.)) * 9.), fo = (smoothstep(3.4, .6, abs(wv - 2.)) * .85 + smoothstep(9., 5., d + q) * .3) * smoothstep(.38, .68, vn(p * 2.3 + t * .16) * .55 + vn(p * 6.1 - t * .2) * .45) + smoothstep(1.4, .2, wv) * .8; fo *= 1. - port * .93; float cap = smoothstep(.70, .80, vn(p * .11 + vec2(-t * .12, t * .05)) * .62 + vn(p * vec2(.9, .35)) * .38) * (1. - port) * smoothstep(1100., 250., D) * .5; o = mix(o, vec3(.92, .84, .74), clamp(max(fo, cap), 0., .92));
         gl_FragColor = vec4(mix(o, haze(f, vV), (1. - exp(-D * D * ${(sky.density ** 2).toExponential(3)})) * .96), 1.); }`.replace('SUNX', SUN[0]).replace('SUNZ', SUN[2]) });

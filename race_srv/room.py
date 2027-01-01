@@ -68,7 +68,7 @@ DENTS_KEEP = 10
 DAMAGE = (0.0, 0.45, 1.0)
 OVER = "the race is over, this room is closing"
 LEVELS = (0.2, 0.6, 1.0)
-WHO = ("man", "hippie", "duck")
+WHO = ("man", "woman", "hippie", "duck")
 def paint_gap(a, b):
     """Farbabstand zweier #rrggbb, wie gap() in race/js/paint.js."""
     (r, g, u), (x, y, z) = ([int(h[k:k + 2], 16) for k in (1, 3, 5)] for h in (a, b))
@@ -76,7 +76,8 @@ def paint_gap(a, b):
     return ((2 + m / 256) * (r - x) ** 2 + 4 * (g - y) ** 2 + (2 + (255 - m) / 256) * (u - z) ** 2) ** 0.5
 
 
-DECOS = ("mix", "none", "twotone", "accent", "luckor", "entry", "luke", "sunset", "surf", "flower", "stripes", "flames", "skull", "duck", "ducks")      # wie DESIGNS in race/js/livery.js
+TYRES = ("", "own", "rain", "offroad")      # Reifenwahl, wie CHOICE in race/js/tyres.js
+DECOS = ("mix", "none", "twotone", "accent", "luckor", "entry", "luke", "sunset", "surf", "flower", "stripes", "flames", "skull", "heritage", "works", "endure", "shards", "duck", "ducks")      # wie DESIGNS in race/js/livery.js
 NAMES = ("Rossi", "Lang", "Weber", "Costa", "Novak", "Berg", "Moreau", "Kelly", "Sato", "Lund", "Pires", "Voss")
 _OUTFIT = re.compile(r"^[a-zA-Z0-9_-]{1,40}$")
 
@@ -111,6 +112,7 @@ class Member:
         self.playing = False
         self.car, self.color, self.who, self.outfit, self.stick, self.loan = None, 0, "man", "none", False, False
         self.deco = "none"          # Folierung
+        self.tyre = ""              # Reifen: "" = Automatik (race/js/tyres.js CHOICE)
         self.ready = False
         self.chat = False                      # Platz per Chat genommen: bleibt auch ohne Verbindung, die KI fährt
         self.away = False                      # im laufenden Rennen ausgestiegen (quit), bis der Rechner wieder geladen hat
@@ -137,7 +139,8 @@ class Car:
         self.slot, self.uid, self.car, self.color, self.name, self.skill = slot, uid, car, color, name, skill
         self.human = member is not None
         self.login = member.login if member else ""
-        self.who, self.outfit, self.stick = (member.who, member.outfit, member.stick) if member else ("man", "none", False)
+        self.who, self.outfit, self.stick = (member.who, member.outfit, member.stick) if member else ("woman" if slot % 2 else "man", "none", False)      # KI: gemischtes Feld
+        self.tyre = member.tyre if member else ""
         self.deco = member.deco if member else None      # None: das Spiel sucht für KI-Autos selbst etwas aus
         self.owner = None           # uid des Rechners, der dieses Auto gerade fährt
         self.bot = bool(member and member.chat and not member.online)   # Platz per Chat, noch niemand am Steuer
@@ -170,7 +173,7 @@ class Car:
 
     def spec(self):
         return {"slot": self.slot, "uid": self.uid, "car": self.car, "color": self.color, "name": self.name, "who": self.who,
-                "outfit": self.outfit, "stick": self.stick, "deco": self.deco, "human": self.human, "skill": self.skill}
+                "outfit": self.outfit, "stick": self.stick, "deco": self.deco, "tyre": self.tyre, "human": self.human, "skill": self.skill}
 
 
 class Room:
@@ -329,6 +332,7 @@ class Room:
         m.outfit = o if isinstance(o, str) and _OUTFIT.match(o) else "none"
         m.stick = msg.get("stick") is True
         m.deco = msg.get("deco") if msg.get("deco") in DECOS else "none"
+        m.tyre = msg.get("tyre") if msg.get("tyre") in TYRES else ""
         if not m.playing:
             m.playing, m.ready, m.joined = True, False, now
             self.last_join = now

@@ -19,8 +19,10 @@ export function reload(id) { const u = new URL(location.href); u.searchParams.se
 export function createTrackPick({ T, change }) {
   const btn = $('bTrack'), dlg = $('tracks'), list = $('trackList'); let why = null; $('trackName').textContent = T.name; $('trackInfo').textContent = facts(T);
   const go = (id) => { if (id === T.id) { dlg.close(); return; } store.set('track', id); try { sessionStorage.setItem('race.focus', 'bTrack'); } catch { /* ohne Speicher */ } if (change) change(); reload(id); };
+  // Wetter über den Karten: es wählt, welche Fassung die Karten laden
+  let wet = !!T.wet; for (const i of dlg.querySelectorAll('[name=weather]')) { i.checked = (i.value === 'rain') === wet; i.onchange = () => { wet = i.value === 'rain'; fill(); }; }
   function fill() {
-    list.replaceChildren(...Object.values(TRACKS).map((d) => { const t = d.id === T.id ? T : build(d.id), b = el('button', { type: 'button', class: 'tcard' }, sketch(t), el('b', { text: d.name }), el('span', { text: facts(t) }), el('span', { text: d.about + (d.only ? `. ${d.only.map((c) => CLASSES[c] || c).join(', ')} class only` : '') }), el('em', { text: d.id === T.id ? 'Selected' : '' })); b.setAttribute('aria-pressed', String(d.id === T.id)); b.onclick = () => go(d.id); return el('li', {}, b); }));
+    list.replaceChildren(...Object.values(TRACKS).filter((d) => !!d.wet === wet).map((d) => { const t = d.id === T.id ? T : build(d.id), b = el('button', { type: 'button', class: 'tcard' }, sketch(t), el('b', { text: d.name }), el('span', { text: facts(t) }), el('span', { text: d.about + (d.only ? `. ${d.only.map((c) => CLASSES[c] || c).join(', ')} class only` : '') }), el('em', { text: d.id === T.id ? 'Selected' : '' })); b.setAttribute('aria-pressed', String(d.id === T.id)); b.onclick = () => go(d.id); return el('li', {}, b); }));
   }
   btn.onclick = () => { if (!list.childElementCount) fill(); dlg.showModal(); list.querySelector('[aria-pressed=true]')?.focus(); };
   return { name: T.name, go, lock(t) { why = t; btn.hidden = !!why; if (why && dlg.open) dlg.close(); }, focus() { try { if (sessionStorage.getItem('race.focus') === 'bTrack') { sessionStorage.removeItem('race.focus'); btn.focus(); } } catch { /* ohne Speicher */ } } };

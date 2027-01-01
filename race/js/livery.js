@@ -1,13 +1,14 @@
 /* Race – Folierungen: ein gezeichnetes Bild läuft über Seiten, Haube, Dach und Heck, die Lackfarbe bleibt der Grund.
  *   DESIGNS                      Schlüssel → Beschriftung (auch race_srv/room.py: DECOS)
  *   wrap(key, box, no, lack, art) → Promise<Textur | null>; art = { id, pics } Entenbilder für DUCKS (oben klebt dort der Aufkleber, garage.js); box = [z0, z1, y0, y1, x] der lackierten Flächen in Metern, no = Startnummer
+ *                                  Schlüssel auch rally, uaz, streif: Werkslackierungen einzelner Autos (specs.js: skin)
  *   deal(liste, seed)            Designs für ein Startfeld auslosen (KI und alle mit „Mixed“)
  * Aufbau des Bildes: drei Zeilen – linke Seite, rechte Seite, Aufsicht. Gezeichnet wird in Metern, Bug links; die rechte Seite ist gespiegelt,
  * Schrift und Bilder (g.pic, g.word) drehen sich dort zurück, damit sie lesbar bleiben. */
 import * as THREE from 'three';
-export const DESIGNS = { none: 'Plain paint', twotone: 'Two-tone', accent: 'Pinstripes', luckor: 'LuCKoR HD', entry: 'Entry', luke: 'Luke', sunset: 'Sunset', surf: 'Surf', flower: 'Flower power', stripes: 'Racing stripes', flames: 'Flames', skull: 'Skull', duck: 'My duck', ducks: 'Duck squad', mix: 'Surprise, new every race' };
+export const DESIGNS = { none: 'Plain paint', twotone: 'Two-tone', accent: 'Pinstripes', luckor: 'LuCKoR HD', entry: 'Entry', luke: 'Luke', sunset: 'Sunset', surf: 'Surf', flower: 'Flower power', stripes: 'Racing stripes', flames: 'Flames', skull: 'Skull', heritage: 'Heritage stripe', works: 'Works team', endure: 'Endurance', shards: 'Shards', duck: 'My duck', ducks: 'Duck squad', mix: 'Surprise, new every race' };
 // Die gewählte Lackfarbe bleibt immer sichtbar, Designs liegen nur darauf. Mischung je Rennen: gut die Hälfte auffällig, der Rest dezent oder einfarbig, nichts doppelt
-const LOUD = { nice: ['flames', 'skull', 'stripes', 'luckor', 'luke'], bus: ['sunset', 'surf', 'flower', 'luke', 'luckor', 'ducks'], muscle: ['flames', 'stripes', 'luckor', 'entry'], truck: ['luckor', 'entry', 'flames', 'luke'], gt: ['stripes', 'luckor', 'entry', 'flames', 'luke'], tuning: ['luckor', 'flames', 'stripes', 'entry', 'luke', 'duck'], small: ['stripes', 'luckor', 'luke', 'flames', 'entry', 'ducks', 'duck'], pubg: ['luckor', 'stripes', 'luke', 'flames', 'entry'] }, ANY = ['luckor', 'stripes', 'entry', 'flames', 'luke'], CALM = ['twotone', 'none', 'accent'];
+const LOUD = { nice: ['flames', 'skull', 'stripes', 'heritage', 'luckor', 'luke'], bus: ['sunset', 'surf', 'flower', 'luke', 'luckor', 'ducks'], muscle: ['flames', 'stripes', 'heritage', 'endure', 'luckor', 'entry'], truck: ['works', 'luckor', 'endure', 'entry', 'flames', 'shards', 'luke'], gt: ['works', 'endure', 'shards', 'heritage', 'luckor', 'entry', 'stripes', 'luke'], tuning: ['shards', 'luckor', 'works', 'flames', 'endure', 'stripes', 'entry', 'luke', 'duck'], small: ['stripes', 'works', 'luckor', 'heritage', 'luke', 'shards', 'flames', 'entry', 'ducks', 'duck'], pubg: ['works', 'luckor', 'shards', 'stripes', 'endure', 'luke', 'flames', 'entry'] }, ANY = ['heritage', 'works', 'endure', 'luckor', 'shards', 'stripes', 'entry', 'flames', 'luke'], CALM = ['twotone', 'none', 'accent'];
 export const DUCKS = new Set(['duck', 'ducks']);
 export const seedOf = (t) => { let h = 7; for (const c of t) h = (h * 31 + c.codePointAt(0)) % 2147483629; return h + 1; };
 // list = [{ cls, deco }] in Startreihenfolge → Design je Platz; gleicher seed, gleiches Ergebnis (alle Mitspieler sehen dasselbe)
@@ -15,7 +16,7 @@ export function deal(list, seed) {
   const R = rnd(seed), mix = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }, used = new Set(list.map((e) => e.deco)), calm = mix(CALM); let k = Math.floor(R() * 5), c = 0;
   return list.map((e) => { if (e.deco && e.deco !== 'mix') return e.deco; if (k++ % 5 > (e.cls === 'pubg' ? 0 : 2)) return e.cls === 'pubg' ? 'none' : calm[c++ % calm.length]; const p = mix(LOUD[e.cls] || ANY), d = p.find((x) => !used.has(x)) || calm[c++ % calm.length]; used.add(d); return d; });
 }
-const PIC = { luckor: 'assets/sticker_luckor.webp', entry: 'assets/sticker_entry.webp', luke: 'models/sticker_luke.webp' }, IMG = {};
+const PIC = { rally: 'models/sticker_luke.webp', luckor: 'assets/sticker_luckor.webp', entry: 'assets/sticker_entry.webp', luke: 'models/sticker_luke.webp' }, IMG = {};
 const image = (k) => (IMG[k] ||= new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = PIC[k]; }));
 const TAU = Math.PI * 2, W = 2048, H = 1536, ROW = H / 3;
 const rnd = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -36,8 +37,52 @@ function board(g, x, y, l, turn, a, b) { g.save(); g.translate(x, y); g.rotate(t
 // schräge Balken wie im Streamlogo, vom Heck nach vorn ausdünnend
 function bars(g, L, D, x0, n, col) { const w = L * 0.066, k = D * 0.62; for (let i = 0; i < n; i++) { const x = x0 + i * w * 1.32, ww = w * (0.35 + 0.65 * i / (n - 1)); shape(g, col(i / (n - 1), x), [[x + k, -0.02], [x + k + ww, -0.02], [x + ww, D + 0.02], [x, D + 0.02]]); } }
 
+/* ---------- Werkslackierungen: gehören zu einem Auto (specs.js: skin) und liegen auf dessen erster Farbe, solange kein Design gewählt ist ----------
+ * Z(z), Y(h) rechnen Autoachsen in Bildpunkte um, X(x) in der Aufsicht; sign = Schrift auf der Seite, hood = Schrift quer zum Auto, von vorn bzw. hinten lesbar */
+const FONT = '"DM Sans", Ubuntu, Arial, sans-serif';
+const tools = (g, e) => {
+  const [z0, z1, y0, y1, w] = e.box, Z = (z) => z1 - z, Y = (h) => y1 - h, X = (x) => w - x, write = (t, s, c, o = {}) => { g.save(); g.scale(0.01, 0.01); g.font = `${o.i ? 'italic ' : ''}${o.b || 800} ${s * 100}px ${o.f || FONT}`; g.textAlign = o.a || 'center'; g.textBaseline = 'alphabetic'; if (o.w) { const k = o.w * 100 / g.measureText(t).width; g.scale(k, 1); } g.fillStyle = c; g.fillText(t, 0, s * 36); g.restore(); };
+  return { Z, Y, X, write, quad: (c, pts) => shape(g, c, pts.map(([z, h]) => [Z(z), Y(h)])), cross: (c, pts) => shape(g, c, pts.map(([z, x]) => [Z(z), X(x)])),
+    sign: (z, h, f, rot = 0) => e.back(Z(z), Y(h), rot, f), hood: (z, x, from, f) => { g.save(); g.translate(Z(z), X(x)); g.transform(0, -from, -from, 0, 0, 0); f(); g.restore(); } };
+};
+function rally(g, L, D, top, e) {
+  const { Z, Y, X, write, quad, cross, sign, hood } = tools(g, e), R = '#e1252b', B = '#17509b', H = '#74b0ee', K = '#1a1b1e';
+  const plate = (w, h, t) => { const box = (k, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(-w / 2 + k, -h / 2 + k, w - 2 * k, h - 2 * k, 0.05); g.fill(); }; box(0, K); box(0.012, '#eef1f3'); g.fillStyle = '#f2b705'; g.fillRect(-w / 2 + 0.035, -h / 2 + 0.03, w - 0.07, h * 0.24); g.save(); g.translate(0, -h / 2 + 0.03 + h * 0.12); write('VOLTRA', h * 0.2, '#5e2a79'); g.restore(); g.save(); g.translate(0, h * 0.15); write('35', h * 0.66, K, { b: 900, w: w * 0.62 }); g.restore(); };
+  if (top) {
+    cross(R, [[-0.62, 1], [-0.88, 1], [-0.88, -1], [-0.62, -1]]); cross(B, [[-0.88, 1], [-1.3, 1], [-1.3, -1], [-0.88, -1]]); cross(H, [[-1.3, 1], [-1.5, 1], [-1.5, -1], [-1.3, -1]]);
+    // Haube: Entry-Schriftzug vorn, großes Abzeichen dahinter
+    hood(1.6, 0, 1, () => write('FOREST GP', 0.2, K, { b: 800, w: 1.06 })); g.save(); g.translate(Z(1.17), X(0)); disc(g, 0, 0, 0.3, K); disc(g, 0, 0, 0.285, '#f2b705'); disc(g, 0, 0, 0.25, '#5e2a79'); disc(g, 0, 0, 0.235, '#f5f5f2'); g.restore(); if (e.img) hood(1.17, 0, 1, () => g.drawImage(e.img, -0.5, -0.25, 1, 0.5));
+    hood(0.86, 0.48, 1, () => write('KERB KINGS', 0.066, '#c8102e', { b: 900 })); hood(0.86, -0.48, 1, () => write('GRIP LAB', 0.07, '#17509b', { b: 900 }));
+    // Kofferdeckel: Startnummer und Teamname, von hinten lesbar
+    hood(-1.82, 0.42, -1, () => plate(0.42, 0.36)); hood(-1.9, -0.42, -1, () => write('LuCKoR', 0.1, '#5e2a79', { b: 900, i: 1 })); hood(-2.0, -0.42, -1, () => write('MOTORSPORT', 0.05, K)); return;
+  }
+  quad(R, [[-0.6, 1.5], [-0.72, 0.9], [-1.04, 0.15], [-1.26, 0.15], [-1.0, 0.9], [-0.86, 1.5]]); quad(B, [[-0.86, 1.5], [-1.0, 0.9], [-1.26, 0.15], [-1.6, 0.15], [-1.34, 0.9], [-1.28, 1.5]]); quad(H, [[-1.28, 1.5], [-1.34, 0.9], [-1.6, 0.15], [-1.82, 0.15], [-1.54, 0.9], [-1.48, 1.5]]);
+  for (const [i, c] of [[0, B], [1, R], [2, K]]) { const z = 1.72 - i * 0.085, h = 0.625, s = 0.085; quad(c, [[z, h], [z - 0.075, h + s], [z - 0.14, h + s], [z - 0.065, h], [z - 0.14, h - s], [z - 0.075, h - s]]); }
+  sign(1.2, 0.665, () => write('OAK + IRON', 0.082, K, { b: 900 })); sign(1.2, 0.59, () => write('TUNING', 0.055, K, { b: 600 })); sign(0.845, 0.645, () => write('GRIP', 0.085, '#15803d', { b: 900, i: 1 }));
+  sign(0.33, 0.62, () => plate(0.46, 0.4)); sign(-0.38, 0.655, () => write('NORDTAL', 0.105, '#15803d', { b: 800 })); sign(-0.38, 0.575, () => write('CRASH TEST CENTER', 0.036, '#15803d', { b: 600 }));
+  sign(0.45, 0.325, () => write('FOREST GP', 0.085, K, { b: 800 })); sign(0.02, 0.325, () => write('VOLTRA', 0.085, '#5e2a79', { b: 900 })); sign(-0.5, 0.325, () => write('KERB KINGS', 0.085, '#c8102e', { b: 900 }));
+  sign(-1.8, 0.68, () => write('LuCKoR', 0.1, '#5e2a79', { b: 900, i: 1 })); sign(-1.9, 0.55, () => write('GRIP LAB', 0.06, '#c8102e', { b: 900 }));
+  sign(1.84, 0.4, () => { g.fillStyle = '#c8102e'; g.fillRect(-0.12, -0.045, 0.24, 0.09); write('VOLTRA', 0.068, '#ffffff', { b: 900, i: 1 }); });
+}
+
+// UAZ: abgewetzter weißer Streifen unter der Gürtelkante, dunkle Tarnkeile, Flicken in Rostschutzfarbe
+function band(g, e, seed) {
+  const { Z, Y } = tools(g, e), R = rnd(seed), a = Z(1.56), b = Z(-1.5), y = Y(1.04), h = 0.118; g.fillStyle = '#b9b6a8'; g.beginPath(); g.moveTo(a + 0.02, y); g.lineTo(b - 0.06, y); g.quadraticCurveTo(b, y, b, y + h / 2); g.quadraticCurveTo(b, y + h, b - 0.06, y + h); g.lineTo(a + 0.3, y + h); g.lineTo(a + 0.1, y + h * 0.9); g.lineTo(a, y + h * 0.45); g.closePath(); g.fill();
+  g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 46; i++) { const x = a + R() * (b - a), up = R() > 0.45, c = up ? y : y + h; for (let k = 0; k < 9; k++) disc(g, x + (R() - 0.5) * 0.16, c + (R() - 0.5) * 0.05, 0.003 + 0.011 * R() * R(), '#000'); } for (let i = 0; i < 90; i++) disc(g, a + R() * (b - a), y + R() * h, 0.002 + 0.006 * R() * R(), '#000'); g.globalCompositeOperation = 'source-over';
+}
+function uaz(g, L, D, top, e) {
+  const { quad, cross } = tools(g, e), K = 'rgba(30,36,24,.8)', N = '#6b2c20', T = 'rgba(112,110,84,.55)';
+  if (top) { cross(K, [[1.3, 0.9], [0.95, 0.9], [0.62, 0.1], [0.78, -0.9], [1.1, -0.9], [0.9, 0]]); cross(K, [[0.1, 1], [-0.35, 1], [-0.75, -1], [-0.2, -1]]); cross(K, [[-1.35, 1], [-1.7, 1], [-1.5, 0], [-1.95, -1], [-1.4, -1], [-1.1, 0.1]]); cross(T, [[1.62, 0.5], [1.4, 0.3], [1.45, -0.2], [1.62, -0.35]]); cross(N, [[1.66, 0.72], [1.5, 0.72], [1.5, 0.48], [1.66, 0.48]]); return; }
+  band(g, e, 41);
+  quad(K, [[-0.2, 1.31], [-0.24, 1.31], [-0.24, 0.4], [0.17, 0.4]]); quad(K, [[-1.0, 1.31], [-1.3, 1.31], [-0.98, 0.4], [-0.67, 0.4]]); quad(K, [[0.62, 2.1], [0.3, 2.1], [0.05, 1.31], [0.42, 1.31]]); quad(K, [[-1.35, 2.1], [-1.62, 2.1], [-1.8, 1.31], [-1.55, 1.31]]); quad(K, [[1.1, 1.35], [0.86, 1.35], [1.02, 1.05], [1.22, 1.05]]);
+  quad('#2b3438', [[0.72, 0.64], [0.56, 0.64], [0.52, 0.42], [0.64, 0.42]]); quad(N, [[1.7, 1.24], [1.57, 1.25], [1.57, 1.1], [1.7, 1.1]]); quad(N, [[0.31, 0.6], [0.13, 0.6], [0.16, 0.48], [0.31, 0.48]]); quad(N, [[-0.28, 0.55], [-0.66, 0.55], [-0.7, 0.61], [-0.78, 0.61], [-0.68, 0.47], [-0.26, 0.47]]); quad(N, [[-1.5, 0.69], [-1.72, 0.69], [-1.72, 0.62], [-1.48, 0.62]]);
+  g.strokeStyle = 'rgba(70,42,30,.85)'; g.lineWidth = 0.008; g.strokeRect(tools(g, e).Z(-0.09), tools(g, e).Y(0.93), 0.13, 0.15);
+}
+const streif = (g, L, D, top, e) => { if (!top) band(g, e, 41); };
+
 /* ---------- Designs: (g, L, D, top, e) – L Länge, D Höhe bzw. Breite, top = Aufsicht ---------- */
 const DRAW = {
+  rally, uaz, streif,
   twotone(g, L, D, top, e) {
     const c = e.light ? '#23262d' : '#efe9da', l = e.light ? '#c9a227' : '#2a2c31'; if (top) return; const y = D * 0.6; g.fillStyle = c; g.beginPath(); g.moveTo(-0.1, D + 0.1); g.lineTo(-0.1, y + D * 0.05); g.bezierCurveTo(L * 0.3, y - D * 0.02, L * 0.6, y - D * 0.02, L + 0.1, y - D * 0.08); g.lineTo(L + 0.1, D + 0.1); g.closePath(); g.fill();
     g.strokeStyle = l; g.lineWidth = 0.014; g.beginPath(); g.moveTo(-0.1, y + D * 0.03); g.bezierCurveTo(L * 0.3, y - D * 0.04, L * 0.6, y - D * 0.04, L + 0.1, y - D * 0.1); g.stroke();
@@ -113,15 +158,46 @@ const DRAW = {
   },
   // Totenkopf mit gekreuzten Schraubenschlüsseln auf Tür und Haube, dahinter Risse im Lack
   skull(g, L, D, top, e) {
-    const bone = '#ece6d6', ink = '#0d0d10', s = top ? { x: L * 0.2, y: D * 0.5, w: D * 0.42 } : e.spot(1, D * 1.05), r = Math.min(s.w, top ? 9 : D * 0.95) * 0.42, R = rnd(37);
+    const bone = '#ece6d6', ink = '#0d0d10', s = top ? e.lid(1.02) : e.spot(1.25, D * 1.35), r = top ? s.w * 0.4 : s.w * 0.33, R = rnd(37);
     const key = (a) => { g.save(); g.rotate(a); g.strokeStyle = ink; g.lineCap = 'round'; for (const [w, c] of [[0.34, ink], [0.22, '#b9bec4']]) { g.strokeStyle = c; g.lineWidth = r * w; g.beginPath(); g.moveTo(-r * 1.35, 0); g.lineTo(r * 1.35, 0); g.stroke(); for (const d of [-1, 1]) { g.beginPath(); g.arc(d * r * 1.62, 0, r * 0.25, d > 0 ? 0.75 : 0.75 + Math.PI, d > 0 ? TAU - 0.75 : Math.PI * 3 - 0.75); g.stroke(); } } g.restore(); };
-    g.strokeStyle = e.light ? 'rgba(13,13,16,.75)' : 'rgba(236,230,214,.6)'; for (let i = 0; i < 9; i++) { let a = i / 9 * TAU + R() * 0.4, x = s.x + Math.cos(a) * r * 1.2, y = s.y + Math.sin(a) * r * 1.2; g.lineWidth = r * 0.05; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { a += (R() - 0.5) * 1.1; x += Math.cos(a) * r * 0.34; y += Math.sin(a) * r * 0.34; g.lineTo(x, y); } g.stroke(); }
-    g.save(); g.translate(s.x, s.y); if (top) g.rotate(-Math.PI / 2); key(0.62); key(Math.PI - 0.62);
+    g.strokeStyle = e.light ? 'rgba(13,13,16,.75)' : 'rgba(236,230,214,.6)'; for (let i = 0; i < 9; i++) { let a = i / 9 * TAU + R() * 0.4, x = s.x + Math.cos(a) * r * 1.2, y = s.y + Math.sin(a) * r * 1.2; g.lineWidth = r * 0.05; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < (top ? 3 : 6); k++) { a += (R() - 0.5) * 1.1; x += Math.cos(a) * r * 0.34; y += Math.sin(a) * r * 0.34; g.lineTo(x, y); } g.stroke(); }
+    g.save(); g.translate(s.x, s.y); if (top) g.rotate(Math.PI / 2); key(0.62); key(Math.PI - 0.62);
     const head = (k, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(-r * 0.42 * k, r * 0.86 * k); g.bezierCurveTo(-r * 0.46 * k, r * 0.5 * k, -r * 0.95 * k, r * 0.5 * k, -r * 0.92 * k, -r * 0.12 * k); g.bezierCurveTo(-r * 0.88 * k, -r * 1.12 * k, r * 0.88 * k, -r * 1.12 * k, r * 0.92 * k, -r * 0.12 * k); g.bezierCurveTo(r * 0.95 * k, r * 0.5 * k, r * 0.46 * k, r * 0.5 * k, r * 0.42 * k, r * 0.86 * k); g.closePath(); g.fill(); };
     head(1.09, ink); head(1, bone); for (const d of [-1, 1]) { g.save(); g.translate(d * r * 0.4, r * 0.02); g.rotate(d * -0.2); g.fillStyle = ink; g.beginPath(); g.ellipse(0, 0, r * 0.27, r * 0.23, 0, 0, TAU); g.fill(); disc(g, d * -r * 0.05, r * 0.02, r * 0.06, '#d4210f'); g.restore(); }
     shape(g, ink, [[0, r * 0.22], [r * 0.12, r * 0.46], [0, r * 0.41], [-r * 0.12, r * 0.46]]); g.strokeStyle = ink; g.lineWidth = r * 0.045; for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(i * r * 0.15, r * 0.6); g.lineTo(i * r * 0.14, r * 0.85); g.stroke(); } g.beginPath(); g.moveTo(-r * 0.4, r * 0.71); g.lineTo(r * 0.4, r * 0.71); g.stroke(); g.restore();
+  },
+  // klassischer Mittelstreifen mit Saum, seitlich ein Keil, der nach hinten breiter wird; Startnummern in Kreisen
+  heritage(g, L, D, top, e) {
+    const c = e.light ? '#14304f' : '#f47b20', edge = e.light ? '#f47b20' : '#f5f5f2';
+    if (top) { const w = D * 0.17; g.fillStyle = edge; g.fillRect(-0.1, D * 0.5 - w - 0.028, L + 0.2, 2 * w + 0.056); g.fillStyle = c; g.fillRect(-0.1, D * 0.5 - w, L + 0.2, 2 * w); const s = e.lid(0.95); roundel(g, e, s, s.w * 0.42, true); return; }
+    const y = D * 0.56, k = (d) => [[-0.1, y - D * 0.035 - d], [L * 0.35, y - D * 0.05 - d, L * 0.7, y - D * 0.10 - d, L + 0.1, y - D * 0.17 - d], [L + 0.1, y + D * 0.10 + d], [L * 0.7, y + D * 0.06 + d, L * 0.35, y + D * 0.045 + d, -0.1, y + D * 0.035 + d]]; shape(g, edge, k(0.028)); shape(g, c, k(0)); roundel(g, e, e.spot(1, 0.66)); team(g, e, L, D, ['GRIP LAB', 'OAK + IRON', 'VOLTRA'], '#ffffff', '#16181d');
+  },
+  // Werksteam: dunkler Sockel mit schrägem Anstieg zum Heck, zwei Farbkeile, Startnummer und Sponsoren
+  works(g, L, D, top, e) {
+    const a = '#16181d', b = '#d3202a', c = e.light ? '#1f4fa3' : '#f5f5f2';
+    if (top) { shape(g, a, [[L * 0.80, -0.1], [L + 0.1, -0.1], [L + 0.1, D + 0.1], [L * 0.80, D + 0.1], [L * 0.87, D * 0.5]]); shape(g, b, [[L * 0.765, -0.1], [L * 0.80, -0.1], [L * 0.87, D * 0.5], [L * 0.80, D + 0.1], [L * 0.765, D + 0.1], [L * 0.835, D * 0.5]]); shape(g, b, [[-0.1, D * 0.3], [L * 0.05, D * 0.5], [-0.1, D * 0.7]]); const s = e.lid(0.95); roundel(g, e, s, s.w * 0.42, true); return; }
+    const low = (d) => [[-0.1, D * (0.80 - d)], [L * 0.44, D * (0.74 - d)], [L * 0.70, D * (0.20 - d)], [L + 0.1, D * (0.10 - d)]]; shape(g, c, [...low(0.13), [L + 0.1, D + 0.1], [-0.1, D + 0.1]]); shape(g, b, [...low(0.08), [L + 0.1, D + 0.1], [-0.1, D + 0.1]]); shape(g, a, [...low(0), [L + 0.1, D + 0.1], [-0.1, D + 0.1]]); roundel(g, e, e.spot(1, 0.66)); team(g, e, L, D, ['VOLTRA', 'KERB KINGS', 'NORDTAL'], '#ffffff', a);
+  },
+  // Langstrecke: schräge Farbblöcke über die ganze Flanke und das Dach
+  endure(g, L, D, top, e) {
+    const C = e.light ? ['#0f6b66', '#f2b705', '#15171b'] : ['#19a7a0', '#f2b705', '#f5f5f2'], lean = top ? 0 : D * 0.55; let x = L * (top ? 0.40 : 0.46); for (const [w, c] of [[0.045, C[1]], [0.018, null], [0.15, C[0]], [0.018, null], [0.05, C[2]], [0.018, null], [0.022, C[0]]]) { if (c) shape(g, c, [[x + lean, -0.05], [x + lean + w * L, -0.05], [x + w * L, D + 0.05], [x, D + 0.05]]); x += w * L; }
+    if (top) { const s = e.lid(0.95); roundel(g, e, s, s.w * 0.42, true); return; } g.fillStyle = C[2]; g.fillRect(-0.1, D * 0.90, L + 0.2, D * 0.2); g.fillStyle = C[1]; g.fillRect(-0.1, D * 0.875, L + 0.2, D * 0.025); roundel(g, e, e.spot(1, 0.66)); team(g, e, L, D, ['FOREST GP', 'GRIP LAB', 'KERB KINGS'], e.light ? '#15171b' : '#f5f5f2');
+  },
+  // Splitter: kantige Scherben, vom Heck nach vorn kleiner und lichter
+  shards(g, L, D, top, e) {
+    const C = e.light ? ['#16181d', '#5e2a79', '#2b2f38', '#f2b705'] : ['#f5f5f2', '#8b3fd0', '#16181d', '#f2b705'], R = rnd(top ? 311 : 137), n = 46; for (let i = 0; i < n; i++) { const t = i / (n - 1), x = L * (1.04 - 0.84 * t + 0.05 * (R() - 0.5)), y = D * R(), r = Math.min(D, 1.3) * (0.34 - 0.27 * t) * (0.7 + 0.6 * R()), a = -0.5 + 0.35 * (R() - 0.5), c = Math.cos(a), s = Math.sin(a), p = [[-1.5 - R(), 0.05], [0.1 * R(), -0.42 - 0.3 * R()], [1.1 + 0.5 * R(), -0.1 + 0.2 * R()], [0.2 * R(), 0.3 + 0.3 * R()]]; shape(g, C[i % 9 === 4 ? 3 : Math.floor(R() * 3)], p.map(([u, v]) => [x + (u * c - v * s) * r, y + (u * s + v * c) * r])); }
+    if (top) { const s = e.lid(0.95); roundel(g, e, s, s.w * 0.42, true); return; } roundel(g, e, e.spot(1, 0.66)); team(g, e, L, D, ['OAK + IRON', 'VOLTRA', 'GRIP LAB'], '#ffffff', '#16181d');
   }
 };
+// Startnummer im weißen Kreis; quer = auf der Haube, von vorn lesbar
+function roundel(g, e, s, r = s.w / 2, quer = false) {
+  disc(g, s.x, s.y, r, '#141418'); disc(g, s.x, s.y, r * 0.93, '#f5f5f2'); const t = String(e.no); if (!quer) { e.word(t, s.x, s.y, r * 1.25, '#141418'); return; }
+  g.save(); g.translate(s.x, s.y); g.transform(0, -1, -1, 0, 0, 0); g.scale(0.01, 0.01); g.font = `800 ${r * 125}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#141418'; g.fillText(t, 0, r * 7.5); g.restore();
+}
+// Sponsorennamen auf freiem Blech neben der Startnummer; mit grund auf einem Schild
+function team(g, e, L, D, names, c, grund) {
+  for (const t of names) { const s = e.spot(5.2, Math.min(0.8, L * 0.17), true); if (!s || s.w < 0.3) return; if (grund) { g.fillStyle = grund; g.fillRect(s.x - s.w / 2, s.y - s.w * 0.096, s.w, s.w * 0.192); } e.word(t, s.x, s.y, s.w * 0.125, c); }
+}
 
 // Wandbild: weicher Rand vorn und hinten, oben gewellt abgeschlossen; außerhalb bleibt der Lack frei
 const MURAL = { sunset: 1, surf: 1 };
@@ -130,22 +206,26 @@ function mural(g, L, D) {
   g.fillStyle = fade(g, 0, D * 0.3, 0, D * 0.46, [0, 'rgba(0,0,0,0)'], [1, '#000']); g.fillRect(-0.1, -0.1, L + 0.2, D + 0.2); g.fillStyle = fade(g, L * 0.9, 0, L, 0, [0, '#000'], [1, 'rgba(0,0,0,0)']); g.fillRect(-0.1, -0.1, L + 0.2, D + 0.2); g.globalCompositeOperation = 'source-over';
 }
 // größte freie Blechfläche mit dem Seitenverhältnis a (Breite : Höhe): { x, y, w } in Metern, Mitte und Breite; nahe der Wagenmitte lieber als am Rand
-function spot(mask, L, D, a, max) {
-  const base = { x: L * 0.5, y: D * 0.5, w: Math.min(max, D * a * 0.6) }; if (!mask) return base; const { w: X, h: Y, m } = mask, S = new Int32Array((X + 1) * (Y + 1)); for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++) S[(y + 1) * (X + 1) + x + 1] = m[y * X + x] + S[y * (X + 1) + x + 1] + S[(y + 1) * (X + 1) + x] - S[y * (X + 1) + x];
+// Belegte Stellen werden in der Maske gestrichen, die nächste Suche weicht ihnen aus; need = ohne Platz lieber nichts
+function spot(mask, L, D, a, max, need = false) {
+  const base = need ? null : { x: L * 0.5, y: D * 0.5, w: Math.min(max, D * a * 0.6) }; if (!mask) return base; const { w: X, h: Y, m } = mask, S = new Int32Array((X + 1) * (Y + 1)); for (let y = 0; y < Y; y++) for (let x = 0; x < X; x++) S[(y + 1) * (X + 1) + x + 1] = m[y * X + x] + S[y * (X + 1) + x + 1] + S[(y + 1) * (X + 1) + x] - S[y * (X + 1) + x];
   let top = -9, pick = null; for (let w = max; w > 0.25; w *= 0.93) { const cw = Math.round(w / L * X), ch = Math.max(1, Math.round(w / a / D * Y)); if (cw >= X || ch >= Y) continue; let best = null, cost = 9; for (let y = 0; y + ch <= Y; y++) for (let x = 0; x + cw <= X; x++) { const n = S[(y + ch) * (X + 1) + x + cw] - S[y * (X + 1) + x + cw] - S[(y + ch) * (X + 1) + x] + S[y * (X + 1) + x]; if (n < cw * ch * 0.965) continue; const c = Math.abs((x + cw / 2) / X - 0.53) + 0.3 * Math.abs((y + ch / 2) / Y - 0.55); if (c < cost) { cost = c; best = { x: (x + cw / 2) / X * L, y: (y + ch / 2) / Y * D, w }; } } if (best && w / max - 1.6 * cost > top) { top = w / max - 1.6 * cost; pick = best; } }   // Größe gegen Abstand zur Mitte abwägen
+  if (pick) { const k = pick.w / 2 + 0.05, h = pick.w / a / 2 + 0.04; for (let y = Math.max(0, Math.floor((pick.y - h) / D * Y)); y < Math.min(Y, (pick.y + h) / D * Y); y++) for (let x = Math.max(0, Math.floor((pick.x - k) / L * X)); x < Math.min(X, (pick.x + k) / L * X); x++) m[y * X + x] = 0; }
   return pick || base;
 }
-const CACHE = new Map();
+const CACHE = new Map(), NUMBERED = new Set(['stripes', 'heritage', 'works', 'endure', 'shards']);
 export async function wrap(key, box, no = 7, paint = '#888888', art = null) {
   const light = [1, 3, 5].reduce((s, k, i) => s + parseInt(paint.slice(k, k + 2), 16) * [0.3, 0.59, 0.11][i], 0) > 150;
-  if (!DRAW[key] || (DUCKS.has(key) && !art)) return null; const id = key + (art ? art.id : '') + box.map((v) => v.toFixed(2)) + (key === 'stripes' ? no : '') + light; const c = CACHE.get(id); if (c) { CACHE.delete(id); CACHE.set(id, c); return c; }
+  if (!DRAW[key] || (DUCKS.has(key) && !art)) return null; const id = key + (art ? art.id : '') + box.map((v) => v.toFixed(2)) + (NUMBERED.has(key) ? no : '') + light; const c = CACHE.get(id); if (c) { CACHE.delete(id); CACHE.set(id, c); return c; }
   const img = PIC[key] ? await image(key) : null, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), L = box[1] - box[0], hs = box[3] - box[2], wd = box[4] * 2;
   for (let row = 0; row < 3; row++) {
-    const top = row === 2, D = top ? wd : hs, flip = row === 1; g.save(); g.beginPath(); g.rect(0, row * ROW, W, ROW); g.clip(); g.translate(flip ? W : 0, row * ROW); g.scale((flip ? -1 : 1) * W / L, ROW / D);
+    const top = row === 2, D = top ? wd : hs, flip = row === 1, mask = box.mask && { ...box.mask, m: box.mask.m.slice() }; g.save(); g.beginPath(); g.rect(0, row * ROW, W, ROW); g.clip(); g.translate(flip ? W : 0, row * ROW); g.scale((flip ? -1 : 1) * W / L, ROW / D);
     const back = (x, y, rot, f) => { g.save(); g.translate(x, y); if (flip) g.scale(-1, 1); g.rotate(rot); f(); g.restore(); };
-    DRAW[key](g, L, D, top, { no, light, n: art ? art.pics.length : 0,
+    DRAW[key](g, L, D, top, { no, light, box, img, back, n: art ? art.pics.length : 0,
       // Enten schauen auf beiden Seiten nach vorn; das Bild selbst schaut nach rechts
-      duck: (k, x, y, w, rot = 0) => { g.save(); g.translate(x, y); g.rotate(rot); g.scale(-1, 1); g.drawImage(art.pics[k % art.pics.length], -w / 2, -w / 2, w, w); g.restore(); }, spot: (a, max) => spot(box.mask, L, hs, a, max), pic: (k, x, y, w, rot) => img && back(x, y, rot, () => { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 12; g.drawImage(img, -w / 2, -w / 4, w, w / 2); }), word: (t, x, y, s, c2) => back(x, y, 0, () => { g.scale(0.01, 0.01); g.font = `800 ${s * 100}px "DM Sans", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c2; g.fillText(t, 0, s * 6); }) }); if (MURAL[key] && !top) mural(g, L, D); g.restore();
+      duck: (k, x, y, w, rot = 0) => { g.save(); g.translate(x, y); g.rotate(rot); g.scale(-1, 1); g.drawImage(art.pics[k % art.pics.length], -w / 2, -w / 2, w, w); g.restore(); }, spot: (a, max, need) => spot(mask, L, hs, a, max, need),
+      // freie Stelle der Haube in der Aufsicht, k = Anteil der Breite
+      lid: (k) => { const s = box.lid?.(); return s ? { x: box[1] - s.z, y: box[4] - s.x, w: s.w * k } : { x: L * 0.2, y: D * 0.5, w: D * 0.36 * k }; }, pic: (k, x, y, w, rot) => img && back(x, y, rot, () => { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 12; g.drawImage(img, -w / 2, -w / 4, w, w / 2); }), word: (t, x, y, s, c2) => back(x, y, 0, () => { g.scale(0.01, 0.01); g.font = `800 ${s * 100}px "DM Sans", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c2; g.fillText(t, 0, s * 6); }) }); if (MURAL[key] && !top) mural(g, L, D); g.restore();
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; CACHE.set(id, t); if (CACHE.size > 14) { const [k, o] = CACHE.entries().next().value; CACHE.delete(k); o.dispose(); } return t;
 }

@@ -129,6 +129,14 @@ def test_grid_full_start_needs_ready_and_ai_fills_up():
     assert len({c.slot for c in r.cars.values()}) == 8
 
 
+def test_woman_can_be_picked_and_ai_field_is_mixed():
+    r = make(1, fill=6)
+    assert r.join("u0", {"who": "woman"}, T0)[0] and r.members["u0"].who == "woman"
+    r.join("u0", {"who": "robot"}, T0)
+    assert r.members["u0"].who == "man"
+    assert {rm.Car(s, "ai-1", None, "m3", 0, "x", 0.5).who for s in range(4)} == {"man", "woman"}
+
+
 def test_waits_for_slow_loaders_then_starts_without_them():
     r = make(2)
     r.start(T0)
@@ -441,7 +449,7 @@ def test_track_change_holds_the_seats_until_the_pages_have_reloaded():
     r = make(3)
     r.configure({"track": "nowhere"}, T0)
     r.configure({"track": ["coast"]}, T0)
-    assert r.track == "forest" and r.settings()["tracks"] == ["forest", "coast", "dustline", "ridge"] and r.members["u1"].ready
+    assert r.track == "forest" and r.settings()["tracks"] == ["forest", "coast", "dustline", "ridge", "forest-rain", "coast-rain", "dustline-rain", "ridge-rain"] and r.members["u1"].ready
     r.configure({"track": "coast"}, T0)
     assert r.track == "coast" and not r.members["u1"].ready
     r.exit("u1", T0 + 1)
@@ -635,3 +643,14 @@ def test_room_runs_the_zone_on_every_track_but_only_for_pubg():
     assert start("dustline", False).race_msg()["zone"] is None
     r = start("forest", cls="classic")
     assert r.settings()["drops"] is None and r.race_msg()["zone"] is None
+
+
+def test_tyre_choice_reaches_the_race_and_nonsense_becomes_automatic():
+    r = make(2)
+    r.join("u0", {"tyre": "offroad"}, T0 + 1)
+    r.join("u1", {"tyre": ["rain"]}, T0 + 1)
+    r.ready("u0", True)
+    r.ready("u1", True)
+    assert r.start(T0 + 2)[0]
+    got = {c.uid: c.spec()["tyre"] for c in r.cars.values()}
+    assert got["u0"] == "offroad" and got["u1"] == ""

@@ -8,6 +8,7 @@
  * skill: 0,2 Easy, 0,6 Medium, 1 Hard = 86, 92 und 104,5 % des gerechneten Kurventempos (tempo()). */
 import { line, HALF, LOOSE } from './track.js';
 import { TRACKS } from './ai-pace.js';
+import { chooser, rig } from './tyres.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), memo = new WeakMap(), of = (T) => { let m = memo.get(T); if (!m) memo.set(T, m = { cache: new Map(), times: new Map(), mixed: new Map() }); return m; };   // je Strecke eigene Werte
 const wide = (sp) => (sp.cls === 'truck' || sp.cls === 'bus' || sp.body === 'bus' ? 0.35 : 0);   // breite Fahrzeuge halten mehr Abstand zum Rand
 
@@ -25,14 +26,15 @@ function calc(T, sp) {
   const P = sp.power * 735 * 0.86, vmax = Math.min(95, sp.vmax || 95), calm = sp.cls === 'truck' || sp.cls === 'bus' || sp.body === 'bus' ? 0.94 : 1;   // hoher Schwerpunkt: etwas Reserve in Kurven
   return relief(T, sp, calm, line(T, sp.grip * 0.93 * calm, sp.aero / sp.mass / 9.81, (v) => Math.max(0.3, Math.min(sp.grip * 6.5, P / (sp.mass * Math.max(8, v))) - sp.drag * v * v / sp.mass), sp.grip * 7.6 * calm, vmax, 1.7 + wide(sp), sp.loose));
 }
-export function ideal(T, sp) { const { cache } = of(T); if (!cache.has(sp)) cache.set(sp, calc(T, sp)); return cache.get(sp); }
+export function ideal(T, sp) { sp = rig(T, sp); const { cache } = of(T); if (!cache.has(sp)) cache.set(sp, calc(T, sp)); return cache.get(sp); }
 // Wie sehr es auf die Ideallinie ankommt: 0 auf Geraden (auch weite Kurven zählen, wenn sie bei dem Tempo Querkraft kosten), 1 von rund 150 m vor bis 40 m hinter einer Kurve, weich dazwischen
 function duty(T, L) {
   if (L.need) return L.need; const N = T.N, W = new Float64Array(N), cap = 0.0032, a = Math.round(60 / T.ds), b = Math.round(130 / T.ds), c = Math.round(35 / T.ds);
   for (let i = 0; i < N; i++) { const k = Math.abs(L.k[i]); if (k < cap && k * L.v[i] * L.v[i] < 4) continue; for (let d = -a - b; d <= c * 2; d++) { const w = d < -b ? 1 - (-b - d) / a : d > c ? 1 - (d - c) / c : 1, j = ((i + d) % N + N) % N; if (w > W[j]) W[j] = w; } }
   for (let i = 0; i < N; i++) W[i] = W[i] * W[i] * (3 - 2 * W[i]); return (L.need = W);
 }
-export function lapTime(T, sp) { const { times } = of(T); if (!times.has(sp)) { let t = 0; for (const v of ideal(T, sp).v) t += T.ds / v; times.set(sp, t); } return times.get(sp); }
+chooser((T, l) => l.reduce((a, b) => (lapTime(T, b) < lapTime(T, a) ? b : a)));   // Automatik der Reifenwahl
+export function lapTime(T, sp) { sp = rig(T, sp); const { times } = of(T); if (!times.has(sp)) { let t = 0; for (const v of ideal(T, sp).v) t += T.ds / v; times.set(sp, t); } return times.get(sp); }
 // Runde, die die KI auf Hard wirklich fährt: gerechnet mal gemessenes Verhältnis (ai-pace.js), es schwankt je Auto und Strecke um bis zu 8 %
 export const real = (T, sp) => lapTime(T, sp) * (sp.pace?.[TRACKS.indexOf(T.id)] || 1);
 // Kleine Anpassung der Leistung (und ein Hauch Grip), nur für die KI: Ein BMW 2002 bleibt langsamer als ein M3, aber nicht hoffnungslos.
@@ -40,7 +42,7 @@ export const real = (T, sp) => lapTime(T, sp) * (sp.pace?.[TRACKS.indexOf(T.id)]
 const KEEP = 0.6;
 // k < 1: so viel schneller als ref (der Spieler fährt schneller, als die KI es mit gleichem Auto könnte), dann bis +60 % Leistung
 export function level(T, sp, ref, k = 1) {
-  const { cache, times, mixed } = of(T); if (!ref || (sp === ref && k === 1)) return sp; if (!mixed.has(sp)) mixed.set(sp, new Map()); const by = mixed.get(sp), key = ref; if (!by.has(key)) by.set(key, new Map()); if (by.get(key).has(k)) return by.get(key).get(k);
+  sp = rig(T, sp); ref = ref && rig(T, ref); const { cache, times, mixed } = of(T); if (!ref || (sp === ref && k === 1)) return sp; if (!mixed.has(sp)) mixed.set(sp, new Map()); const by = mixed.get(sp), key = ref; if (!by.has(key)) by.set(key, new Map()); if (by.get(key).has(k)) return by.get(key).get(k);
   const a = real(T, ref), goal = (a + (real(T, sp) - a) * KEEP) * k; let best = sp, d0 = Math.abs(real(T, sp) - goal);
   if (d0 / goal > 0.002) for (let f = 0.66; f < (k < 1 ? 1.601 : 1.201); f += 0.02) { const s = { ...sp, power: sp.power * f, torque: sp.torque * f, grip: sp.grip * (1 + (f - 1) * 0.35) }, d = Math.abs(real(T, s) - goal); cache.delete(s); times.delete(s); if (d < d0) { d0 = d; best = s; } }
   by.get(key).set(k, best); return best;

@@ -1,6 +1,6 @@
-/* Race – wer am Steuer sitzt: Rennfahrer (Modell aus scripts/build_race_driver.mjs) oder Gummiente (js/rubber-duck.js, alle Outfits).
+/* Race – wer am Steuer sitzt: Rennfahrer oder Rennfahrerin (scripts/build_race_racer.mjs, Anzug und Helm aus suits.js) oder Gummiente (js/rubber-duck.js, alle Outfits).
  *   loadHippie(), seatHippie(H, tpl, spec, T, tone)  Hippie der Bulli-Klasse (scripts/build_race_hippie.mjs), tone = Nummer: 0 eigener Fahrer, 1… Gegner
- *   loadDriver()                        Modell laden (einmal); loadDuck() Enten-Bausteine laden (einmal)
+ *   loadDriver(), loadWoman()           Modell laden (einmal); loadDuck() Enten-Bausteine laden (einmal). seatMan(D, tpl, spec, dress) setzt beide hinein, dress aus suits.js
  *   seat(tpl, spec, { who, outfit, tone, duck }) → { root, lod(n), cockpit(an), pose(turn, car, dt), free }
  *   step = Schalten und Treten dieses Bildes (shifter.js), danach stellt cars.js die eigenen Pedale (pedals.js)
  *   sticker(outfit)                     Bild der Ente mit weißem Rand für die Motorhaube
@@ -16,9 +16,6 @@ import { manual, stance, tread } from './pedals.js';
 import { shade } from './shade.js';
 import { windowLight } from './cablight.js';
 const V = (a) => new THREE.Vector3(...(a || [0, 0, 0])), Q = () => new THREE.Quaternion(), HEAD = /^(hood|helm|lining|visor|trim)/;
-// Farben je Fahrer: Flächen am Overall, Streifen am Helm, Helmschale
-export const TONES = [['#47205c', '#f2b705', '#131318'], ['#7c1014', '#e9e9ec', '#e4e4e8'], ['#123c78', '#e6b412', '#0f2747'], ['#14603c', '#f0f0f0', '#e8e8ea'], ['#b4540c', '#17171a', '#17171a'], ['#5b6068', '#c4161c', '#c9ccd1']];
-
 const CHIN = 0.24;   // Kopf gegenüber der Ruhehaltung des Modells nach vorn geneigt: Blick auf die Strecke, nicht in den Himmel
 // Hände gehen bis gut 50° fest mit, danach gleitet der Kranz durch die Finger
 export const REACH = [];   // Prüfliste: Knauf weiter weg als der Arm reicht (Auto, fehlende Meter)
@@ -26,29 +23,25 @@ const hold = (t) => { const a = Math.abs(t); return Math.sign(t) * (a < 0.9 ? a 
 
 /* ---------- Rennfahrer ---------- */
 const REST = { clutch: 0, gas: 0, brake: 0, swap: 0 };
-let man, hip;
+let man, woman, hip;
 const rig = (url) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then((g) => {
   const { piv, can, wrist } = g.scene.userData, bones = [], mesh = [], M = new THREE.Matrix4(), v = V();
   g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isBone) bones.push(o); if (o.isSkinnedMesh) mesh.push(o); }); const names = mesh[0].skeleton.bones.map((b) => b.name), rest = mesh[0].skeleton.bones.map((b) => ({ p: b.position.clone(), q: b.quaternion.clone() })), inv = rest.map((r) => new THREE.Matrix4().compose(r.p, r.q, V([1, 1, 1])).invert());
   for (const o of mesh) { // verdichtete Koordinaten in Meter zurückrechnen, dann genügt ein Skelett für alle Netze
     M.compose(rest[0].p, rest[0].q, V([1, 1, 1])).multiply(o.skeleton.boneInverses[0]); const p = o.geometry.attributes.position, A = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(M).toArray(A, i * 3); o.geometry.setAttribute('position', new THREE.BufferAttribute(A, 3)); o.geometry.computeBoundingSphere(); }
   const parts = mesh.map((o) => { const [, n, l] = /^(\w+?)_(\d)/.exec(o.name); return { n, l: +l, geo: o.geometry, mat: o.material }; });
-  return { names, rest, inv, parts, piv: Object.fromEntries(Object.entries(piv).map(([k, a]) => [k, V(a)])), can, wrist: V(wrist) };
+  return { names, rest, inv, parts, piv: Object.fromEntries(Object.entries(piv).map(([k, a]) => [k, V(a)])), can, wrist: V(wrist), reach: g.scene.userData.eye && Object.fromEntries(['L', 'R'].map((s) => [s, 0.985 * (V(piv['S' + s]).distanceTo(V(piv['E' + s])) + V(piv['E' + s]).distanceTo(V(piv['H' + s])))])), chin: g.scene.userData.eye ? 0.06 : CHIN };
 });
-export const loadDriver = () => (man ||= rig('models/driver.glb'));
+export const loadDriver = () => (man ||= rig('models/driver.glb')), loadWoman = () => (woman ||= rig('models/driver-f.glb').catch((e) => { woman = null; throw e; }));
 // out = steht draußen (Siegerehrung), sonst gilt das Licht im Auto
-export function look(n, m, tone, out) {
-  let o; const [suit, stripe, shell] = tone.map((c) => new THREE.Color(c));
-  if (n === 'helm') {
-    o = new THREE.MeshPhysicalMaterial({ color: shell, roughness: 0.32, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04 });
-    o.onBeforeCompile = (s) => { s.uniforms.hA = { value: stripe }; s.uniforms.hB = { value: suit }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 hP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nhP = position;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 hP; uniform vec3 hA, hB;').replace('#include <color_fragment>', `#include <color_fragment>
-        { float x = abs(hP.x), w = fwidth(hP.x) + .0004, top = smoothstep(.015, .03, hP.y + max(0., -hP.z - .08) * .8); float c = (1. - smoothstep(.026 - w, .026 + w, x)) * top, e = (1. - smoothstep(.0035 - w, .0035 + w, abs(x - .033))) * top; diffuseColor.rgb = mix(mix(diffuseColor.rgb, hB, c), hA, e);
-          float b = hP.y + .118 + hP.z * .12; diffuseColor.rgb = mix(diffuseColor.rgb, hA, 1. - smoothstep(.004 - w, .004 + w, abs(b))); }`); }; o.customProgramCacheKey = () => 'helm';
-  } else if (n === 'visor') o = new THREE.MeshPhysicalMaterial({ color: 0x08090c, roughness: 0.05, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.4 });
-  else { o = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalness: 0, roughness: m.roughness, color: m.color, side: n === 'suit' ? THREE.DoubleSide : m.side }); if (/^glove/.test(n)) { o.normalScale.set(1.25, 1.25); o.color.set(0xd4d4d8); }
-    if (n === 'suit') { // die violetten Flächen der Textur bekommen die Farbe des Fahrers
-      o.onBeforeCompile = (s) => { s.uniforms.sA = { value: suit }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sA;').replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 c = diffuseColor.rgb; float k = smoothstep(.25, .6, (min(c.r, c.b) - c.g) / max(.004, max(c.r, c.b))); diffuseColor.rgb = mix(c, sA * (c.b / .107), k); }'); }; o.customProgramCacheKey = () => 'suit'; o.userData.cabin = { s: 'suit' }; cabin(o, true); } }
+export function look(n, m, dress, out) {
+  let o; const dyed = /^(suit|hood|shoes|helm)$/.test(n);
+  if (n === 'helm') o = new THREE.MeshPhysicalMaterial({ roughness: 0.3, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.04 });
+  else if (n === 'visor') o = new THREE.MeshPhysicalMaterial({ color: dress.visor, roughness: 0.05, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.4 });
+  else { o = new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalness: 0, roughness: m.roughness, color: m.color, side: m.side }); if (n === 'glove') { o.normalScale.set(1.25, 1.25); o.color.copy(dress.glove).lerp(new THREE.Color(1, 1, 1), 0.12).multiplyScalar(1.5); } }
+  if (dyed) { // Farbmaske des Designs: drei Farben und der Grund
+    o.map = dress.mask; o.color.set(0xffffff); o.vertexColors = n !== 'helm'; const c = n === 'helm' ? dress.helm : dress.suit;
+    o.onBeforeCompile = (s) => { s.uniforms.dye = { value: c }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 dye[4];').replace('#include <map_fragment>', '{ vec3 k = texture2D(map, vMapUv).rgb; diffuseColor.rgb = dye[0] * max(0., 1. - k.r - k.g - k.b) + dye[1] * k.r + dye[2] * k.g + dye[3] * k.b; }'); }; o.customProgramCacheKey = () => 'dye'; if (n !== 'helm') { o.userData.cabin = { s: 'suit' }; cabin(o, true); } }
   o.name = n; return shade(out ? o : windowLight(o, 0.45));
 }
 // Kranz des Lenkrads aus dem Netz: Radius der Mittellinie und Lage entlang der Achse
@@ -57,9 +50,9 @@ export function rimOf(tpl) {
   const ax = V(tpl.steer.axis).normalize(), v = V(), pts = []; let R = 0; tpl.scene.traverse((o) => { if (!o.isMesh) return; const lod = /^lod/.test(o.parent.name) ? o.parent : o.parent.parent, n = /^lod/.test(o.parent.name) ? o.name : o.parent.name; if (lod.name !== 'lod0' || !/^steer/.test(n)) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const h = v.dot(ax), r = v.addScaledVector(ax, -h).length(); if (r < Math.max(0.23, tpl.steer.r)) { pts.push([r, h]); R = Math.max(R, r); } } });
   const o = pts.filter((q) => q[0] > R - 0.012), h = o.reduce((a, q) => a + q[1], 0) / (o.length || 1); return (tpl.rim = { r: R - 0.0145, c: V(tpl.steer.c).addScaledVector(ax, h), ax, h });
 }
-export function seatMan(D, tpl, spec, tone = TONES[0]) {
+export function seatMan(D, tpl, spec, tone) {
   const root = new THREE.Group(), own = [], bones = D.names.map((n, i) => { const b = new THREE.Bone(); b.name = n; b.position.copy(D.rest[i].p); b.quaternion.copy(D.rest[i].q); root.add(b); return b; }), B = Object.fromEntries(bones.map((b) => [b.name, b])), sk = new THREE.Skeleton(bones, D.inv), mats = {}, list = [];
-  for (const p of D.parts) { const key = p.n.replace(/[LR]$/, ''), m = (mats[key] ||= (D.look || look)(key, p.mat, tone)), o = new THREE.SkinnedMesh(p.geo, m); o.bind(sk, new THREE.Matrix4()); o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false; root.add(o); list.push({ o, l: p.l, head: (D.head || HEAD).test(p.n), only: p.n === 'hood' || p.n === 'lining' }); }
+  for (const p of D.parts) { const key = p.n.replace(/[LR]$/, ''), m = (mats[key] ||= (D.look || look)(key, p.mat, tone)), o = new THREE.SkinnedMesh(p.geo, m); o.bind(sk, new THREE.Matrix4()); o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false; root.add(o); list.push({ o, l: p.l, head: (D.head || HEAD).test(p.n), only: p.n === 'hood' && !D.parts.some((q) => q.n === 'hood' && q.l) }); }
   own.push(...Object.values(mats)); const [mz, my, ms] = spec.man || [0, 0, 1]; root.position.fromArray(spec.eye).add(V([0, my, mz + (D.fwd || 0)])); root.scale.setScalar(ms); // Rücken an der Lehne, Größe passend zum Innenraum
   const R = rimOf(tpl), P = D.piv, C = D.can, E = root.position, wheel = R.c.clone().sub(E).divideScalar(ms), rr = R.r / ms, qa = Q(), qb = Q(), pos = V(), qh = Q(), w = V(), el = V(), h = V(), a = V(), b = V(), pole = V(), set = (n, p, q) => { B[n].position.copy(p); B[n].quaternion.copy(q); }, twist = Q(), up = V(), fl = V(), side = (v, s) => v.clone().multiply(V([1, 1, s])), base = {};
   // Vergleich mit der Ruhehaltung: Drehung jedes Knochens gegenüber dem fertigen Modell
@@ -81,12 +74,12 @@ export function seatMan(D, tpl, spec, tone = TONES[0]) {
       for (const [s, sd] of [['L', 1], ['R', -1]]) {
         const G = tpl.steer.grips; if (G) grip(a.set(sd * G[0], G[1], G[2]).sub(E).divideScalar(ms), R.ax, 0, Math.PI / 2, sd, C.roll + (spec.wrist ?? 0.6), C.tilt, pos, qh); else grip(wheel, R.ax, rr, spec.hands ?? C.hand, sd, C.roll, C.tilt, pos, qh); pos.sub(wheel).applyQuaternion(qa).add(wheel); qh.premultiply(qa); if (ge && kn && s === ks && ge.hand > 0) { const u = ge.hand * ge.hand * (3 - 2 * ge.hand), o = Math.sin(u * Math.PI); kp.copy(kn); kp.z += ge.push * 0.016 / ms; pos.lerp(kp, u).addScaledVector(R.ax, o * 0.045).addScaledVector(up.set(0, 1, 0), o * 0.02); qh.slerp(kq, u); }
         w.copy(D.wrist); w.z *= sd; w.applyQuaternion(qh).add(pos);
-        const A = SA.copy(P['S' + s]); if (ge && s === ks && ge.hand > 0) A.addScaledVector(lean, ge.hand * ge.hand * (3 - 2 * ge.hand)); bend(A, w, P['S' + s].distanceTo(P['E' + s]), P['E' + s].distanceTo(P['H' + s]), pole.set(sd * 0.55, -1, -0.15), el); h.crossVectors(a.subVectors(el, A), b.subVectors(w, el)); set('ua' + s, A, frame(a, h).multiply(base['a' + s][0])); const qf = frame(b, h).multiply(base['a' + s][1]); set('fa' + s, el, qf);
+        const A = SA.copy(P['S' + s]); if (ge && s === ks && ge.hand > 0) A.addScaledVector(lean, ge.hand * ge.hand * (3 - 2 * ge.hand)); if (D.reach) { const far = A.distanceTo(w) - D.reach[s]; if (far > 0) A.addScaledVector(a.subVectors(w, A).normalize(), Math.min(far, 0.06)); } bend(A, w, P['S' + s].distanceTo(P['E' + s]), P['E' + s].distanceTo(P['H' + s]), pole.set(sd * 0.55, -1, -0.15), el); h.crossVectors(a.subVectors(el, A), b.subVectors(w, el)); set('ua' + s, A, frame(a, h).multiply(base['a' + s][0])); const qf = frame(b, h).multiply(base['a' + s][1]); set('fa' + s, el, qf);
         // Unterarm dreht sich zur Hälfte mit der Hand mit
         b.normalize(); up.set(0, 1, 0).applyQuaternion(qh); fl.set(0, 1, 0).applyQuaternion(base['ar' + s]).applyQuaternion(qf); up.addScaledVector(b, -up.dot(b)).normalize(); fl.addScaledVector(b, -fl.dot(b)).normalize(); const an = Math.atan2(h.crossVectors(fl, up).dot(b), fl.dot(up)); set('ft' + s, el, twist.setFromAxisAngle(b, an * 0.5).multiply(qf)); set('ha' + s, pos, qh);
       }
       // Kopf: Blick in die Kurve, Fliehkraft
-      const g = car ? THREE.MathUtils.clamp(-(car.v?.steer || 0) * (car.speed || 0) * 0.02, -0.3, 0.3) : 0; yaw += (THREE.MathUtils.clamp(turn * 0.22, -0.38, 0.38) - yaw) * k; roll += (g * 0.5 - roll) * k; nod += (((car?.brake || 0) > 0.3 && car.speed > 4 ? 0.09 : 0) - nod) * k; B.head.quaternion.setFromEuler(new THREE.Euler(CHIN + nod, yaw, roll, 'YXZ'));
+      const g = car ? THREE.MathUtils.clamp(-(car.v?.steer || 0) * (car.speed || 0) * 0.02, -0.3, 0.3) : 0; yaw += (THREE.MathUtils.clamp(turn * 0.22, -0.38, 0.38) - yaw) * k; roll += (g * 0.5 - roll) * k; nod += (((car?.brake || 0) > 0.3 && car.speed > 4 ? 0.09 : 0) - nod) * k; B.head.quaternion.setFromEuler(new THREE.Euler(D.chin + nod, yaw, roll, 'YXZ'));
     }, free() { root.removeFromParent(); own.forEach((m) => m.dispose()); sk.dispose(); } };
   show(); S.pose(0, null, 1); return S;
 }

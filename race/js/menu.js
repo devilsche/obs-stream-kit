@@ -2,7 +2,7 @@
  *   createMenu({ start, show, paint, audio, again, leave, resume, restart }) → { open(), close(), choice(), setClass(), lock(), results(), … }
  * Jede Wahl wird je Klasse bzw. je Auto gemerkt (core.js store). */
 import { fits } from './track.js';
-import { TYRES } from './tyres.js';
+import { CHOICE, TYRES, rig, tyred } from './tyres.js';
 import { $, P, el, fmt, nth, store, still, bus } from './core.js';
 import { SPECS } from './specs.js';
 import * as GA from './garage.js';
@@ -33,13 +33,20 @@ export function createMenu(on) { const { track } = on;
     form.querySelector(`[name=car][value="${c}"]`)?.closest('label').scrollIntoView({ block: 'nearest' });
     // Balken im Vergleich zum Besten der Klasse
     const all = GA.cars(cls).map((k) => SPECS[k]), pw = (x) => x.power / x.mass * 1000, row = (id2, v, f, t) => { $(id2).max = Math.max(...all.map(f)); $(id2).value = v; $(id2 + 'T').textContent = t; };
-    row('sPow', s.power, (x) => x.power, num(s.power) + ' hp'); row('sTor', s.torque, (x) => x.torque, num(s.torque) + ' Nm'); row('sPw', pw(s), pw, num(pw(s)) + ' hp/t'); $('sMass').textContent = num(s.mass) + ' kg'; $('sGears').textContent = s.gears.length + ' gears, ' + s.drive.toLowerCase(); $('sTyre').textContent = (TYRES[s.tyre] || TYRES.road).name; on.show(); bus.emit('choice', choice());
+    row('sPow', s.power, (x) => x.power, num(s.power) + ' hp'); row('sTor', s.torque, (x) => x.torque, num(s.torque) + ' Nm'); row('sPw', pw(s), pw, num(pw(s)) + ' hp/t'); $('sMass').textContent = num(s.mass) + ' kg'; $('sGears').textContent = s.gears.length + ' gears, ' + s.drive.toLowerCase(); rubber(); on.show(); bus.emit('choice', choice());
   }
   const color = () => { const c = store.get('color.' + id, ''); return SPECS[id].colors.includes(c) ? c : SPECS[id].colors[0]; };
   function paints() {
     $('paints').replaceChildren(...SPECS[id].colors.map((c, n) => { const NS = 'http://www.w3.org/2000/svg', sv = document.createElementNS(NS, 'svg'), ci = document.createElementNS(NS, 'circle'); sv.setAttribute('viewBox', '0 0 32 32'); sv.setAttribute('aria-hidden', 'true'); for (const [k, v] of [['cx', 16], ['cy', 16], ['r', 16], ['fill', c]]) ci.setAttribute(k, v); sv.append(ci);
       const i = el('input', { type: 'radio', name: 'paint', checked: c === color(), 'aria-label': 'Paint ' + (n + 1) }); i.onchange = () => { store.set('color.' + id, c); on.paint(c); bus.emit('choice', choice()); }; return el('label', {}, sv, i); }));
   }
+
+  /* ---------- Reifen: je Auto gemerkt, für Regen getrennt ---------- */
+  function rubber() {
+    const s = SPECS[id], k = store.get('tyre.' + (on.course?.wet ? 'wet.' : '') + id, ''), auto = on.course ? rig(on.course, s).tyre : s.tyre, name = (t) => (TYRES[t] || TYRES.road).name, sel = $('tyre');
+    sel.replaceChildren(...Object.entries(CHOICE).filter(([c]) => c !== s.tyre).map(([c, t]) => new Option(c === '' ? `${t} (${name(auto)})` : c === 'own' ? `${t} (${name(s.tyre)})` : t, c, false, c === k))); if (sel.value !== k) sel.value = ''; $('sTyre').textContent = name(on.course ? rig(on.course, tyred(s, sel.value)).tyre : tyred(s, sel.value).tyre);
+  }
+  $('tyre').addEventListener('change', () => { store.set('tyre.' + (on.course?.wet ? 'wet.' : '') + id, $('tyre').value); rubber(); bus.emit('choice', choice()); });
 
   /* ---------- Fahrer ---------- */
   async function crewForm() {
@@ -72,7 +79,7 @@ export function createMenu(on) { const { track } = on;
     $('results').hidden = false; if (first) (o.net ? $('rMenu') : $('rAgain')).focus();
   }
 
-  const choice = () => ({ cls, id, color: color(), who: crew.who, outfit: crew.outfit, stick: crew.stick, deco: crew.deco });
+  const choice = () => ({ cls, id, color: color(), who: crew.who, outfit: crew.outfit, stick: crew.stick, deco: crew.deco, tyre: store.get('tyre.' + (on.course?.wet ? 'wet.' : '') + id, '') });
   return {
     ready() { list(); classes(); setClass(cls); }, choice, setClass, results, pause: openPause, closePause() { act = () => {}; if (pause.open) pause.close(); act = null; },
     // l = Autos, die man in diesem Raum fahren darf (null = alle), arms = fahren dort Waffen mit?

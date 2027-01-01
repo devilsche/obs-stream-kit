@@ -1,6 +1,7 @@
 /* Race – passt der Fahrer ins Auto? Misst das fertige Fahrermodell gegen Sitz, Lehne, Kopfstütze, Dach und Lenkrad,
  * dazu die Füße je Auto (Stellung aus race/js/pedals.js): liegt die Sohle auf dem Pedal, steht die Ferse am Boden, steckt ein Schuh im Blech, reicht das Bein?
- *   RACE_NPM=<Ordner mit node_modules> node scripts/check_race_fit.mjs [data/race] [Auto …] [--solve] [--feet]     --feet: nur die Füße
+ *   RACE_NPM=<Ordner mit node_modules> node scripts/check_race_fit.mjs [data/race] [Auto …] [--solve] [--feet]     --feet: nur die Füße, --woman: die Fahrerin
+ * Der neue Fahrer (eye in den Extras) zieht die Schulter bis 6 cm nach, wenn der Arm nicht reicht (race/js/driver.js), daher Arm bis 106 %
  * --solve sucht Lage und Größe, die am besten passen, und gibt den Eintrag man für race/js/specs.js aus. */
 import { createRequire, register } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -14,9 +15,9 @@ const args = process.argv.slice(2), solve = args.includes('--solve'), only = arg
 const mul = (m, v) => [0, 1, 2].map((k) => m[k] * v[0] + m[4 + k] * v[1] + m[8 + k] * v[2] + m[12 + k]), C = 0.03, key = (a, b) => Math.round(a / C) * 1000 + Math.round(b / C);
 
 /* Fahrer in Ruhehaltung (= Fahrhaltung), Ursprung zwischen den Augen; Arme und Unterschenkel bleiben außen vor, die richten sich nach dem Auto */
-const man = await io.read(dir + '/driver.glb'), body = [], seen = {};
+const man = await io.read(dir + (args.includes('--woman') ? '/driver-f.glb' : '/driver.glb')), body = [], seen = {};
 for (const n of man.getRoot().listNodes()) { const m = n.getMesh(), sk = n.getSkin(); if (!m || !sk || !/_0/.test(n.getName())) continue; const J = sk.listJoints(), ib = []; sk.getInverseBindMatrices().getElement(0, ib); const W = J[0].getWorldMatrix(); for (const p of m.listPrimitives()) { const P = p.getAttribute('POSITION'), JI = p.getAttribute('JOINTS_0'), WE = p.getAttribute('WEIGHTS_0'), v = [], j = [], w = []; for (let i = 0; i < P.getCount(); i++) { P.getElement(i, v); JI.getElement(i, j); WE.getElement(i, w); const b = J[j[w.indexOf(Math.max(...w))]].getName(); seen[b] = (seen[b] || 0) + 1; if (/^(ua|fa|ft|ha|sh|fo)[LR]$/.test(b)) continue; body.push([...mul(W, mul(ib, v)), /^head/.test(b) ? 1 : /^th[LR]$/.test(b) ? 2 : 0]); } } }
-const piv = man.getRoot().listScenes()[0].getExtras().piv, dist = (a, b) => Math.hypot(...a.map((x, i) => x - b[i])), arm = dist(piv.SL, piv.EL) + dist(piv.EL, piv.HL);
+const { piv, eye: EYE } = man.getRoot().listScenes()[0].getExtras(), dist = (a, b) => Math.hypot(...a.map((x, i) => x - b[i])), arm = dist(piv.SL, piv.EL) + dist(piv.EL, piv.HL);
 const bins = (s, dx, dy, dz) => { const back = new Map(), low = new Map(), up = new Map(); for (const [x, y, z, k] of body) { const X = x * s + dx, Y = y * s + dy, Z = z * s + dz; const put = (m, q, v) => { const e = m.get(q); if (!e) m.set(q, [v, v, k]); else { if (v < e[0]) e[0] = v; if (v > e[1]) e[1] = v; } }; if (k !== 2 && Y > piv.TL[1] * s + dy + 0.1) put(back, key(X, Y), Z); if (k !== 1) put(low, key(X, Z), Y); if (k === 1) put(up, key(X, Z), Y); } return { back, low, up }; };
 
 const BUTT = new Map(); for (const [x, y, z, k] of body) { if (k === 1 || Math.abs(x) > 0.16 || z < -0.42 || z > 0.12) continue; const q = Math.round(x / 0.03) + ',' + Math.round(z / 0.03); if (!BUTT.has(q) || y < BUTT.get(q)) BUTT.set(q, y); }
@@ -59,6 +60,6 @@ function feet(c, id) {
 }
 const pos_ = (x) => Math.max(0, x), cost = (f, [mz, my, s]) => (pos_(f.back - 0.02) * 6 + pos_(f.head - 0.005) * 8 + pos_(f.seat - 0.035) * 5 + pos_(0.012 - f.roof) * 8 + pos_(-0.01 - f.back) * 2 + pos_(-0.01 - f.seat) * 2 + pos_(f.arm - 0.97) * 3 + pos_(0.5 - f.arm) * 1) + Math.abs(mz) * 0.25 + Math.abs(my) * 0.5 + Math.abs(s - 0.98) * 0.6;
 const cm = (x) => (x * 100).toFixed(1).padStart(5); let bad = 0;
-const show = (id, m, f) => { const ok = f.back < 0.045 && f.back > -0.06 && f.head < 0.02 && f.seat < 0.06 && f.seat > -0.06 && f.sunk < 0.05 && f.roof > 0 && f.arm < 1; if (!ok) bad++; console.log(`${ok ? 'ok    ' : 'FEHLER'} ${id.padEnd(6)} man [${m}]  Lehne ${cm(f.back)} cm  Kopfstütze ${cm(f.head)}  Sitz ${cm(f.seat)}  Polster ${cm(f.sunk)}  Luft zum Dach ${cm(f.roof)}  Arm ${(f.arm * 100).toFixed(0)} %`); };
+const show = (id, m, f) => { const ok = f.back < 0.045 && f.back > -0.06 && f.head < 0.02 && f.seat < 0.06 && f.seat > -0.06 && f.sunk < 0.05 && f.roof > 0 && f.arm < (EYE ? 1.06 : 1); if (!ok) bad++; console.log(`${ok ? 'ok    ' : 'FEHLER'} ${id.padEnd(6)} man [${m}]  Lehne ${cm(f.back)} cm  Kopfstütze ${cm(f.head)}  Sitz ${cm(f.seat)}  Polster ${cm(f.sunk)}  Luft zum Dach ${cm(f.roof)}  Arm ${(f.arm * 100).toFixed(0)} %`); };
 for (const id of ids) { const c = await car(id), m = SPECS[id].man || [0, 0, 1], ft = feet(c, id); if (ft.length) bad++; console.log(ft.length ? `FEHLER ${id.padEnd(6)} Füße: ${ft.join('; ')}` : `ok     ${id.padEnd(6)} Füße auf den Pedalen (${PEDALS[id].t})`); if (only) continue; show(id, m, fit(c, id, m)); if (!solve) continue; let best = [9]; const go = (z0, z1, y0, y1, s0, s1, dz, dy, ds) => { for (let s = s0; s <= s1 + 1e-6; s += ds) for (let y = y0; y <= y1 + 1e-6; y += dy) for (let z = z0; z <= z1 + 1e-6; z += dz) { const p = [+z.toFixed(3), +y.toFixed(3), +s.toFixed(3)], f = fit(c, id, p), k = cost(f, p); if (k < best[0]) best = [k, p, f]; } }; go(-0.12, 0.24, -0.09, 0.09, 0.9, 1.02, 0.04, 0.03, 0.04); const [z, y, s] = best[1]; go(z - 0.03, z + 0.03, y - 0.02, y + 0.02, s - 0.02, s + 0.02, 0.01, 0.01, 0.02); bad--; console.log('  besser:'); show(id, best[1], best[2]); }
 if (bad > 0) process.exitCode = 1; else console.log('Fahrer passt in alle geprüften Autos');

@@ -6,6 +6,7 @@ import { DIRT, FACE, GORGE, barrier, face, gorge, wash } from './dustline.js';
 import { PLAN, ZONES } from './dustline-plan.js';
 export { ADS } from './dustline-plan.js';
 import { createShow } from './dustline-show.js';
+import { cargo, hamlet } from './village.js';
 const SUN = [-0.6229, 0.5878, -0.5161];
 export const sky = {
   sun: SUN, warm: ['.98', '.80', '.58'], fog: [0.66, 0.60, 0.53], density: 0.00040, light: 0xffe6c4, power: 5.6, env: 0.8, cap: 7, dome: 'assets/dustline/sky.jpg', hdr: 'assets/dustline/sky.hdr',
@@ -19,6 +20,7 @@ export const load = async ({ tex, glb, aniso }) => {
     ...['quiver', 'quiver2', 'scrub', 'broom'].flatMap((n) => [tex(p + n + '.webp', 1, false).then((t) => { F[n] = t; }), tex(p + n + '_n.webp', 0, false).then((t) => { F[n + 'N'] = t; })]),
     ...['dirt', 'wall'].flatMap((n) => [tex(`assets/coast/${n}.webp`, 1).then((t) => { F[n] = near(t); }), tex(`assets/coast/${n}_n.webp`).then((t) => { F[n + 'N'] = near(t); })]),
     tex('assets/plants.webp', 1, false).then((t) => { F.plants = t; }), glb('assets/coast/rocks.glb').then((g) => { F.rocks = g; }),
+    glb('models/village.glb').then((g) => { F.village = g; }).catch((e) => console.warn('Ohne Häuser:', e)),
     glb('models/war.glb').then((g) => { F.war = g; }).catch((e) => console.warn('Ohne Schlacht:', e))]);   // liegt bei den Automodellen; fehlt sie, bleibt die Ebene leer
   return F;
 };
@@ -127,11 +129,11 @@ export function build(kit) {
     F.rocks.scene.updateMatrixWorld(true); for (const n in l) { const o = F.rocks.scene.getObjectByName(n); let g = null, m = null; o.traverse((c) => { if (c.isMesh) { g = c.geometry.clone().applyMatrix4(c.matrixWorld); m = c.material; } }); m.color.setRGB(1.5, 0.92, 0.62); m.roughness = 0.95; m.metalness = 0; m.roughnessMap = m.metalnessMap = m.aoMap = null; inst(g, shade(m), l[n], true, 220, n === 'crag' ? 900 : 420); } };
   const grass = () => { if (!opts.grass) return; const RW = 16, far = opts.msaa > 2 ? 120 : 90, dens = opts.msaa > 2 ? 0.55 : 0.32, plant = cards(F.plants, RW, far); for (let r = 0; r * RW < N; r++) { const l = []; for (const sd of [-1, 1]) for (let n = 0; n < RW * T.ds * 46 * dens; n++) { const i = (r * RW + Math.floor(rnd() * RW)) % N, e = T.rail(i, sd), a = e + 2.8 + Math.pow(rnd(), 1.35) * 20, u = rnd() * T.ds, x = T.X[i] - T.TZ[i] * sd * a + T.TX[i] * u, z = T.Z[i] + T.TX[i] * sd * a + T.TZ[i] * u; if (noise(x * 0.16, z * 0.16) * 0.6 + noise(x * 1.1, z * 1.1) * 0.4 < 0.56 || inTown(x, z)) continue; const f = free(x, z); if (f === false || f < 1.4 || slope(x, z) > 0.7) continue; l.push([x, gnd(x, z) - 0.03, z, Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1, rnd() < 0.7 ? 1 : 2, 0.4 + rnd() * 0.5, 0.2 + rnd() * 0.32, 0.8 + rnd() * 0.5]); } if (l.length) plant(l, rnd); } };
 
-  const plan = PLAN(mats), extra = plan.extra; plan.extra = (k) => { k.placed = taken; k.roofs = []; const f = extra(k); show.town(k.roofs); place(); rocks(); grass();
+  let homes = []; const plan = PLAN(mats), extra = plan.extra; plan.extra = (k) => { k.placed = taken; k.roofs = []; const f = extra(k); show.town(k.roofs); homes = hamlet({ T, scene, gnd, g: F.village, shade, free: (x, z, d) => k.clear(x, z, d), taken }); place(); rocks(); grass();
     const green = shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); cact.forEach((l, n) => { if (l.length) inst(cactus(n), green, l, true, 180, n === 2 ? 160 : 520); });
     for (const [n, w, h, ft, t] of [['quiver', 1.54, 2.77, 0.01, '1.9, 1.65, 1.35'], ['quiver2', 1.22, 1.5, 0.01, '1.8, 1.7, 1.45'], ['scrub', 6.57, 3.3, 0.02, '12.5, 11.2, 9.0'], ['broom', 1.1, 0.55, 0.03, '25., 23., 20.']]) trees(F[n], F[n + 'N'], list[n], w, h, ft, t, n === 'scrub' || n === 'broom' ? 2.4 : 0.6); return f; };
-  const show = createShow({ T, scene, gnd, merge: mergeGeometries, SUN: kit.SUN, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })),
+  const show = createShow({ T, scene, gnd, cargo: cargo(F.village, shade), merge: mergeGeometries, SUN: kit.SUN, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })),
     flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })),
     war: { land, cliff, people: rich ? 6 : 4, army: F.war, rich } }); taken.push(...show.spots);   // hier wächst nichts
-  return { show, get trees() { return Object.values(list).reduce((a, l) => a + l.length, 0) + cact.reduce((a, l) => a + l.length, 0); }, box: [6, 110], stand: { i: 26, q: T.rail(26, 1) + 15, title: 'DUSTLINE GP', tone: ['#5b2412', '#ffc46b'] }, scenery: plan };
+  return { show, get homes() { return homes; }, get trees() { return Object.values(list).reduce((a, l) => a + l.length, 0) + cact.reduce((a, l) => a + l.length, 0); }, box: [6, 110], stand: { i: 26, q: T.rail(26, 1) + 15, title: 'DUSTLINE GP', tone: ['#5b2412', '#ffc46b'] }, scenery: plan };
 }

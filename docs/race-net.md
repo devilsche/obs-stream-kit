@@ -45,7 +45,7 @@ Alles läuft über `!gp`; `!race` und `!drive` des früheren Spiels gibt es nich
 
 | Chat | Wer | Wirkung |
 |---|---|---|
-| `!gp open <class> [laps] [track]` | alle; ändern nur Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, bekommen Zuschauer nur den Link, bei Mods ändern sich Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast`, `dustline` (nur PUBG-Klasse; ohne Klassenangabe wird sie passend gesetzt), `ridge` (auch `mountain`, `gravel`, `schotter`) |
+| `!gp open <class> [laps] [track]` | alle; ändern nur Mods, Kanal | Raum öffnen und Link posten; ist schon einer offen, bekommen Zuschauer nur den Link, bei Mods ändern sich Klasse, Rundenzahl und Strecke, der Link bleibt. Strecken: `forest`, `coast`, `dustline` (nur PUBG-Klasse; ohne Klassenangabe wird sie passend gesetzt), `ridge` (auch `mountain`, `gravel`, `schotter`); mit `rain` dahinter bei Regen (`!gp open bus coast rain`), ohne Streckenname der Forest circuit |
 | `!gp start` | Mods, Kanal | Rennen starten, ohne auf „Ready“ zu warten. Geht immer, auch allein; ist niemand gemeldet, fährt die KI unter sich. Es muss nur ein Rechner da sein, der das Rennen rechnet (offener Raum im Browser oder die OBS-Quelle „Race live“). Von selbst startet es ab einem Zuschauer mit Platz (der Streamer zählt nicht mit), wenn 60 s niemand dazukommt (`MIN_VIEWERS`, `AUTO_START` in `race_srv/room.py`, Umgebungsvariable `RACE_MIN_VIEWERS`, 0 = ohne Mindestzahl) |
 | `!gp hold` | Mods, Kanal | offene Lobby anhalten: kein Start von selbst, kein Schließen nach 5 Minuten (erst nach 4 h ohne jede Regung, `KEEP_MAX`). Starten kann dann nur der Streamer, mit `!gp start` oder in der Lobby. Gilt, bis der Streamer loslässt: auch nach dem Rennen bleibt der Raum offen und geht nach 35 s zurück in die Lobby |
 | `!gp hold off` | Mods, Kanal | wieder loslassen (eine angehaltene Lobby: nur der Streamer); die 60 s bis zum Start von selbst beginnen neu |
@@ -131,6 +131,11 @@ Neue Strecke: `race/js/tracks/<id>.js` (Punkte, Ränder, Gelände), `<id>-world.
   nicht starten, solange jemand fehlt. Wer gerade noch das Ergebnis sieht, wechselt danach.
 - Die OBS-Quelle baut Karte, Stand und 3D-Rahmen für die Strecke des Raums neu auf; die Reserve (`carrier.js`) rechnet auf derselben.
 - `race_gp_result.track` gibt es seit Anfang an, alte Zeilen stehen auf `forest`: keine Migration. `/race/records?track=<id>`, ohne Angabe `forest`.
+
+### Regen
+Jede Strecke gibt es zusätzlich als `<id>-rain` (`rain()` in `track.js`: `base`, `wet: 1`). Für Lobby, Rekorde und Übertragung ist das eine eigene Strecke, Bestzeiten bleiben also getrennt; `net.json` führt sie nur als `{base}`, Verlauf und Leitplanken teilt sie mit der trockenen.
+- Die Reifenwahl (`tyre`: leer = Automatik, `own`, `rain`, `offroad`) schickt jeder Spieler mit `join`, der Dienst prüft sie gegen `TYRES` in `room.py`. Automatik nimmt je Auto und Strecke den Reifen mit der schnellsten gerechneten Runde.
+- Gegnertempo bei Regen nach Änderungen an Physik oder Reifen neu messen: `node scripts/build_race_pace.mjs all -rain`.
 
 ### Redzone, Kisten und Powerups (PUBG-Klasse, jede Strecke)
 

@@ -70,7 +70,7 @@ export async function mount(game, place) {
   function drop() { if (inRace()) { net.send({ t: 'quit' }); game.stop(); } stopSync(); if (net) net.close(); net = room = race = null; me = null; mySlot = -1; seat = false; game.lockTrack(null); game.lockClass(null); goText(); draw(); }
   // Im Menü sind nur die Autos wählbar, die man hier fahren darf: freie und eigene; der Host fährt alles
   function fence() { if (room) game.lockClass(room.settings.cls, me?.garage ? [...(room.settings.free || []), ...me.garage] : null, room.settings.armed); }
-  function join() { const c = game.choice(), key = JSON.stringify(c); if (!net || !idle() || room?.phase === 'done' || key === sentPick) return; sentPick = key; net.send({ t: 'join', car: c.id, color: Math.max(0, game.SPECS[c.id].colors.indexOf(c.color)), who: c.who, outfit: c.outfit, stick: !!c.stick, deco: c.deco }); }
+  function join() { const c = game.choice(), key = JSON.stringify(c); if (!net || !idle() || room?.phase === 'done' || key === sentPick) return; sentPick = key; net.send({ t: 'join', car: c.id, color: Math.max(0, game.SPECS[c.id].colors.indexOf(c.color)), who: c.who, outfit: c.outfit, stick: !!c.stick, deco: c.deco, tyre: c.tyre }); }
   game.on('choice', () => { if (net && room && playing()) join(); }); game.on('state', (s) => { if (s === 'menu') { stopSync(); goText(); if (net && room && idle()) follow(room.settings.track); } });
   let resting = false; game.on('idle', (on) => { resting = on; if (net) net.send({ t: 'idle', on }); });
   game.on('item', () => { if (S && net) net.send({ t: 'use' }); }); game.on('present', () => { if (S && net) net.send({ t: 'use', gift: true }); });
@@ -102,7 +102,7 @@ export async function mount(game, place) {
     if (loading || !race || moving) return; if (race.track && race.track !== T.id) { follow(race.track); return; } loading = true; stopSync(); if (dlg.open) dlg.close(); const r = race;
     try {
       const list = await game.begin({ cls: r.cls, laps: r.laps, damage: r.damage, zone: r.zone || false, arms: r.arms ? { start: r.arms, log: armLog, send: (m) => net && net.send(m) } : null, gifts: r.gifts ? { log: r.gifts, send: (m) => net && net.send(m) } : null, net: true, clock: () => (startAt === null || !net ? -9 : (S ? S.time : net.now()) - startAt),
-        cars: r.cars.map((c) => ({ id: c.car, slot: c.slot, color: game.SPECS[c.car]?.colors[c.color] || '#888888', mine: c.uid === me.id, name: c.name, remote: own.find((o) => o[0] === c.slot)?.[1] !== me.id, skill: c.skill, uid: c.uid, who: c.who, outfit: c.outfit, stick: c.stick, deco: c.deco || undefined })) });
+        cars: r.cars.map((c) => ({ id: c.car, slot: c.slot, color: game.SPECS[c.car]?.colors[c.color] || '#888888', mine: c.uid === me.id, name: c.name, remote: own.find((o) => o[0] === c.slot)?.[1] !== me.id, skill: c.skill, uid: c.uid, who: c.who, outfit: c.outfit, stick: c.stick, deco: c.deco || undefined, tyre: c.tyre })) });
       loading = false; if (!net || race !== r && race?.race_id !== r.race_id) { game.stop(); over(); return; }
       game.setNet({}); S = createSync({ W: game.W, T, now: net.now, states: net.states, send: net.send }); S.attach(list); owners(); for (const [slot, prog, n, fin, best] of race.at || []) { const c = S.car(slot); if (c && prog > 0) { c.net.prog = prog; c.lap = n + 1; if (fin) c.done = fin; if (best) c.best = best; } } net.send({ t: 'loaded', race_id: r.race_id });
       if (dlg.open) dlg.close();
