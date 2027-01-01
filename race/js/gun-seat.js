@@ -61,6 +61,18 @@ function bar(K, H, N, b, units, crates) {
   }
 }
 
+// Plattform auf zwei Dachrohren (offene Autos ohne Dach): vier Schellen, zwei links und zwei rechts, darauf ein Blech; die Waffe steht mit allen Füßen auf dem Blech.
+// d = { x: Rohrmitte, z: [hinten, vorn], r: Rohr, gap: Luft über dem höchsten Rohr }
+function deck(K, H, d, name, k, side, units, taken) {
+  const t = TYPES[name], pipe = (x, z) => H(x - 0.035, x + 0.035, z - 0.015, z + 0.015) - d.r, feet = [-1, 1].flatMap((s) => d.z.map((z) => [s * d.x, pipe(s * d.x, z), z])), y = max(...feet.map((f) => f[1])) + d.r + d.gap, zm = (d.z[0] + d.z[1]) / 2, len = d.z[1] - d.z[0] + 0.1, w = d.x * 2 + 0.07;
+  for (const [x, h, z] of feet) {
+    K.add('black', can(d.r + 0.011, -0.024, 0.024, 24), [x, h, z]); for (const e of [-1, 1]) { K.add('black', block(0.022, 0.014, 0.046, 0.003), [x + e * (d.r + 0.018), h, z]); K.add('zinc', hex(0.006, 0.026), [x + e * (d.r + 0.019), h, z]); }
+    K.add('steel', can(0.013, h + d.r, y, 16), [x, 0, z], [-HP, 0, 0]); K.add('black', can(0.026, y - 0.012, y, 20), [x, 0, z], [-HP, 0, 0]);
+  }
+  for (const z of d.z) K.add('black', block(w, 0.02, 0.034, 0.004), [0, y + 0.004, z]); K.add('steel', block(w, 0.008, len, 0.003), [0, y + 0.016, zm]); const top = y + 0.02;
+  for (const s of [-1, 1]) K.add('black', block(0.008, 0.03, len, 0.002), [s * w / 2, y + 0.022, zm]); for (const [x, , z] of feet) K.add('zinc', hex(0.008, 0.01), [x, top + 0.005, z]);
+  const u = { name, x: 0, y: top + t.rise, z: zm + 0.02, k, flip: side }; units.push(u); legs(K, () => top, t, u); taken.push([-w / 2, w / 2, zm - len / 2, zm + len / 2]); return { ...u, cost: 0 };
+}
 const plans = new Map();
 export function plan(id, model, box, side, bare = false) {   // bare = ohne Waffen, nur der Motoraufbau
   const key = id + (bare ? ' bare' : ''); if (plans.has(key)) return plans.get(key); const [name, o] = GUNS[id] || ['gatling', {}], b = { x0: -box.x, x1: box.x, ...box }, [tri, pane] = triangles(model), H = relief(tri, [0, 2, 1], -box.x - 0.3, box.x + 0.3, b.z0 - 0.1, b.z1 + 0.1), W = relief(pane, [0, 2, 1], -box.x - 0.3, box.x + 0.3, b.z0 - 0.1, b.z1 + 0.1), nose = b.z1, axle = model.tpl.wheels.FL.z, taken = [], units = [], paint = o.paint || 'olive', K = kit(paint), Q = kit(paint);
@@ -69,6 +81,7 @@ export function plan(id, model, box, side, bare = false) {   // bare = ohne Waff
   if (bare) main = null;
   else if (name === 'bar') { const c = []; const s = place('crates', one, 0, 0.95, 'hood', c, true); if (s) { units.push(...c); legs(K, H, TYPES.crates, c[0]); } bar(K, H, relief(tri, [0, 1, 2], -box.x - 0.1, box.x + 0.1, b.y0 - 0.1, b.y1 + 0.1), b, units, c[0]); main = s; }
   else if (SETS[name]) { const [n, X] = SETS[name][0]; for (const f of [1, 0.88, 0.76, 0.64, 0.52]) { main = place(n, [{ d: 1, f: 1 }, { d: -1, f: -1 }], X * f, k, 'hood', units, true); if (main) break; } if (!main) main = place(n, one, 0, k, 'roof', units); }
+  else if (o.deck) main = deck(K, H, o.deck, name, k, side, units, taken);
   else main = place(name, one, o.x || 0, k, o.on || TYPES[name].on || 'hood', units);
   const pods = [], loads = units.some((u) => TYPES[u.name].loads); if (!loads && !bare && !(b.y1 > 1.85 && place('rockets', one, 0, 1.3, 'roof', pods, true))) place('rockets', one, 0, 1, o.rockets || 'roof', pods);
   const mesh = (kk) => { try { return kk.done(false); } catch { return null; } }, low = units.filter((u) => (u.y - b.y0) / (b.y1 - b.y0) < 0.8 && u.name !== 'stub');

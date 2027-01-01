@@ -60,7 +60,7 @@ function flat(o, c) {
 }
 function tune(m, role) {
   let n;
-  if (role === 'paint') n = new THREE.MeshPhysicalMaterial({ map: m.userData.livery ? m.map : null, normalMap: m.userData.relief ? m.normalMap : null, color: 0xaa1111, metalness: 0.35, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 0.9 }); if (role === 'paint' && m.userData.seal && n.map) n.userData.seal = true;
+  if (role === 'paint') { n = new THREE.MeshPhysicalMaterial({ map: m.userData.livery ? m.map : null, normalMap: m.userData.relief ? m.normalMap : null, color: 0xaa1111, metalness: 0.35, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 0.9 }); if (m.userData.seal && n.map) n.userData.seal = true; }
   else if (role === 'accent') n = new THREE.MeshPhysicalMaterial({ color: 0x0c0d10, metalness: 0.2, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05 });
   else if (role === 'glass') n = new THREE.MeshStandardMaterial({ color: 0x0b1012, metalness: 0.1, roughness: 0.04, transparent: true, opacity: 0.42, envMapIntensity: 1.35, depthWrite: false });
   else if (role === 'red') n = new THREE.MeshStandardMaterial({ color: 0x8a0505, roughness: 0.12, transparent: true, opacity: 0.72, emissive: 0xff0010, emissiveIntensity: 0.05 });

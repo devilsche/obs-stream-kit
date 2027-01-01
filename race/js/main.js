@@ -61,13 +61,16 @@ const place = createPlace((at) => world?.ads.refresh(at));
 let stage = null, stageCar = null, shows = 0, showing = null;
 // Gleiches Auto: Modell stehen lassen, nur Lack, Fahrer, Aufkleber und Design tauschen (garage.js board)
 async function show() {
-  if (state !== 'menu') return; const n = ++shows, o = menu.choice(), spec = SPECS[o.id]; if (viewer) viewer.choose(o.id); let tpl;
-  try { [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); } catch (e) { console.warn('Modell fehlt:', o.id, e.message); if (n === shows && state === 'menu') { menu.ready(); say('That vehicle could not be loaded.'); } return; }
-  if (state !== 'menu' || n !== shows) return; if (cleanSay) say('Ready'); const same = stage && stage.tpl === tpl;
-  if (same) stage.setColor(o.color); else { unstage(); stageCar = W.add(spec, tpl, { i: 4, q: 0.5 }); stage = make(tpl, menu.choice().color, spec); stage.spec = spec; stage.v = {}; world.scene.add(stage.root); GA.trim([o.id], 3); }
-  race.showroom({ model: stage, dims: stageCar.dims }, menu.options().nice, spec.cls === GA.ARMED);
-  const s = stage; await GA.board(s, tpl, spec, o, 0, R, world.scene.environment, () => s === stage && n === shows);
+  if (state !== 'menu') return; const n = ++shows, o = menu.choice(), spec = SPECS[o.id]; if (viewer) viewer.choose(o.id); let tpl; loading();
+  try { [tpl] = await Promise.all([GA.take(o.id), GA.crewReady(o)]); } catch (e) { console.warn('Modell fehlt:', o.id, e.message); if (n === shows && state === 'menu') { loaded(); menu.ready(); say('That vehicle could not be loaded.'); } return; }
+  const live = () => state === 'menu' && n === shows; if (!live()) return; const same = stage && stage.tpl === tpl, env = world.scene.environment, nice = menu.options().nice, own = spec.cls === GA.ARMED;
+  if (same) { stage.setColor(o.color); race.showroom({ model: stage, dims: stageCar.dims }, nice, own); const s = stage; await GA.board(s, tpl, spec, o, 0, R, env, () => s === stage && n === shows); if (live()) loaded(); return; }
+  // Neues Auto: fertig aufbauen und seine Shader im Hintergrund übersetzen, erst dann tauschen; so lange bleibt das alte stehen
+  const next = make(tpl, o.color, spec), car = W.add(spec, tpl, { i: 40, q: 0.5 }), swap = () => { unstage(); stage = next; stageCar = car; car.place(4, 0.5); world.scene.add(next.root); GA.trim([o.id], 3); loaded(); }; next.spec = spec; next.v = {}; let done = false;
+  try { race.showroom({ model: next, dims: car.dims }, nice, own); await GA.board(next, tpl, spec, o, 0, R, env, live); if (live() && stage) await post.ready(next.root, world.scene, cam); if (live()) { swap(); done = true; } } finally { if (!done) { next.free(); car.remove(); } }
 }
+// Balken erst, wenn es spürbar dauert
+let loadT = 0; const loading = () => { clearTimeout(loadT); loadT = setTimeout(() => { if (state === 'menu' && cleanSay) { $('carload').hidden = false; say('Loading vehicle'); } }, 250); }, loaded = () => { clearTimeout(loadT); $('carload').hidden = true; if (cleanSay) say('Ready'); };
 function unstage() { if (stage) stage.free(); if (stageCar) stageCar.remove(); stage = stageCar = null; }
 let cleanSay = false;
 

@@ -24,7 +24,7 @@ export function createCamera({ cam, T, input, post, seat, view = 0 }) {
     if (snap) { into.x = me.v.steer; into.v = 0; } else ease(into, me.v.steer, 6.5, dt);   // der Kopf folgt dem Lenken weich, nicht starr
     const v = me.v, V = VIEWS[view], b = me.model.tpl.box, sp = me.speed, q = me.model.root.quaternion, k = clamp(sp / 85, 0, 1.1);
     const acc = dt > 0 ? clamp((me.fwd - lv) / dt, -20, 14) : ax; lv = me.fwd; ax += (acc - ax) * Math.min(1, dt * 5); shake = Math.max(0, shake - dt * 2.6); sq += dt * (18 + sp * 0.5); around(dt, V);
-    const rough = me.air ? 0 : me.surf.reduce((s, x) => s + [0, 0.5, 0.7, 1, 0.5, 0.7, 0.6, 0.35][x], 0) / me.surf.length * Math.min(1, sp / 18), am = still ? 0 : (shake * 0.05 + rough * 0.012 + k * k * 0.0012) * (V.cockpit ? 0.12 : V.hood ? 0.4 : 1), nx = (Math.sin(sq * 2.1) + Math.sin(sq * 3.7)) * am, ny = (Math.sin(sq * 2.9 + 1) + Math.cos(sq * 4.3)) * am;
+    const rough = me.air ? 0 : me.surf.reduce((s, x) => s + ([0, 0.5, 0.7, 1, 0.5, 0.7, 0.6, 0.35, 0.12][x] || 0), 0) / me.surf.length * Math.min(1, sp / 18), am = still ? 0 : (shake * 0.05 + rough * 0.012 + k * k * 0.0012) * (V.cockpit ? 0.12 : V.hood ? 0.4 : 1), nx = (Math.sin(sq * 2.1) + Math.sin(sq * 3.7)) * am, ny = (Math.sin(sq * 2.9 + 1) + Math.cos(sq * 4.3)) * am;
     let f;
     if (!V.chase && back) { // Rückblick von innen: freier Blick nach hinten von der Heckkante, nicht durch Kopfstütze und Rückwand
       cam.position.set(0, b.y0 + (b.y1 - b.y0) * 0.8, b.z0 - 0.06).applyQuaternion(q).add(tmp.set(v.x, v.y, v.z)); cam.up.set(0, 1, 0).applyQuaternion(q); cam.lookAt(tmp.set(0, -0.06, -1).applyQuaternion(q).multiplyScalar(20).add(cam.position)); f = 58;

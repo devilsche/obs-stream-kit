@@ -110,7 +110,12 @@ export function createPost(R, opts) {
       }
     } finally { lit.forEach((o) => o.layers.disable(STEP)); }
   }
+  // Fertige Shader behalten: three wirft sie mit dem letzten Material weg, das nächste Auto braucht aber fast dieselben, und neu übersetzen hält das Bild bis zu Sekunden an
+  let held = 0; const keep = () => { const l = R.info.programs; if (l.length === held) return; for (const p of l) if (!p.held) { p.held = true; p.usedTimes++; } held = l.length; };
+  // Shader eines Autos übersetzen, bevor es ins Bild kommt (Lichter und Nebel von scene); das Bild läuft dabei weiter
+  async function ready(obj, scene, cam) { R.setRenderTarget(rt || null); let p; try { p = R.compileAsync(obj, cam, scene); } finally { R.setRenderTarget(null); } keep(); await p; }
   function render(scene, cam, cars, dt, hit) {
+    keep();
     R.setRenderTarget(rt); R.clear(); R.render(scene, cam); VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const u = blur.uniforms; if (first) pVP.copy(VP);
     u.t.value = rt.texture; u.d.value = rt.depthTexture; u.iVP.value.copy(VP).invert(); u.cVP.value.copy(VP); cam.getWorldPosition(u.eyeP.value); u.pVP.value.copy(pVP); u.n.value = Math.min(MAX, cars.length); u.fr.value = (fr = (fr + 7.3) % 91);
     // Verschlusszeit unabhängig von der Bildrate: immer die Bewegung von rund 1/75 s
@@ -123,5 +128,5 @@ export function createPost(R, opts) {
   }
   const bytes = () => w * h * (8 * (opts.msaa || 1) + 4 * (opts.msaa || 1) + 8 + 4 + 8 + (bloom ? 8 * 0.7 * 2 : 0));
   function storm(s, dt) { const k = blur.uniforms; k.sk.value.x = s ? s.k : 0; k.sk.value.y = (k.sk.value.y + dt) % 900; if (s) { k.sc.value.copy(s.c); k.st.value.copy(s.t); } }
-  return { size, render, warm, look, bytes, storm, eye: (k) => { out.uniforms.ex.value = 0.98 * k; }, cut: () => { first = true; }, opts };
+  return { size, render, warm, ready, look, bytes, storm, eye: (k) => { out.uniforms.ex.value = 0.98 * k; }, cut: () => { first = true; }, opts };
 }

@@ -1,5 +1,5 @@
 /* Race – Ton: Motoren (engines.js, im AudioWorklet berechnet, Drehzahl und Last direkt aus der Physik), Reifen, Wind, Untergrund, Schläge,
- * Publikum und Wald. Aufnahmen: assets/sounds/drive und assets/sounds/race (Quellen: race/CREDITS.md).
+ * Publikum und Wald. Aufnahmen: assets/sounds/drive, assets/sounds/race und (nur bei Regen) assets/sounds/rain (Quellen: race/CREDITS.md).
  *
  *   const A = createAudio(lautstärke 0..1[, { T, voices }])   T = Strecke (track.js; sonst selbst gebaut), voices = hörbare Gegner
  *   A.cars(cars, me, cam, dt[, cockpit])  je Bild; ohne Aufruf (Menü, Pause) wird nach 0,4 s alles leise
@@ -61,6 +61,9 @@ export function createAudio(vol, o = {}) {
   const shots = {}, loops = {}, L = {}, live = [], lastPick = {}, MAXS = 14;
   async function bank(dir) { const get = async (f) => { const r = await fetch(SND + dir + f); if (!r.ok) throw new Error(f + ' HTTP ' + r.status); return r; }; const b = await (await get('bank.json')).json(), dec = async (f) => ctx.decodeAudioData(await (await get(f)).arrayBuffer()); await Promise.all([...Object.entries(b.shots).map(async ([k, l]) => { shots[k] = await Promise.all(l.map(dec)); }), ...Object.entries(b.loops).map(async ([k, l]) => { loops[k] = { b: await dec(l.f), ls: l.ls, le: l.le }; })]); }
   for (const d of ['drive/', 'race/']) bank(d).catch((e) => console.warn('Klänge ' + d + ' fehlen:', e.message));
+  // Regen nur auf nassen Strecken: rain = Prasseln auf Asphalt, roof = Tropfen aufs Autodach von innen, wash = Rollen auf nasser Fahrbahn, spray = Gischt der Räder,
+  // splash = Rad schlägt in eine Pfütze, gush = Schwall aus tiefem Wasser. Fehlt etwas, bleibt nur dieser Klang weg
+  if (o.T?.wet) bank('rain/').catch((e) => console.warn('Regenklänge fehlen:', e.message));
   const gen = (sec, f) => { const n = Math.round(sec * ctx.sampleRate), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); f(d, n, ctx.sampleRate); let m = 0; for (const x of d) m = Math.max(m, Math.abs(x)); for (let i = 0; i < n; i++) d[i] *= 0.9 / m * Math.min(1, (n - i) / 200); return b; }, rnd = () => Math.random() * 2 - 1;
   // Reifenstapel: weicher, tiefer Schlag ohne Metall; Rumms: Körperschall; Federn: kurzer Stoß im Fahrwerk; Steine: Prasseln am Unterboden
   shots.rubber = [0, 1, 2].map((k) => gen(0.5, (d, n, sr) => { let a = 0, b = 0, p = 0; for (let i = 0; i < n; i++) { const t = i / sr; a += (rnd() - a) * 0.05; b += (a - b) * 0.12; p += (62 + 46 * Math.exp(-t * 26) + k * 7) / sr; d[i] = Math.sin(6.283 * p) * Math.exp(-t * 13) * (1 - Math.exp(-t * 500)) + b * 5 * Math.exp(-t * 17) + (t > 0.09 ? 0.35 * Math.sin(6.283 * 74 * t) * Math.exp(-(t - 0.09) * 20) : 0); } }));
@@ -80,14 +83,6 @@ export function createAudio(vol, o = {}) {
   loops.scrapeWood = (() => { const b = gen(2.4, (d, n, sr) => { let a = 0; for (let i = 0; i < n; i++) { a += (rnd() - a) * 0.12; d[i] = a * 0.35; } for (let z = 0; z < 24; z++) { const at = Math.floor((z + 0.3 * Math.random()) * 0.1 * sr), g = 0.5 + 0.5 * Math.random(), s = 0.85 + 0.3 * Math.random(); for (let i = 0; i < sr * 0.09; i++) { const t = i / sr; d[(at + i) % n] += g * Math.exp(-t * 48) * (Math.sin(6.283 * 190 * s * t) + 0.6 * Math.sin(6.283 * 410 * s * t) + 0.35 * rnd()); } } }); return { b, ls: 0, le: b.duration }; })();
   // Sand und Schotter: dumpfes Rollen und einzelne knirschende Körner (kurze gefilterte Stöße, viele leise, wenige laute) statt gleichmäßigem Rauschen
   loops.lug = (() => { const b = gen(2, (d, n, sr) => { for (let i = 0; i < n; i++) { const t = i / sr, w = 6.283185307, m = 0.72 + 0.28 * Math.sin(w * 8.5 * t + 1.2 * Math.sin(w * 2 * t)); d[i] = 0.42 * m * (Math.sin(w * 118 * t + 0.5 * Math.sin(w * 8.5 * t)) + 0.55 * Math.sin(w * 236 * t + 1) + 0.28 * Math.sin(w * 354 * t + 2) + 0.12 * rnd()); } }); return { b, ls: 0, le: b.duration }; })();
-  // Regen: Prasseln im Freien, Trommeln einzelner Tropfen auf dem Dach, Zischen der Reifen auf nassem Asphalt
-  if (o.T?.wet) {
-    const ring = (sec, f) => { const b = gen(sec, f); return { b, ls: 0, le: b.duration }; };
-    loops.rain = ring(5, (d, n, sr) => { let a = 0; for (let i = 0; i < n; i++) { const w = rnd(); a += (w - a) * 0.35; d[i] = (w - a) * 0.34 + a * 0.16; } for (let k = 0; k < 2600; k++) { const at = Math.floor(Math.random() * n), f = 1500 + 5200 * Math.random(), g = 0.5 * Math.random() ** 3, m = Math.round(sr * 0.012); for (let i = 0; i < m; i++) d[(at + i) % n] += g * Math.sin(6.283 * f * i / sr) * Math.exp(-i / sr * 420); } });
-    loops.roof = ring(4, (d, n, sr) => { for (let k = 0; k < 1500; k++) { const at = Math.floor(Math.random() * n), f = 190 + 520 * Math.random() ** 2, g = 0.1 + 0.9 * Math.random() ** 4, m = Math.round(sr * 0.05); for (let i = 0; i < m; i++) { const t = i / sr; d[(at + i) % n] += g * (Math.sin(6.283 * f * t) * Math.exp(-t * 95) + 0.35 * rnd() * Math.exp(-t * 700)); } } });
-    loops.hiss = ring(4, (d, n) => { let a = 0, b = 0; for (let i = 0; i < n; i++) { const w = rnd(); a += (w - a) * 0.52; b += (a - b) * 0.10; d[i] = a - b; } });
-    shots.splash = [0, 1, 2].map((k) => gen(0.7, (d, n, sr) => { let a = 0, b = 0; for (let i = 0; i < n; i++) { const t = i / sr, w = rnd(); a += (w - a) * (0.5 * Math.exp(-t * 5) + 0.06); b += (a - b) * 0.05; d[i] = (a - b * 0.6) * Math.min(1, t * 90) * Math.exp(-t * (7 + k)); } }));
-  }
   loops.mud = (() => { const b = gen(3, (d, n, sr) => { let a = 0, l = 0; for (let i = 0; i < n; i++) { a += (rnd() - a) * 0.09; l += (a - l) * 0.02; d[i] = (a - l) * 0.7; } for (let k = 0; k < 70; k++) { const at = Math.floor(Math.random() * n), f = 160 + 420 * Math.random(), g = 0.12 + 0.3 * Math.random() ** 2, m = Math.round(sr * 0.05); let p = 0; for (let i = 0; i < m; i++) { const u = i / m; p += 6.283 * f * (1 + 0.9 * u) / sr; d[(at + i) % n] += g * Math.sin(p) * Math.sin(Math.PI * u) ** 2; } } }); return { b, ls: 0, le: b.duration }; })();
   loops.dirt = (() => { const b = gen(6, (d, n, sr) => { let a = 0, q = 0; for (let i = 0; i < n; i++) { const t = i / sr; a += (rnd() - a) * 0.014; q += (a - q) * 0.02; d[i] = q * 4.2 * (0.8 + 0.2 * Math.sin(6.283 * t / 1.5)); }
     for (let k = 0; k < 6 * 190; k++) { const at = Math.floor(Math.random() * n), u = Math.random(), g = 0.05 + 0.5 * u ** 5, f = 320 + 1300 * Math.random() * (1 - 0.6 * u), len = Math.round(sr * (0.006 + 0.016 * u)), w = 2 * Math.sin(Math.PI * f / sr); let l = 0, v = 0; for (let i = 0; i < len * 3; i++) { const e = i < len ? Math.sin(Math.PI * i / len) : 0; l += w * v; v += w * (rnd() * e - l - 0.7 * v); d[(at + i) % n] += v * g * 2.4; } } }); return { b, ls: 0, le: b.duration }; })();
@@ -125,7 +120,7 @@ export function createAudio(vol, o = {}) {
     shots.burst = [0, 1, 2, 3].map((k) => gen(2.2, (d, n, sr) => { let a = 0, b = 0, p = 0; for (let i = 0; i < n; i++) { const t = i / sr, w = rnd(); a += (w - a) * (0.3 * Math.exp(-t * 7) + 0.02); b += (w - b) * 0.012; p += (34 + 70 * Math.exp(-t * 18) + k * 5) / sr; d[i] = a * 2.4 * env(t, 0.002, 5) + b * 5 * env(t, 0.01, 3) + 0.9 * Math.sin(6.283 * p) * env(t, 0.002, 6); } for (let i = 0; i < n; i++) d[i] = Math.tanh(d[i] * (1.1 + 0.3 * k)); grains(d, sr, 26 + 10 * k, 0.35, 1.5, 250, 2400, 0.16, 0.45); }));   // Knall, Druckwelle, danach fallen Brocken
   }
   const sandy = !!o.T?.def?.sand; let showy = null; const airdrop = () => { showy ||= createShowSound({ gen, loops, shots, set, shot, out, inn, plain: !sandy }); }; if (sandy) airdrop();
-  let T = o.T || null, tn = 0, tk = -1, stand = null, fresh = 0, idle = true, inside = -1, airT = 0, crowd = 0, cheerT = 0, cele = 0, lastHit = 0, susp = null, stoneT = 0, bumpT = 0, splashT = 0, wasPond = false, meC = null, camP = [0, 0, 0], held = true; const MAXV = o.voices ?? 6;
+  let T = o.T || null, tn = 0, tk = -1, stand = null, fresh = 0, idle = true, inside = -1, airT = 0, crowd = 0, cheerT = 0, cele = 0, lastHit = 0, susp = null, stoneT = 0, bumpT = 0, meC = null, camP = [0, 0, 0], held = true, pools = new WeakMap(); const MAXV = o.voices ?? 6;
   function track() { if (T) return; try { T = build(); } catch { T = { none: true }; } }
   function place() { if (stand) return stand; track(); if (T.none) return (stand = { x: 1e9, z: 0, tx: 0, tz: 1, y: 0 }); const sd = T.def?.stand || -1, p = T.point(25, sd * (T.rail(25, sd) + 15)); return (stand = { x: p[0], y: p[1] + 4, z: p[2], tx: T.TX[25], tz: T.TZ[25] }); }
   setInterval(() => { if (!idle && performance.now() - fresh > 400) { idle = true; hush(); } }, 150);
@@ -175,10 +170,7 @@ export function createAudio(vol, o = {}) {
     // im Sand rollt es dumpf, quer schiebend wird es lauter und heller; Gras und weiches Gelände noch dumpfer
     const roll = clamp(v / 16, 0, 1), dig = on ? clamp(num(sd) * 0.8, 0, 1) : 0, dry = T?.def?.sand; set('dirt', (0.2 + 0.14 * dig) * gv * roll, 0.8 + 0.35 * sp + 0.08 * dig, (k ? 900 : 2200) + 1500 * dig + 900 * sp, 0, k ? inn : out, 0.1); set('dirt#g', (dry ? 0.17 : 0.13) * gr * roll, 0.66 + 0.25 * sp, k ? 420 : 800, 0, k ? inn : out, 0.1); set('forest#g', dry ? 0 : 0.09 * gr * clamp(v / 16, 0, 1), 1.5, 5000, 0, out);
     if (gv > 0 && v > 6) { stoneT -= dt; if (stoneT < 0) { stoneT = 0.12 + Math.random() * 0.9 / (gv * clamp(v / 15, 0.3, 2)); shot('stone', 0.03 + 0.11 * Math.random() ** 2, 0.8 + 0.5 * Math.random(), inn, Math.random() - 0.5, k ? 900 : 2200); } }
-    if (T?.wet) {
-      const open = 1 - tn, pond = part(8), fast = clamp((v - 4) / 30, 0, 1.3); set('rain', (k ? 0.05 : 0.15) * open, 1, k ? 900 : 9000, 0, k ? inn : out, 0.3); set('roof', (k ? 0.17 : w ? 0.05 : 0) * open, 1, 5000, 0, inn, 0.3);
-      set('hiss', 0.17 * fast * (part(0) + pond + 0.6 * kb) * (1 - 0.6 * tn), 0.8 + 0.35 * sp, k ? 1500 : 8500, 0, k ? inn : out, 0.08); splashT -= dt; if (pond > 0 && v > 8 && splashT < 0 && !wasPond) { splashT = 0.16; shot('splash', clamp(0.1 + 0.3 * pond * v / 40, 0, 0.42), 1.1 - 0.25 * Math.min(1, v / 60), k ? inn : out, (Math.random() - 0.5) * 0.6, k ? 1400 : 0); } wasPond = pond > 0;
-    }
+    if (T?.wet) water(me, cars, dt, w, cam, part(0) + part(8) + 0.6 * kb, part(8));
     // Wind: wächst mit dem Quadrat, im Windschatten weniger
     const lee = me.tow || 0;
     const wd = 0.2 * Math.pow(sp, 2.1) * (1 - 0.35 * lee) * (k ? 0.85 : w ? 1.15 : 0.9); set('wind', wd, 0.85 + 0.3 * sp, (k ? 500 : 900) + (k ? 2300 : 6000) * sp * sp, 0, inn, 0.12);
@@ -187,6 +179,24 @@ export function createAudio(vol, o = {}) {
     // Gegner: das lauteste Quietschen und das Vorbeirauschen des nächsten Autos
     let bs = null, bv = 0, nr = null, nd = 40; const e = cam.matrixWorld.elements; for (const c of cars) { if (c === me) continue; const dx = c.cur.x - camP[0], dy = c.cur.y - camP[1], dz = c.cur.z - camP[2], d = Math.hypot(dx, dy, dz) || 1, a = (c.air ? 0 : Math.max(...c.slide.map((x, i) => c.surf[i] < 2 ? x : 0))) * falloff(d, 8), p = clamp((dx * e[0] + dy * e[1] + dz * e[2]) / d, -1, 1); if (a > bv) { bv = a; bs = { c, d, p }; } if (d < nd) { nd = d; nr = { c, d, p }; } }
     set('skid1#o', bs && bv > 0.04 ? 0.15 * bv : 0, bs ? pitch(bs.c.spec)[0] * 0.98 : 1, bs ? 9000 / (1 + bs.d / 40) : 6000, bs ? bs.p * 0.8 : 0); const rel = nr ? Math.hypot(nr.c.cur.vx - me.cur.vx, nr.c.cur.vz - me.cur.vz) : 0; set('road#o', nr ? 0.15 * clamp(nr.c.speed / 50, 0, 1) * (0.35 + 0.65 * clamp(rel / 15, 0, 1)) * falloff(nr.d, 4) : 0, 1.05, 6000, nr ? nr.p * 0.85 : 0);
+  }
+  // Regen: zwei versetzte Stimmen je Schleife links und rechts, leichte Böen. Nasse Fahrbahn: das Rollen trägt, die Gischt kommt erst mit dem Tempo dazu und wird heller
+  const depth = (s, q) => { let m = 0; for (let a = 0; a < 9; a += 1.5) m = Math.max(m, T.pools().at((s + a) % T.length, q)); return m; };   // tiefste Stelle auf den nächsten Metern
+  function water(me, cars, dt, w, cam, road, pond) {
+    const k = w === 2, v = me.speed, sp = clamp(v / 85, 0, 1.2), open = 1 - tn, t = now(), gust = 1 + 0.13 * Math.sin(t * 0.37) + 0.09 * Math.sin(t * 0.83 + 1), bus = k ? inn : out;
+    const r = (k ? 0.07 : 0.23) * open, rf = (k ? 0.2 : w ? 0.05 : 0) * open * gust * (1 + 0.25 * sp); set('rain', r * gust, 1, k ? 1100 : 10000, -0.65, bus, 0.3); set('rain#r', r * (2 - gust), 0.94, k ? 1100 : 10000, 0.65, bus, 0.3); set('roof', rf, 1, 7000, -0.5, inn, 0.3); set('roof#r', rf, 0.93, 7000, 0.5, inn, 0.3);
+    const roll = Math.pow(clamp((v - 1.5) / 40, 0, 1), 0.5) * road * (1 - 0.5 * tn), mist = Math.pow(clamp((v - 8) / 50, 0, 1.2), 1.2) * road * (1 + 0.8 * pond) * (1 - 0.5 * tn);
+    set('wash', (k ? 0.32 : 0.4) * roll, 0.8 + 0.32 * sp, (k ? 900 : 2200) + (k ? 700 : 5000) * sp, 0, bus, 0.1); set('spray', (k ? 0.17 : 0.2) * mist, 0.82 + 0.26 * sp, (k ? 1300 : 3200) + (k ? 900 : 5200) * sp, 0, bus, 0.12);
+    const e = cam.matrixWorld.elements; let nr = null, nd = 70;
+    for (const c of cars) {
+      const mine = c === me, dx = c.cur.x - camP[0], dy = c.cur.y - camP[1], dz = c.cur.z - camP[2], d = Math.hypot(dx, dy, dz) || 1, p = clamp((dx * e[0] + dy * e[1] + dz * e[2]) / d, -1, 1); if (!mine && d < nd) { nd = d; nr = { c, p }; }
+      let q = pools.get(c); if (!q) pools.set(c, q = { in: false, out: 1, rest: 0 }); q.rest -= dt; const a = c.air ? [] : c.surf, hit = [0, 1, 2, 3].filter((i) => a[i] === 8 || a[i] === 6), n = hit.length; if (!n) { q.out += dt; if (q.out > 0.12) q.in = false; continue; } q.out = 0;
+      // ein Schlag je Pfütze, beim Hineinfahren; erst wieder, wenn alle Räder kurz draußen waren
+      if (q.in) continue; q.in = true; const u = c.speed; if (q.rest > 0 || u < 3 || !c.loc || (!mine && d > 90)) continue; const deep = a[hit[0]] === 8 && T.pools ? clamp((depth(c.loc.s, c.loc.q + (hit[0] % 2 ? 0.8 : -0.8)) - 0.4) / 0.6, 0.2, 1) : 0.35, f = clamp(u / 45, 0, 1), g = (0.1 + 0.5 * f) * (0.55 + 0.45 * deep) * (n > 1 ? 1 : 0.8) * (0.8 + 0.4 * Math.random()), far = mine ? 1 : falloff(d, 9) * 0.8 * (k ? 0.8 : 1);
+      q.rest = (mine ? 1 : 1.3) + 0.7 * Math.random(); const side = mine ? (n > 2 ? 0 : hit[0] % 2 ? 0.45 : -0.45) + 0.2 * (Math.random() - 0.5) : p * 0.85, to2 = mine ? bus : out, cut = mine ? (k ? 1700 : 3500 + 9000 * f) : 12000 / (1 + d / 40), rate = (1.14 - 0.26 * f) * (0.94 + 0.12 * Math.random());
+      shot('splash', g * far, rate, to2, side, cut); if (f * deep > 0.25) shot('gush', g * far * 0.75 * clamp(f * deep * 1.6, 0, 1), rate * 0.92, to2, side * 0.6, cut * 0.8); if (mine && f * deep > 0.2) shot('bump', 0.3 * f * deep, 0.8, inn, side * 0.5, k ? 900 : 1400);
+    }
+    set('spray#o', nr ? 0.3 * clamp((nr.c.speed - 6) / 45, 0, 1.1) * falloff(nd, 6) * (nr.c.air ? 0 : 1) * open : 0, 0.94, 9000 / (1 + nd / 30), nr ? nr.p * 0.85 : 0, out, 0.12);
   }
   // Hupen: eigene von vorn, fremde aus ihrer Richtung und mit Doppler
   function horns(cars, me, cam) {
@@ -243,6 +253,6 @@ export function createAudio(vol, o = {}) {
     crash(h, d, mine) { const t = performance.now(), k = clamp(h.dv / 13, 0.03, 1); if ((!mine && (k * falloff(d, 8) < 0.03 || t - lastHit < 90))) return; lastHit = t; const q = V.get(h.car); bang(k, material(h, h.car), mine, d, mine ? clamp(-(h.x || 0) * 0.5, -0.6, 0.6) : q && q.now ? q.now.pan : 0); },
     stop() { V.forEach(drop); V.clear(); hush(); live.forEach((x) => { try { x.s.stop(); } catch { /* schon aus */ } }); live.length = 0; inside = -1; susp = null; crowd = cele = airT = 0; S.silence(); },
     stats: () => new Promise((ok) => { const r = { voices: [...V.values()].filter((v) => v.on || v.old).length, all: V.size, shots: live.filter((x) => x.end > now()).length, loops: Object.keys(L).length, nan, state: ctx.state, view: inside, worklet: ready }; if (!limiter) return ok(r); limiter.port.onmessage = (m) => ok({ ...r, ...m.data }); limiter.port.postMessage(1); }),
-    ctx, count: () => V.size, out: post
+    ctx, count: () => V.size, out: post, lanes: { L, live, own: oB, out: [xL, xG], inn: iL }   // Abgriffe für Messläufe
   };
 }

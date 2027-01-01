@@ -122,6 +122,8 @@ textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--edge); border
 
 /* Ergebnis und Dialoge */
 .loading { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; justify-items: center; background: #101216e6; font-size: 26px; font-weight: 700; }
+#carload { width: 160px; height: 6px; accent-color: var(--gold); }
+#carload[hidden] { display: none; }
 .loading progress { width: 320px; height: 6px; accent-color: var(--gold); }
 .results { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(980px, calc(100vw - 48px)); max-height: calc(100vh - 48px); overflow: auto; padding: 28px 32px; background: var(--panel); border-top: 4px solid var(--gold); }
 .results h2 { font-size: 46px; line-height: 1.05; font-weight: 800; }

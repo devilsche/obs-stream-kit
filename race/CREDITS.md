@@ -116,6 +116,12 @@ Klänge (`assets/sounds/race/`, geschnitten mit `scripts/build_race_sounds.py`, 
 - „Hydraulic Truck Brakes“ von Filmscore, CC0: https://freesound.org/s/823069/
 - Druckluftbremse „CU_Truck, Air Brakes“ von designerschoice, CC BY: https://freesound.org/s/803052/
 - „Metal_Hit_01.wav“ von dheming, CC BY: https://freesound.org/s/177781/
+- Regen (`assets/sounds/rain/`, nur auf Regenstrecken geladen; geschnitten, gefiltert, auf gleiche Lautheit gebracht und zu Schleifen überblendet):
+  - Prasseln: „rain medium on street pavement.flac“ von kyles, CC0: https://freesound.org/s/454143/ und „180624 Rain, constant med deep, splatters, street TORONTO.flac“ von TRP, CC0: https://freesound.org/s/572417/
+  - Autodach von innen: „rain_on_car_roof_inside.flac“ von JohanHauskater, CC0: https://freesound.org/s/679357/
+  - Rollen auf nasser Straße: „R4_00664-1_FR_Traffic_on_humid_highway“ von kevp888, CC BY 4.0: https://freesound.org/s/737160/
+  - Gischt: „Cars drive by on wet street.wav“ von GregorQuendel, CC BY 4.0: https://freesound.org/s/578717/
+  - Pfützen: „VEHBy_Vehicles at an intersection ocassionally going through a puddle_Tim Kahn_MKH80208030st“ von tim.kahn, CC BY 4.0: https://freesound.org/s/850441/ und „Water Puddle Splash“ von cookies+policy, CC0: https://freesound.org/s/563021/
 - Reifen, Wind, Kies, Blech: `assets/sounds/drive/CREDITS.md`. Die Motoren sind berechnet; Vergleichsaufnahmen stehen in `scripts/race_engine_refs.json` und werden nicht mitgeliefert.
 
 Rennfahrer und Rennfahrerin (`scripts/build_race_racer.mjs`, stark verändert): Anzug, Helm und Schuhe aus „Racer“ von Luqman.artwork, Sketchfab, CC BY: https://sketchfab.com/3d-models/racer-719cc1246f5642fbbd8512108f114028 (alle Logos entfernt, Körperbau umgeformt, eigene Anzugdesigns aus `scripts/race_suits.mjs`); Köpfe, Haare und Skelett-Gewichte aus Microsoft Rocketbox (MIT, © 2020 Microsoft): https://github.com/microsoft/Microsoft-Rocketbox; Bewegungen aus Mesh2Motion (CC0); „Military gloves - Tan - Metahuman - Gameready“ von Karnaval, Sketchfab, CC BY: https://sketchfab.com/3d-models/none-86ce519b150a48bf9aea8ab9212b9482. Liegt nicht im Repo.

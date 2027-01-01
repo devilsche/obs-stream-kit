@@ -1,0 +1,39 @@
+{
+ "shots": {
+  "splash": [
+   "splash1.mp3",
+   "splash2.mp3",
+   "splash3.mp3",
+   "splash4.mp3",
+   "splash5.mp3",
+   "splash6.mp3"
+  ],
+  "gush": [
+   "gush1.mp3",
+   "gush2.mp3",
+   "gush3.mp3"
+  ]
+ },
+ "loops": {
+  "rain": {
+   "f": "rain.mp3",
+   "ls": 0.12,
+   "le": 24.92
+  },
+  "roof": {
+   "f": "roof.mp3",
+   "ls": 0.12,
+   "le": 21.92
+  },
+  "wash": {
+   "f": "wash.mp3",
+   "ls": 0.12,
+   "le": 21.92
+  },
+  "spray": {
+   "f": "spray.mp3",
+   "ls": 0.12,
+   "le": 10.12
+  }
+ }
+}

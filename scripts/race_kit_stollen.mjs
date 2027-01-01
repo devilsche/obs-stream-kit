@@ -24,8 +24,10 @@ function lug(R, foot, h, taper = 0.86) {
 }
 // Schulterstollen: läuft über die Kante auf die Flanke; b = halbe Breite des Reifens, l = Tiefe auf der Flanke
 function shoulder(R, s, b, v0, l, a0, a1, h) {
-  const q = [[v0, R], [b * 0.93, R - 0.002], [b * 1.0, R - 0.016], [b * 1.015, R - l * 0.6], [b * 0.985, R - l]], base = [[v0, R - h], [b * 0.9, R - h], [b * 0.93, R - h - 0.012], [b * 0.96, R - l * 0.6], [b * 0.97, R - l - 0.004]], at = ([v, r], a) => [s * v, Math.cos(a) * r, Math.sin(a) * r], out = [];
-  for (let i = 0; i + 1 < q.length; i++) out.push(solid([[at(q[i], a0), at(q[i + 1], a0), at(q[i + 1], a1), at(q[i], a1)], [at(q[i], a0), at(q[i + 1], a0), at(base[i + 1], a0), at(base[i], a0)], [at(q[i], a1), at(q[i + 1], a1), at(base[i + 1], a1), at(base[i], a1)], ...(i ? [] : [[at(q[0], a0), at(q[0], a1), at(base[0], a1), at(base[0], a0)]]), ...(i + 2 < q.length ? [] : [[at(q[i + 1], a0), at(q[i + 1], a1), at(base[i + 1], a1), at(base[i + 1], a0)]])], 35));
+  // rund über die Kante statt als Klotz: die Kante fällt früh ab, zur Flanke hin wird der Stollen schmaler und läuft in sie aus
+  const q = [[v0, R, 1], [b * 0.84, R - 0.0015, 1], [b * 0.915, R - 0.008, 0.97], [b * 0.965, R - 0.02, 0.92], [b * 0.99, R - 0.036, 0.85], [b * 0.992, R - l * 0.72, 0.76], [b * 0.966, R - l, 0.62]], base = [[v0, R - h], [b * 0.82, R - h], [b * 0.88, R - h - 0.006], [b * 0.92, R - h - 0.018], [b * 0.945, R - 0.042], [b * 0.955, R - l * 0.72], [b * 0.95, R - l - 0.004]], am = (a0 + a1) / 2;
+  const at = ([v, r, k = 1], a, t = k) => { const e = am + (a - am) * t; return [s * v, Math.cos(e) * r, Math.sin(e) * r]; }, out = [];
+  for (let i = 0; i + 1 < q.length; i++) out.push(solid([[at(q[i], a0), at(q[i + 1], a0), at(q[i + 1], a1), at(q[i], a1)], [at(q[i], a0), at(q[i + 1], a0), at(base[i + 1], a0, q[i + 1][2]), at(base[i], a0, q[i][2])], [at(q[i], a1), at(q[i + 1], a1), at(base[i + 1], a1, q[i + 1][2]), at(base[i], a1, q[i][2])], ...(i ? [] : [[at(q[0], a0), at(q[0], a1), at(base[0], a1, q[0][2]), at(base[0], a0, q[0][2])]]), ...(i + 2 < q.length ? [] : [[at(q[i + 1], a0), at(q[i + 1], a1), at(base[i + 1], a1, q[i + 1][2]), at(base[i + 1], a0, q[i + 1][2])]])], 35));
   return out;
 }
 export function mudTyre(K, x, y, z, { R, rim, w, n = 24, art = 'raute', tread = 'stolle', flank = 'gummi', deep = 0.015 }) {
