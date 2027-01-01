@@ -98,9 +98,9 @@ async function start() {
   lastRun = { cars, cls: o.cls, laps: p.laps, damage: p.damage, zone: $('zone').value !== '0', nice: p.nice }; await begin(lastRun).catch(() => {});
 }
 // Ladebildschirm mit Strecke und Auto; das Auto kommt als Bild von der Bühne, auf der es gerade steht
-function curtain(t, car, cls) { splash.show({ t, facts: facts(t), car: SPECS[car.id].name, cls: GA.CLASSES[cls] || '', shot: portrait(car.id) }); }
+function curtain(t, car, cls) { let shot = null; try { shot = portrait(car.id); } catch (e) { console.error('Bild fürs Laden:', e); } splash.show({ t, facts: facts(t), car: SPECS[car.id].name, cls: GA.CLASSES[cls] || '', shot }); }
 function portrait(id) {
-  if (!stage || !stageCar || !post || lost || stage.tpl.id !== id) return null; viewer.off(stage); view.show(stage, stageCar.cur, 0); stage.pose(stage.v, stageCar, cam, true, 0); cam.updateMatrixWorld(); const sc = scenery(); post.cut(); post.render(sc, cam, [stage], 0, 0);
+  if (!stage || !stageCar || !post || lost || stage.tpl.id !== id) return null; viewer.off(stage); lens(true, true); view.show(stage, stageCar.cur, 0); W.view(stageCar, stage.v); stage.pose(stage.v, stageCar, cam, true, 0); cam.updateMatrixWorld(); const sc = scenery(); post.cut(); post.render(sc, cam, [stage], 0, 0);
   const s = document.createElement('canvas'), k = Math.min(1, 1100 / canvas.height); s.width = Math.round(canvas.width * k); s.height = Math.round(canvas.height * k); s.getContext('2d').drawImage(canvas, 0, 0, s.width, s.height); return s.toDataURL('image/jpeg', 0.88);
 }
 // Szene der Bühne: die geladene Strecke oder das Rundumbild der vorgemerkten
@@ -172,7 +172,11 @@ function table() {   // Ergebnis allein; wird nachgeführt, bis alle im Ziel sin
 const input = createInput({ armed: () => !!race?.arms, driving: () => state === 'race' && !document.querySelector('dialog[open]') && !listed(), action(a) { if (a === 'info') $('debug').hidden = !$('debug').hidden; else if (state !== 'race') return; else if (a === 'view') turn(); else if (a === 'reset') { if (me?.mine) race.reset(me); } else if (a === 'item') { if (me?.mine && !me.dmg.wreck && !race.arms) { if (race.opt.net) bus.emit('item'); else race.use(me); } } else if (a === 'gift') { if (me?.mine && !me.dmg.wreck && race.opt.net) bus.emit('present'); } else if (a === 'second') { if (me?.mine) race.second(me); } else if (a === 'pause') pause(); } });
 
 /* ---------- Bildschleife ---------- */
-function size() { if (!innerWidth || !innerHeight) return; const p = Math.min(devicePixelRatio || 1, Q.px) * (perf ? perf.scale : Q.scale), w = Math.max(320, Math.round(innerWidth * p)), h = Math.max(200, Math.round(innerHeight * p)); if (canvas.width !== w || canvas.height !== h) R.setSize(w, h, false); post.size(w, h); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); if (tags) tags.size(); redraw = true; }
+function size() { if (!innerWidth || !innerHeight) return; const p = Math.min(devicePixelRatio || 1, Q.px) * (perf ? perf.scale : Q.scale), w = Math.max(320, Math.round(innerWidth * p)), h = Math.max(200, Math.round(innerHeight * p)); if (canvas.width !== w || canvas.height !== h) R.setSize(w, h, false); post.size(w, h); lens(true); if (tags) tags.size(); redraw = true; }
+// Freies Feld für das Auto neben dem Menü in kleinen Fenstern [Breite, Höhe] oder null = ganzes Fenster; Grenzen wie in race.css („Kleine Fenster“)
+function stagebox() { const w = innerWidth, h = innerHeight; if (me || w > 1100 || $('menu').hidden || document.body.classList.contains('bare')) return null; return w >= 640 && h <= 520 ? [w * 0.42, h] : [w, h * 0.4]; }
+let boxed = '';   // die Kamera rechnet, als wäre das Feld das ganze Bild, und zeichnet darüber hinaus weiter
+function lens(force, full) { const b = full ? null : stagebox(), k = b ? b.join() : ''; if (!force && k === boxed) return; boxed = k; if (b) cam.setViewOffset(b[0], b[1], 0, 0, innerWidth, innerHeight); else { cam.clearViewOffset(); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); } if (post) post.cut(); }
 addEventListener('resize', () => post && size());
 let grow = false;   // neue Auflösung erst vor dem nächsten Zeichnen: eine Größenänderung löscht das fertige Bild
 let lastT = 0, redraw = true, slowT = 0, hitFx = 0, skipDraw = false, eye = null; const tmp = new THREE.Vector3(), cw = new THREE.Vector3(), ahead = new THREE.Vector3();
@@ -206,7 +210,7 @@ function idle() {
   if (p !== pilot) { pilot = p; if (p) { me.input.fire = me.input.horn = false; } else input.clear(true); bus.emit('idle', p); } if (p) hud.big('AI is driving\nSteer or accelerate to take over', true, 0.5);
 }
 function tickFrame(dt, t, raw) {
-  if (grow) { grow = false; size(); }
+  if (grow) { grow = false; size(); } lens();
   const t0 = performance.now(), racing = state === 'race', cars = race ? race.cars : []; let hv = 0, slide = 0;
   if (racing) {
     if (!me || !cars.includes(me)) me = cars.find((c) => c.mine) || race.order()[0] || null; if (me && !me.mine && (slowT -= dt) < 0) { slowT = 3; const a = race.order()[0]; if (a !== me) { seat(false); me = a; seat(view.cockpit); view.cut(); } }
