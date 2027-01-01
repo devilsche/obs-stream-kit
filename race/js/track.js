@@ -11,6 +11,8 @@ import coast from './tracks/coast.js';
 import dustline from './tracks/dustline.js';
 import ridge from './tracks/ridge.js';
 import { pools, POND } from './puddles.js';
+// Tunnelröhre beider Strecken: halbe Breite, Höhe der geraden Wand, Scheitel (Bild in tracks/*-world.js, Grenze für die Kamera)
+export const BORE = { hw: 9.1, spring: 3.3, crown: 7.3 };
 export const HALF = 6.5;          // halbe Fahrbahnbreite
 export const KERB = 1.1;          // Breite der Randsteine
 export const WET = 0.052;         // Schlaglöcher ab dieser Tiefe (m) sind Pfützen (nur Strecken mit relief)

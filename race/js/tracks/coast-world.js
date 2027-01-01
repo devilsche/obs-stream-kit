@@ -1,7 +1,7 @@
 /* Race – Aussehen der Strecke „Coast“: Abendsonne über dem Meer, Felsküste, trockenes Gras, Pinien, Zypressen, Ölbäume, Palmen, Tunnel mit Lampen.
  * Bauten (Häuser, Hafen, Leuchtturm, Boote) stehen in coast-plan.js. Texturen: assets/coast/ (scripts/build_race_coast.py). */
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, KERB, noise } from '../track.js';
+import { BORE, HALF, KERB, noise } from '../track.js';
 import { TUBE, shoreX } from './coast.js';
 import { PLAN, ZONES } from './coast-plan.js';
 export { ADS } from './coast-plan.js';
@@ -12,7 +12,7 @@ export const sky = {
   disc: `{ float sd = max(dot(n, vec3(${SUN.join(', ')})), 0.); c += vec3(1., .66, .36) * (pow(sd, 1600.) * 20. + pow(sd, 120.) * .38); }`,
   leaf: [['6.6', '4.5', '2.6'], ['.95', '1.1', '1.4']], blade: [['5.4', '3.8', '2.2'], ['.75', '.85', '1.05'], ['.98', '.84', '.54'], ['1.42', '1.10', '.66']], dry: '.22'
 };
-const FLOOR = (T) => { const { a, b } = T.tunnel; return [T.Y[a], T.Y[b]]; }, HW = 9.1, SPRING = 3.3, CROWN = 7.3, LAMP = 14;
+const FLOOR = (T) => { const { a, b } = T.tunnel; return [T.Y[a], T.Y[b]]; }, { hw: HW, spring: SPRING, crown: CROWN } = BORE, LAMP = 14;
 // Tunnel für die Licht-Bausteine: Bogen, Fahrbahnhöhe an beiden Enden, halbe Breite, Lampenabstand
 export const tube = (T) => { const [y0, y1] = FLOOR(T), A = (i) => { const a = Math.atan2(T.Z[i] - TUBE.z, T.X[i] - TUBE.x); return a < 0 ? a + 2 * Math.PI : a; }; return { x: TUBE.x, z: TUBE.z, r: TUBE.r, a0: A(T.tunnel.a), a1: A(T.tunnel.b), y0, y1, hw: HW + 0.8, top: CROWN + 0.6, lamp: LAMP }; };
 export const load = async ({ tex, glb, aniso }) => {

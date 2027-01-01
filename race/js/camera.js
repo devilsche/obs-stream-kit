@@ -3,6 +3,7 @@
  * Lange und hohe Fahrzeuge: Abstand, Höhe und Blickpunkt folgen den Maßen des Modells; Spec-Feld cam: [d, h, a] übersteuert (Abstand hinter der Mitte, Höhe, Blickhöhe). */
 import * as THREE from 'three';
 import { clamp, ease, still } from './core.js';
+import { BORE } from './track.js';
 const VIEWS = [{ chase: 1 }, { chase: 1, far: 1 }, { hood: 1 }, { cockpit: 1 }], Y1 = new THREE.Vector3(0, 1, 0);
 
 // Verfolger: ein Pkw von 4,4 m Länge und 1,3 m Höhe steht 5,4 m vor der Kamera auf 1,75 m
@@ -11,6 +12,10 @@ export function chase(spec, box) { const tall = Math.max(0, box.y1 - 1.3), auto 
 export function createCamera({ cam, T, input, post, seat, view = 0 }) {
   const cp = new THREE.Vector3(), ct = new THREE.Vector3(), dirv = new THREE.Vector3(0, 0, 1), vd = new THREE.Vector3(), tmp = new THREE.Vector3(), up = new THREE.Vector3(), L0 = {}, blur = post.opts.blur;
   let fov = 62, shake = 0, sq = 0, roll = 0, pushy = 0, ax = 0, lv = 0, snap = true, turnV = 0, turnH = 0, back = false, base = blur; const into = { x: 0, v: 0 };   // Blick in die Kurve
+
+  // Tunnel: 0 = frei, 1 = Kamera muss unter das Gewölbe. Sie sinkt, bevor das Auto einfährt, und steigt erst, wenn sie selbst wieder draußen ist
+  const soft = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  function bore(i, j) { const t = T.tunnel; if (!t) return 0; return soft(-45, -2, (Math.max(i, j) - t.a) * T.ds) * (1 - soft(3, 30, (Math.min(i, j) - t.b) * T.ds)); }
 
   // Umschauen: weich zur Seite, der Rückblick schneidet hart um. Während des Schwenks zeichnet die Bewegungsunschärfe nicht, sonst verwischt das ganze Bild
   function around(dt, V) {
@@ -41,7 +46,8 @@ export function createCamera({ cam, T, input, post, seat, view = 0 }) {
       pushy += (clamp(ax * 0.045, -0.75, 0.5) - pushy) * Math.min(1, dt * 4); const D = (back ? d + b.z1 + b.z0 : d) + pushy + k * 0.55 + 0.65, H = h - k * 0.32; roll += (clamp(-me.cur.wy * sp * 0.0011, -0.035, 0.035) - roll) * Math.min(1, dt * 4);
       // Bezugspunkt ist die Hinterachse: beim Einlenken schwenkt die Nase, das Heck bleibt im Bild stehen
       const az = me.dims.wheels.RL.z, rxx = v.x + me.fx * az, rzz = v.z + me.fz * az, D2 = back ? D - az : D + az; cp.set(rxx - vd.x * D2, v.y + H - turnH * 1.6, rzz - vd.z * D2);
-      T.locate(cp.x, cp.z, me.loc.i, L0); const lim = T.rail(L0.i, L0.q < 0 ? -1 : 1) - 0.35; if (Math.abs(L0.q) > lim) { const o = Math.sign(L0.q) * (Math.abs(L0.q) - lim); cp.x += T.TZ[L0.i] * o; cp.z -= T.TX[L0.i] * o; } cp.y = Math.max(cp.y, T.surf(L0.i, L0.q) + 0.7);
+      T.locate(cp.x, cp.z, me.loc.i, L0); const w = bore(L0.i, me.loc.i), wall = T.rail(L0.i, L0.q < 0 ? -1 : 1) - 0.35, lim = wall + (Math.min(wall, BORE.hw - 1) - wall) * w; if (Math.abs(L0.q) > lim) { const o = Math.sign(L0.q) * (Math.abs(L0.q) - lim); cp.x += T.TZ[L0.i] * o; cp.z -= T.TX[L0.i] * o; } if (w) { const q = Math.min(Math.abs(L0.q), lim) / BORE.hw, top = T.surf(L0.i, L0.q) + BORE.spring + (BORE.crown - BORE.spring) * Math.sqrt(1 - q * q) - 0.9; if (cp.y > top) cp.y += (top - cp.y) * w; }
+      cp.y = Math.max(cp.y, T.surf(L0.i, L0.q) + 0.7);
       cam.position.set(cp.x + nx, cp.y + ny, cp.z); cam.up.set(0, 1, 0); const far = back ? 5 + az : 5 - az; ct.set(rxx + vd.x * far, v.y + a0 + turnH * 2.5, rzz + vd.z * far); cam.lookAt(ct); cam.rotateZ(still ? 0 : roll); f = 56 + k * 27;
     }
     fov = snap ? f : fov + (f - fov) * Math.min(1, dt * 4); cam.fov = fov; cam.updateProjectionMatrix(); snap = false;

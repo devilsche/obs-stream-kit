@@ -2,7 +2,7 @@
  * Bauten (Almhütten, Holzstapel, Seilbahn, Steg) stehen in ridge-plan.js. Texturen: die von Forest, Fels und Bruchstein von Coast, Schotter und Bretter von Dustline. */
 import { breathe } from '../core.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, KERB, WET, noise, smooth } from '../track.js';
+import { BORE, HALF, KERB, WET, noise, smooth } from '../track.js';
 import { DIRT, GORGE, LAKE, TUBE, barrier, cut, fall, gorge, lake, lane } from './ridge.js';
 import { PLAN, ZONES } from './ridge-plan.js';
 export { ADS } from './ridge-plan.js';
@@ -10,7 +10,7 @@ import { relief } from './ridge-relief.js';
 import { life } from './ridge-life.js';
 import { arches, dent, mouth, pit } from './ridge-rocks.js';
 import { air } from './ridge-air.js';
-const SUN = [0.7213, 0.4848, 0.4946], HW = 9.1, SPRING = 3.3, CROWN = 7.3, LAMP = 14;
+const SUN = [0.7213, 0.4848, 0.4946], { hw: HW, spring: SPRING, crown: CROWN } = BORE, LAMP = 14;
 export const sky = {
   sun: SUN, warm: ['1.02', '.86', '.62'], fog: [0.46, 0.58, 0.74], density: 0.00034, light: 0xffe3b8, power: 5.6, env: 0.82, cap: 14, dome: 'assets/sky.jpg', hdr: 'assets/sky.hdr',
   grade: 'c = c * c * .55 + c * .74; c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1.02) * vec3(.98, 1.01, 1.03);', rise: 'smoothstep(-.02, .16, n.y)',
