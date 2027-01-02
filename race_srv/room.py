@@ -242,7 +242,7 @@ class Room:
     def race_msg(self):
         return {"t": "race", "race_id": self.race_id, "phase": self.phase, "start_at": self.start_at, "laps": self.laps, "track": self.track,
                 "damage": self._hurt() if self.arms else self.damage, "cls": self.cls, "zone": self.zone.log if self.zone else None, "gifts": self.gifts.log if self.gifts else None,
-                "arms": self.arms.state(self.active - self.start_at if self.start_at else 0.0) if self.arms else None, "cars": [c.spec() for c in self.cars.values()], "own": self.own_list(),
+                "arms": self.arms.state(self.active - self.start_at if self.start_at else 0.0) if self.arms else None, "cars": [c.spec() for c in self.cars.values()], "own": self.own_list(), "form": self.form,
                 "at": [[c.slot, round(c.prog, 1), c.lap, c.finish, min((t for t, ok, _ in c.laps if ok), default=None)] for c in self.cars.values() if c.prog is not None]}
 
     def _passed(self, people):
@@ -504,6 +504,7 @@ class Room:
         self.race_id, self.tops = "race-%s-%s" % (self.code, secrets.token_hex(5)), None      # tops: Bestzeiten, trägt der Dienst beim Start ein
         self.phase, self.phase_at, self.start_at = "load", now, None
         self.first_finish = self.results = self.empty_at = self.last_join = None
+        self.form = []              # [[Platz, Auto, beste Runde]] der Menschen: Maßstab der Gegner (race/js/ai.js createForm)
         self.human_finish = 0.0
         self.bumps = {}
         tr = self.data.tracks[self.track]
@@ -791,7 +792,7 @@ class Room:
             ok = not c.lap_bad
             lt = round(lt, 3)
             c.laps.append((lt, ok, c.lap_ai))
-            ev = {"t": "lap", "slot": c.slot, "lap": c.lap, "time": lt, "ok": ok, **self._record(c, lt, ok and c.human and not c.helped and not c.lap_gift)}
+            ev = {"t": "lap", "slot": c.slot, "lap": c.lap, "time": lt, "ok": ok, "man": c.human and not c.lap_ai, **self._record(c, lt, ok and c.human and not c.helped and not c.lap_gift)}
             c.lap_t0, c.lap_bad, c.lap_ai, c.lap_cut = at, False, c.ai or c.idle, False
             c.lap_gift = bool(self.gifts and self.gifts.boosted(c.slot, at))      # brennt über die Linie hinaus
             if c.lap >= self.laps:
@@ -939,6 +940,13 @@ class Room:
             m.ping = int(v)
 
     # ---- Wertung ----
+    def know(self, top):
+        """Bestzeiten vom Dienst (results.load_tops). → Nachricht an alle mit den Bestrunden der Menschen im Feld oder None"""
+        best = top.pop("drivers", None) or {}
+        self.tops = top
+        self.form = [[c.slot, *best[str(c.uid)]] for c in self.cars.values() if c.human and str(c.uid) in best]
+        return {"t": "form", "list": self.form} if self.form else None
+
     def _record(self, c, t, fair):
         """Rekord? → {"rec": "track" | "class"}; wäre es einer, das Auto war aber neben der Strecke: {"cut": True}. tops trägt der Dienst ein."""
         if not fair:

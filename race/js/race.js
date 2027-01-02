@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { SPECS } from './specs.js';
 import { make } from './cars.js';
-import { createDriver, level, match, lapTime } from './ai.js';
+import { createDriver, createForm, level, match, lapTime } from './ai.js';
 import { bus, clamp, store } from './core.js';
 import { deal, seedOf } from './livery.js';
 import { HALF, KERB } from './track.js';
@@ -28,7 +28,7 @@ const MARK = 40;   // alle 40 m eine Zeitmarke für die Abstände
 const onReset = (c) => bus.emit('reset', c);   // außerhalb von begin(): dort hielte sie sämtliche Vorlagen des Rennens fest
 
 export function createRace({ T, W, world, fx, debris, R, cam }) {
-  let cars = [], opt = {}, clock = 0, count = 4, net = null, zone = null, arms = null, armsView = null, gifts = null; const flames = createFlames(world.scene), shields = createShields(world.scene);
+  let form = null, cars = [], opt = {}, clock = 0, count = 4, net = null, zone = null, arms = null, armsView = null, gifts = null; const flames = createFlames(world.scene), shields = createShields(world.scene);
 
   /* Gegner richten sich allein gegen die KI nach der besten Runde des Spielers (je Strecke und Auto gemerkt). Fährt er langsamer als sonst, sinkt der Wert nach und nach.
      Die erste Runde beginnt im Stand und zählt nur, solange es keine fliegende gibt (rund 5 % Zuschlag heraus). */
@@ -62,7 +62,7 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
   }
   // Modell und Vorlage loslassen: wer das Auto noch kennt (Ton, Netz), hielte sonst je Rennen rund 17 MB fest; Maße bleiben lesbar
   const free = (c) => { const { box, wheels } = c.dims; c.model.free(); c.remove(); c.dims = { box, wheels }; c.model = null; };
-  function end() { if (gifts) gifts.clear(); gifts = null; flames.clear(); shields.clear(); if (zone) zone.clear(); if (arms) arms.clear(); if (arms || dressed) armsView.clear(); dressed = false; zone = arms = null; cars.forEach(free); cars = []; }
+  function end() { if (gifts) gifts.clear(); gifts = null; flames.clear(); shields.clear(); if (zone) zone.clear(); if (arms) arms.clear(); if (arms || dressed) armsView.clear(); dressed = false; zone = arms = null; cars.forEach(free); cars = []; form = null; }
   function drop(c) { const i = cars.indexOf(c); if (i < 0) return; cars.splice(i, 1); free(c); }
 
   // heil zurück auf die Bahn, dorthin, wo gerade niemand kommt
@@ -107,5 +107,5 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
     const l = order(), a = l[0]; return l.map((c, k) => { let gap = 0; if (k) { if (a.done && c.done) gap = c.done - a.done; else { const m = Math.min(c.marks.length, a.marks.length) - 1; if (m >= 0) gap = Math.max(0, c.marks[m] - a.marks[m]); } } const behind = Math.floor((a.prog - c.prog) / T.length); return { c, uid: c.uid, name: c.name, car: c.kind, place: k + 1, lap: c.lap, time: c.done, best: c.best, gap, laps: a.done ? 0 : Math.max(0, behind), mine: c.mine }; });
   }
   const showroom = (c, on, own) => { if (c.model.shown === on) return; c.model.shown = on; armsView ||= createGunView({ T, scene: world.scene, fx }); c.model.gear?.free(); c.model.gear = on || own ? armsView.fit(c, !on) : null; };   // Waffe am Auto im Menü; own = Klasse mit Motoraufbau auch ohne Waffen
-  return { begin, end, showroom, get zone() { return zone; }, get arms() { return arms; }, get gifts() { return gifts; }, show: (dt, cam) => { flames.show(dt, cars, cam); shields.show(dt, cars); }, second: (c) => !!(arms && c && arms.use(c)), showArms: (dt, cam, me) => { if (arms || dressed) armsView.show(dt, arms, cars, cam, me); }, use: (c) => { if (zone && c && !c.done) zone.use(c.slot); }, drop, rewind, revive, reset, before, step, after, run, order, standings, setNet: (n) => { net = n; }, get net() { return net; }, get cars() { return cars; }, get clock() { return clock; }, get opt() { return opt; } };
+  return { begin, end, showroom, get form() { return form ||= opt.net && cars.length ? createForm(T, cars) : null; }, get zone() { return zone; }, get arms() { return arms; }, get gifts() { return gifts; }, show: (dt, cam) => { flames.show(dt, cars, cam); shields.show(dt, cars); }, second: (c) => !!(arms && c && arms.use(c)), showArms: (dt, cam, me) => { if (arms || dressed) armsView.show(dt, arms, cars, cam, me); }, use: (c) => { if (zone && c && !c.done) zone.use(c.slot); }, drop, rewind, revive, reset, before, step, after, run, order, standings, setNet: (n) => { net = n; }, get net() { return net; }, get cars() { return cars; }, get clock() { return clock; }, get opt() { return opt; } };
 }

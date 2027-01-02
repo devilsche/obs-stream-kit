@@ -137,6 +137,10 @@ Jede Strecke gibt es zusätzlich als `<id>-rain` (`rain()` in `track.js`: `base`
 - Die Reifenwahl (`tyre`: leer = Automatik, `own`, `rain`, `offroad`) schickt jeder Spieler mit `join`, der Dienst prüft sie gegen `TYRES` in `room.py`. Automatik nimmt je Auto und Strecke den Reifen mit der schnellsten gerechneten Runde.
 - Gegnertempo bei Regen nach Änderungen an Physik oder Reifen neu messen: `node scripts/build_race_pace.mjs all -rain`.
 
+### Tempo der Gegner
+
+Beim Start lädt der Dienst die Bestrunden der menschlichen Fahrer (`results.load_tops`, Mehrspieler und Einzelrennen, beste Runde der Klasse auf der Strecke) und schickt sie als `{"t": "form", "list": [[Platz, Auto, Sekunden]]}` an alle; wer später kommt, findet sie in `race.form`. Jede `lap`-Meldung trägt `man`: true, wenn ein Mensch die ganze Runde selbst gefahren ist. Der Rechner, der die KI-Autos fährt (Browser oder OBS-Reserve `carrier.js`), stellt sie damit auf den schnellsten Menschen ein (`createForm` in `race/js/ai.js`).
+
 ### Redzone, Kisten und Powerups (PUBG-Klasse, jede Strecke)
 
 `race_srv/zone.py` führt je Rennen ein Protokoll aus Ereignissen (`red`, `drop`, `loot`, `use`, `oil`, fortlaufend nummeriert, Zeiten in Rennsekunden). Jedes geht als `{"t": "zone", "ev": …}` an alle; wer später dazukommt, bekommt das ganze Protokoll in `race.zone` und spielt es von vorn ab. Fahrer schicken nur `{"t": "use"}`. Ob eine Kiste geplündert ist, rechnet der Server aus den Positionsmeldungen; ein laufendes „+10 % Höchsttempo“ hebt seine Tempogrenze entsprechend an. Kisten und Redzone kommen bis zum Rennende. Die Redzone wird nicht angesagt: Die Bomben schlagen 0,4–1,1 s vor einem zufälligen Auto ein. Auf der Strecke bleiben höchstens 18 Kisten und 6 Bombardements (`keep`); für neue verschwinden alte, geplünderte zuerst, ihre Nummern stehen in `gone`. Der Host schaltet das Ganze mit `set drops` ab. Zahlen und Orte kommen aus `race/js/zone.js` über `race/net.json` (`zone`, `tracks.*.spots`): nach Änderungen `node scripts/build_race_net.mjs` ausführen und `obs-race` neu starten.

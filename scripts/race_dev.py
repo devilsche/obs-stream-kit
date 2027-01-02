@@ -84,7 +84,7 @@ class Net:
     def _tops(self, tenant, track, cls):
         from race_srv import results
         with self.lock:
-            return results.tops(self.db, tenant, track, cls)
+            return results.tops_and_drivers(self.db, tenant, track, cls)
 
     def solo(self, b):
         from race_srv import results, track

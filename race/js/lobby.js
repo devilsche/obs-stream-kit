@@ -91,7 +91,8 @@ export async function mount(game, place) {
     else if (m.t === 'arm') { armLog.push(m); game.arm(m); }
     else if (m.t === 'go') startAt = m.start_at; else if (m.t === 'own') { own = m.list; owners(); }
     else if (m.t === 'bump') { if (S) S.bump(m); } else if (m.t === 'dent') { if (S) S.dent(m); }
-    else if (m.t === 'lap') lap(m); else if (m.t === 'results') { if (race && race.race_id === m.race_id) { done = true; pay = m.list.find((r) => r.uid === me.id)?.coins || 0; if (pay && shop) shop.earned(); final(m.list.map((r) => ({ uid: r.uid, driver: r.name, name: r.name + (r.helped && r.human ? ' (with AI help)' : ''), car: r.car, place: r.place ?? '–', time: r.place ? r.time : 0, best: r.best || 0, status: STATUS[r.status] || '' }))); } }
+    else if (m.t === 'form') { if (race) { race.form = m.list; m.list.forEach(known); } }
+    else if (m.t === 'lap') { const c = m.man && S?.car(m.slot); if (c) game.form?.lap(c, m.time, m.lap); lap(m); } else if (m.t === 'results') { if (race && race.race_id === m.race_id) { done = true; pay = m.list.find((r) => r.uid === me.id)?.coins || 0; if (pay && shop) shop.earned(); final(m.list.map((r) => ({ uid: r.uid, driver: r.name, name: r.name + (r.helped && r.human ? ' (with AI help)' : ''), car: r.car, place: r.place ?? '–', time: r.place ? r.time : 0, best: r.best || 0, status: STATUS[r.status] || '' }))); } }
     else if (m.t === 'pings') { pings = m.list; if (dlg.open) draw(); } else if (m.t === 'closed' || m.t === 'error') { say.dataset.last = m.msg[0].toUpperCase() + m.msg.slice(1) + '.'; say.textContent = say.dataset.last; }
   }
 
@@ -104,13 +105,14 @@ export async function mount(game, place) {
       const list = await game.begin({ cls: r.cls, laps: r.laps, damage: r.damage, zone: r.zone || false, arms: r.arms ? { start: r.arms, log: armLog, send: (m) => net && net.send(m) } : null, gifts: r.gifts ? { log: r.gifts, send: (m) => net && net.send(m) } : null, net: true, clock: () => (startAt === null || !net ? -9 : (S ? S.time : net.now()) - startAt),
         cars: r.cars.map((c) => ({ id: c.car, slot: c.slot, color: game.SPECS[c.car]?.colors[c.color] || '#888888', mine: c.uid === me.id, name: c.name, remote: own.find((o) => o[0] === c.slot)?.[1] !== me.id, skill: c.skill, uid: c.uid, who: c.who, outfit: c.outfit, stick: c.stick, deco: c.deco || undefined, tyre: c.tyre })) });
       loading = false; if (!net || race !== r && race?.race_id !== r.race_id) { game.stop(); over(); return; }
-      game.setNet({}); S = createSync({ W: game.W, T, now: net.now, states: net.states, send: net.send }); S.attach(list); owners(); for (const [slot, prog, n, fin, best] of race.at || []) { const c = S.car(slot); if (c && prog > 0) { c.net.prog = prog; c.lap = n + 1; if (fin) c.done = fin; if (best) c.best = best; } } net.send({ t: 'loaded', race_id: r.race_id });
+      game.setNet({}); S = createSync({ W: game.W, T, now: net.now, states: net.states, send: net.send }); S.attach(list); owners(); for (const [slot, prog, n, fin, best] of race.at || []) { const c = S.car(slot); if (c && prog > 0) { c.net.prog = prog; c.lap = n + 1; if (fin) c.done = fin; if (best) c.best = best; } } (race.form || []).forEach(known); net.send({ t: 'loaded', race_id: r.race_id });
       if (dlg.open) dlg.close();
     } catch (e) { loading = false; if (!net || race !== r) { over(); return; }
       console.error(e); say.textContent = 'The race could not be loaded on this computer.'; if (net) net.send({ t: 'quit' }); if (!dlg.open) dlg.showModal(); draw(); }
   }
   function stopSync() { if (S) { S.detach(); S = null; } }
-  function owners() { if (S && me) { S.owners(own, me.id); } }
+  function owners() { if (S && me) { S.owners(own, me.id); game.form?.set(); } }
+  const known = ([slot, id, t]) => { const c = S?.car(slot); if (c) game.form?.know(c, t, game.SPECS[id]); };   // Bestrunden der Menschen: danach richten sich die Gegner
   // Fährt gerade die KI mein Auto (Aussetzer, Fenster im Hintergrund, Rückkehr)? Dann zurückholen, sobald dieser Rechner wieder mitläuft
   setInterval(() => {
     if (!S || !net?.open || document.hidden || quit || done) return; const o = own.find((x) => x[0] === mySlot), c = S.car(mySlot); if (o && o[2] && c && !c.done && (o[1] === me.id || o[1] === null || c.net.track.size() > 2)) { net.send({ t: 'claim' }); if (resting) net.send({ t: 'idle', on: true }); }

@@ -148,6 +148,8 @@ def check_solo(conn, a, b):
     results.save(conn, a, race("s1", dict(row("1", best=100.0), clean=101.0), dict(row("2", best=95.0), clean=None), dict(row("3", best=99.0, place=None, status="dnf"), clean=99.0)))
     assert [(r["user_id"], r["best_s"]) for r in results.board(conn, a, "forest", "bus")["drivers"]] == [("3", 99.0), ("1", 101.0)]      # nur saubere Runden, auch nach einem Ausfall
     assert results.tops(conn, a, "forest", "bus") == {"track": 99.0, "class": 99.0} and results.tops(conn, a, "forest", "gt") == {"track": 99.0, "class": None}
+    d = results.tops_and_drivers(conn, a, "forest", "bus")
+    assert d["track"] == 99.0 and min(t for _, t in d["drivers"].values()) == 99.0 and results.tops_and_drivers(conn, a, "forest", "gt")["drivers"] == {}
     before = results.ranks(conn, a, "all")
     assert results.solo(conn, a, "1", "N1", "forest", "bus", "t1", 80.0) == {"mine": True, "rec": "class"}
     assert results.solo(conn, a, "1", "N1", "forest", "bus", "t1", 82.0) == {"mine": False, "rec": None}

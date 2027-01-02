@@ -472,7 +472,9 @@ class RaceServer:
         try:
             top = await asyncio.get_running_loop().run_in_executor(None, self.tops, r.tenant, r.track, r.cls)
             if r.race_id == race:
-                r.tops = top
+                ev = r.know(dict(top))
+                if ev:
+                    self.all(r.code, ev)
         except Exception:
             log.exception("race: loading the records of %s failed", race)      # dann läuft das Rennen ohne Rekord-Meldung
 

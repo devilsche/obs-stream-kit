@@ -76,7 +76,7 @@ export function createFx(scene, T, sun) {
   function update(dt, h, cam, cars = []) {
     inside.length = 0; for (const c of cars) if (c.v && Math.hypot(c.v.x - cam.position.x, c.v.z - cam.position.z) < 45) inside.push({ v: c.v, box: c.dims.box });
     blast?.update(dt, cam);
-    m.uniforms.hh.value = h / (2 * Math.tan(cam.fov * Math.PI / 360)); for (let i = 0; i < N; i++) { const p = P[i]; if (p.life <= 0) { a[i * 4 + 1] = 0; continue; } p.life -= dt; const d = Math.exp(-1.6 * dt); p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.fall * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.size += p.grow * dt; p.r += p.w * dt; const t = Math.max(0, p.life / p.max); pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; a[i * 4] = p.size; a[i * 4 + 1] = p.alpha * t * Math.min(1, (1 - t) * 8) * inCabin(inside, p.x, p.y, p.z); a[i * 4 + 2] = p.r; col.set(p.c, i * 3); }
+    m.uniforms.hh.value = h / (2 * Math.tan(cam.fov * Math.PI / 360)); for (let i = 0; i < N; i++) { const p = P[i]; if (p.life <= 0) { a[i * 4 + 1] = 0; continue; } p.life -= dt; const d = Math.exp(-1.6 * dt); p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.fall * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.size += p.grow * dt; p.r += p.w * dt; const t = Math.max(0, p.life / p.max); pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; a[i * 4] = p.size; a[i * 4 + 1] = p.alpha * t * Math.min(1, (1 - t) * 8) * inCabin(inside, p.x, p.y, p.z); a[i * 4 + 2] = p.r; col.set(p.c, i * 3); } thin(cam, h);
     hail(dt); for (const k of ['position', 'a', 'col']) g.attributes[k].needsUpdate = true;
     for (let i = 0; i < S; i++) { const q = Q[i], o = i * 6; if (q.life <= 0) { sc.fill(0, o, o + 6); continue; } q.life -= dt; q.vy -= 9.8 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const b = Math.min(1, q.life * 4) * 5; sp[o] = q.x; sp[o + 1] = q.y; sp[o + 2] = q.z; sp[o + 3] = q.x - q.vx * 0.02; sp[o + 4] = q.y - q.vy * 0.02; sp[o + 5] = q.z - q.vz * 0.02; sc[o] = b; sc[o + 1] = b * 0.62; sc[o + 2] = b * 0.22; sc[o + 3] = b * 0.5; sc[o + 4] = b * 0.2; sc[o + 5] = 0; }
     sg.attributes.position.needsUpdate = sg.attributes.color.needsUpdate = true; if (dirty) { kpA.needsUpdate = kaA.needsUpdate = ktA.needsUpdate = true; dirty = false; }
@@ -84,5 +84,14 @@ export function createFx(scene, T, sun) {
   // Reifenspuren im Umkreis weg: dort ist keine Fahrbahn mehr
   function wipe(x, z, r) { let n = 0; for (let k = 0; k < K; k++) { const o = k * 12; if (ka[k * 4] + ka[k * 4 + 2] > 0 && Math.hypot((kp[o] + kp[o + 9]) / 2 - x, (kp[o + 2] + kp[o + 11]) / 2 - z) < r) { ka.fill(0, k * 4, k * 4 + 4); n++; } } if (n) { kaA.clearUpdateRanges(); dirty = true; } }
   const clear = () => { blast?.clear(); P.forEach((p) => p.life = 0); B.forEach((q, i) => { q.life = 0; rocks.setMatrixAt(i, NIL); }); if (rocks) rocks.instanceMatrix.needsUpdate = true; Q.forEach((q) => q.life = 0); ka.fill(0); kaA.clearUpdateRanges(); kaA.needsUpdate = true; last.clear(); };
-  return { car, sparks, puff, update, wipe, clear, DUST, blast };
+  /* Sicht: Hinter einem ganzen Feld auf Schotter liegen hundert Wolken übereinander, das Auto stünde im Nichts. load = wie dicht der Staub das Bild im Mittel zudeckt
+   * (Deckkraft mal Fläche); über VEIL werden alle nahen Wolken gemeinsam dünner. Eine einzelne Fahne bleibt, wie sie ist, ferne Fahnen auch. */
+  const VEIL = 0.3; let clear1 = 1; const dir = new THREE.Vector3();
+  function thin(cam, h) {
+    cam.getWorldDirection(dir); const e = cam.matrixWorld.elements, x = e[12], y = e[13], z = e[14], f = 0.5 / Math.tan(cam.fov * Math.PI / 360), big = 420 / Math.max(300, h); let load = 0;
+    for (let i = 0; i < N; i++) { if (!a[i * 4 + 1]) continue; const d = (pos[i * 3] - x) * dir.x + (pos[i * 3 + 1] - y) * dir.y + (pos[i * 3 + 2] - z) * dir.z; if (d < 0.8 || d > 90) continue; const r = Math.hypot(pos[i * 3] - x, pos[i * 3 + 1] - y, pos[i * 3 + 2] - z); if (d < r * 0.6) continue; const w = Math.min(big, a[i * 4] * f / d); load += w * w * a[i * 4 + 1]; }
+    load *= 0.4 / cam.aspect; const k = Math.min(1, VEIL / Math.max(load, 1e-3)); clear1 += (k - clear1) * (k < clear1 ? 0.25 : 0.04); if (clear1 > 0.99) return;
+    for (let i = 0; i < N; i++) { if (!a[i * 4 + 1]) continue; const d = Math.hypot(pos[i * 3] - x, pos[i * 3 + 1] - y, pos[i * 3 + 2] - z), far = Math.min(1, Math.max(0, (d - 60) / 60)); a[i * 4 + 1] *= clear1 + (1 - clear1) * far; }
+  }
+  return { get veil() { return clear1; }, car, sparks, puff, update, wipe, clear, DUST, blast };
 }

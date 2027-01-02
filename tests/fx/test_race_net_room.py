@@ -184,6 +184,21 @@ def record_lap(v, tops, q=0.0):
     return r, evs[0]
 
 
+def test_opponents_learn_the_best_laps_of_humans_only():
+    """Maßstab der Gegner: Bestrunden der Menschen im Feld beim Start, gefahrene Runden danach; was die KI fuhr, zählt nicht."""
+    r = running(1, fill=4, laps=3)
+    ev = r.know({"track": 90.0, "class": 90.0, "drivers": {"u0": ["m3", 95.5], "fremd": ["m3", 80.0]}})
+    assert ev == {"t": "form", "list": [[0, "m3", 95.5]]} and r.race_msg()["form"] == ev["list"] and r.tops == {"track": 90.0, "class": 90.0}
+    assert r.know({"track": None, "class": None}) is None
+    evs, _ = lap(r, 0, "u0", TR.length + 30, 38.0)
+    assert [e["man"] for e in evs if e["t"] == "lap"] == [True]
+    r = running(1, laps=3)
+    r.tick(r.start_at)
+    r.idle("u0", True)
+    evs, _ = lap(r, 0, "u0", TR.length + 30, 38.0)
+    assert [e["man"] for e in evs if e["t"] == "lap"] == [False]
+
+
 def test_records_are_announced_and_cut_laps_are_not():
     r, e = record_lap(30.0, {"track": 500.0, "class": 600.0})
     assert e["rec"] == "track" and r.tops == {"track": e["time"], "class": e["time"]} and r._results()["list"][0]["clean"] == e["time"]

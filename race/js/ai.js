@@ -4,7 +4,8 @@
  *   match(T, ref, skill, lap)         → Können und Stärke der Gegner nach der besten Runde des Spielers
  *   level(T, spec, ref, k)            → Fahrdaten, mit denen spec in die Nähe von ref rückt (gemischtes Feld)
  *   createDriver(T, car, skill, seed) → f(dt, cars), setzt car.input
- *   patience(T, car, cars)           → 0…1: wie sehr ein Gegner auf einen zurückgefallenen Menschen wartet
+ *   createForm(T, cars)              → { know(c, zeit, auto), lap(c, zeit, runde), ref } Mehrspieler: Gegner nach dem schnellsten Menschen richten
+ *   patience(T, car, cars)           → 0…1: wie sehr ein Gegner auf den besten, zurückgefallenen Menschen wartet
  * skill: 0,2 Easy, 0,6 Medium, 1 Hard = 86, 92 und 104,5 % des gerechneten Kurventempos (tempo()). */
 import { line, HALF, LOOSE } from './track.js';
 import { TRACKS } from './ai-pace.js';
@@ -47,25 +48,55 @@ export function level(T, sp, ref, k = 1) {
   if (d0 / goal > 0.002) for (let f = 0.66; f < (k < 1 ? 1.601 : 1.201); f += 0.02) { const s = { ...sp, power: sp.power * f, torque: sp.torque * f, grip: sp.grip * (1 + (f - 1) * 0.35) }, d = Math.abs(real(T, s) - goal); cache.delete(s); times.delete(s); if (d < d0) { d0 = d; best = s; } }
   by.get(key).set(k, best); return best;
 }
-/* Gegner nach dem Spieler richten: lap = seine beste fliegende Runde mit dem Auto ref, skill = Stufe. Easy fährt gut 4 % langsamer, Medium 2 %, Hard knapp 1 % schneller:
- * Die Bestzeit fährt man nicht jede Runde, mit Medium soll man also mithalten können.
+/* Gegner nach dem Spieler richten: lap = seine beste fliegende Runde mit dem Auto ref, skill = Stufe. Hard fährt 1 % langsamer, Medium 3 %, Easy 5 %:
+ * Die Bestzeit fährt man nicht jede Runde (die KI schon), Medium entspricht also dem üblichen Tempo des Spielers, Hard schlägt, wer fast jede Runde trifft.
  * → { skill, k } für createDriver und level; über das Können der KI hinaus (skill 1) hilft ein stärkeres Auto (k). Ohne Runde gilt die Stufe selbst. */
 export function match(T, ref, skill, lap) {
-  if (!lap) return { skill, k: 1 }; const hard = real(T, ref), want = lap * (1.02 - (skill - 0.6) * 0.07), mid = T.def?.mid || 1.069, s = 0.6 + (mid - want / hard) / (mid - 1) * 0.4;   // mid = Runde auf Medium geteilt durch die auf Hard
+  if (!lap) return { skill, k: 1 }; const hard = real(T, ref), want = lap * (1.03 - (skill - 0.6) * 0.05), mid = T.def?.mid || 1.069, s = 0.6 + (mid - want / hard) / (mid - 1) * 0.4;   // mid = Runde auf Medium geteilt durch die auf Hard
   return s <= 1 ? { skill: Math.max(-0.4, s), k: 1 } : { skill: 1, k: Math.max(0.8, Math.round(want / hard * 100) / 100) };
+}
+
+/* Mehrspieler: Maßstab ist der schnellste Mensch im Rennen (nie ein Auto, das gerade die KI fährt). know = gespeicherte Bestrunde, auch mit einem anderen Auto der Klasse;
+ * lap = Runde in diesem Rennen. Es gilt die Mitte aus Rekord und Tagesform, höchstens 4 % langsamer als der Rekord: eine verpatzte Runde bremst das Feld nicht aus.
+ * Andere Autos behalten KEEP ihres Abstands. Ohne jede Zeit gilt die Stufe, höchstens FRESH. */
+const FRESH = 0.75; export const robot = (c) => !c.human || !!c.bot;
+export function createForm(T, cars) {
+  const old = new Map(), now = new Map(), F = { ref: null, know, lap, set };
+  const est = (c) => { const o = old.get(c), n = now.get(c); return o && n ? clamp((o + n) / 2, o * 0.97, o * 1.04) : n || o || 0; };
+  function set() {
+    let ref = null, t = 0; for (const c of cars) { const e = c.human ? est(c) : 0; if (e && (!ref || e < t)) { ref = c; t = e; } } F.ref = ref && { c: ref, t };
+    for (const c of cars) if (robot(c)) c.skill = ref ? match(T, c.spec, c.level, t * (1 + (real(T, c.spec) / real(T, ref.spec) - 1) * KEEP)).skill : Math.min(c.level, FRESH);
+  }
+  const ok = (c, t) => { const r = real(T, c.spec); return t > r * 0.6 && t < r * 1.6; };
+  function know(c, t, sp) { if (sp) t *= real(T, c.spec) / real(T, sp); if (c.human && ok(c, t)) { old.set(c, t); set(); } }
+  function lap(c, t, n) { if (n < 2) { if (now.has(c)) return; t *= 0.94; } if (!c.human || !ok(c, t)) return; now.set(c, n > 2 && now.has(c) ? Math.min(t, now.get(c)) : t); set(); }   // die erste Runde beginnt im Stand
+  set(); return F;
 }
 
 // Anteil des gerechneten Tempos je Können: Easy 0,86, Medium 0,92, Hard 1,045 (PUSH = Reserve des Autos und des Bodens); weiter oben gewinnt nichts mehr, die Autos rutschen nur nach außen
 const tempo = (s, push) => (s < 0.6 ? 0.83 + 0.15 * s : 0.92 + (push - 0.055) * (s - 0.6) / 0.4);
-/* Warten auf Zurückgefallene: c.human kennzeichnet Menschen (race.js, carrier.js), prog den Weg seit dem Start. Es zählt der nächste Mensch dahinter: bis 3 s Abstand
- * fährt der Gegner normal, bis 10 s wird er immer gemütlicher. Ist ein Mensch dicht vor ihm, kämpft er weiter; wer im Ziel ist, zählt nicht mehr. */
+/* Warten auf Zurückgefallene: c.human kennzeichnet Menschen (race.js, carrier.js), prog den Weg seit dem Start. Es zählt der beste Mensch im Rennen: bis 2,5 s Abstand
+ * fährt der Gegner normal, bis 8 s wird er immer gemütlicher. Wer im Ziel ist, zählt nicht mehr. lead = Vorsprung in Sekunden, null ohne Menschen. */
+const lead = (T, c, cars) => { let b = null; for (const o of cars) if (o !== c && !robot(o) && !o.done && (!b || o.prog > b.prog)) b = o; return b && (c.prog - b.prog) * lapTime(T, c.spec) / T.length; };
 export function patience(T, c, cars) {
-  if (c.human || c.done) return 0; const v = T.length / lapTime(T, c.spec); let back = 1e9;
-  for (const o of cars) { if (!o.human || o.done || o === c) continue; const d = (c.prog - o.prog) / v; if (d > -3 && d < 0) return 0; if (d >= 0) back = Math.min(back, d); }
-  return back > 1e8 ? 0 : clamp((back - 3) / 7, 0, 1);
+  return robot(c) && !c.done ? clamp(((lead(T, c, cars) ?? 0) - 2.5) / 5.5, 0, 1) : 0;
+}
+/* Fahrfehler, nur wenn ein Mensch mitfährt: selten im Kampf (Easy öfter als Hard), bei großem Vorsprung etwa alle 25 s. due zählt herunter, der Fehler kommt vor der nächsten Kurve:
+ * late = zu spät gebremst, kommt weit heraus; slow = zu vorsichtig; gear = verschaltet. → { run(dt, …) setzt pace, out (m nach außen), coast, gas } */
+function blunders(T, c) {
+  const E = { pace: 1, out: 0, coast: false, gas: 1, n: 0 }, draw = () => 0.6 + 0.8 * Math.random(); let due = draw(), kind = '', t = 0;
+  E.run = (dt, cars, braking, busy) => {
+    E.pace = E.gas = 1; E.out = 0; E.coast = false; if (kind) {
+      t += dt; if (kind === 'late') { E.coast = t < 0.22; if (t >= 0.22) { E.pace = 0.87; E.out = 1.3; } } else if (kind === 'slow') E.pace = 0.84; else E.gas = t < 0.75 ? 0 : 1;
+      if (t > (kind === 'gear' ? 0.8 : 2.8) || busy) kind = ''; return;
+    }
+    const d = lead(T, c, cars); if (d === null || !robot(c) || c.done) return; const calm = 130 - 75 * (0.6 - Math.min(1, c.level ?? 0.6) + 0.4);   // s zwischen zwei Fehlern im Kampf: Hard 130, Medium 100, Easy 70
+    due -= dt / (d > 2.5 ? Math.max(25, calm - (calm - 25) * (d - 2.5) / 3.5) : calm); if (due > 0 || busy || !braking || c.fwd < 12) return;
+    due = draw(); t = 0; E.n++; const r = Math.random(); kind = r < 0.5 ? 'late' : r < 0.8 ? 'slow' : 'gear';
+  }; return E;
 }
 export function createDriver(T, car, skill, seed) {
-  const L = ideal(T, car.spec), P = [0, 0, 0], box = car.dims.box, edge = 1.3 + wide(car.spec); const need = duty(T, L); let shift = 0, beside = 0, stuck = 0, crawl = 0, back = 0, cross = 0, honk = 0, calm = 0, lane = null, was = 0; const home = (((seed * 7.31) % 1 + 1) % 1 * 2 - 1) * (HALF - edge - 1.2);   // eigene Lieblingsspur
+  const L = ideal(T, car.spec), P = [0, 0, 0], box = car.dims.box, edge = 1.3 + wide(car.spec); const need = duty(T, L); const err = blunders(T, car); let braked = false, shift = 0, beside = 0, stuck = 0, crawl = 0, back = 0, cross = 0, honk = 0, calm = 0, lane = null, was = 0; const home = (((seed * 7.31) % 1 + 1) % 1 * 2 - 1) * (HALF - edge - 1.2);   // eigene Lieblingsspur
   const PUSH = T.def?.sand ? 0.15 : car.spec.push || 0.18;   // auf Schotter und Sand ist die Reserve kleiner: darüber rutschen starke Autos in die Felsen
   return function (dt, cars) {
     if (car.dmg.wreck) { stuck = back = 0; return; }
@@ -99,7 +130,7 @@ export function createDriver(T, car, skill, seed) {
     // Abholpunkt (guns.js): hinfahren, wenn gerade weder Verkehr noch Hindernis stört
     if (c.lure && !gate && !want && hold > 1e8) { let ds = c.lure.s - c.loc.s; ds -= T.length * Math.round(ds / T.length); if (ds > 3) want = c.lure.q - base(at(ds)); }
     beside = by ? 1.5 : Math.max(0, beside - dt); const rate = gate ? 6 : beside > 0 ? 2.2 : 4.5; shift += clamp(want - shift, -rate * dt, rate * dt);   // nach dem Duell gemächlich zurück auf die Linie
-    const look = Math.max(5, c.wb * 1.5) + v * 0.42, j = at(look); let q = gate ? clamp(base(j) + shift, gate[0], gate[1]) : clamp(base(j) + shift, -HALF + edge, HALF - edge), tight = 90;
+    err.run(dt, cars, braked, !!gate || beside > 0); const look = Math.max(5, c.wb * 1.5) + v * 0.42, j = at(look); let q = gate ? clamp(base(j) + shift, gate[0], gate[1]) : clamp(base(j) + shift - Math.sign(T.K[j]) * err.out, -HALF + edge, HALF - edge), tight = 90;
     if (by) {
       const E = HALF - edge + 0.5, a = Math.max(-E, lo), b = Math.min(E, hi), to = a <= b ? clamp(q, a, b) : lo > -HALF + edge && hi < HALF - edge ? (lo + hi) / 2 : clamp(q, -E, E), full = a > b || gate && (to < gate[0] - 0.2 || to > gate[1] + 0.2);
       if (!full || !gate) { q = to; shift = clamp(q - base(j), -2 * HALF, 2 * HALF); } if (full) hold = Math.min(hold, Math.max(6, by.fwd - 3));   // kein Platz für beide: dahinter einordnen
@@ -111,9 +142,9 @@ export function createDriver(T, car, skill, seed) {
     const aLat = c.spec.grip * (1 - (1 - (c.spec.loose || LOOSE)) * T.loose(i)) * (9.81 + c.spec.aero * v * v / c.spec.mass), lim = Math.min(0.6, v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1);
     const steer = Math.atan(2 * c.wb * Math.sin(ang) / Math.hypot(dx, dz)) * 1.12; I.steer = clamp((steer - 0.8 * c.dmg.pull * Math.min(1, v / 8)) / lim, -1, 1); I.fast = true;
     // Wer in der Kurve von der Ideallinie gedrängt wird, fährt einen engeren Bogen und muss langsamer sein
-    calm += clamp(patience(T, c, cars) - calm, -0.25 * dt, 0.12 * dt); const ease = 1 - calm * clamp(0.1 - ((c.level ?? skill) - 0.6) * 0.125, 0.05, 0.1);   // Hard wartet nur halb so viel
+    calm += clamp(patience(T, c, cars) - calm, -0.25 * dt, 0.15 * dt); const ease = err.pace * (1 - calm * clamp(0.1 - ((c.level ?? skill) - 0.6) * 0.05, 0.08, 0.1));   // Hard wartet etwas weniger
     const pace = ease * (0.7 + 0.3 * Math.min(...c.dmg.wheel) - 0.25 * Math.max(...c.dmg.lost)) * (tempo(c.skill ?? skill, PUSH) + (T.def?.eager || 0) + 0.012 * Math.sin(c.loc.s * 0.004 + seed * 9)) * (c.done ? 0.85 : 1) * (1 - Math.min(0.08, 0.022 * Math.max(0, Math.abs(c.loc.q - L.q[i]) - 1) * need[i])), target = Math.min(hold, L.top[at(3 + v * 0.12)] * pace, tight * Math.min(1, pace)), e = target - v;
-    I.throttle = clamp(e * 0.6 + 0.25, 0, c.done ? 0.6 : 1) * (Math.abs(c.beta) > 0.2 ? 0.5 : 1); I.brake = e < -0.8 ? clamp(-e * 0.28, 0, 1) : 0; I.hand = 0; I.noReverse = true;
+    I.throttle = clamp(e * 0.6 + 0.25, 0, c.done ? 0.6 : 1) * (Math.abs(c.beta) > 0.2 ? 0.5 : 1); I.brake = e < -0.8 ? clamp(-e * 0.28, 0, 1) : 0; I.hand = 0; I.noReverse = true; braked = e < -0.8; if (err.coast) I.brake = 0; I.throttle *= err.gas;
     // Schotter: voll eingeschlagen und trotzdem auf dem Weg nach außen heißt, die Vorderräder schieben. Dann Gas weg, je näher am Rand, desto mehr, bis sie wieder greifen
     if (T.loose(i) > 0.5 && v > 9 && Math.abs(I.steer) > 0.85) { const out = -Math.sign(I.steer), wide = out * c.loc.q, go = out * (s.vx * -T.TZ[i] + s.vz * T.TX[i]); if (wide > 1.5 && go > 0.5) { const k = clamp((wide + go * 0.7 - 4.2) / 2, 0, 1); I.throttle *= 1 - k; if (wide > 4.6) I.brake = Math.max(I.brake, 0.35 * k); } }
     // hängt einer länger hinter einem Langsameren fest, hupt er kurz (danach mindestens 9 s Ruhe)

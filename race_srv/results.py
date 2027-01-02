@@ -96,13 +96,23 @@ def tops(conn, tenant, track, cls, alone=False):
     return {k: r[0]["best_s"] if r else None for k, r in zip(("track", "class"), one)}
 
 
+def tops_and_drivers(conn, tenant, track, cls):
+    """tops() und dazu drivers = {user_id: [Auto, beste Runde der Klasse]}, auch aus Einzelrennen: danach richten sich die Gegner."""
+    best = {}
+    for alone in (False, True):
+        for r in _best(conn, tenant, track, "user_id", cls, limit=500, alone=alone):
+            if r["user_id"] not in best or r["best_s"] < best[r["user_id"]][1]:
+                best[r["user_id"]] = [r["car"], r["best_s"]]
+    return {**tops(conn, tenant, track, cls), "drivers": best}
+
+
 def load_tops(tenant, track, cls, connect=None):
-    """tops() mit eigener Verbindung, für den Dienst."""
+    """tops_and_drivers() mit eigener Verbindung, für den Dienst."""
     from core import db
     from core.db_compat import SqliteCompatConn
     conn = SqliteCompatConn((connect or db.connect)())
     try:
-        return tops(conn, tenant, track, cls)
+        return tops_and_drivers(conn, tenant, track, cls)
     finally:
         conn.close()
 
