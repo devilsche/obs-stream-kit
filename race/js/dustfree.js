@@ -1,12 +1,14 @@
 /* Race – Staub, Rauch und Feuer bleiben draußen. Wolken sind Flächen ohne Dicke: steht die Kamera im Auto, lägen sie sonst quer vor Tür, Armaturen und Lenkrad.
- *   cab(v, box)        Lage und Kasten des eigenen Autos für dieses Bild, null = keins
+ *   cab(v, box, airy)  Lage und Kasten des eigenen Autos für dieses Bild, null = keins; airy = wie offen das Auto ist, in dem die Kamera sitzt (specs.js), OPEN gibt es weiter (rain.js)
  *   CAB, CABIN         Uniforms und GLSL: outside(p) rückt einen Punkt im Kameraraum auf seinem Sehstrahl bis vor die Außenhaut, solange die Kamera darin steht;
  *                      Lage und Größe im Bild bleiben gleich, nur die Tiefe ändert sich
  *   inCabin(l, x, y, z) → 0 … 1, wie frei ein Punkt von allen Innenräumen in l ist ({ v, box }) */
 import * as THREE from 'three';
 const Q = new THREE.Quaternion(), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
 export const CAB = { cabW: { value: new THREE.Matrix4() }, cabI: { value: new THREE.Matrix4() }, cabA: { value: new THREE.Vector3() }, cabB: { value: new THREE.Vector3() } };
-export function cab(v, box) {
+export const OPEN = { value: 0 };
+export function cab(v, box, airy = 0) {
+  OPEN.value = v ? airy : 0;
   if (!v) { CAB.cabA.value.set(1, 1, 1); CAB.cabB.value.set(-1, -1, -1); return; }
   CAB.cabW.value.compose(P.set(v.x, v.y, v.z), Q.set(v.qx, v.qy, v.qz, v.qw), ONE); CAB.cabI.value.copy(CAB.cabW.value).invert(); CAB.cabA.value.set(-box.x - 0.12, box.y0 - 0.1, box.z0 - 0.1); CAB.cabB.value.set(box.x + 0.12, box.y1 + 0.1, box.z1 + 0.1);
 }

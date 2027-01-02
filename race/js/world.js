@@ -106,12 +106,14 @@ export async function createWorld(renderer, T, best, opts) {
       if (far < 26.) nm.xy += ringe(vW.xz, time) * (.16 * pd + .035 * wt) * smoothstep(26., 9., far);
       // aufspritzende Tropfen, nur ganz nah
       if (far < 11.) { vec2 dc = floor(vW.xz * 7.), df = fract(vW.xz * 7.) - .5; float dt = time * 5. + h2(dc) * 9., fw = fwidth(vW.x) * 7.; col += vec3(.22) * wt * step(.975, h2(dc + floor(dt))) * smoothstep(.30 + fw, .08, length(df)) * (1. - fract(dt)) * smoothstep(11., 4., far); } }`;
-  function ground(body, uni, { deep, damp, ...o } = {}) {
+  // torn = Fassung für herausgesprengte Stücke (crater-view.js): der Belag bleibt an der Platte kleben, rest = alter Ort der Ecke
+  function ground(body, uni, { deep, damp, rest, ...o } = {}) {
+    const body0 = body, uni0 = uni; let twin = null;
     if (T.wet) { if (!deep) body += damp ? DAMP : '\n { float wf = .8 + .2 * vn(vW.xz * .3); col *= mix(1., .66, wf); ro = mix(ro, ro * .62, wf); }'; if (damp) uni = { ...uni, pond }; }
     const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...o }); m.defines = { USE_UV: '' };
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uni, deep || damp && T.wet ? { time } : {});
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 a; varying vec4 vA; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = a; vW = (modelMatrix * vec4(position, 1.)).xyz;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 a; varying vec4 vA; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = a; vW = ' + (rest ? 'rest;' : '(modelMatrix * vec4(position, 1.)).xyz;')); if (rest) s.vertexShader = s.vertexShader.replace('attribute vec4 a;', 'attribute vec4 a; attribute vec3 rest;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec4 vA; varying vec3 vW; ${Object.keys(uni).map((k) => `uniform sampler2D ${k};`).join('')} ${NOISE} vec3 gCol; float gRo; vec3 gN;${deep ? ' uniform float time; vec4 gWn = vec4(0.); float gSh = 1.;' : damp && T.wet ? ` uniform float time; float gWet = 0.; ${WET}` : ''}`)
         .replace('#include <map_fragment>', `{ vec3 col = vec3(.5); float ro = 1.; vec3 nm = vec3(0., 0., 1.); float far = length(cameraPosition - vW); ${body}\n gCol = col; gRo = ro; gN = nm; } diffuseColor.rgb = gCol;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRo;')
@@ -119,7 +121,8 @@ export async function createWorld(renderer, T, best, opts) {
       if (damp && T.wet) s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 1. + .9 * gWet;');
       if (deep) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= gSh; reflectedLight.directSpecular *= gSh;');
     };
-    m.customProgramCacheKey = () => (damp ? 'nass' : '') + body.length + body.slice(0, 40); return shade(m);
+    if (!rest) m.userData.torn = () => (twin ||= ground(body0, uni0, { deep, damp, rest: true, ...o }));
+    m.customProgramCacheKey = () => (rest ? 'lose' : '') + (damp ? 'nass' : '') + body.length + body.slice(0, 40); return shade(m);
   }
   const more = look.road?.(files), moreK = look.kerb?.(files);   // Eigenes der Strecke obendrauf (Schotter, Sand auf dem Asphalt)
   const road = ground(`
@@ -261,8 +264,8 @@ export async function createWorld(renderer, T, best, opts) {
   // Flugzeug, Kisten und Redzone der PUBG-Klasse: „Dustline“ hat sie schon in ihrer Schau, sonst entstehen sie beim ersten solchen Rennen
   let show = own.show; async function airdrop() {
     if (show) return; const [{ createShow }, { mergeGeometries }, { cargo }, box] = await Promise.all([import('./tracks/dustline-show.js'), import('three/addons/utils/BufferGeometryUtils.js'), import('./tracks/village.js'), glb('models/village.glb').catch((e) => { console.warn('Einfache Kisten:', e); return null; })]); if (show) return;
-    show = createShow({ T, scene, gnd, cargo: cargo(box, shade), merge: mergeGeometries, SUN, plain: true, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })), flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })) });
+    show = createShow({ T, scene, gnd, cargo: cargo(box, shade), merge: mergeGeometries, SUN, plain: true, mat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })), flat: shade(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })) }); show.prime();
   }
-  veil(scene, T.wet && look.mist);
+  show?.prime?.(); veil(scene, T.wet && look.mist);
   return { scene, sun, SUN, wet: T.wet, ads: scenery.ads, get life() { return own.life; }, air: S.air && { ...S.air, sun: SUN, fog: FOG, warm: S.warm.map(Number) }, bloom: S.bloom, update, stack, airdrop, eye: own.eye || (() => 1), inside: own.inside || (() => 0), get show() { return show; }, get homes() { return own.homes; }, trees: own.trees, plants: near.reduce((a, m) => a + m.userData.n, 0), farBytes };
 }

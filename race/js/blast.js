@@ -1,6 +1,6 @@
 /* Race – Explosionen und Kugeleinschläge.
  *   createBlast({ T, scene, sun }) → { boom(x, y, z, k, { crater, dust }), trace(m, u, i), strike(at, u, hit, sparks), update(dt, cam), clear() }
- *   boom    k = Größe (1 = Rakete). Blitz, Druckwelle am Boden, Feuerball, der zu Rauch erkaltet, Staubring, Brocken, Brandfleck (crater: ohne Fleck, dort liegt schon ein Trichter)
+ *   boom    k = Größe (1 = Rakete). Blitz, Druckwelle am Boden, Feuerball, der zu Rauch erkaltet, Staubring, Brocken, Brandfleck (crater: ohne Fleck, dort liegt schon ein Trichter; torn: nur feine Krümel, die Platten fliegen in crater-view.js)
  *   trace   Wohin fliegt eine Kugel, die ihr Ziel verfehlt? m = Mündung, u = Richtung, i = Streckenpunkt → { x, y, z, l, mat } | null
  *   strike  Einschlag: at = { x, y, z, mat }, mat = 'car' | 'dirt' | 'stone' | 'wood' | 'rail' | 'steel'; bei 'car' bekommt das Blech ein Loch (cars.js hole)
  * Feuer und Rauch sind Flächen, die zur Kamera zeigen, in einem Zeichenaufruf (Instanzen, von hinten nach vorn). Feste Vorräte, es wächst nichts.
@@ -60,7 +60,7 @@ export function createBlast({ T, scene, sun }) {
     for (let n = 0; n < 11; n++) { const a = (n + random()) / 11 * 2 * PI, s = (9 + random() * 7) * q; add(x + cos(a) * 0.6, y0 + 0.35, z + sin(a) * 0.6, cos(a) * s, 0.5 + random(), sin(a) * s, 0.7 * k, 2.1 * k, 1.1 + random() * 0.9, 0, 0.5, du, { drag: 2.6 }); }
     for (let n = 0; n < 15; n++) { const a = random() * 2 * PI, e = 0.15 + random() * 1.25, s = (3 + random() * 9) * q, g2 = 0.055 + random() * 0.09; add(x + r2(), y + 0.3 + random() * 0.7, z + r2(), cos(a) * cos(e) * s, sin(e) * s * 1.15, sin(a) * cos(e) * s, (0.9 + random() * 0.7) * k, (1.9 + random()) * k, 1.3 + random() * 1.3, 0.85 + random() * 0.3, 0.92, [g2, g2 * 0.95, g2 * 0.9], { drag: 3, rise: 2.6 + random() * 1.6 }); }
     for (let n = 0; n < 7; n++) { const g2 = 0.10 + random() * 0.10; add(x + r2() * 1.6 * k, y + 0.8 + random() * k, z + r2() * 1.6 * k, r2() * 1.4, 2.5 + random() * 3, r2() * 1.4, 1.2 * k, 1.35 * k, 2.6 + random() * 1.8, 0.35 * random(), 0.6, [g2, g2 * 0.97, g2 * 0.93], { drag: 1.1, rise: 1.4, wait: 0.12 + 0.25 * random() }); }
-    for (let n = 0; n < 24; n++) { const a = random() * 2 * PI, s = (3 + random() * 9) * q, f = 0.6 + 0.6 * random(), big = random() ** 3; lump(x, y0 + 0.2, z, cos(a) * s, (4 + random() * 9) * q, sin(a) * s, (0.035 + 0.13 * big) * q, dirt ? du.map((v) => v * f * 0.7) : n % 3 ? [0.05 * f, 0.05 * f, 0.052 * f] : EARTH.map((v) => v * f * 0.6), i, 2.5 + random() * 4, n < 5 ? 0.9 : 0); }
+    for (let n = 0; n < 24; n++) { const a = random() * 2 * PI, s = (3 + random() * 9) * q, f = 0.6 + 0.6 * random(), big = random() ** 3; lump(x, y0 + 0.2, z, cos(a) * s, (4 + random() * 9) * q, sin(a) * s, (0.035 + (o.torn ? 0.045 : 0.13) * big) * q, dirt ? du.map((v) => v * f * 0.7) : n % 3 ? [0.05 * f, 0.05 * f, 0.052 * f] : EARTH.map((v) => v * f * 0.6), i, 2.5 + random() * 4, n < 5 ? 0.9 : 0); }
     if (on && !o.crater) mark(x, z, i, 2.9 * k);
   }
 

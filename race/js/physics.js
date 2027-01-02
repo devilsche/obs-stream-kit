@@ -6,7 +6,7 @@
  *   W.step(dt)                              feste Schritte zu 1/120 s; c.view(out) liefert die Lage dazwischen fürs Bild
  *   W.hits                                  Berührungen seit dem letzten Leeren: { a, b, x, y, z, nx, ny, nz, v, slide }
  *   W.dents                                 Treffer mit Schaden: { car, x, y, z, nx, ny, nz (Autoachsen, n zeigt ins Auto), dv, s, lost }
- *   W.haz                                   Kisten, Krater, Ölspuren (zone.js): { k: 'crate'|'hole'|'oil', on, s, q, x, y, z, r, w }; W.crate(h), W.mound(h) → Entfernen; W.push(c, vx, vy, vz, Drehung); W.harm(c, Ort, Anteil) = Beschuss
+ *   W.haz                                   Kisten, Krater, Ölspuren (zone.js): { k: 'crate'|'hole'|'oil', on, s, q, x, y, z, r, w }; W.crate(h), W.hole(h) → Entfernen; W.push(c, vx, vy, vz, Drehung); W.harm(c, Ort, Anteil) = Beschuss
  *   c.shield = fängt den nächsten Schaden ab (gifts.js): dann c.saved und kurz c.proof, damit derselbe Unfall nicht gleich wieder zählt
  *   c.boost, c.fleet = Powerups: Anteil mehr Schub bzw. Höchsttempo
  *   Lastwagen (specs.js): hull = Kästen [z0, z1, y0, y1, Breite] statt der Pkw-Form, vmax = Begrenzer in m/s, 
@@ -18,6 +18,7 @@
  * Von uns: Luftwiderstand/Abtrieb, Reibkreis je Reifen, Lenkhilfe, Schlupfregelung, ABS, Bremsen im Kies.
  */
 import { HALF, KERB, LOOSE } from './track.js';
+import { REACH, SIDES, lift, outside, ring, skin } from './crater.js';
 import { DRAG, TYRES, aqua, rig } from './tyres.js';
 // Rückschaltdrehzahl: höchstens so hoch, dass der Motor im nächstkleineren Gang noch 10 % unter der Hochschaltdrehzahl bleibt – sonst hängt er
 // nach dem Zurückschalten im Begrenzer und bremst bei Vollgas (großer Sprung vom ersten zum zweiten Gang)
@@ -52,15 +53,18 @@ export function createWorld(J, T) {
   const cars = [], byId = new Map(), hits = [], dents = [], haz = [], boxes = new Set(), rims = new Set(), near = [];
 
   /* ---------- Strecke ---------- */
-  function strip(qa, friction, fine) {     // fine: auf Schotter mit Relief das feine Netz aus track.js; qa(i) = Liste seitlicher Abstände an Punkt i
+  // Die Bahn liegt in Abschnitten zu PIECE Streckenpunkten: reißt eine Bombe ein Loch (hole), wird nur der betroffene Abschnitt neu gebaut
+  const PIECE = 32, ground = [];
+  function strip(qa, friction, fine) { for (let i = 0; i < T.N; i += PIECE) { const o = { i0: i, i1: Math.min(T.N, i + PIECE), make: () => lane(qa, fine, o.i0, o.i1), friction, holes: new Set(), body: null }; o.body = fixed(mesh(o.make()), friction); ground.push(o); } }
+  function lane(qa, fine, i0, i1) {     // fine: auf Schotter mit Relief das feine Netz aus track.js; qa(i) = Liste seitlicher Abstände an Punkt i
     const n = T.N, tri = [];
     const pt = (i, q) => [T.X[i % n] - T.TZ[i % n] * q, T.surf(i, q), T.Z[i % n] + T.TX[i % n] * q];
-    for (let i = 0; i < n; i++) {
+    for (let i = i0; i < i1; i++) {
       if (fine && T.rough(i)) { const S = T.sub, C = T.cols; let p = C.map((q) => T.fine(i, 0, q)); for (let u = 1; u <= S; u++) { const r = C.map((q) => (u === S ? T.fine(i + 1, 0, q) : T.fine(i, u / S, q))); for (let k = 0; k + 1 < C.length; k++) tri.push(p[k], p[k + 1], r[k], p[k + 1], r[k + 1], r[k]); p = r; } continue; }
       const A = qa(i), B = qa((i + 1) % n);
       for (let k = 0; k + 1 < A.length; k++) { const p = pt(i, A[k]), r = pt(i, A[k + 1]), s = pt(i + 1, B[k]), t = pt(i + 1, B[k + 1]); tri.push(p, r, s, r, t, s); }
     }
-    fixed(mesh(tri), friction);
+    return tri;
   }
   function mesh(tri) {      // Dreiecke [[x, y, z], …], je drei gegen den Uhrzeiger von oben gesehen
     const list = new J.TriangleList(), a = new J.Float3(0, 0, 0), b = new J.Float3(0, 0, 0), c = new J.Float3(0, 0, 0); list.resize(tri.length / 3);
@@ -114,10 +118,16 @@ export function createWorld(J, T) {
     const a = Math.atan2(T.TX[h.i], T.TZ[h.i]) / 2, hf = V(h.w, 0.75, h.w), sh = new J.BoxShape(hf, 0.03), p = new J.RVec3(h.x, h.y + 0.72, h.z), q = new J.Quat(0, Math.sin(a), 0, Math.cos(a)), s = new J.BodyCreationSettings(sh, p, q, J.EMotionType_Static, 0);
     s.mFriction = 0.5; const b = bodies.CreateBody(s), id = b.GetID().GetIndexAndSequenceNumber(); bodies.AddBody(b.GetID(), J.EActivation_DontActivate); boxes.add(id); [hf, p, q, s].forEach(J.destroy); return drop(b, id);
   }
-  // Aufgeworfener Kraterrand: flacher Ring auf der Fahrbahn, außen und innen sanft auslaufend (im Loch selbst bremst der lose Boden, drive())
-  function mound(h) {
-    const K = 18, R = [[0.7, -0.03], [0.86, 0.05], [1, 0.11], [1.22, 0.065], [1.6, -0.03]], L = {}, P = R.map(([f, y]) => Array.from({ length: K }, (_, k) => { const a = k / K * 2 * Math.PI, x = h.x + Math.cos(a) * h.r * f, z = h.z + Math.sin(a) * h.r * f; T.locate(x, z, h.i, L); return [x, T.surf(L.i, L.q) * 0.5 + L.y * 0.5 + y, z]; })), tri = [], up = (a, b, c) => ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0 ? tri.push(a, b, c) : tri.push(a, c, b));
-    for (let r = 0; r + 1 < R.length; r++) for (let k = 0; k < K; k++) { const n = (k + 1) % K; up(P[r][k], P[r + 1][k], P[r][n]); up(P[r][n], P[r + 1][k], P[r + 1][n]); } const b = fixed(mesh(tri), 1), id = b.GetID().GetIndexAndSequenceNumber(); rims.add(id); return drop(b, id);
+  // Bombentrichter: Die Fahrbahn bekommt wirklich ein Loch (Form: crater.js), darunter liegt die Mulde mit aufgeworfenem Rand
+  function patch(o) {   // Abschnitt der Bahn mit allen seinen Löchern neu bauen
+    let tri = o.make(); for (const h of o.holes) { const out = [], R = h.r * REACH + 0.1; for (let k = 0; k < tri.length; k += 3) { const t = [tri[k], tri[k + 1], tri[k + 2]]; if (Math.max(t[0][0], t[1][0], t[2][0]) < h.x - R || Math.min(t[0][0], t[1][0], t[2][0]) > h.x + R || Math.max(t[0][2], t[1][2], t[2][2]) < h.z - R || Math.min(t[0][2], t[1][2], t[2][2]) > h.z + R) { out.push(...t); continue; } for (const p of outside([t], h.edge)) for (let n = 1; n + 1 < p.length; n++) out.push(p[0], p[n], p[n + 1]); } tri = out; }
+    const old = o.body; o.body = tri.length ? fixed(mesh(tri), o.friction) : null; if (old) { bodies.RemoveBody(old.GetID()); bodies.DestroyBody(old.GetID()); }
+  }
+  function hole(h) {
+    const K = SIDES, R = [0.3, 0.55, 0.76, 0.92, 1.06, 1.3, REACH], tri = [], up = (a, b, c) => ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0 ? tri.push(a, b, c) : tri.push(a, c, b)), at = (x, z, f) => [x, skin(T, x, z, h.i) + lift(f, h.r), z]; h.edge = ring(h, REACH);
+    const P = R.map((f) => ring(h, f).map(([x, z]) => at(x, z, f))), m = at(h.x, h.z, 0); for (let k = 0; k < K; k++) up(m, P[0][k], P[0][(k + 1) % K]); for (let r = 0; r + 1 < R.length; r++) for (let k = 0; k < K; k++) { const n = (k + 1) % K; up(P[r][k], P[r + 1][k], P[r][n]); up(P[r][n], P[r + 1][k], P[r + 1][n]); }
+    const near = ground.filter((o) => { const d = Math.ceil(h.r * REACH / T.ds) + 1, n = (h.i - o.i0 + T.N * 2) % T.N; return n < o.i1 - o.i0 + d || n > T.N - d; }); for (const o of near) { o.holes.add(h); patch(o); }
+    const b = fixed(mesh(tri), 1), id = b.GetID().GetIndexAndSequenceNumber(), off = drop(b, id); rims.add(id); return () => { for (const o of near) { o.holes.delete(h); patch(o); } off(); };
   }
   function push(c, x, y, z, turn) { const m = c.spec.mass; F.Set(x * m, y * m, z * m); c.body.AddImpulse(F); F.Set(0, turn * m * (c.spec.yaw || 1.6), 0); c.body.AddAngularImpulse(F); }
 
@@ -129,6 +139,7 @@ export function createWorld(J, T) {
     const pa = byProp.get(A.GetID().GetIndexAndSequenceNumber()), pb = byProp.get(B.GetID().GetIndexAndSequenceNumber()), soft = pa || pb, ia = A.GetID().GetIndexAndSequenceNumber(), ib = B.GetID().GetIndexAndSequenceNumber(), wood = boxes.has(ia) || boxes.has(ib), rim2 = rims.has(ia) || rims.has(ib); if (soft) { if (ca || cb || (pa && pb)) { wake(pa); wake(pb); } if (!ca && !cb) return; }
     S.mCombinedFriction = soft ? 0.5 : ca && cb ? 0.22 : (ca || cb).uy < 0.5 ? 0.5 : 0.12;   // auf Dach oder Seite kratzt Blech über den Boden
     S.mCombinedRestitution = ca && cb ? 0.12 : 0.08;
+    if (rim2 && (ca || cb) && (ca || cb).speed < 7) { S.mIsSensor = true; return; }   // lockere Erde gibt im Schritttempo nach, sonst gräbt sich die Stoßstange im Trichter fest; die Räder tragen weiter
     const n = M.mWorldSpaceNormal, nx = n.GetX(), ny = n.GetY(), nz = n.GetZ(), p = M.GetWorldSpaceContactPointOn1(0), x = p.GetX(), y = p.GetY(), z = p.GetZ();
     const va = vel(ca, x, y, z, [0, 0, 0]), vb = vel(cb, x, y, z, [0, 0, 0]), dx = va[0] - vb[0], dy = va[1] - vb[1], dz = va[2] - vb[2];
     const vn = dx * nx + dy * ny + dz * nz, sl = Math.hypot(dx - vn * nx, dy - vn * ny, dz - vn * nz);
@@ -331,7 +342,7 @@ export function createWorld(J, T) {
       const k = c.loc.i, a = (wx - T.X[k]) * -T.TZ[k] + (wz - T.Z[k]) * T.TX[k], q = Math.abs(a), sd = a < 0 ? -1 : 1;
       const at = k * T.ds + (wx - T.X[k]) * T.TX[k] + (wz - T.Z[k]) * T.TZ[k], sf = T.kind(k, q, sd, at), pool = sf === 8 || sf === 6 && !T.mud(k, a, at);
       c.surf[n] = sf; c.grip[n] = (sf === 6 && pool ? grab[4] * 0.95 : grab[sf]) * (pool ? aqua(sp, v) : 1) * dm.wheel[n] * (dm.lost[n] ? 0.45 : 1); const on = w.HasContact(); if (on) { touch++; off += pool ? DRAG[8] * Math.min(1.5, v / 20) + (sf === 6 ? DRAG[4] * ty.sink : 0) : DRAG[sf] * (sf > 1 ? ty.sink : 0); }   // Wasser auf festem Grund bremst mit dem Tempo, Matsch immer
-      for (const h of near) if ((wx - h.x) ** 2 + (wz - h.z) ** 2 < h.r * h.r) { if (h.k === 'oil') { if (on) { if (n > 1 && !(c.film[2] || c.film[3])) slip(c, h); c.oily = OIL.hold; c.film[n] = 1; } } else { c.grip[n] *= 0.7; if (on) off += 12; } }
+      for (const h of near) if ((wx - h.x) ** 2 + (wz - h.z) ** 2 < h.r * h.r) { if (h.k === 'oil') { if (on) { if (n > 1 && !(c.film[2] || c.film[3])) slip(c, h); c.oily = OIL.hold; c.film[n] = 1; } } else { c.grip[n] *= 0.8; c.surf[n] = 5; if (on) off += 6; } }
       // Der Fleck ist bei Tempo in 0,1 s überfahren – der Film bleibt am Reifen und lässt erst nach und nach los
       if (c.film[n] > 0) { c.grip[n] *= 1 - OIL.loss[n >> 1] * Math.min(1, c.film[n] * 1.6); c.film[n] = Math.max(0, c.film[n] - DT / OIL.hold); }
       const spin = w.GetAngularVelocity() * W.r; c.slip[n] = on ? Math.max(Math.max(0, Math.abs(spin - c.fwd) / Math.max(9, v) - 0.12), Math.abs(w.mLateralSlip) * (v > 3 ? 1.6 : 0)) : 0;
@@ -403,6 +414,6 @@ export function createWorld(J, T) {
     o.gy = l0.y - 0.012 * Math.max(0, Math.abs(l0.q) - 9) + (o.x - b.x) * gx + (o.z - b.z) * gz; o.gx = gx; o.gz = gz;
     return o;
   }
-  const W = { J, haz, crate, mound, push, hurt, harm, rim, props, eachProp, resetProps, add, step, tick, view, cars, hits, dents, damage: 1, alpha: 0, jolt, sys, free: () => jolt.sGetFreeMemory(), RPS };
+  const W = { J, haz, crate, hole, push, hurt, harm, rim, props, eachProp, resetProps, add, step, tick, view, cars, hits, dents, damage: 1, alpha: 0, jolt, sys, free: () => jolt.sGetFreeMemory(), RPS };
   return W;
 }

@@ -81,6 +81,8 @@ export function createFx(scene, T, sun) {
     for (let i = 0; i < S; i++) { const q = Q[i], o = i * 6; if (q.life <= 0) { sc.fill(0, o, o + 6); continue; } q.life -= dt; q.vy -= 9.8 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const b = Math.min(1, q.life * 4) * 5; sp[o] = q.x; sp[o + 1] = q.y; sp[o + 2] = q.z; sp[o + 3] = q.x - q.vx * 0.02; sp[o + 4] = q.y - q.vy * 0.02; sp[o + 5] = q.z - q.vz * 0.02; sc[o] = b; sc[o + 1] = b * 0.62; sc[o + 2] = b * 0.22; sc[o + 3] = b * 0.5; sc[o + 4] = b * 0.2; sc[o + 5] = 0; }
     sg.attributes.position.needsUpdate = sg.attributes.color.needsUpdate = true; if (dirty) { kpA.needsUpdate = kaA.needsUpdate = ktA.needsUpdate = true; dirty = false; }
   }
+  // Reifenspuren im Umkreis weg: dort ist keine Fahrbahn mehr
+  function wipe(x, z, r) { let n = 0; for (let k = 0; k < K; k++) { const o = k * 12; if (ka[k * 4] + ka[k * 4 + 2] > 0 && Math.hypot((kp[o] + kp[o + 9]) / 2 - x, (kp[o + 2] + kp[o + 11]) / 2 - z) < r) { ka.fill(0, k * 4, k * 4 + 4); n++; } } if (n) { kaA.clearUpdateRanges(); dirty = true; } }
   const clear = () => { blast?.clear(); P.forEach((p) => p.life = 0); B.forEach((q, i) => { q.life = 0; rocks.setMatrixAt(i, NIL); }); if (rocks) rocks.instanceMatrix.needsUpdate = true; Q.forEach((q) => q.life = 0); ka.fill(0); kaA.clearUpdateRanges(); kaA.needsUpdate = true; last.clear(); };
-  return { car, sparks, puff, update, clear, DUST, blast };
+  return { car, sparks, puff, update, wipe, clear, DUST, blast };
 }

@@ -79,7 +79,7 @@ export function createShow({ T, scene, gnd, merge, mat, flat, SUN, plain = false
   show.now = () => ({ plane: plane && fly.position, drops: drops.filter((d) => d.on).map((d) => d.box.position), rockets: rockets.filter((r) => r.on).map((r) => r.on === 1 ? r.m.position : V(...r.b)), storm: storm.k ? storm.c : null, storm2: storm, war: war && war.now(), battle: battle && battle.now() });
   const ears2 = () => { const a = battle?.ears(), b = war?.ears(); return a || b?.air.length ? { air: [...(a?.air || []), ...(b?.air || [])].slice(0, 2), tracks: a?.tracks || [] } : null; };
   show.town = (roofs) => war?.town(roofs);   // Dächer der Stadt, sobald sie stehen
-  show.spots = [...(war ? war.spots : []), ...(battle ? battle.spots : [])];
+  show.prime = over.prime; show.craters = over.craters; show.spots = [...(war ? war.spots : []), ...(battle ? battle.spots : [])];
   // was gerade zu hören ist; Sturm: near = in Hörweite, in = mittendrin (0…1, an der Kamera gemessen), pan = links/rechts
   show.ears = (cam) => ({ events: ev, battle: ears2(), plane: plane && { x: fly.position.x, y: fly.position.y, z: fly.position.z, vx: plane.dx * 62, vz: plane.dz * 62 }, rockets: rockets.map((r) => ({ on: r.on, t: r.t || 0, big: r.big, p: r.on === 1 ? r.m.position.toArray() : r.b })), storm: storm.k ? around(cam) : null });
   function around(cam) { const d = storm.t, e = cam.matrixWorld.elements, dx = cam.position.x - storm.c.x, dz = cam.position.z - storm.c.z, q = hypot((dx * d.x + dz * d.z) / STORM.len, (dx * d.z - dz * d.x) / STORM.wide); return { near: storm.k * (1 - step(1, 2.3, q)), in: storm.k * (1 - step(0.6, 1.05, q)), pan: -(dx * e[0] + dz * e[2]) / (hypot(dx, dz) || 1) }; }

@@ -13,7 +13,7 @@ export const ZONED = 'pubg';   // Klasse, in der das gespielt wird; race_srv/roo
 export const RULES = {
   cls: ZONED,
   red: { first: [0.05, 0.3], every: [0.4, 0.7], keep: 6, lead: 3.2, warn: 2.4, close: [0.4, 1.1], old: 45, len: 115 },   // first, every = Anteil einer Runde des Führenden; bis zum Ende; lead = s vor dem Auto; warn = früheste Bombe nach dem Ereignis; close = s, die sie vor dem Auto einschlägt; old = so lange bleiben Krater mindestens
-  drop: { first: 12, every: [26, 38], keep: 18, fall: 14, pace: 36, near: 85, side: [3.3, 4.5] },                 // fall = s von der Ansage bis zum Aufsetzen
+  drop: { first: [6, 22], every: [22, 40], keep: 18, fall: 14, pace: 36, near: 85, side: [2.4, 4.7] },             // fall = s von der Ansage bis zum Aufsetzen; der Ort ist Zufall, irgendwo auf der Runde
   half: 0.85, reach: 1.05, slow: 6, oil: 30, slick: 1.9,                                                        // halbe Kiste; Abstand beim Vorbeifahren (m), Mindesttempo (m/s); Ölspur: Dauer, Halbmesser
   power: [0.25, 0.5], speed: [0.05, 0.1], dur: [8, 15]                                                          // vom Zweiten bis zum Letzten
 };
@@ -28,7 +28,7 @@ export function spots(T) {
 
 /* Schiedsrichter: wann und wo etwas passiert, wer was bekommt. cars = [{ slot, prog, s, q, v, done, ai, hurt }] – gleiche Logik wie race_srv/zone.py */
 export function createReferee({ T, laps, random = Math.random }) {
-  const L = T.length, at = spots(T), R = RULES.red, D = RULES.drop, reds = [], drops = [], item = new Map(), plan = new Map(), pick = (r) => mix(r, random()); let red = L * pick(R.first), drop = D.first, n = 0;
+  const L = T.length, at = spots(T), R = RULES.red, D = RULES.drop, reds = [], drops = [], item = new Map(), plan = new Map(), pick = (r) => mix(r, random()); let red = L * pick(R.first), drop = pick(D.first), n = 0;
   function bombs(s, t, d, v) {   // d = Meter vom Auto bis s, v = sein Tempo
     const hits = [], two = random() < 0.4; let side = random() < 0.5 ? -1 : 1, x = s; for (let g = 0; g < (two ? 2 : 1); g++) { for (let k = 0; k < (two ? 3 : 4); k++) { const r = pick([1.6, 2.3]); hits.push([r1(x), r1(side * (k % 2 ? 6.1 - r * 0.7 : 0.9 + r)), r1(r)]); x += pick([9, 14]); } side = -side; x = s + 78; }
     return hits.map((h) => [...h, r1(t + Math.max(R.warn + random() * 0.4, (d + h[0] - s) / v - pick(R.close)))]);
@@ -44,7 +44,7 @@ export function createReferee({ T, laps, random = Math.random }) {
     if (t >= drop) {
       drop = t + 5; const who = [run[Math.min(run.length - 1, Math.floor(run.length / 2 + random() * run.length / 2))]]; if (run.length > 4) who.push(run[Math.floor(random() * run.length)]);   // eher für die hintere Hälfte
       for (const c of who) {
-        const go = D.fall * D.pace + 30, from = c.s + go, close = (s, x) => Math.abs(ahead(T, s, x.s)) < D.near, find = (block) => at.crate.map((s) => [s, ((s - from) % L + L) % L]).filter(([s, d]) => d < 1600 && c.prog + go + d + 40 < laps * L && !drops.some((x) => block(x) && close(s, x)) && !reds.some((x) => { const a = ahead(T, x.s, s); return a > -40 && a < R.len + 40; })).sort((a, b) => a[1] - b[1])[0]?.[0];
+        const go = D.fall * D.pace + 30, from = c.s + go, close = (s, x) => Math.abs(ahead(T, s, x.s)) < D.near, find = (block) => { const l = at.crate.map((s) => [s, ((s - from) % L + L) % L]).filter(([s, d]) => c.prog + go + d + 40 < laps * L && !drops.some((x) => block(x) && close(s, x)) && !reds.some((x) => { const a = ahead(T, x.s, s); return a > -45 && a < R.len + 45; })); return l.length ? r1(l[Math.floor(random() * l.length)][0] + 10 * random() - 5) : undefined; };   // die möglichen Orte liegen 10 m auseinander, dazwischen ist auch alles frei
         const s = find(() => true) ?? find((x) => !x.open); if (s === undefined) continue;   // kein freier Platz: dann dort, wo schon eine geplünderte steht
         const gone = take(drops, (x) => close(s, x)); if (drops.length >= D.keep) { const o = drops.find((x) => x.open) || drops[0]; gone.push(...take(drops, (x) => x === o)); }
         const e = { k: 'drop', n: n++, s, q: r1((random() < 0.5 ? -1 : 1) * pick(D.side)), at: r1(t + D.fall), gone };
@@ -93,7 +93,7 @@ export function createZone({ W, T, log = [], solo = false, laps = 3, random, tel
     for (const c of crates.values()) if (!c.on && t >= c.at && cars.every((o) => Math.hypot(o.cur.x - c.x, o.cur.z - c.z) > 4.6)) { c.on = true; c.body = W.crate(c); }
     for (let k = late.length - 1; k >= 0; k--) if (t >= late[k][0]) for (const n of late.splice(k, 1)[0][1]) { const c = crates.get(n), r = reds.findIndex((x) => x.n === n); if (c) { lose(c); crates.delete(n); } else if (r >= 0) reds.splice(r, 1)[0].hits.forEach(lose); }
     for (const r of reds) for (const h of r.hits) if (!h.seen) h.seen = t > h.at - 1.5;   // erst dann ist die Bombe zu sehen, auch für die KI
-    for (const r of reds) for (const h of r.hits) if (!h.on && t >= h.at) { h.on = true; h.body = W.mound(h); if (t < h.at + 0.4) { blast(h); tell({ k: 'boom', x: h.x, y: h.y, z: h.z, r: h.r }, false); } }
+    for (const r of reds) for (const h of r.hits) if (!h.on && t >= h.at) { h.on = true; h.body = W.hole(h); if (t < h.at + 0.4) { blast(h); tell({ k: 'boom', x: h.x, y: h.y, z: h.z, r: h.r }, false); } }
     for (let k = oils.length - 1; k >= 0; k--) if (t > oils[k].end) { W.haz.splice(W.haz.indexOf(oils[k]), 1); oils.splice(k, 1); }
     for (const c of cars) { const p = perks.get(c.slot), a = p && t < p.end && !c.done; c.boost = a && p.w === 'power' ? p.gain : 0; c.fleet = a && p.w === 'speed' ? p.gain : 0; if (p && !a) perks.delete(c.slot); }
   }

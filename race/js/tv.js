@@ -3,7 +3,7 @@
  * Die Streckenkameras werden erst beim ersten Mal gesucht. */
 import * as THREE from 'three';
 import { createDirector } from './director.js';
-export function createTv({ T, scene, cam }) {
+export function createTv({ T, scene, cam, mirror }) {
   let D = null, on = false; const look = new THREE.Object3D();
   function rows(race) {
     const st = race.standings(), people = st.some((s) => !s.time && s.c.human); let gap = 0;
@@ -12,7 +12,7 @@ export function createTv({ T, scene, cam }) {
   }
   return {
     get on() { return on; }, get director() { return D; },
-    start(cars) { D ||= createDirector({ T, scene, cam, aspect: cam.aspect }); D.resize(cam.aspect); D.start(cars); on = true; }, stop() { if (D) D.stop(); on = false; },
+    start(cars) { D ||= createDirector({ T, scene, cam, aspect: cam.aspect, mirror }); D.resize(cam.aspect); D.start(cars); on = true; }, stop() { if (D) D.stop(); on = false; },
     update(dt, race) { D.resize(cam.aspect); return D.update(dt, race.clock, rows(race), null); },
     // Detailstufe nach Größe im Bild: die Streckenkameras zoomen stark
     eye(c, o) { look.position.copy(cam.position).sub(c.v).multiplyScalar(Math.min(1, o.zoom)).add(c.v); return look; }

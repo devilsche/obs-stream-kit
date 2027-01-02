@@ -24,16 +24,18 @@ import { dismiss, lineup, shot, warm as figures } from './podium.js';
 import { ZONED } from './zone.js';
 import * as GA from './garage.js';
 import { cab } from './dustfree.js';
+import { createMirrors } from './dash.js';
+import { setWindow } from './cablight.js';
 
-const GFX = {   // wie GFX in main.js, ohne Spiegel; das Bild ist nie größer als die Quelle
+const GFX = {   // wie GFX in main.js, Spiegel klein und nur in der Cockpit-Einstellung; das Bild ist nie größer als die Quelle
   low: { shadow: 1024, far: 2048, trees: 13, grass: false, msaa: 0, bloom: false, blurSamples: 6, scale: 0.8 },
-  mid: { shadow: 2048, far: 3072, trees: 10, grass: true, msaa: 2, bloom: true, blurSamples: 8, scale: 1 },
-  high: { shadow: 3072, far: 4096, trees: 8, grass: true, msaa: 4, bloom: true, blurSamples: 12, scale: 1 }
+  mid: { shadow: 2048, far: 3072, trees: 10, grass: true, msaa: 2, bloom: true, blurSamples: 8, mirror: 512, scale: 1 },
+  high: { shadow: 3072, far: 4096, trees: 8, grass: true, msaa: 4, bloom: true, blurSamples: 12, mirror: 768, scale: 1 }
 }, Q = GFX[P.get('gfx')] || GFX.mid, vol = Math.min(1, Math.max(0, +P.get('volume') || 0.5)), loud = P.get('sound') === '1';
 const canvas = $('view'), R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = false; R.toneMapping = THREE.NoToneMapping;
 const T = build(P.get('track') || undefined), cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.3, 5000), tmp = new THREE.Vector3(), cw = new THREE.Vector3(), eye = { position: new THREE.Vector3() };
-let W, world, post, fx, debris, tags, race, D, S = null, audio = null, on = false, dead = false, link = null, own = [], wait = [], run = 0, scale = Q.scale, onshot = null, onlost = null, shown = null, pod = null, manual = P.has('manual'), slow = { t: 0, n: 0, bad: 0 }, meter = null;
+let W, world, post, mirrors = null, fx, debris, tags, race, D, S = null, audio = null, on = false, dead = false, link = null, own = [], wait = [], run = 0, scale = Q.scale, onshot = null, onlost = null, shown = null, pod = null, manual = P.has('manual'), slow = { t: 0, n: 0, bad: 0 }, meter = null;
 
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (dead) return; on = false; dead = true; if (onlost) onlost(); });
 function size() { if (!innerWidth || !innerHeight || !post) return; const w = Math.max(320, Math.round(innerWidth * scale)), h = Math.max(180, Math.round(innerHeight * scale)); if (canvas.width !== w || canvas.height !== h) R.setSize(w, h, false); post.size(w, h); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); tags.size(); D.resize(cam.aspect); }
@@ -43,17 +45,19 @@ const script = (src) => new Promise((ok, no) => { const s = document.createEleme
 const ready = (async () => {
   if (loud) for (const f of ['car-race-sound', 'car-engine-audio', 'car-drive-sounds']) await script(`js/${f}.js`).catch(() => console.warn('Klang fehlt:', f));
   const scan = GA.scan(); W = createPhysics(await initJolt({ locateFile: (f) => 'vendor/' + f }), T); post = createPost(R, { ...Q, blur: 0.55 }); world = await createWorld(R, T, ideal(T, SPECS.sf90), { ...Q, px: 1 });
-  await settle(R); post.look(world); fx = createFx(world.scene, T, world.air && world.SUN); debris = createDebris(world.scene, T); race = createRace({ T, W, world, fx, debris, R }); tags = createTags(T); D = createDirector({ T, scene: world.scene, cam, mode: P.get('cam') || 'auto', view: P.get('view') || 'tv', side: Math.min(0.3, Math.max(0, +P.get('side') || 0)) });
+  await settle(R); post.look(world); fx = createFx(world.scene, T, world.air && world.SUN); debris = createDebris(world.scene, T); race = createRace({ T, W, world, fx, debris, R }); tags = createTags(T); D = mirrors = Q.mirror ? createMirrors(R, world.scene, Q.mirror) : null; D = createDirector({ T, scene: world.scene, cam, mirror: mirrors?.tex, mode: P.get('cam') || 'auto', view: P.get('view') || 'tv', side: Math.min(0.3, Math.max(0, +P.get('side') || 0)) });
   if (!await scan) throw new Error('no vehicles found'); size(); if (!manual) requestAnimationFrame(frame);
 })();
 ready.catch((e) => console.error('Übertragung:', e));
 
+// Alles einmal unsichtbar übersetzen, von außen und mit eingeblendetem Cockpit; sonst stockt das Bild beim ersten Schnitt ins Auto
+async function prime() { const l = race.cars.map((c) => c.model); l.forEach((m) => m.cockpit(true, mirrors?.tex)); try { await post.warm(world.scene, cam); } finally { l.forEach((m) => m.cockpit(false, mirrors?.tex)); } await post.warm(world.scene, cam); }
 async function begin(r, o) {
   if (r.track && r.track !== T.id) throw new Error('stage shows another track'); const n = ++run; await ready; await probe; if (n !== run || dead) throw new Error('superseded'); stop(); link = o; own = r.own; wait = []; world.ads.refresh();
   figures(); const list = await race.begin({ cls: r.cls, laps: r.laps, damage: r.damage, zone: r.zone || false, arms: r.arms ? { start: r.arms, log: r.armLog || [], send() {} } : null, gifts: r.gifts ? { log: r.gifts } : null, net: true, clock: () => { const a = o.startAt(); return a === null ? -9 : (S ? S.time : o.now()) - a; },
     cars: r.cars.map((c) => ({ id: c.car, slot: c.slot, color: SPECS[c.car]?.colors[c.color] || '#888888', mine: false, remote: true, name: c.name, skill: c.skill, uid: c.uid, who: c.who, outfit: c.outfit, stick: c.stick, deco: c.deco || undefined, tyre: c.tyre })) });
   if (n !== run || dead) { race.end(); throw new Error('superseded'); }
-  S = createSync({ W, T, now: o.now, states() {}, send() {} }); S.attach(list); S.owners(own, '-view-'); for (const [f, ...a] of wait) S[f](...a); wait = []; D.start(list); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); if (n !== run || dead) throw new Error('superseded');
+  S = createSync({ W, T, now: o.now, states() {}, send() {} }); S.attach(list); S.owners(own, '-view-'); for (const [f, ...a] of wait) S[f](...a); wait = []; D.start(list); race.cars.forEach((c) => c.model.spare()); await prime(); if (n !== run || dead) throw new Error('superseded');
   if (loud && audio === null) audio = createAudio(vol, { T }) || false; if (audio) { audio.resume(); if (r.arms) sound(() => audio.arms()); else if (r.zone && r.cls === ZONED) sound(() => audio.airdrop()); } post.cut(); race.rewind(); slow = { t: 0, n: 0, bad: 0 }; meter = { id: r.race_id, t: 0, n: 0, low: 0, worst: 0, from: scale }; shown = null; on = true;
 }
 // Solange der Raum offen ist: Fahrzeuge der Klasse schon laden und einmal unsichtbar aufstellen. Das Übersetzen der Shader dauert beim ersten
@@ -62,13 +66,13 @@ let probe = Promise.resolve();
 function warm(cls) {
   const n = run; return probe = probe.then(async () => {
     await ready; const free1 = () => n === run && !on && !dead && !link, ids = GA.cars(cls); for (const id of ids) if (free1()) await GA.take(id); if (!free1() || !ids.length) return;
-    try { await race.begin({ cls, laps: 1, damage: 0, net: true, clock: () => -9, cars: ids.map((id, k) => ({ id, slot: k, color: SPECS[id].colors[0], mine: false, remote: true, name: '', skill: 0.6, uid: 'warm' + k, who: k % 3 === 1 ? 'man' : k % 3 ? 'woman' : GA.homeCrew(cls) })) }); race.cars.forEach((c) => c.model.spare()); await post.warm(world.scene, cam); } finally { race.end(); }
+    try { await race.begin({ cls, laps: 1, damage: 0, net: true, clock: () => -9, cars: ids.map((id, k) => ({ id, slot: k, color: SPECS[id].colors[0], mine: false, remote: true, name: '', skill: 0.6, uid: 'warm' + k, who: k % 3 === 1 ? 'man' : k % 3 ? 'woman' : GA.homeCrew(cls) })) }); race.cars.forEach((c) => c.model.spare()); await prime(); } finally { race.end(); }
   }).catch((e) => console.warn('Vorladen:', e.message));
 }
 const feed = (f, ...a) => { if (S) S[f](...a); else if (f !== 'push') wait.push([f, ...a]); };
 let deaf = false; const sound = (f) => { if (!audio) return; try { f(); } catch (e) { if (!deaf) console.error('Klang:', e); deaf = true; } };
 bus.on('arms', (e) => { if (e.k === 'shot' && on && (e.hit || e.at)) { const q = e.hit ? e.hit.cur : e.at, d = Math.hypot(q.x - cam.position.x, q.y - cam.position.y, q.z - cam.position.z); if (d < 90) sound(() => audio.struck(e.hit ? 'car' : e.at.mat, q, d)); } const o = e.c || e, p = o.cur || o, k = { shot: 'mg', rocket: 'whoosh', boom: 'burst' }[e.k]; if (k && on) sound(() => audio.arm(k, p, Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z))); });
-bus.on('zone', (e, old) => { if (e.k === 'boom' && !old && on) fx.blast.boom(e.x, e.y + 0.3, e.z, 1.35, { crater: true }); }); bus.on('count', () => sound(() => audio.beep())); bus.on('go', () => sound(() => audio.go()));
+bus.on('zone', (e, old) => { if (e.k === 'boom' && !old && on) { fx.blast.boom(e.x, e.y + 0.3, e.z, 1.35, { crater: true, torn: true }); fx.wipe(e.x, e.z, e.r * 1.5); } }); bus.on('count', () => sound(() => audio.beep())); bus.on('go', () => sound(() => audio.go()));
 
 function stop() { on = false; pod = null; dismiss(); sound(() => audio.stop()); D.stop(); if (S) { S.detach(); S = null; } race.end(); fx.clear(); debris.clear(); tags.clear(); link = null; }
 function free() { run++; if (!dead && post) stop(); dead = true; on = false; if (audio && audio.ctx) audio.ctx.close().catch(() => {}); R.dispose(); R.forceContextLoss(); }
@@ -87,7 +91,7 @@ function crashes() {
 
 // Siegerehrung: die Autos gehören ab jetzt diesem Bild, die Regie macht Pause. → ob es etwas zu zeigen gibt
 function podium(top) {
-  const l = top.map((r) => race.cars.find((c) => c.uid === r.uid)); if (!on || !l.length || l.some((c) => !c)) return false; if (S) { S.detach(); S = null; } pod = { t: 0, cut: true, car: l[0], spot: lineup({ T, cars: race.cars, top: l }), focus: new THREE.Vector3() }; fx.clear(); debris.clear(); return true;
+  const l = top.map((r) => race.cars.find((c) => c.uid === r.uid)); if (!on || !l.length || l.some((c) => !c)) return false; D.stop(); if (S) { S.detach(); S = null; } pod = { t: 0, cut: true, car: l[0], spot: lineup({ T, cars: race.cars, top: l }), focus: new THREE.Vector3() }; fx.clear(); debris.clear(); return true;
 }
 function honour(dt) { const cut = pod.cut; pod.cut = false; if (!cut) pod.t += dt; shot({ T, cam, spot: pod.spot, t: pod.t, low: +P.get('side') > 0 }); return { cut, car: pod.car, kind: 'podium', zoom: 0.6, focus: pod.focus.set(pod.car.v.x, pod.car.v.y, pod.car.v.z) }; }
 let lastT = 0; function frame(now) { if (dead) return; requestAnimationFrame(frame); const raw = Math.min(0.25, (now - lastT) / 1000) || 0.016; lastT = now; if (!on) return; tick(Math.min(raw, 0.1)); watch(raw); }
@@ -105,9 +109,9 @@ function tick(dt) {
   for (const c of cars) { W.view(c, c.v); c.model.root.position.set(c.v.x, c.v.y, c.v.z); c.model.root.quaternion.set(c.v.qx, c.v.qy, c.v.qz, c.v.qw); }
   const rows = link.rows(), goal = race.opt.laps * T.length; if (rows[0]) rows[0].goal = goal; const o = pod ? honour(dt) : D.update(dt, race.clock, rows, link.host()); if (!o) return; if (o.cut) post.cut(); if (onshot && (o.cut || shown !== o.car.slot)) { shown = o.car.slot; onshot({ slot: o.car.slot, kind: o.kind }); }
   // Detailstufe nach Größe im Bild statt nach Entfernung: die Streckenkameras zoomen stark
-  for (const c of cars) { const p = c.model.root.position; eye.position.copy(cam.position).sub(p).multiplyScalar(Math.min(1, o.zoom)).add(p); c.model.pose(c.v, c, eye, o.kind === 'hood' && c === o.car, dt); if (p.distanceTo(eye.position) < 90) fx.car(c, c.v, dt, c.id + '_'); }
-  race.showArms(dt, cam, o.car); race.show(dt, cam); cam.updateMatrixWorld(); debris.update(dt); cab(o.car.v, o.car.dims.box); fx.update(dt, canvas.height, cam, cars); world.update(dt, cam, o.focus); if (world.show) post.storm(world.show(dt, { cars, me: o.car, clock: race.clock, net: true, storm: !pod, war: !pod, cam, zone: race.zone }), dt); post.eye(world.eye()); R.info.reset(); const by = (c) => c.model.root.position.distanceToSquared(o.car.model.root.position);
-  post.render(world.scene, cam, [...cars].sort((a, b) => by(a) - by(b)).map((c) => c.model), dt, 0); tags.draw(cars, o.car, cam, !['grid', 'lights', 'podium'].includes(o.kind), o.kind === 'top' || o.kind === 'film'); sound(() => { audio.cars(cars, o.car, cam, dt, false); audio.show(world.show, cam, o.car, dt); audio.quiet(); });
+  for (const c of cars) { const p = c.model.root.position; eye.position.copy(cam.position).sub(p).multiplyScalar(Math.min(1, o.zoom)).add(p); c.model.pose(c.v, c, eye, (o.kind === 'hood' || o.inside) && c === o.car, dt); if (p.distanceTo(eye.position) < 90) fx.car(c, c.v, dt, c.id + '_'); }
+  race.showArms(dt, cam, o.car); race.show(dt, cam); cam.updateMatrixWorld(); debris.update(dt); cab(o.car.v, o.car.dims.box, o.inside ? o.car.spec.airy : 0); setWindow(o.car.model.root, o.inside ? (T.tunnel && T.under(o.car.loc.i) ? 0.12 : 1) : 0); if (o.inside && mirrors) mirrors.render(o.car.model); post.opts.sharp = !!o.inside; fx.update(dt, canvas.height, cam, cars); world.update(dt, cam, o.focus); if (world.show) post.storm(world.show(dt, { cars, me: o.car, clock: race.clock, net: true, storm: !pod, war: !pod, cam, zone: race.zone }), dt); post.eye(world.eye()); R.info.reset(); const by = (c) => c.model.root.position.distanceToSquared(o.car.model.root.position);
+  post.render(world.scene, cam, [...cars].sort((a, b) => by(a) - by(b)).map((c) => c.model), dt, 0); tags.draw(cars, o.car, cam, !['grid', 'lights', 'podium'].includes(o.kind), ['top', 'film', 'bird'].includes(o.kind)); sound(() => { audio.cars(cars, o.car, cam, dt, !!o.inside); audio.show(world.show, cam, o.car, dt); audio.quiet(); });
 }
 
 window.__stage = {

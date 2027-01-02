@@ -562,7 +562,7 @@ def test_zone_keeps_half_of_the_road_free(seed, track, monkeypatch):
             assert len({h[1] > 0 for h in near}) == 1       # im selben Abschnitt nur eine Fahrbahnhälfte
         assert not any(d["n"] not in e["gone"] and -40 < DUST.step(e["s"], d["s"]) < 155 for d in drops)
     for d in drops:
-        assert 150 < d["s"] < DUST.length - 110 and abs(d["q"]) > 3
+        assert 150 < d["s"] < DUST.length - 110 and 2.4 <= abs(d["q"]) <= 4.7      # überall auf der Bahn, daneben bleibt eine halbe frei
         assert all(d is o or abs(DUST.step(d["s"], o["s"])) >= 69 for o in drops)
 
 

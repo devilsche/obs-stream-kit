@@ -20,7 +20,7 @@ class Zone:
         self.log, self.reds, self.drops = [], [], []
         self.items, self.plan, self.perks = {}, {}, {}      # Startplatz → Ereignis | Zeit, zu der die KI es einsetzt | Ende
         self.red = self.length * self._pick(rules["red"]["first"])
-        self.drop = rules["drop"]["first"]
+        self.drop = self._pick(rules["drop"]["first"])
         self.n = 0
 
     def _pick(self, ab):
@@ -42,6 +42,11 @@ class Zone:
         """Nächster möglicher Ort ab start, höchstens reach Meter weiter. → Meter oder None"""
         l = sorted(((s - start) % self.length, s) for s in self.tr.spots[kind])
         return next((s for d, s in l if d < reach and ok(s, d)), None)
+
+    def _anywhere(self, kind, start, ok):
+        """Zufälliger möglicher Ort irgendwo auf der Runde; d = Meter ab start. Die Orte liegen 10 m auseinander, dazwischen ist auch alles frei. → Meter oder None"""
+        l = [s for s in self.tr.spots[kind] if ok(s, (s - start) % self.length)]
+        return round(l[int(self.rng.random() * len(l))] + 10 * self.rng.random() - 5, 2) if l else None
 
     def _take(self, l, f):
         """Nimmt alles aus der Liste, worauf f passt. → Nummern"""
@@ -104,10 +109,10 @@ class Zone:
                 def free(s, d, full=False):
                     return (c.prog + go + d + 40 < end
                             and not any((not full or x["n"] not in opened) and abs(self._ahead(s, x["s"])) < D["near"] for x in self.drops)
-                            and not any(-40 < self._ahead(x["s"], s) < R["len"] + 40 for x in self.reds))
-                s = self._site("crate", c.last[3] + go, 1600, free)
+                            and not any(-45 < self._ahead(x["s"], s) < R["len"] + 45 for x in self.reds))      # 5 m mehr: _anywhere verschiebt noch
+                s = self._anywhere("crate", c.last[3] + go, free)
                 if s is None:       # kein freier Platz: dann dort, wo schon eine geplünderte steht
-                    s = self._site("crate", c.last[3] + go, 1600, lambda s, d: free(s, d, True))
+                    s = self._anywhere("crate", c.last[3] + go, lambda s, d: free(s, d, True))
                 if s is None:
                     continue
                 gone = self._take(self.drops, lambda x: abs(self._ahead(s, x["s"])) < D["near"])

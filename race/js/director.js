@@ -1,10 +1,12 @@
-/* Race – Regie der OBS-Übertragung: Kameras an der Strecke, Verfolger, Fahrt vor dem Auto, Hubschrauber, Haube; wer gezeigt wird und wie lange.
+/* Race – Regie der OBS-Übertragung: Kameras an der Strecke, Verfolger, Fahrt vor dem Auto, Hubschrauber, Haube, Cockpit, Vogelperspektive; wer gezeigt wird und wie lange.
+ * Zweikampf: oft aus dem Cockpit des Angreifers oder senkrecht von oben, dazwischen Streckenkamera. Dreikampf (drei Autos dicht hintereinander): Fernsehkameras, die alle drei im Bild halten.
  *   const D = createDirector({ T, scene, cam, mode })     mode = auto (engster Zweikampf) | leader | host
  *   view = tv (alle Kameras) | top (immer senkrecht von oben, Karte steht fest, im Tunnel hilft der Verfolger aus)
  *        | film (immer schräg von oben: Drohne, die langsam um das Auto schwenkt; im Tunnel ebenfalls der Verfolger)
  *   side = Anteil der Bildbreite, um den das Auto aus der Mitte nach rechts rückt, wenn oben links das Spielfenster liegt (nur film)
  *     D.start(autos)                 neues Rennen, autos = Autos der Physik mit slot, model, v, loc
- *     D.update(dt, clock, rows, host) → { car, focus: Vector3, cut, near }     stellt cam; rows = live-model.js rows(), host = uid des Streamers
+ *     D.update(dt, clock, rows, host) → { car, focus: Vector3, cut, kind, zoom, inside }     inside = Kamera sitzt im Auto (kind onboard)
+ *                                        stellt cam; rows = live-model.js rows(), host = uid des Streamers
  *     D.sites                        geprüfte Streckenkameras · D.shot · D.force(art, platz) für Prüfläufe
  *
  * Streckenkameras werden einmal gesucht: an jeder Kurve und auf den langen Stücken stehen Kandidaten knapp hinter der Leitplanke. Es zählt, wie
@@ -48,18 +50,23 @@ export function findSites(T, scene) {
   return { list: out.sort((a, b) => a.s - b.s), finish, tree };
 }
 
-export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', side: shift = 0, aspect = 16 / 9 }) {
+export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', side: shift = 0, aspect = 16 / 9, mirror = null }) {
   const { list: sites, finish, tree } = findSites(T, scene), wrap = (d) => d - T.length * Math.round(d / T.length), P = [0, 0, 0], L = {};
-  const at = V3(), aim = V3(), pos = V3(), dir = V3(), tmp = V3(), tmp2 = V3(), focus = V3(), Y = new THREE.Vector3(0, 1, 0); let cars = [], shot = null, age = 0, fov = 40, snap = true, last = [], lastSite = null, forced = null, pair = null, grid = 0, ended = 0, air = {};
+  const at = V3(), aim = V3(), pos = V3(), dir = V3(), tmp = V3(), tmp2 = V3(), focus = V3(), Y = new THREE.Vector3(0, 1, 0); let cars = [], shot = null, age = 0, fov = 40, snap = true, last = [], lastSite = null, forced = null, pair = null, pack = null, grid = 0, sat = null, near0 = cam.near, ended = 0, air = {};
   const roof = (s) => { if (!T.tunnel) return false; const a = T.tunnel.a * T.ds, b = T.tunnel.b * T.ds; return s > a - 130 && s < b + 60; };   // hier kann kein Hubschrauber folgen
+  // Cockpit: Fahrerkopf aus, Instrumente und Spiegel an; die Kamera darf dann näher an die Teile heran
+  function sit(c) { if (sat === c) return; if (sat?.model) sat.model.cockpit(false, mirror); sat = c; if (c) c.model.cockpit(true, mirror); cam.near = c ? Math.min(0.12, near0) : near0; cam.updateProjectionMatrix(); }
   const bySlot = (s) => cars.find((c) => c.slot === s) || null;
 
   /* ---------- Wer wird gezeigt? ---------- */
   // Zweikampf: je enger, desto besser; vorn zählt mehr, Menschen am Steuer auch; das laufende Duell hat einen Vorsprung, damit nicht hin und her geschnitten wird; wer lange im Bild war (air, s), macht anderen Platz
   function choose(rows, host) {
-    const live = rows.filter((r) => !r.done && r.seen), first = live[0] || rows[0]; pair = null; if (!first) return null; if (mode === 'leader') return first; const h = mode === 'host' && rows.find((r) => r.uid === host); if (h && (!h.done || !live.length)) return h;
+    const live = rows.filter((r) => !r.done && r.seen), first = live[0] || rows[0]; pair = pack = null; if (!first) return null; if (mode === 'leader') return first; const h = mode === 'host' && rows.find((r) => r.uid === host); if (h && (!h.done || !live.length)) return h;
     let best = null, top = 0; for (let k = 1; k < live.length; k++) { const b = live[k], a = live[k - 1]; if (b.place !== a.place + 1 || b.prog < 0) continue; const v = (1 / (0.35 + b.ahead)) * (1 + 0.8 / a.place) * (1 + (a.human && !a.bot ? 0.2 : 0) + (b.human && !b.bot ? 0.2 : 0)) * (shot && shot.slot === b.slot ? 1.35 : 1) / (1 + (air[b.slot] || 0) / 14); if (b.ahead < 2.5 && v > top) { top = v; best = [a, b]; } }
-    if (best) { pair = [best[0].slot, best[1].slot]; return best[1]; } return first;
+    if (!best) return first; pair = [best[0].slot, best[1].slot];
+    // hängt noch einer dran, ist es ein Dreikampf; gezeigt wird der mittlere
+    const k = live.indexOf(best[1]), tie = (x, y) => x && y && y.place === x.place + 1 && y.prog >= 0 && y.ahead < 1.2; if (best[1].ahead < 1.2) { const a = tie(best[1], live[k + 1]) ? [k - 1, k, k + 1] : tie(live[k - 2], best[0]) ? [k - 2, k - 1, k] : null; if (a) { pack = a.map((i) => live[i].slot); return live[a[1]]; } }
+    return best[1];
   }
 
   /* ---------- Welche Einstellung? ---------- */
@@ -67,14 +74,16 @@ export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', side
     const v = Math.max(14, c.speed); let best = null, top = 0; for (const o of sites) { if (o === lastSite) continue; const d = wrap(o.s - c.loc.s); if (d > o.a - 4 || d < 25) continue; const t = (d + Math.min(o.b, 45)) / v; if (t < NEED) continue; const n = Math.min(t, 8) + (d < 200 ? 1 : 0); if (n > top) { top = n; best = o; } } return best;
   }
   function next(rows, host, clock) {
-    const r = choose(rows, host), c = r && bySlot(r.slot); if (!c) return null; if (!forced && rows.every((x) => x.done)) return { slot: rows[0].slot, pair: null, kind: last[0] === 'heli' || roof(c.loc.s) ? 'chase' : 'heli', min: 6, max: MAX }; const base = { slot: r.slot, pair, min: MIN, max: MAX }; if (forced) return { ...base, ...forced, min: 1e9, max: 1e9 };
-    if (clock > 5) { const o = siteFor(c); if (o && (last[0] !== 'track' || last[1] !== 'track')) return { ...base, kind: 'track', site: o, max: 16 }; }
-    const near = pair && pair[1] === r.slot && r.ahead < 1.2, pool = [['chase', 3], ['heli', 2], ['front', near ? 2.5 : 1.2], ['hood', near ? 1.6 : 0.3]].filter(([k]) => k !== last[0] && (k !== 'heli' || !roof(c.loc.s)) && (k !== 'front' || c.speed > 8)); let n = Math.random() * pool.reduce((a, x) => a + x[1], 0); const kind = (pool.find((x) => (n -= x[1]) <= 0) || pool[0])[0];
-    return { ...base, kind, min: 6, max: kind === 'hood' ? 7 : kind === 'chase' ? 10 : 8 };
+    const r = choose(rows, host), c = r && bySlot(r.slot); if (!c) return null; if (!forced && rows.every((x) => x.done)) return { slot: rows[0].slot, pair: null, kind: last[0] === 'heli' || roof(c.loc.s) ? 'chase' : 'heli', min: 6, max: MAX }; const base = { slot: r.slot, pair, pack, min: MIN, max: MAX }; if (forced) return { ...base, ...forced, min: 1e9, max: 1e9 };
+    const duel = !pack && pair && pair[1] === r.slot && r.ahead < 1.2, close = /^(onboard|bird|hood|front)$/;
+    if (clock > 5) { const o = siteFor(c); if (o && (pack ? last[0] !== 'track' || last[1] !== 'track' || last[2] !== 'track' : duel ? close.test(last[0]) && Math.random() < 0.65 : last[0] !== 'track' || last[1] !== 'track')) return { ...base, kind: 'track', site: o, max: 16 }; }
+    const fit = c.spec.eye && !c.dmg?.wreck && !(c.uy < 0.5), W = pack ? { heli: 3, chase: 1, bird: 0.8 } : duel ? { onboard: 3, bird: 2.4, front: 1.5, hood: 1.2, chase: 1.2, heli: 0.8 } : { chase: 3, heli: 2, front: 1.2, onboard: 0.8, hood: 0.3, bird: 0.3 };
+    const pool = Object.entries(W).filter(([k]) => k !== last[0] && (k !== 'heli' && k !== 'bird' || !roof(c.loc.s)) && (k !== 'front' || c.speed > 8) && (k !== 'onboard' || fit)); if (!pool.length) pool.push(['chase', 1]); let n = Math.random() * pool.reduce((a, x) => a + x[1], 0); const kind = (pool.find((x) => (n -= x[1]) <= 0) || pool[0])[0];
+    return { ...base, kind, min: 6, max: { hood: 7, chase: 10, onboard: 9 }[kind] || 8 };
   }
   // Ist die laufende Einstellung am Ende?
   function over(rows, clock) {
-    if (!shot) return true; const c = bySlot(shot.slot), r = rows.find((x) => x.slot === shot.slot); if (!c || !r) return true; if (shot.until !== undefined) return clock > shot.until; if (age >= shot.max || (shot.kind === 'heli' && !shot.forced && roof(c.loc.s))) return true;
+    if (!shot) return true; const c = bySlot(shot.slot), r = rows.find((x) => x.slot === shot.slot); if (!c || !r) return true; if (shot.until !== undefined) return clock > shot.until; if (age >= shot.max || ((shot.kind === 'heli' || shot.kind === 'bird') && !shot.forced && roof(c.loc.s)) || (shot.kind === 'onboard' && (c.dmg?.wreck || c.uy < 0.3))) return true;
     if (shot.kind === 'track') { const d = wrap(shot.site.s - c.loc.s); return d < -shot.site.b || (age > MIN && d > shot.site.a + 20); } if (r.done && clock > r.done + 2.5 && rows.some((x) => !x.done)) return true;
     if (age < shot.min) return false; if (rows.some((x) => !x.done) && siteFor(c) && shot.kind !== 'track') return true; return age > shot.max - 1;
   }
@@ -86,7 +95,7 @@ export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', side
 
   /* ---------- Immer von oben ---------- */
   // Das Bild dreht sich nie mit und liegt wie die Streckenkarte in der Ecke (+z oben), sonst wird einem in jeder Kurve schwindlig. Höhe nach dem Abstand des Feldes ringsum
-  const dark = (s) => { if (!T.tunnel) return false; const a = T.tunnel.a * T.ds, b = T.tunnel.b * T.ds; return s > a - 6 && s < b + 6; }, W = V3(); let high = 60;
+  const dark = (s) => { if (!T.tunnel) return false; const a = T.tunnel.a * T.ds, b = T.tunnel.b * T.ds; return s > a - 6 && s < b + 6; }, W = V3(); let high = 60, turn = 0;
   function above(dt, clock, rows, host) {
     let r = rows.find((x) => x.slot === shot?.slot), cut = !shot; const left = rows.some((x) => !x.done);
     if (!r || age > 7 || (r.done && left && clock > r.done + 2.5)) { const n = left ? choose(rows, host) : rows[0]; if (n && n.slot !== r?.slot) { const a = r && bySlot(r.slot), b = bySlot(n.slot); if (!b) return null; if (!a || Math.hypot(a.v.x - b.v.x, a.v.z - b.v.z) > 90) cut = true; r = n; } age = 0; }   // Nachbarn: hinübergleiten statt schneiden
@@ -139,20 +148,27 @@ export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', side
 
     // Zweiter im Bild: der Gegner des Duells, wenn er nah genug ist
     const mate = shot.pair ? bySlot(shot.pair[0] === shot.slot ? shot.pair[1] : shot.pair[0]) : null, gap = mate ? Math.hypot(mate.v.x - v.x, mate.v.z - v.z) : 1e9;
+    // Dreikampf: Mitte und Ausdehnung der Gruppe; wer abreißen lässt, zählt nicht mehr
+    const crew = (shot.pack || shot.pair || []).filter((x) => x !== shot.slot).map(bySlot).filter((x) => x && Math.hypot(x.v.x - v.x, x.v.z - v.z) < 34), trio = crew.length > 1, reach = Math.max(0, ...crew.map((x) => Math.hypot(x.v.x - v.x, x.v.z - v.z))), mid = (up, out) => { spot(c, up, out); for (const x of crew) out.add(spot(x, up, tmp2)); return out.divideScalar(crew.length + 1); };
     if (shot.kind === 'track' || shot.kind === 'finish') {
-      pos.set(...shot.site.pos); spot(c, tall(c) * 0.5, at); tmp2.copy(at).sub(pos).normalize(); const side = Math.abs(tmp2.x * c.rx + tmp2.z * c.rz), across = Math.sqrt(Math.max(0, 1 - side * side)); let wide = Math.max(6.5, (len * across + 2 * side) * 2.1); if (mate && gap < 32) { at.lerp(spot(mate, tall(mate) * 0.5, tmp), 0.45); wide += gap * across * 0.95; } if (shot.kind === 'finish') wide += 3; glide(aim, at, 9, dt); f = clamp(vfov(wide, pos.distanceTo(aim)), 5.5, 52); fov = ease(fov, f, 2.2, dt); cam.position.copy(pos); cam.lookAt(aim);
+      pos.set(...shot.site.pos); spot(c, tall(c) * 0.5, at); tmp2.copy(at).sub(pos).normalize(); const side = Math.abs(tmp2.x * c.rx + tmp2.z * c.rz), across = Math.sqrt(Math.max(0, 1 - side * side)); let wide = Math.max(6.5, (len * across + 2 * side) * 2.1); if (trio) { at.copy(mid(0.7, tmp)); wide += reach * 2 * across * 0.95; } else if (mate && gap < 32) { at.lerp(spot(mate, tall(mate) * 0.5, tmp), 0.45); wide += gap * across * 0.95; } if (shot.kind === 'finish') wide += 3; glide(aim, at, 9, dt); f = clamp(vfov(wide, pos.distanceTo(aim)), 5.5, 52); fov = ease(fov, f, 2.2, dt); cam.position.copy(pos); cam.lookAt(aim);
     } else if (shot.kind === 'grid') {   // langsame Fahrt am Feld entlang, von vorn nach hinten
       const u = still ? 0.4 : clamp(age * 0.11, 0, 1), s = 9 - u * (grid - 14); T.point(Math.round(s / T.ds), 0, P); const i = ((Math.floor(s / T.ds) % T.N) + T.N) % T.N, q = 5.4, fr = s / T.ds - Math.floor(s / T.ds); T.point(i, q, P); pos.set(P[0] + T.TX[i] * fr * T.ds, P[1] + 1.9, P[2] + T.TZ[i] * fr * T.ds); T.point(i - 9, -0.6, P); aim.set(P[0] + T.TX[i] * fr * T.ds, P[1] + 0.7, P[2] + T.TZ[i] * fr * T.ds); fov = 44; cam.position.copy(pos); cam.lookAt(aim);
     } else if (shot.kind === 'lights') { const i = -Math.round((grid + 13) / T.ds); T.point(i, 4.2, P); pos.set(P[0], P[1] + 4.6 + tall(c) * 0.5, P[2]); T.point(0, 0, P); aim.set(P[0], P[1] + 2.9, P[2]); fov = clamp(vfov(19, grid + 13), 14, 40) + (still ? 0 : age * 0.25); cam.position.copy(pos); cam.lookAt(aim);
     } else {
-      tmp.set(c.fx, 0, c.fz); if (sp > 5) tmp.lerp(tmp2.set(c.cur.vx, 0, c.cur.vz).normalize(), 0.5).normalize(); glide(dir, tmp, shot.kind === 'front' ? 2.2 : 3.4, dt).normalize();
-      if (shot.kind === 'heli') { const s = c.loc.s - 27 - len, n = Math.floor(s / T.ds), fr = s / T.ds - n, i = ((n % T.N) + T.N) % T.N; T.point(i, c.loc.q * 0.3, P); tmp.set(P[0] + T.TX[i] * fr * T.ds, v.y + 15.5, P[2] + T.TZ[i] * fr * T.ds); glide(pos, tmp, 3, dt); spot(c, 0.6, at).addScaledVector(dir, 5); if (mate && gap < 32) at.lerp(spot(mate, 0.6, tmp), 0.4); glide(aim, at, 6, dt); fov = ease(fov, 40 + Math.min(14, len), 2, dt); cam.position.copy(pos); cam.lookAt(aim); }
+      tmp.set(c.fx, 0, c.fz); if (sp > 5) tmp.lerp(tmp2.set(c.cur.vx, 0, c.cur.vz).normalize(), 0.5).normalize(); glide(dir, tmp, shot.kind === 'front' ? 2.2 : shot.kind === 'bird' ? 1.3 : 3.4, dt).normalize();
+      if (shot.kind === 'heli') { const s = c.loc.s - 27 - len, n = Math.floor(s / T.ds), fr = s / T.ds - n, i = ((n % T.N) + T.N) % T.N; T.point(i, c.loc.q * 0.3, P); tmp.set(P[0] + T.TX[i] * fr * T.ds, v.y + 15.5, P[2] + T.TZ[i] * fr * T.ds); glide(pos, tmp, 3, dt); spot(c, 0.6, at).addScaledVector(dir, 5); if (trio) at.copy(mid(0.6, tmp)).addScaledVector(dir, 3); else if (mate && gap < 32) at.lerp(spot(mate, 0.6, tmp), 0.4); glide(aim, at, 6, dt); fov = ease(fov, 40 + Math.min(14, len) + (trio ? Math.min(8, reach * 0.4) : 0), 2, dt); cam.position.copy(pos); cam.lookAt(aim); }
       else if (shot.kind === 'front') { const back = box.z1 + 6.5 + len * 0.35; pos.copy(spot(c, 0, tmp)).addScaledVector(dir, back).addScaledVector(tmp2.crossVectors(dir, Y), -1.4); pos.y = v.y + tall(c) * 0.75 + 0.55; inside(pos, 0.8); spot(c, tall(c) * 0.52, aim); fov = ease(fov, 46, 3, dt); cam.position.copy(pos); cam.lookAt(aim); }
+      // Vogelperspektive: über dem Duell, Fahrtrichtung zeigt im Bild nach oben; die Höhe richtet sich nach dem Abstand der Autos
+      else if (shot.kind === 'bird') { mid(0.5, at).addScaledVector(dir, 3 + sp * 0.07); glide(aim, at, 7, dt); high = ease(high, clamp(25 + reach * 1.5 + len * 0.8 + sp * 0.12, 30, 68), 1.1, dt); cam.up.copy(dir); cam.position.copy(aim).addScaledVector(dir, -high * 0.16); cam.position.y += high; fov = 40; cam.lookAt(aim); }
+      // Cockpit: Augpunkt des Fahrers, der Blick geht leicht mit dem Lenkrad
+      else if (shot.kind === 'onboard') { const q = c.model.root.quaternion; pos.set(...c.spec.eye).applyQuaternion(q).add(tmp.set(v.x, v.y, v.z)); turn = ease(turn, v.steer || 0, 5, dt); if (!still || c.uy >= 0.7) cam.up.set(0, 1, 0).applyQuaternion(q); aim.set(-0.02 - Math.sin(turn) * 0.45, -0.13, 1).applyQuaternion(q).multiplyScalar(20).add(pos); fov = ease(fov, 62 + Math.min(7, sp * 0.08), 3, dt); cam.position.copy(pos); cam.lookAt(aim); }
       else if (shot.kind === 'hood') { const q = c.model.root.quaternion; pos.set(0, box.y0 + (box.y1 - box.y0) * (box.y1 > 1.8 ? 0.6 : box.y1 < 1.35 ? 0.83 : 0.76), box.y1 > 1.8 ? box.z1 + 0.06 : box.z1 * (box.y1 < 1.35 ? 0.5 : 0.42)).applyQuaternion(q).add(tmp.set(v.x, v.y, v.z)); cam.up.set(0, 1, 0).applyQuaternion(q); aim.set(0, -0.05, 1).applyQuaternion(q).multiplyScalar(20).add(pos); fov = ease(fov, 60 + Math.min(12, sp * 0.18), 3, dt); cam.position.copy(pos); cam.lookAt(aim); }
       else { const d = 4.2 - box.z0 + Math.max(0, tall(c) - 1.3) * 1.8 + Math.min(1.2, sp * 0.014); pos.copy(spot(c, 0, tmp)).addScaledVector(dir, -d); pos.y = v.y + 1.6 + Math.max(0, tall(c) - 1.3) * 1.2; inside(pos); spot(c, 0.75 + Math.max(0, tall(c) - 1.3) * 0.6, aim).addScaledVector(dir, 5); fov = ease(fov, 50 + Math.min(10, sp * 0.13), 2, dt); cam.position.copy(pos); cam.lookAt(aim); }
     }
+    const inboard = shot.kind === 'onboard'; sit(inboard ? c : null);
     cam.fov = fov; cam.updateProjectionMatrix(); snap = false; focus.copy(shot.kind === 'grid' || shot.kind === 'lights' ? tmp.copy(cam.position).lerp(aim, 0.5) : spot(c, 0, tmp));
-    return { car: c, focus, cut, kind: shot.kind, zoom: Math.tan(cam.fov * Math.PI / 360) / 0.55 };
+    return { car: c, focus, cut, kind: shot.kind, inside: inboard, zoom: Math.tan(cam.fov * Math.PI / 360) / 0.55 };
   }
-  return { update, sites, finish, start(list) { cars = list; air = {}; shot = lastSite = pair = null; last = []; age = 0; snap = true; grid = Math.max(20, ...list.map((c) => -wrap(c.loc.s))); }, stop() { cars = []; shot = null; }, resize(a) { aspect = a; }, get shot() { return shot; }, get age() { return age; }, force(kind, site) { forced = kind ? { kind, site } : null; shot = null; } };
+  return { update, sites, finish, start(list) { sit(null); cars = list; near0 = cam.near; air = {}; shot = lastSite = pair = null; last = []; age = 0; snap = true; grid = Math.max(20, ...list.map((c) => -wrap(c.loc.s))); }, stop() { sit(null); cars = []; shot = null; }, resize(a) { aspect = a; }, get shot() { return shot; }, get age() { return age; }, force(kind, site) { forced = kind ? { kind, site } : null; shot = null; } };
 }

@@ -65,7 +65,7 @@ export function patience(T, c, cars) {
   return back > 1e8 ? 0 : clamp((back - 3) / 7, 0, 1);
 }
 export function createDriver(T, car, skill, seed) {
-  const L = ideal(T, car.spec), P = [0, 0, 0], box = car.dims.box, edge = 1.3 + wide(car.spec); const need = duty(T, L); let shift = 0, stuck = 0, crawl = 0, back = 0, cross = 0, honk = 0, calm = 0, lane = null, was = 0; const home = (((seed * 7.31) % 1 + 1) % 1 * 2 - 1) * (HALF - edge - 1.2);   // eigene Lieblingsspur
+  const L = ideal(T, car.spec), P = [0, 0, 0], box = car.dims.box, edge = 1.3 + wide(car.spec); const need = duty(T, L); let shift = 0, beside = 0, stuck = 0, crawl = 0, back = 0, cross = 0, honk = 0, calm = 0, lane = null, was = 0; const home = (((seed * 7.31) % 1 + 1) % 1 * 2 - 1) * (HALF - edge - 1.2);   // eigene Lieblingsspur
   const PUSH = T.def?.sand ? 0.15 : car.spec.push || 0.18;   // auf Schotter und Sand ist die Reserve kleiner: darüber rutschen starke Autos in die Felsen
   return function (dt, cars) {
     if (car.dmg.wreck) { stuck = back = 0; return; }
@@ -73,33 +73,46 @@ export function createDriver(T, car, skill, seed) {
     // Auf der Geraden bleibt jeder auf seiner Spur (anfangs die des Startplatzes, danach die, auf der er aus der Kurve kommt) und zieht erst vor der Kurve auf die Ideallinie
     const nd = need[i]; if (lane === null || (nd < 0.02 && was >= 0.02)) lane = clamp(c.loc.q, -HALF + edge + 0.6, HALF - edge - 0.6); was = nd; if (nd < 0.02 && c.loc.s > 60) lane += clamp(home - lane, -0.7 * dt, 0.7 * dt); const base = (j) => L.q[j] + (lane - L.q[j]) * (1 - need[j]);
     // Verkehr: wer dicht vor mir fährt → zur freieren Seite; wer neben mir ist → Platz lassen. Abstände nach den Maßen beider Fahrzeuge (Pkw: 5,2 m lang, 1,9 m breit)
-    let want = 0, hold = 1e9;
+    // Platz lassen: lo … hi = Streifen, der mir neben den anderen bleibt. Die Ideallinie zieht in der Kurve quer über die Bahn; wer gerade jemanden neben sich hat, bleibt trotzdem auf
+    // seiner Seite, bis der andere vorbei oder deutlich zurück ist. Menschen bekommen etwas mehr Luft. by = der Nächste davon
+    let want = 0, hold = 1e9, lo = -HALF + edge, hi = HALF - edge, by = null, bs = 0;
     for (const o of cars) {
       if (o === c) continue; let ds = o.loc.s - c.loc.s; if (ds > T.length / 2) ds -= T.length; if (ds < -T.length / 2) ds += T.length;
       const b = o.dims.box, front = Math.max(4.2, box.z1 - b.z0), rear = Math.max(4.2, b.z1 - box.z0), more = front - 4.2, wd = Math.max(0, box.x + b.x - 1.85); if (ds > 60 + more || ds < -rear - 2) continue;
       const dq = o.loc.q - c.loc.q, close = v - o.fwd;
+      if (!o.dmg.wreck && v > 6 && ds < front + 1.2 + Math.max(0, close) * 0.5 && ds > -rear - 1.5 - Math.max(0, -close) * 0.9 - v * 0.05 && Math.abs(dq) > (box.x + b.x) * 0.75) {
+        const k = o.loc.i, drift = clamp((o.cur.vx * -T.TZ[k] + o.cur.vz * T.TX[k]) * 0.35, -0.8, 0.8), gap = box.x + b.x + (o.human ? 0.75 : 0.5), e = dq > 0 ? Math.min(o.loc.q, o.loc.q + drift) - gap : Math.max(o.loc.q, o.loc.q + drift) + gap;
+        if (dq > 0 ? e < hi : e > lo) { if (dq > 0) hi = e; else lo = e; if (!by || Math.abs(ds) < Math.abs(bs)) { by = o; bs = ds; } }
+      }
       if (ds > 1 + more && ds < 9 + more + Math.max(0, close) * 1.6 + v * 0.25 && Math.abs(dq) < 2.5 + wd) { const room = o.loc.q > 0 ? -1 : 1; want = o.loc.q + room * (2.9 + wd) - base(at(ds)); if (ds < 7 + more + close * 0.8 && Math.abs(dq) < 1.9 + wd) hold = Math.min(hold, o.fwd + (ds - 5.2 - more) * 0.9); }
       else if (ds <= front + 1.3 && ds >= -rear - 1.3 && Math.abs(dq) < 3.4 + wd) want = dq > 0 ? Math.min(want, -(3.3 + wd - Math.abs(dq)) - 0.6) : Math.max(want, 3.3 + wd - Math.abs(dq) + 0.6);
     }
     // Kisten, Krater und Ölspuren: den freien Streifen suchen, der am nächsten liegt; eine volle Kiste reizt, wer nicht vorn fährt, zum knappen Vorbeifahren
     let gate = null; if (c.haz.length) {
       const reach = 16 + v * 2.6, l = []; for (const h of c.haz) { if (h.seen === false) continue; let ds = h.s - c.loc.s; if (ds > T.length / 2) ds -= T.length; if (ds < -T.length / 2) ds += T.length; if (ds > -box.z1 - h.r && ds < reach) l.push([ds, h]); }
-      if (l.length) { l.sort((a, b) => a[0] - b[0]); const near = l[0][0], m = box.x + 0.45, E = HALF - edge + 0.35, gaps = (l) => { const free = []; let x = -E; for (const [a, b] of l.map(([, h]) => [h.q - h.w - m, h.q + h.w + m]).sort((a, b) => a[0] - b[0])) { if (a > x) free.push([x, a]); x = Math.max(x, b); } if (x < E) free.push([x, E]); return free; }, span = (d2) => l.filter(([d]) => d < near + d2), far = span(Math.max(32, v * 1.8)), now = gaps(far).some(([a, b]) => b - a > 0.3) ? far : span(32), box1 = now.filter(([, h]) => h.k === 'crate'), free = gaps(now).map((g) => [...g, 0]);
+      if (l.length) { l.sort((a, b) => a[0] - b[0]); const near = l[0][0], m = box.x + 0.45 + 0.2 * need[at(Math.max(0, near))], E = HALF - edge + 0.35, gaps = (l) => { const free = []; let x = -E; for (const [a, b] of l.map(([, h]) => [h.q - h.w - m, h.q + h.w + m]).sort((a, b) => a[0] - b[0])) { if (a > x) free.push([x, a]); x = Math.max(x, b); } if (x < E) free.push([x, E]); return free; }, span = (d2) => l.filter(([d]) => d < near + d2), far = span(Math.max(32, v * 1.8)), now = gaps(far).some(([a, b]) => b - a > 0.3) ? far : span(32), box1 = now.filter(([, h]) => h.k === 'crate'), free = gaps(now).map((g) => [...g, 0]);
         if (box1.length && box1.length < now.length) for (const g of gaps(box1)) free.push([...g, 4]);   // lieber durch Öl oder Krater als gegen eine Kiste
         const o = base(at(Math.max(0, near))) + shift, h = l[0][1]; let aim = o; if (h.k === 'crate' && !h.open && near > 0 && Math.abs(o - h.q) < 4.5 && ((seed * 0.61 + (h.n || 0) * 0.37) % 1) < 0.6) { const r = o > h.q ? 1 : -1, e = h.q + r * (h.w + m + 0.3); aim = e + r * 0.4 * Math.max(0, (c.loc.q - e) * r); };
-        let d1 = 1e9; const tight = clamp(1.4 - near / (10 + v * 1.4), 0, 1) * 2; for (const [a, b, soft] of free) { const q = clamp(aim, a, b), side = Math.abs(clamp(c.loc.q, a, b) - c.loc.q), d = Math.abs(q - aim) + tight * side + soft + (b - a < 0.3 ? 7 : b - a < 1.2 ? 1.5 : 0) + 5 * Math.max(0, side - 0.4 - 3 * Math.max(0, near - box.z1 - h.r) / Math.max(8, v)); if (d < d1) { d1 = d; gate = [a, b, q]; } }
+        let d1 = 1e9; const tight = clamp(1.4 - near / (10 + v * 1.4), 0, 1) * 2; for (const [a, b, soft] of free) { const q = clamp(aim, a, b), side = Math.abs(clamp(c.loc.q, a, b) - c.loc.q), d = Math.abs(q - aim) + tight * side + soft + (b - a < 0.3 ? 7 : 4.5 * clamp((2.2 - b + a) / 1.2, 0, 1)) + 5 * Math.max(0, side - 0.4 - 3 * Math.max(0, near - box.z1 - h.r) / Math.max(8, v)); if (d < d1) { d1 = d; gate = [a, b, q]; } }
         if (gate) { want = gate[2] - base(at(Math.max(0, near))); const side = Math.max(0, gate[0] - c.loc.q, c.loc.q - gate[1]); if (side > 0.15 && near > 0) hold = Math.min(hold, Math.max(7, (near - box.z1 - h.r + 4) / (side / 3.6 + 0.35))); } }   // zu spät dran: bremsen
     }
     // Abholpunkt (guns.js): hinfahren, wenn gerade weder Verkehr noch Hindernis stört
     if (c.lure && !gate && !want && hold > 1e8) { let ds = c.lure.s - c.loc.s; ds -= T.length * Math.round(ds / T.length); if (ds > 3) want = c.lure.q - base(at(ds)); }
-    shift += clamp(want - shift, -(gate ? 6 : 4.5) * dt, (gate ? 6 : 4.5) * dt);
-    const look = Math.max(5, c.wb * 1.5) + v * 0.42, j = at(look), q = gate ? clamp(base(j) + shift, gate[0], gate[1]) : clamp(base(j) + shift, -HALF + edge, HALF - edge); T.point(j, q, P);
+    beside = by ? 1.5 : Math.max(0, beside - dt); const rate = gate ? 6 : beside > 0 ? 2.2 : 4.5; shift += clamp(want - shift, -rate * dt, rate * dt);   // nach dem Duell gemächlich zurück auf die Linie
+    const look = Math.max(5, c.wb * 1.5) + v * 0.42, j = at(look); let q = gate ? clamp(base(j) + shift, gate[0], gate[1]) : clamp(base(j) + shift, -HALF + edge, HALF - edge), tight = 90;
+    if (by) {
+      const E = HALF - edge + 0.5, a = Math.max(-E, lo), b = Math.min(E, hi), to = a <= b ? clamp(q, a, b) : lo > -HALF + edge && hi < HALF - edge ? (lo + hi) / 2 : clamp(q, -E, E), full = a > b || gate && (to < gate[0] - 0.2 || to > gate[1] + 0.2);
+      if (!full || !gate) { q = to; shift = clamp(q - base(j), -2 * HALF, 2 * HALF); } if (full) hold = Math.min(hold, Math.max(6, by.fwd - 3));   // kein Platz für beide: dahinter einordnen
+      // daneben ist der Bogen enger als auf der Ideallinie: so schnell, wie es auf dieser Spur geht, rechtzeitig vorher
+      for (let d = 0; d < 20 + v * 1.6; d += 6) { const n = at(d), k = Math.abs(T.K[n]) / Math.max(0.5, 1 - T.K[n] * q), l = Math.abs(L.k[n]); if (k > 0.002 && k > l) tight = Math.min(tight, Math.sqrt(L.v[n] ** 2 * Math.max(0.5, Math.max(l, 0.002) / k) + 2 * 5 * d)); }
+    }
+    T.point(j, q, P);
     const dx = P[0] - s.x, dz = P[2] - s.z, lr = dx * c.rx + dz * c.rz, lf = dx * c.fx + dz * c.fz, ang = Math.atan2(lr, lf);
     const aLat = c.spec.grip * (1 - (1 - (c.spec.loose || LOOSE)) * T.loose(i)) * (9.81 + c.spec.aero * v * v / c.spec.mass), lim = Math.min(0.6, v > 6 ? Math.atan(c.wb * aLat / (v * v)) + 0.075 : 1);
     const steer = Math.atan(2 * c.wb * Math.sin(ang) / Math.hypot(dx, dz)) * 1.12; I.steer = clamp((steer - 0.8 * c.dmg.pull * Math.min(1, v / 8)) / lim, -1, 1); I.fast = true;
     // Wer in der Kurve von der Ideallinie gedrängt wird, fährt einen engeren Bogen und muss langsamer sein
     calm += clamp(patience(T, c, cars) - calm, -0.25 * dt, 0.12 * dt); const ease = 1 - calm * clamp(0.1 - ((c.level ?? skill) - 0.6) * 0.125, 0.05, 0.1);   // Hard wartet nur halb so viel
-    const pace = ease * (0.7 + 0.3 * Math.min(...c.dmg.wheel) - 0.25 * Math.max(...c.dmg.lost)) * (tempo(c.skill ?? skill, PUSH) + (T.def?.eager || 0) + 0.012 * Math.sin(c.loc.s * 0.004 + seed * 9)) * (c.done ? 0.85 : 1) * (1 - Math.min(0.08, 0.022 * Math.max(0, Math.abs(c.loc.q - L.q[i]) - 1) * need[i])), target = Math.min(hold, L.top[at(3 + v * 0.12)] * pace), e = target - v;
+    const pace = ease * (0.7 + 0.3 * Math.min(...c.dmg.wheel) - 0.25 * Math.max(...c.dmg.lost)) * (tempo(c.skill ?? skill, PUSH) + (T.def?.eager || 0) + 0.012 * Math.sin(c.loc.s * 0.004 + seed * 9)) * (c.done ? 0.85 : 1) * (1 - Math.min(0.08, 0.022 * Math.max(0, Math.abs(c.loc.q - L.q[i]) - 1) * need[i])), target = Math.min(hold, L.top[at(3 + v * 0.12)] * pace, tight * Math.min(1, pace)), e = target - v;
     I.throttle = clamp(e * 0.6 + 0.25, 0, c.done ? 0.6 : 1) * (Math.abs(c.beta) > 0.2 ? 0.5 : 1); I.brake = e < -0.8 ? clamp(-e * 0.28, 0, 1) : 0; I.hand = 0; I.noReverse = true;
     // Schotter: voll eingeschlagen und trotzdem auf dem Weg nach außen heißt, die Vorderräder schieben. Dann Gas weg, je näher am Rand, desto mehr, bis sie wieder greifen
     if (T.loose(i) > 0.5 && v > 9 && Math.abs(I.steer) > 0.85) { const out = -Math.sign(I.steer), wide = out * c.loc.q, go = out * (s.vx * -T.TZ[i] + s.vz * T.TX[i]); if (wide > 1.5 && go > 0.5) { const k = clamp((wide + go * 0.7 - 4.2) / 2, 0, 1); I.throttle *= 1 - k; if (wide > 4.6) I.brake = Math.max(I.brake, 0.35 * k); } }

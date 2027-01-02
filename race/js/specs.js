@@ -502,7 +502,7 @@ export const SPECS = {
     cls: 'pubg', tyre: 'mud', wear: 0.6, patina: true, name: 'PUBG Buggy', year: 1985, engine: 'i4', drive: 'Rear-wheel drive', power: 175, mass: 850,
     torque: 215, rpm: [950, 7000], curve: [[0, 0.52], [0.35, 0.84], [0.62, 1], [0.84, 0.95], [1, 0.8]], inertia: 0.14,
     gears: [3.4, 2.1, 1.5, 1.14, 0.9], final: 4.3, shift: 0.17, up: 6750, down: 4100, split: [0, 1], lsd: 1.35,
-    grip: 1.09, stab: 0.8, hood: [1.188, 0.528], man: [0.01, 0.03, 0.98], eye: [0, 1.03, -0.3], com: 0.37, front: 0.44, spring: [1.35, 1.4], damp: 0.52, roll: [3200, 2400], brake: 1500, bias: 0.57,
+    grip: 1.09, stab: 0.8, hood: [1.188, 0.528], man: [0.01, 0.03, 0.98], eye: [0, 1.03, -0.3], airy: 1, com: 0.37, front: 0.44, spring: [1.35, 1.4], damp: 0.52, roll: [3200, 2400], brake: 1500, bias: 0.57,
     drag: 0.62, aero: 0.15, travel: [0.04, 0.30], colors: ['#e0a012', '#b9b3a2', '#8a4a22', '#4f6b3a', '#2f5f8f', '#8f231c']
   },
   rony: { // PUBG Rony = Toyota Hilux/Pickup der 80er; race-tuned: 2,4-l mit Turbolader, 215 statt 105 PS, breite Straßenreifen
@@ -628,7 +628,7 @@ export const SPECS = {
     cls: 'nice', name: 'Cadillac Eldorado Biarritz', year: 1959, engine: 'v8m', drive: 'Rear-wheel drive', power: 445, mass: 1850,
     torque: 710, rpm: [700, 5800], curve: [[0, 0.76], [0.3, 0.96], [0.54, 1], [0.8, 0.9], [1, 0.72]], inertia: 0.32,
     gears: [2.54, 1.89, 1.51, 1.0], final: 3.3, shift: 0.24, up: 5550, down: 3200, split: [0, 1], lsd: 1.4,
-    grip: 1.14, stab: 0.75, hood: [1.7, 0.6], man: [0.03, 0.04, 0.98], eye: [0.4, 1.2, -0.2], com: 0.42, front: 0.54, spring: [1.65, 1.75], damp: 0.58, roll: [12500, 7000], brake: 2750, bias: 0.6,
+    grip: 1.14, stab: 0.75, hood: [1.7, 0.6], man: [0.03, 0.04, 0.98], eye: [0.4, 1.2, -0.2], airy: 0.7, com: 0.42, front: 0.54, spring: [1.65, 1.75], damp: 0.58, roll: [12500, 7000], brake: 2750, bias: 0.6,
     drag: 0.52, aero: 0.25, travel: [0.05, 0.16], colors: ['#e58fa6', '#0f1013', '#a5101a', '#7fc4bd', '#efe9d8', '#3b4f8c']
   },
   bonneville: { // Umbau: 370er mit drei Doppelvergasern (ab Werk 330 PS nach alter Norm), auf 7,0 l aufgebohrt und mit Kompressor rund 435 PS, Scheibenbremsen, breite Hinterreifen, Rammbügel und Waffe; Reserverad im Continental-Kit hinten

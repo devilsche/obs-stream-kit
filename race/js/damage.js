@@ -36,9 +36,11 @@ export function hurtable(m, D, kind, side = 1) {
           float here = smoothstep(1. - dtG * 1.25, 1.05 - dtG * .9, dn3(vOp * 1.6) * .8 + .2), ln = (1. - smoothstep(.0, .022 + length(fwidth(g)) * .35, c2 - c1)) * here; if (dtG > .7 && id < (dtG - .7) * 2.6) discard; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .88), ln * .6); diffuseColor.a = max(diffuseColor.a, ln * .6); }`);
     // Regentropfen, zuletzt: sie liegen auf der Scheibe
     if (kind === 'glass' && WX.wet) { s.uniforms.wxT = TIME; s.uniforms.wxD = DRY; Object.assign(s.uniforms, m.userData.wipe || NOWIPE); f = f.replace('void main() {', DROPS + '\nuniform float wxD;\nvoid main() {').replace('#include <opaque_fragment>', `{ vec3 dx = dFdx(vOp), dy = dFdy(vOp), gn = cross(dx, dy); float gl = length(gn), px = length(dx) + length(dy); if (wxD < .5 && gl > 0. && px < .03) { vec2 w = drops(vOp, gn / gl, wxT) * vec2(smoothstep(.03, .008, px), 1.); outgoingLight = mix(outgoingLight, vec3(.52, .56, .60) * clamp(w.y, .05, 1.), w.x * .8); diffuseColor.a = max(diffuseColor.a, w.x * .5); } }\n#include <opaque_fragment>`); }
+    // Offenes Auto (specs.js airy): auf Haube, Armaturen und Sitzen stehen Tropfen, nur auf Flächen, die nach oben zeigen
+    if (kind !== 'glass' && WX.wet && m.userData.rain) { s.uniforms.wxT = TIME; s.uniforms.wxD = DRY; Object.assign(s.uniforms, NOWIPE); f = f.replace('void main() {', DROPS + '\nuniform float wxD;\nvoid main() {').replace('#include <opaque_fragment>', `{ vec3 dx = dFdx(vOp), dy = dFdy(vOp); float px = length(dx) + length(dy), up = smoothstep(.25, .7, dot(normal, (viewMatrix * vec4(0., 1., 0., 0.)).xyz)); if (wxD < .5 && up > 0. && px < .02) { vec2 w = drops(vec3(vOp.x, vOp.y + vOp.z * 1.55, -1.), vec3(0., 1., 0.), wxT); outgoingLight = mix(outgoingLight, outgoingLight * .55 + vec3(.34, .37, .40) * clamp(w.y, 0., 1.), w.x * up * smoothstep(.02, .006, px) * .75); } }\n#include <opaque_fragment>`); }
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'dent' + kind + (WX.wet ? 'nass' : ''); return m;
+  m.customProgramCacheKey = () => 'dent' + kind + (WX.wet ? 'nass' : '') + (m.userData.rain ? 'offen' : ''); return m;
 }
 
 const G = 9.81, V = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), S = new THREE.Vector3();
