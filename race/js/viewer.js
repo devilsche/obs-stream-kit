@@ -48,7 +48,7 @@ export function createViewer({ cam, post, still }) {
       post.opts.blur = 0; const v = s.v, q = s.root.quaternion.set(v.qx, v.qy, v.qz, v.qw), b = s.tpl.box, w = s.tpl.wheels; if ($('vwTurn').checked && mode === 'orbit' && !touch.size) yaw += dt * 0.25;
       if (seen !== s || crew !== s.driver) { seen = s; crew = s.driver; s.cockpit(inside(), mirror); }
       if (inside()) {
-        cam.fov = clamp(62 * zoom, 30, 85); at.set(...s.spec.eye); dir.set(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch) - 0.1, Math.cos(yaw) * Math.cos(pitch)); cam.position.copy(at).applyQuaternion(q).add(up.set(v.x, v.y, v.z)); at.copy(dir).applyQuaternion(q).add(cam.position);
+        cam.fov = clamp(62 * zoom, 30, 85); at.set(...s.spec.eye); dir.set(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch) - 0.13, Math.cos(yaw) * Math.cos(pitch)); cam.position.copy(at).applyQuaternion(q).add(up.set(v.x, v.y, v.z)); at.copy(dir).applyQuaternion(q).add(cam.position);
       } else {
         const wh = mode === 'fwheel' ? w.FL : mode === 'rwheel' ? w.RL : null, len = Math.max(b.z1 - b.z0, 2.6), wide = innerWidth > 1100 && !document.body.classList.contains('bare') ? (innerWidth - 700) / innerWidth : 0.9; cam.fov = 34;
         const r = (wh ? 1.9 + wh.r * 1.5 : Math.max(4.4, (len * 0.5 + 0.35) / (Math.tan(cam.fov * Math.PI / 360) * cam.aspect * wide) + 0.7, b.y1 * 2.6)) * zoom; if (wh) at.set(wh.x, wh.r, wh.z); else at.set(0, (b.y0 + b.y1) / 2 * 0.9, (b.z0 + b.z1) / 2);

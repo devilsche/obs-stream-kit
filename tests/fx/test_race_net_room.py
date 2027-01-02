@@ -464,7 +464,7 @@ def test_track_change_holds_the_seats_until_the_pages_have_reloaded():
     r = make(3)
     r.configure({"track": "nowhere"}, T0)
     r.configure({"track": ["coast"]}, T0)
-    assert r.track == "forest" and r.settings()["tracks"] == ["forest", "coast", "dustline", "ridge", "forest-rain", "coast-rain", "dustline-rain", "ridge-rain"] and r.members["u1"].ready
+    assert r.track == "forest" and r.settings()["tracks"] == ["forest", "coast", "dustline", "ridge", "forest-rain", "coast-rain", "dustline-rain", "ridge-rain", "forest-fog", "coast-fog", "dustline-fog", "ridge-fog"] and r.members["u1"].ready
     r.configure({"track": "coast"}, T0)
     assert r.track == "coast" and not r.members["u1"].ready
     r.exit("u1", T0 + 1)
@@ -669,3 +669,20 @@ def test_tyre_choice_reaches_the_race_and_nonsense_becomes_automatic():
     assert r.start(T0 + 2)[0]
     got = {c.uid: c.spec()["tyre"] for c in r.cars.values()}
     assert got["u0"] == "offroad" and got["u1"] == ""
+
+
+def test_random_weather_is_drawn_again_after_every_race():
+    r = make(2)
+    r.rng = type("R", (), {"choice": lambda self, l: self.l.pop(0), "l": ["fog", "rain", "sun"]})()
+    r.configure({"track": "coast", "weather": "random"}, T0)
+    assert r.track == "coast-fog" and r.settings()["random"]
+    r.phase = "done"
+    r.back_to_lobby(T0 + 5)
+    assert r.track == "coast-rain" and all(m.hold for m in r.members.values() if m.playing)
+    r.phase = "done"
+    r.back_to_lobby(T0 + 9, False)
+    assert r.track == "coast-rain"
+    r.configure({"weather": "fog"}, T0 + 10)
+    assert r.track == "coast-fog" and not r.settings()["random"]
+    r.configure({"weather": "hail"}, T0 + 11)
+    assert r.track == "coast-fog"

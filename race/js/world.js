@@ -13,7 +13,7 @@ import { createScenery } from './scenery.js';
 import { open } from './billboards.js';
 import { ready, setFolk } from './folk.js';
 import { breathe } from './core.js';
-import { WET, clouds, dull, overcast } from './overcast.js';
+import { WET, clouds, dull, foggy, overcast } from './overcast.js';
 import { createRain } from './rain.js';
 import { TIME, WX } from './weather.js';
 import { patch, haze, veil, shade, bake, link, FAR, FARLIT } from './shade.js';
@@ -34,7 +34,7 @@ export function finder({ X, Z, N }) {
 
 export async function createWorld(renderer, T, best, opts) {
   WX.wet = T.wet;   // vor dem ersten Auto
-  const look = await import(`./tracks/${T.base}-world.js`), S = T.wet ? overcast(look.sky) : look.sky, SUN = new THREE.Vector3(...S.sun).normalize(), FOG = new THREE.Color(...S.fog), WARM = S.warm.map((x) => String(x)).join(', ');
+  const look = await import(`./tracks/${T.base}-world.js`), grey = T.wet || T.fog, S = T.wet ? overcast(look.sky) : T.fog ? foggy(look.sky) : look.sky, SUN = new THREE.Vector3(...S.sun).normalize(), FOG = new THREE.Color(...S.fog), WARM = S.warm.map((x) => String(x)).join(', ');
   patch(SUN, WARM, look.tube?.(T), T.wet ? look.mist : null); const idealQ = best.q, HAZE = haze(SUN, WARM), rich = opts.msaa > 2 ? 2 : opts.grass ? 1 : 0; try { await document.fonts.load('800 40px "DM Sans"'); } catch { /* Ersatzschrift */ }
   // Beim Aufbau wird zehntausendfach weit abseits gesucht: alle Punkte durchgehen ist dort viel schneller als die Feldsuche (gleiches Ergebnis)
   const nearest = T.nearest, near0 = finder(T); T.nearest = (x, z, hint) => hint >= 0 ? nearest(x, z, hint) : near0(x, z);
@@ -44,7 +44,7 @@ export async function createWorld(renderer, T, best, opts) {
   const guests = ready() ? null : glb('assets/folk.glb').then(setFolk).catch((e) => console.warn('Ohne Zuschauerfiguren:', e));   // dann stehen dort die einfachen Figuren
   const [guest, asD, asN, asR, sky, hdr, files] = await Promise.all([opts.early ? opts.early().catch((e) => { console.warn('Vorab-Auto:', e.message); return null; }) : null,
     tex('assets/textures/track/asphalt_track_diff_1k.jpg', 1), tex('assets/textures/track/asphalt_track_nor_gl_1k.jpg'), tex('assets/textures/track/asphalt_track_rough_1k.jpg'),
-    T.wet ? clouds(S.tone) : tex(S.dome, 1), T.wet ? dull(S.tone) : new HDRLoader().loadAsync(S.hdr), look.load({ tex, glb, aniso, rich })]);
+    grey ? clouds(S.tone) : tex(S.dome, 1), grey ? dull(S.tone) : new HDRLoader().loadAsync(S.hdr), look.load({ tex, glb, aniso, rich })]);
 
   sky.generateMipmaps = false; sky.minFilter = THREE.LinearFilter;   // der Himmel liest nur die oberste Stufe
 

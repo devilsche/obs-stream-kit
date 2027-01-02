@@ -146,8 +146,10 @@ def _finish_drive_signin(drv, info):
     Konto, keine Session in der DB), dann zurück auf /race/<code>/. Das Cookie gilt nur unter /race."""
     import re
     from fx import drive_auth
-    net = str(drv.get("net") or "").upper()
-    if not re.match(r"^[A-Z2-9]{6}$", net):
+    net = str(drv.get("net") or "")
+    if not re.match(r"^lobby/[a-z0-9_-]{1,64}$", net):      # Lobby-Seite eines Kanals
+        net = net.upper()
+    if not re.match(r"^([A-Z2-9]{6}|lobby/[a-z0-9_-]{1,64})$", net):
         return redirect("/", code=302)
     resp = make_response(redirect("/race/%s/" % net, code=302))
     resp.set_cookie(drive_auth.VIEWER_COOKIE, drive_auth.make_viewer(info), max_age=drive_auth.VIEWER_AGE,

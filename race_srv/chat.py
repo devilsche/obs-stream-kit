@@ -5,16 +5,18 @@ rules() viewers, maxlaps, items (was Zuschauer öffnen dürfen: race_srv/prefs.p
 """
 from fx import race_db, race_shop
 from race_srv import auth, gifts, prefs, results, room as rm, shop
+from race_srv.track import SKIES
 
 NAMES = {"classic": "Classics", "muscle": "Muscle", "sport": "Sports", "super": "Supercars", "gt": "Race cars", "tuning": "Tuning", "small": "Small tuning", "bus": "Bus race", "truck": "Trucks", "pubg": "PUBG", "nice": "Armed cruisers"}      # wie CLASSES in race/js/garage.js
 _WORDS = {"classic": "classic classics oldtimer old", "muscle": "muscle", "sport": "sport sports", "super": "super supercar supercars hypercar",
           "gt": "gt gt3 dtm racecar racecars racing lemans", "tuning": "tuning tuner tuned stance jdm", "small": "small smalltuning mini minis tiny kleinwagen",
           "bus": "bus buses busses bulli bullis vw van vans", "truck": "truck trucks lkw lorry", "pubg": "pubg battlegrounds", "nice": "nice niceday armed cruiser cruisers chevy"}
 TRACKS = {"forest": "Forest circuit", "coast": "Coast circuit", "dustline": "Dustline", "ridge": "Ridge pass"}      # wie TRACKS in race/js/track.js
-TRACKS.update({k + "-rain": v + ", rain" for k, v in TRACKS.items()})      # jede Strecke auch bei Regen, mit eigenen Rekorden
-_RAIN = "rain rainy wet regen nass".split()
+TRACKS.update({k + e: v + n for e, n in (("-rain", ", rain"), ("-fog", ", fog")) for k, v in list(TRACKS.items()) if "-" not in k})      # jede Strecke auch bei Regen und Nebel, mit eigenen Rekorden
+_SKY = {"rain": "rain rainy wet regen nass", "fog": "fog foggy mist nebel neblig", "sun": "sun sunny dry sonne sonnig trocken", "random": "random zufall zufällig"}
+SKY_OF = {w: s for s, ws in _SKY.items() for w in ws.split()}
 _TRACK_WORDS = {"forest": "forest wood woods wald", "coast": "coast coastal sea seaside beach harbour harbor", "dustline": "dustline desert dust canyon wüste", "ridge": "ridge mountain mountains alps gravel berg berge schotter"}
-ONLY = {"dustline": ("pubg",), "dustline-rain": ("pubg",)}      # Strecken nur für bestimmte Klassen, wie only in race/js/tracks/<id>.js
+ONLY = {"dustline": ("pubg",), "dustline-rain": ("pubg",), "dustline-fog": ("pubg",)}      # Strecken nur für bestimmte Klassen, wie only in race/js/tracks/<id>.js
 TRACK_OF = {w: t for t, ws in _TRACK_WORDS.items() for w in ws.split()}
 CLASS_OF = {w: c for c, ws in _WORDS.items() for w in ws.split()}
 HOST_ROLE, OWNER_ROLE = 3, 4          # Streamer.bot %role%: 1 Zuschauer, 2 VIP, 3 Mod, 4 Kanal
@@ -23,7 +25,7 @@ PURSE = ("coins", "cars", "buy", "give", "top", "stats")
 ANYONE = ("open", "link", "join", "leave", "coins", "cars", "buy", "top", "stats")      # Befehle für alle; eine offene Lobby umstellen darf mit open nur ein Mod (run)
 _SAME = {"garage": "cars", "shop": "cars", "wallet": "coins", "points": "top", "ranking": "top", "me": "stats", "cancel": "leave", "wait": "hold", "restart": "again", "rematch": "again", "repeat": "again"}
 GIVE_MAX = 100000
-HELP = "Use !gp open <class> [laps] [track] [rain], join [car], leave, link, coins, cars, buy <car>, top or stats. Mods: !gp start, hold, close (streamer: again), viewers on/off, maxlaps <n>, items on/off, give <user> <coins>. Classes: " + ", ".join(NAMES) + ". Tracks: " + ", ".join(_TRACK_WORDS)
+HELP = "Use !gp open <class> [laps] [track] [sunny|foggy|rainy|random], join [car], leave, link, coins, cars, buy <car>, top or stats. Mods: !gp start, hold, close (streamer: again), viewers on/off, maxlaps <n>, items on/off, give <user> <coins>. Classes: " + ", ".join(NAMES) + ". Tracks: " + ", ".join(_TRACK_WORDS)
 BUSY = ("load", "countdown", "race")
 
 
@@ -48,14 +50,14 @@ def parse(text):
         if not w[1].isdecimal() or len(w[1]) > 4 or not rm.LAPS_MIN <= int(w[1]) <= rm.LAPS_MAX:
             return None, {}, "Laps: %d to %d." % (rm.LAPS_MIN, rm.LAPS_MAX)
         o["laps"] = int(w[1])
-    wet = False
+    sky = None
     for x in w[1:] if cmd == "open" else []:
         if x in CLASS_OF:
             o["cls"] = CLASS_OF[x]
         elif x in TRACK_OF:
             o["track"] = TRACK_OF[x]
-        elif x in _RAIN:
-            wet = True
+        elif x in SKY_OF:
+            sky = SKY_OF[x]
         elif x in ("circuit", "track"):      # „coast circuit“
             continue
         elif x.isdecimal():
@@ -64,8 +66,10 @@ def parse(text):
             o["laps"] = int(x)
         else:
             return None, {}, "I do not know \"%s\". Classes: %s. Tracks: %s" % (x[:20], ", ".join(NAMES), ", ".join(_TRACK_WORDS))
-    if wet:
-        o["track"] = o.get("track", "forest") + "-rain"
+    if sky == "random":
+        o["weather"] = sky
+    elif sky:
+        o["track"] = o.get("track", "forest") + SKIES[sky]
     return cmd, o, clash(o)
 
 

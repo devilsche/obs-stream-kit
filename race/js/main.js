@@ -91,6 +91,7 @@ function rows(t) { $('warRow').hidden = !t.def.sand; $('stormRow').hidden = !t.d
 let lastRun = null;
 let early = false;   // schon beim Laden auf Start gedrückt: das Rennen beginnt, sobald alles bereit ist (noch ein Druck nimmt es zurück)
 async function start() {
+  if (!lost && (state === 'load' || state === 'menu')) picker.roll();
   if (picker.next && !lost) { const o = menu.choice(); curtain(picker.next, o, o.cls); splash.text('Loading ' + picker.next.name); splash.keep(); reload(picker.next.id, true); return; }
   if (!cleanSay && !lost && (state === 'load' || state === 'menu')) { early = !early; menu.soon(early); return; }
   if (state !== 'menu') return; const o = menu.choice(), p = menu.options(), slot = Math.min(p.opp, Math.ceil(p.opp * 0.7)), foes = rivals(o, p.opp);

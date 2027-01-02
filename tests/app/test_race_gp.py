@@ -108,7 +108,7 @@ def test_rooms_stay_with_their_tenant(two):
     features.set_enabled(two["conn"], two["b"], ["race", "race-beta"])
     a, b = two["client"](sid=two["sid_a"]), two["client"](sid=two["sid_b"])
     r = a.post("/race/net/room", json={"cmd": "open", "cls": "bus", "laps": 5}).json
-    assert r["ok"] and r["url"] == "http://localhost/race/AAAAAA/" and two["rooms"][two["a"]]["settings"] == {"cls": "bus", "laps": 5}
+    assert r["ok"] and r["url"] == "http://localhost/race/lobby/testuser/" and r["enter"] == "/race/AAAAAA/" and two["rooms"][two["a"]]["settings"] == {"cls": "bus", "laps": 5}
     assert not b.get("/race/net/room").json["ok"]                                  # B sieht A's Raum nicht als eigenen
     assert not b.post("/race/net/room", json={"cmd": "close"}).json["ok"] and two["a"] in two["rooms"]
     a.get("/race/net/room?asTenant=%d" % two["b"])
@@ -130,11 +130,11 @@ def test_chat_command(two):
     assert c.get(path % two["tok_b"], query_string={"q": "open bus"}).status_code == 403      # ohne Freischaltung stumm
     features.set_enabled(two["conn"], two["b"], ["race", "race-beta"])
     r = c.get(path % two["tok_b"], query_string={"q": "open bus 2", "role": "4"}).json
-    assert r["say"] == "Forest circuit, Bus race, 2 laps. Type !gp join to take part or drive yourself: http://localhost/race/BBBBBB/"
+    assert r["say"] == "Forest circuit, Bus race, 2 laps. Type !gp join to take part or drive yourself: http://localhost/race/lobby/b/"
     assert not c.get(path % two["tok_b"], query_string={"q": "close", "role": "1"}).json["ok"] and two["b"] in two["rooms"]
     assert c.get(path % two["tok_b"], query_string={"q": "link", "role": "1"}).json["ok"]
-    assert c.get(path % two["tok_a"], query_string={"q": "link", "role": "1"}).json["say"] == "No race room is open. Open one with !gp open pubg 3 dustline"
-    assert c.get(path % two["tok_a"], query_string={"role": "3"}).json["say"].endswith("Open one with !gp open pubg 3 dustline")
+    assert c.get(path % two["tok_a"], query_string={"q": "link", "role": "1"}).json["say"] == "No race room is open. Open one with !gp open pubg 3 dustline – or wait here, you get in by yourself: http://localhost/race/lobby/testuser/"
+    assert c.get(path % two["tok_a"], query_string={"role": "3"}).json["say"].startswith("No race room is open. Open one with !gp open pubg 3 dustline")
     # Streamer.bot meldet den Streamer nur als Mod: für seine Befehle zählt die Twitch-ID
     two["rooms"][two["b"]]["settings"]["held"] = True
     for cmd in ("start", "again"):
@@ -233,3 +233,41 @@ def test_shop_and_chat_stay_with_the_tenant(two):
     d = c.get("/race/AAAAAA/records?table=month").json
     assert [(x["rank"], x["name"], x["points"], x["mine"]) for x in d["list"]] == [(1, "N5", 2, True), (2, "N6", 0, False)] and d["mine"]["wins"] == 1 and "user_id" not in str(d)
     assert c.get("/race/BBBBBB/records?table=all").json["list"] == [] and c.get("/race/AAAAAA/records?table=x").status_code == 400
+
+
+def test_lobby_page_has_a_fixed_address_and_shows_the_open_room(two):
+    """Feste Adresse je Kanal: Stand vor dem Betreten, alte Raum-Links führen dorthin, fremde Räume tauchen nicht auf."""
+    import json
+    import re
+    from fx import drive_auth
+    features.set_enabled(two["conn"], two["b"], ["race", "race-beta"])
+    c, cfg = two["client"](), lambda r: json.loads(re.search(r'id="cfg">(.*?)</script>', r.get_data(as_text=True)).group(1))
+    r = c.get("/race/lobby/b/")
+    assert r.status_code == 200 and "host" not in cfg(r) and cfg(r)["login"] == "/race/login?lobby=b" and "{" not in re.sub(r'id="cfg">.*?</script>', "", r.get_data(as_text=True))
+    assert c.get("/race/lobby/nobody/").status_code == 404 and c.get("/race/lobby/nobody/state").status_code == 404
+    assert c.get("/race/lobby/b/state").json == {"ok": True, "open": False}
+    two["rooms"][two["a"]] = {"code": "AAAAAA", "phase": "lobby", "settings": {"cls": "bus", "laps": 3}}
+    assert not c.get("/race/lobby/b/state").json["open"]
+    two["rooms"][two["b"]] = room = {"code": "BBBBBB", "phase": "lobby", "settings": {"cls": "bus", "laps": 3, "track": "coast-fog", "random": True}, "players": 1, "drivers": [{"name": "Ann", "car": "t1"}]}
+    r = c.get("/race/lobby/B/state").json
+    assert r["open"] and r["url"] == "/race/BBBBBB/" and r["trackName"] == "Coast circuit, fog" and r["random"] and "drivers" not in r
+    c.set_cookie(drive_auth.VIEWER_COOKIE, drive_auth.make_viewer({"id": "5", "login": "ann"}), path="/race")
+    assert c.get("/race/lobby/b/state").json["drivers"][0]["name"] == "Ann" and cfg(c.get("/race/lobby/b/"))["user"] == "ann"
+    assert c.get("/race/BBBBBB/").status_code == 200
+    room["phase"] = "done"
+    assert not c.get("/race/lobby/b/state").json["open"]
+    two["rooms"].clear()
+    r = c.get("/race/BBBBBB/")
+    assert r.status_code == 302 and r.headers["Location"] == "/race/lobby/b/" and c.get("/race/CCCCCC/").status_code == 404
+    say = c.get("/s/%s/api/race/gp" % two["tok_b"], query_string={"q": "link"}).json["say"]
+    assert "No race room is open" in say and say.endswith("http://localhost/race/lobby/b/")
+
+
+def test_lobby_sign_in_returns_to_the_lobby(two):
+    c = two["client"]()
+    with c.session_transaction() as s:
+        s.clear()
+    if c.application.config.get("TWITCH_CLIENT_ID"):
+        assert c.get("/race/login?lobby=b").status_code == 302
+    assert c.get("/race/login?lobby=../x").status_code in (404,) and c.get("/race/logout?lobby=//evil").status_code == 404
+    assert c.get("/race/logout?lobby=b").headers["Location"] == "/race/lobby/b/"

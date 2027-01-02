@@ -186,7 +186,7 @@ class RaceServer:
         return {"ok": ok, "what": what, "refund": kind == "points" and not ok, "say": gifts.say(what, w, by, name, n)}
 
     def _configure(self, r, q, now):
-        m = {k: q[k] for k in ("cls", "track") if k in q}
+        m = {k: q[k] for k in ("cls", "track", "weather") if k in q}
         for k in ("laps", "damage", "level", "fill"):
             try:
                 m[k] = float(q[k])

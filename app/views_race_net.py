@@ -14,6 +14,7 @@ Anmeldung und Räume
   GET  /race/logout?code=…       Zuschauer-Cookie löschen
   GET  /race/<code>/net/ticket   Ticket für den WebSocket-Dienst. Der Streamer (Dashboard-Login oder Twitch-ID) ist Host und fährt alles,
                                  Zuschauer fahren, was ihre Garage hergibt (race_srv/garage.py), sonst das Leihauto der Klasse
+  GET  /race/lobby/<kanal>/      feste Adresse je Kanal: Lobby-Seite mit Stand (…/state), wartet auf den nächsten Raum (race/waiting.html)
   GET  /race/net/room            Stand des eigenen Raums;  POST {cmd: open|start|close, cls, laps, track} – nur Streamer mit Freischaltung
   GET  /s/<token>/api/race/gp?role=%role%&q=%rawInput%&id=%userId%&user=%user%&sub=%isSubscribed%&tier=%subscriptionTier%      Chatbefehl !gp über Streamer.bot, Antwort {ok, say, url}
   GET  /s/<token>/api/race/live  Übertragung für OBS (effects/race-live.html): {ok, open}, bei offenem Raum dazu Ticket der Rolle „view“
@@ -33,6 +34,7 @@ import secrets
 import urllib.parse
 
 from flask import Blueprint, abort, current_app, g, jsonify, make_response, redirect, request, send_file, session
+from markupsafe import escape
 
 from fx import drive_auth, race_shop
 from race_srv import auth, chat, garage, gifts, notes, prefs, results, shop, track as trk
@@ -41,6 +43,8 @@ from webcore.middleware import require_session
 bp_race_net = Blueprint("race_net", __name__)
 FEATURE = "race-beta"
 _CODE = re.compile(r"^[A-Za-z2-9]{6}$")
+_LOBBY = re.compile(r"^[a-z0-9_-]{1,64}$")
+_LAST = "race_room"      # Cookie: letzter Raum mit seinem Kanal, damit ein alter Link zur Lobby-Seite findet
 _IMG, _SND = (".jpg", ".png", ".webp", ".hdr"), (".mp3", ".ogg", ".json", ".m4a", ".wav", ".webm", ".opus")
 _MAP = (("models/", "data/race", (".glb", ".webp", ".avif")), ("assets/textures/", "assets/textures", _IMG), ("assets/sounds/", "assets/sounds", _SND),
         ("js/car-", "js", (".js",)), ("js/rubber-duck", "js", (".js",)))
@@ -116,6 +120,53 @@ def _url(code):
     return request.host_url.rstrip("/") + _base() + code + "/"
 
 
+def _channel(tid):
+    """Name des Kanals: {"name": Anzeige, "path": Teil der festen Adresse} oder None."""
+    try:
+        row = _db(lambda conn: conn.execute(
+            "SELECT t.slug AS slug, u.display_name AS name FROM tenants t JOIN users u ON u.id = t.owner_user_id WHERE t.id = ?", (tid,)).fetchone())
+    except Exception:
+        current_app.logger.exception("race: channel lookup failed")
+        return None
+    if not row:
+        return None
+    name = row["name"] or row["slug"]
+    return {"name": name, "path": name.lower() if _LOBBY.match(name.lower()) else row["slug"]}
+
+
+def _tenant_of(path):
+    """Kanal der festen Adresse → Tenant oder None."""
+    try:
+        row = _db(lambda conn: conn.execute(
+            "SELECT t.id AS id FROM tenants t JOIN users u ON u.id = t.owner_user_id WHERE lower(u.display_name) = ? OR t.slug = ? ORDER BY CASE WHEN lower(u.display_name) = ? THEN 0 ELSE 1 END, t.id LIMIT 1",
+            (path, path, path)).fetchone())
+        return row["id"] if row else None
+    except Exception:
+        current_app.logger.exception("race: channel lookup failed")
+        return None
+
+
+def _lobby(tid):
+    """Feste Adresse der Lobby-Seite ohne Rechnername, None = Kanal unbekannt."""
+    c = _channel(tid)
+    return _base() + "lobby/" + c["path"] + "/" if c else None
+
+
+def _invite(tid):
+    """url_of für den Chat und „Share room“: immer die Lobby-Seite, der Raum selbst nur, falls es sie nicht gibt."""
+    way = _lobby(tid)
+    return (lambda code: request.host_url.rstrip("/") + way) if way else _url
+
+
+def _sign(tid):
+    """Schriftzug am Berg von Coast (race/js/tracks/bigsign.js): Kanalname ohne Zusätze wie _HD."""
+    c = _channel(tid)
+    if not c:
+        return ""
+    first = c["name"].split("_")[0]
+    return first if len(first) > 2 else c["name"]
+
+
 def _no_store(resp, status=200):
     resp.headers["Cache-Control"] = "no-store"
     return resp, status
@@ -176,7 +227,7 @@ def solo():
     if not u or not _allowed(u["tenant_id"]):
         abort(403)
     b = _base()
-    cfg = {"mode": "solo", "host": b + "net/room", "records": b + "records"}
+    cfg = {"mode": "solo", "host": b + "net/room", "records": b + "records", "lobby": _lobby(u["tenant_id"]), "sign": _sign(u["tenant_id"])}
     if u.get("is_admin"):
         cfg["notes"] = b + "net/notes"
     return _page(cfg)
@@ -204,17 +255,64 @@ def room(code):
             return _no_store(redirect(_base() + "?follow=1"), 302)
         if info.get("error") != "room not found":
             return _shut("The race server is offline", "Please try again in a minute.", 503)
+        last = (request.cookies.get(_LAST) or "").split(".", 1)
+        way = _base() + "lobby/" + last[1] + "/" if len(last) == 2 and last[0] == code and _LOBBY.match(last[1]) else _lobby(_streamer()["tenant_id"]) if _streamer() else None
+        if way:      # der Link von gestern: zur Lobby-Seite des Kanals, dort wartet man auf den nächsten Raum
+            return _no_store(redirect(way), 302)
         return _shut("This room is closed", "Ask in the chat for a new link.", 404)
     u, v, b = _streamer(), _viewer(), _base() + code + "/"
     mine = bool(u) and u["tenant_id"] == info["tenant"]
-    cfg = {"mode": "room", "code": code, "url": _url(code), "ticket": b + "net/ticket", "records": b + "records", "login": _base() + "login?code=" + code}
+    cfg = {"mode": "room", "code": code, "url": _invite(info["tenant"])(code), "lobby": _lobby(info["tenant"]), "sign": _sign(info["tenant"]), "ticket": b + "net/ticket", "records": b + "records", "login": _base() + "login?code=" + code}
     if mine:
         cfg["host"] = _base() + "net/room"
     elif v:
         if not u:
             cfg["ads"] = _base() + "a/net/ads?near=1"
         cfg.update(user=v.get("display") or v.get("login"), logout=_base() + "logout?code=" + code)
-    return _page(cfg)
+    r, status = _page(cfg)
+    if cfg["lobby"]:
+        r.set_cookie(_LAST, code + "." + cfg["lobby"].rstrip("/").rsplit("/", 1)[1], max_age=30 * 86400, path="/race", httponly=True, samesite="Lax", secure=request.is_secure)
+    return r, status
+
+
+@bp_race_net.route("/race/lobby/<name>/")
+def lobby(name):
+    """Feste Adresse je Kanal: zeigt, ob ein Raum offen ist, und wartet sonst auf den nächsten (race/js/waiting.js)."""
+    tid = _tenant_of(name.lower()) if _LOBBY.match(name.lower()) else None
+    if tid is None or not _allowed(tid):
+        abort(404)
+    u, v, b, c = _streamer(), _viewer(), _base(), _channel(tid)
+    mine, way = bool(u) and u["tenant_id"] == tid, "lobby/" + c["path"]
+    cfg = {"name": c["name"], "state": b + way + "/state", "login": b + "login?lobby=" + c["path"]}
+    if mine:
+        cfg.update(host=b + "net/room", solo=b)
+    elif v:
+        cfg.update(user=v.get("display") or v.get("login"), logout=b + "logout?lobby=" + c["path"])
+    with open(os.path.join(_root(), "race", "waiting.html"), encoding="utf-8") as f:
+        html = f.read()
+    html = html.replace("{base}", b + "a/").replace("{name}", str(escape(c["name"]))).replace("{cfg}", json.dumps(cfg).replace("<", "\\u003c"))
+    r = make_response(html)
+    r.headers["Content-Type"] = "text/html; charset=utf-8"
+    r.headers["Referrer-Policy"] = "same-origin"
+    return _no_store(r)
+
+
+@bp_race_net.route("/race/lobby/<name>/state")
+def lobby_state(name):
+    """Stand des Raums für die Lobby-Seite. Wer mitfährt, erfährt nur, wer angemeldet ist."""
+    tid = _tenant_of(name.lower()) if _LOBBY.match(name.lower()) else None
+    if tid is None or not _allowed(tid):
+        return _json({"ok": False}, 404)
+    now = auth.call("status", tenant=tid)
+    r = now.get("room") if now.get("ok") else None
+    if not r:
+        return _json({"ok": True, "open": False} if now.get("error") == "no room open" else {"ok": False, "offline": True})
+    s, data = r["settings"], trk.load()
+    out = {"ok": True, "open": r["phase"] != "done" or bool(s.get("held")), "phase": r["phase"], "url": _base() + r["code"] + "/", "track": s.get("track"), "trackName": chat.TRACKS.get(s.get("track"), ""), "random": bool(s.get("random")),
+           "cls": chat.NAMES.get(s["cls"], s["cls"]), "laps": s["laps"], "players": r.get("players", 0), "watching": r.get("watching", 0), "max": s.get("max")}
+    if _viewer() or _streamer():
+        out["drivers"] = [{"name": d["name"], "car": (data.cars.get(d["car"]) or {}).get("name", "")} for d in r.get("drivers", [])]
+    return _json(out)
 
 
 def _spot(b):
@@ -299,7 +397,10 @@ def perf():
 
 @bp_race_net.route("/race/login")
 def login():
-    code, cfg = _code(request.args.get("code") or ""), current_app.config
+    cfg, way = current_app.config, request.args.get("lobby")
+    if way is not None and not _LOBBY.match(way):
+        abort(404)
+    code = "lobby/" + way if way else _code(request.args.get("code") or "")
     if not cfg.get("TWITCH_CLIENT_ID"):
         abort(503, description="Twitch sign-in is not configured")
     state = secrets.token_urlsafe(32)
@@ -311,7 +412,10 @@ def login():
 
 @bp_race_net.route("/race/logout")
 def logout():
-    r = make_response(redirect(_base() + _code(request.args.get("code") or "") + "/", code=302))
+    way = request.args.get("lobby")
+    if way is not None and not _LOBBY.match(way):
+        abort(404)
+    r = make_response(redirect(_base() + ("lobby/" + way if way else _code(request.args.get("code") or "")) + "/", code=302))
     r.delete_cookie(drive_auth.VIEWER_COOKIE, path="/race")
     return r
 
@@ -321,7 +425,7 @@ def ticket(code):
     code = _code(code)
     info = auth.call("room", code=code)
     if not info.get("ok"):
-        return _json({"ok": False, "error": "This room is not open."}, 404)
+        return _json({"ok": False, "gone": info.get("error") == "room not found", "error": "This room is not open."}, 404)
     tid, u, v = info["tenant"], _streamer(), _viewer()
     if u and u["tenant_id"] == tid:
         who, host = {"id": u.get("twitch_user_id") or "host-%d" % tid, "display": u.get("display_name") or "Host"}, True
@@ -336,6 +440,11 @@ def ticket(code):
 
 # ---- Räume steuern ----
 
+def _enter(out):
+    """Neben dem Link zum Weitergeben (url) die Adresse des Raums selbst."""
+    return {**out, "enter": _base() + out["code"] + "/"} if out.get("code") else out
+
+
 @bp_race_net.route("/race/net/room", methods=["GET", "POST"])
 def control():
     u = _streamer()
@@ -345,7 +454,7 @@ def control():
     if not _allowed(tid):
         return _json({"ok": False, "say": "This feature is not enabled for your account."}, 403)
     if request.method == "GET":
-        return _json({**chat.run("link", tid, _url), "rules": prefs.load(tid)})
+        return _json({**_enter(chat.run("link", tid, _invite(tid))), "rules": prefs.load(tid)})
     b = request.get_json(silent=True) if request.is_json else None      # nur JSON: ein fremdes Formular kann keinen Raum öffnen
     if not isinstance(b, dict) or b.get("cmd") not in ("open", "start", "close", "rules"):
         return _json({"ok": False, "say": "Unknown command."}, 400)
@@ -366,9 +475,13 @@ def control():
             if not isinstance(b["track"], str) or b["track"] not in chat.TRACKS:
                 return _json({"ok": False, "say": "Unknown track. Tracks: " + ", ".join(chat.TRACKS)}, 400)
             o["track"] = b["track"]
+        if b.get("weather") is not None:
+            if b["weather"] not in ("sun", "fog", "rain", "random"):
+                return _json({"ok": False, "say": "Weather: sun, fog, rain or random."}, 400)
+            o["weather"] = b["weather"]
         if chat.clash(o):
             return _json({"ok": False, "say": chat.clash(o)}, 400)
-    out = chat.run(b["cmd"], tid, _url, **o)
+    out = _enter(chat.run(b["cmd"], tid, _invite(tid), **o))
     return _json(out, 503 if out.get("offline") else 200)
 
 
@@ -388,7 +501,7 @@ def gp(token):
     who = chat.user(a.get("id"), a.get("user"))
     if cmd in ("join", "leave"):
         sub = race_shop.tier(a["sub"], a.get("tier")) if a.get("sub") else None
-        return _json(chat.seat(cmd, tid, _url, who, lambda uid: garage_of(tid, uid), bool(who) and _owner(tid) == who["id"], o.get("q"), trk.load(), sub))
+        return _json(chat.seat(cmd, tid, _invite(tid), who, lambda uid: garage_of(tid, uid), bool(who) and _owner(tid) == who["id"], o.get("q"), trk.load(), sub))
     if cmd in chat.RULES:
         return _json(chat.rules(cmd, tid, **o))
     if cmd in chat.PURSE:
@@ -402,7 +515,10 @@ def gp(token):
         if out.get("garage") is not None:
             auth.call("garage", timeout=1.0, tenant=tid, id=who["id"], garage=",".join(out.pop("garage")))
         return _json(out)
-    return _json(chat.run(cmd, g.tenant_id, _url, host=chat.may("start", a.get("role")), boss=chat.owner(a.get("role")) or bool(who) and _owner(tid) == who["id"], rule=prefs.load(tid), **o))      # Streamer.bot meldet den Streamer als Mod (role=3): seine Twitch-ID zählt
+    out = chat.run(cmd, tid, _invite(tid), host=chat.may("start", a.get("role")), boss=chat.owner(a.get("role")) or bool(who) and _owner(tid) == who["id"], rule=prefs.load(tid), **o)      # Streamer.bot meldet den Streamer als Mod (role=3): seine Twitch-ID zählt
+    if cmd == "link" and not out["ok"] and not out.get("offline") and _lobby(tid):
+        out.update(say=out["say"] + " – or wait here, you get in by yourself: " + _invite(tid)(""), url=_invite(tid)(""))
+    return _json(out)
 
 
 @bp_race_net.route("/s/<token>/api/race/gift")
@@ -428,7 +544,7 @@ def live(token):
     if not r:
         return _json({"ok": True, "open": False})
     t = auth.make_ticket(g.tenant_id, r["code"], {"id": "view"}, "view", [])
-    return _json({"ok": True, "open": True, "code": r["code"], "url": _url(r["code"]), "ticket": t, "ws": request.script_root + "/race-ws/" + r["code"]})
+    return _json({"ok": True, "open": True, "code": r["code"], "url": _url(r["code"]), "ticket": t, "ws": request.script_root + "/race-ws/" + r["code"], "sign": _sign(g.tenant_id)})
 
 
 @bp_race_net.route("/s/<token>/api/race/perf", methods=["POST"])

@@ -1,0 +1,27 @@
+/* Race – Lobby-Seite (waiting.html) */
+@font-face { font-family: "DM Sans"; src: url("assets/dm-sans.woff2") format("woff2"); font-weight: 100 1000; font-display: swap; }
+html { color-scheme: dark; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #101216; color: #f3f3f5; font: 18px/1.5 "DM Sans", system-ui, sans-serif; }
+main { box-sizing: border-box; width: min(720px, calc(100% - 32px)); margin: 24px 0; padding: 28px 32px 30px; background: #171820; border-top: 4px solid #f2b705; }
+[hidden] { display: none !important; }
+.chan { margin: 0; color: #f2b705; font-weight: 700; }
+h1 { margin: 2px 0 8px; font-size: 34px; line-height: 1.15; }
+h1:focus { outline: none; }   /* nur Ansageziel nach dem Wechsel, nicht bedienbar */
+p { margin: 0 0 18px; }
+#room { margin: 0 0 20px; background: #20212b; }
+#pic { display: block; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; }
+dl { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; padding: 16px 20px 12px; }
+dt { font-size: 15px; color: #c4c5d0; }
+dd { margin: 0; font-weight: 700; }
+ul { list-style: none; margin: 0; padding: 0 20px 16px; columns: 2 240px; }
+ul:empty { display: none; }
+li { break-inside: avoid; }
+li span { color: #c4c5d0; }
+.acts { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { padding: 12px 20px; border: 2px solid #80818f; border-radius: 4px; background: transparent; color: #f3f3f5; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.btn.gold { border-color: #f2b705; background: #f2b705; color: #17131b; }
+.btn:disabled { opacity: .6; cursor: default; }
+.small { margin: 20px 0 0; font-size: 16px; color: #c4c5d0; }
+a { color: #f2b705; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (max-width: 480px) { main { padding: 22px 18px; } h1 { font-size: 28px; } }

@@ -2,7 +2,7 @@
  *   node scripts/build_race_pace.mjs [auto,auto … | all] [Ende]     alle Autos auf allen Strecken, trocken und bei Regen (rund 8 Minuten auf 9 Kernen), oder nur die genannten und nur Strecken, deren Kennung so endet (-rain); schreibt race/js/ai-pace.js
  * Nach Änderungen an Physik, Fahrdaten oder KI neu ausführen: Im Einzelrennen stellen match() und level() die Gegner damit auf die Bestzeit des Spielers ein. */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFile } from 'node:child_process';
-const ROOT = path.resolve(path.dirname(process.argv[1]), '..'), B = ROOT + '/race', { SPECS } = await import(B + '/js/specs.js'), TRACKS = Object.keys((await import(B + '/js/track.js')).TRACKS), glb = (id) => `${ROOT}/data/race/${id}.glb`;
+const ROOT = path.resolve(path.dirname(process.argv[1]), '..'), B = ROOT + '/race', { SPECS } = await import(B + '/js/specs.js'), TRACKS = Object.values((await import(B + '/js/track.js')).TRACKS).filter((d) => !d.fog).map((d) => d.id), glb = (id) => `${ROOT}/data/race/${id}.glb`;
 if (process.argv[2] === '-run') {
   const [, , , t, ids] = process.argv, { build } = await import(B + '/js/track.js'), { createWorld, DT } = await import(B + '/js/physics.js'), A = await import(B + '/js/ai.js'), init = (await import(B + '/vendor/jolt-physics.wasm.js')).default, bin = readFileSync(B + '/vendor/jolt-physics.wasm.wasm'), T = build(t);
   for (const id of ids.split(',')) {

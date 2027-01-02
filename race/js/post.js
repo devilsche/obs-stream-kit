@@ -28,7 +28,7 @@ export function createPost(R, opts) {
       // Luft (Strecken mit „air“): Dunst nimmt mit der Höhe ab, Strahlen kommen fertig aus dem kleinen Bild ray; mi = Dichte, Grund, Höhe, an
       vec3 airy(vec3 c, vec3 p){
         #ifdef AIR
-        vec3 r = p - eyeP; float len = length(r); r /= len; len = min(len, 2600.); float k = r.y / mi.z; k = abs(k) < 1e-5 ? 1e-5 : k; float m = 1. - exp(-mi.x * exp(-max(eyeP.y - mi.y, 0.) / mi.z) * (1. - exp(-clamp(k * len, -8., 30.))) / k); c = mix(c, mix(mc, ms, pow(max(dot(r, sunD), 0.), 5.) * .7), clamp(m, 0., .8)); c += texture2D(ray, v).rgb;
+        vec3 r = p - eyeP; float len = length(r); r /= len; len = min(len, 2600.); float k = r.y / mi.z; k = abs(k) < 1e-5 ? 1e-5 : k; float m = 1. - exp(-mi.x * exp(-max(eyeP.y - mi.y, 0.) / mi.z) * (1. - exp(-clamp(k * len, -8., 30.))) / k); c = mix(c, mix(mc, ms, pow(max(dot(r, sunD), 0.), 5.) * .7), clamp(m, 0., .8) * mi.w); c += texture2D(ray, v).rgb * mi.w;
         #endif
         return c; }
       vec3 storm(vec3 c, vec3 p){ c = airy(c, p); if (sk.x < .01) return c; vec3 r = p - eyeP; float len = length(r); r /= len; vec3 sd = vec3(st.z, 0., -st.x), R = vec3(${STORM_R}), o = eyeP - sc, a = vec3(dot(o, sd), o.y, dot(o, st)) / R, b = vec3(dot(r, sd), r.y, dot(r, st)) / R; float A = dot(b, b), B = dot(a, b), C = dot(a, a) - 1., D = B * B - A * C; if (D <= 0.) return c; D = sqrt(D); float t0 = max(0., (-B - D) / A), t1 = min(len, (-B + D) / A); if (t1 <= t0) return c;
@@ -145,7 +145,8 @@ export function createPost(R, opts) {
     u.amt.value = first ? 0 : Math.min(1.6, (1 / 75) / Math.max(dt, 0.004)) * opts.blur; u.ck.value = opts.sharp ? 1 : 0;
     cars.slice(0, MAX).forEach((c, k) => { const b = c.tpl.box; box.c[k].set(0, (b.y1 + b.y0) / 2 + 0.03, (b.z0 + b.z1) / 2); box.b[k].set(b.x + 0.08, (b.y1 - b.y0) / 2 + 0.1, (b.z1 - b.z0) / 2 + 0.1); box.i[k].copy(c.now).invert(); box.p[k].copy(c.prev); box.m[k].multiplyMatrices(VP, c.now);
       box.wt[k] = -9; box.wo[k].set(0, linked(c.tpl.id) ? 0.03 : 0.28); for (let j = 0; j < WH; j++) { const s = c.spin?.[j], i = k * WH + j; if (!s) { box.wc[i].w = 0; break; } box.wc[i].set(s.x, s.y, s.z, s.r); box.wt[k] = Math.max(box.wt[k], s.y + s.r + 0.01); box.wo[k].x = Math.max(box.wo[k].x, Math.abs(s.x) + s.w + Math.abs(s.az) * s.r + 0.03); box.wa[i].set(s.ax, s.az, s.w, Math.max(-1.15, Math.min(1.15, s.turn * u.amt.value))); } });
-    if (air) { beam.uniforms.d.value = rt.depthTexture; R.setRenderTarget(r1); qr.render(R); soft.uniforms.t.value = r1.texture; R.setRenderTarget(r2); qs.render(R); u.ray.value = r2.texture; }
+    const mist = air && !scene.userData.plate; u.mi.value.w = mist ? 1 : 0;   // Vorschau einer anderen Strecke (plate.js): ihr Bild hat keine Tiefe, der Dunst der geladenen läge als weiße Wand davor
+    if (mist) { beam.uniforms.d.value = rt.depthTexture; R.setRenderTarget(r1); qr.render(R); soft.uniforms.t.value = r1.texture; R.setRenderTarget(r2); qs.render(R); u.ray.value = r2.texture; }
     R.setRenderTarget(mb); qb.render(R); if (bloom) bloom.render(R, null, mb, dt, false); pVP.copy(VP); first = false;
     out.uniforms.t.value = mb.texture; out.uniforms.hit.value = hit; R.setRenderTarget(null); qo.render(R);
   }

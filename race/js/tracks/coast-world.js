@@ -4,6 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BORE, HALF, KERB, noise } from '../track.js';
 import { TUBE, shoreX } from './coast.js';
 import { PLAN, ZONES } from './coast-plan.js';
+import { bigSign, signText } from './bigsign.js';
+// Name des Streamers oben auf der Bergkette: zu sehen vor den Serpentinen und auf der Zielgeraden. Platz nach Sicht von der Strecke gesucht
+const HILL = [[-725, 1186], [-955, 994]], LOOK = [-20, 320], nearHill = (x, z) => { const t = Math.min(1, Math.max(0, ((x + 725) * -230 + (z - 1186) * -192) / (230 ** 2 + 192 ** 2))); return Math.hypot(x + 725 + 230 * t, z - 1186 + 192 * t) < 34; };
 export { ADS } from './coast-plan.js';
 const SUN = [0.8827, 0.2250, 0.4121];
 export const sky = {
@@ -121,10 +124,11 @@ export function build(kit) {
 
   /* ---------- Bäume und Büsche ---------- */
   const rnd = rand(77), list = { palm: [], cypress: [], pine: [], olive: [], bush: [] }, houses = [], slope = (x, z) => Math.hypot(gnd(x + 2, z) - gnd(x - 2, z), gnd(x, z + 2) - gnd(x, z - 2)) / 4;
+  const name = signText(); if (name) bigSign({ kit, text: name, path: HILL, face: LOOK, high: 54 });
   const free = (x, z) => { T.locate(x, z, -1, loc); if (x > shoreX(z) - 2.5) return false; const s = loc.i, d = Math.hypot(x - T.X[s], z - T.Z[s]) - T.rail(s, loc.q < 0 ? -1 : 1), sd = loc.q > 0 ? 1 : -1; if (T.under(s) && Math.abs(loc.q) < 13) return false; if (ZONES.some((o) => o.sd === sd && Math.abs(s - o.i) < o.n && d < o.deep)) return false; if (x > -64 && x < 12 && z > -45 && z < 150) return false; return d; };
   const put = (k, x, z, s, sink, b) => list[k].push([x, gnd(x, z) - sink, z, s, rnd() * 6.28, b ?? 0.85 + rnd() * 0.45]);
   for (let z = -396; z < 330; z += 13.2) list.palm.push([17.4 + rnd() * 0.5, 2.45, z + rnd() * 1.5, 0.92 + rnd() * 0.22, rnd() * 6.28, 0.9 + rnd() * 0.3]);
-  const place = () => { const st0 = opts.trees * 1.05; for (let x = bx0 - 420; x < bx1 + 90; x += st0) for (let z = bz0 - 330; z < bz1 + 330; z += st0) { const px = x + (rnd() - 0.5) * st0, pz = z + (rnd() - 0.5) * st0, d = free(px, pz), k = rnd(), c = rnd(); if (d === false || d < 4.5) continue; if (houses.some(([a, b, h]) => (a - px) ** 2 + (b - pz) ** 2 < h)) continue; const f = bushy(px, pz), town = inPort(pz) * soften(-230, -190, px), sl = slope(px, pz); if (d > 170 && c < 0.45) continue;
+  const place = () => { const st0 = opts.trees * 1.05; for (let x = bx0 - 420; x < bx1 + 90; x += st0) for (let z = bz0 - 330; z < bz1 + 330; z += st0) { const px = x + (rnd() - 0.5) * st0, pz = z + (rnd() - 0.5) * st0, d = free(px, pz), k = rnd(), c = rnd(); if (d === false || d < 4.5) continue; if (name && nearHill(px, pz)) continue; if (houses.some(([a, b, h]) => (a - px) ** 2 + (b - pz) ** 2 < h)) continue; const f = bushy(px, pz), town = inPort(pz) * soften(-230, -190, px), sl = slope(px, pz); if (d > 170 && c < 0.45) continue;
       if (town > 0.5) { if (k < 0.16 && sl < 0.8) put(rnd() < 0.55 ? 'cypress' : 'olive', px, pz, 0.62 + rnd() * 0.35, 0.1); else if (k < 0.20) list.palm.push([px, gnd(px, pz) - 0.1, pz, 0.7 + rnd() * 0.25, rnd() * 6.28, 1]); else if (k < 0.5) put('bush', px, pz, 0.9 + rnd() * 0.7, 0.1); continue; }
       if (sl > 1.15) continue; if (f > 0.58 && k < 0.55 && sl < 0.75) put('pine', px, pz, 1.35 + rnd() * 0.85, 0.15); else if (f > 0.5 && k < 0.2) put('cypress', px, pz, 0.7 + rnd() * 0.45, 0.1); else if (f < 0.42 && k < 0.24 && sl < 0.6) put('olive', px, pz, 0.8 + rnd() * 0.4, 0.12); else { const m = noise(px * 0.028 + 5, pz * 0.028) + (noise(px * 0.009, pz * 0.009 + 8) - 0.5) * 0.7; if (m + (k - 0.5) * 0.25 < 0.46) continue; put('bush', px, pz, 0.9 + rnd() * 1.3, 0.12); if (d < 260) for (let j = rich ? 3 : 1; j > 0; j--) { const x2 = px + (rnd() - 0.5) * st0 * 1.1, z2 = pz + (rnd() - 0.5) * st0 * 1.1, d2 = free(x2, z2); if (d2 !== false && d2 > 4.5) put('bush', x2, z2, 0.5 + rnd() * 0.9, 0.12); } } }
     // Zypressenreihen und Pinien, die das Bild rahmen

@@ -25,9 +25,10 @@ const show = (v) => { if (v === view) return; view = v; live.dataset.view = v; }
 const SHRINK = 3400; let shrink = 0;
 
 /* ---------- 3D-Bild ---------- */
+let sign = '';   // Schriftzug am Berg von Coast, kommt mit der Auskunft zum Raum
 const stage = { fr: null, api: null, on: false, races: 0, fails: 0, want: null };
 function openStage() {
-  if (!FULL || stage.fr || stage.fails > 2) return; const q = new URLSearchParams({ gfx: P.get('gfx') || 'mid', sound: P.get('sound') || '0', volume: String((+P.get('volume') || 0.5) * (typeof window.__SOUND_LEVEL__ === 'number' ? window.__SOUND_LEVEL__ : 1)), cam: P.get('cam') || 'auto', view: P.get('view') || 'tv', side: PIP ? '0.1' : '0', track: T.id }); if (P.has('manual')) q.set('manual', '1');
+  if (!FULL || stage.fr || stage.fails > 2) return; const q = new URLSearchParams({ gfx: P.get('gfx') || 'mid', sound: P.get('sound') || '0', volume: String((+P.get('volume') || 0.5) * (typeof window.__SOUND_LEVEL__ === 'number' ? window.__SOUND_LEVEL__ : 1)), cam: P.get('cam') || 'auto', view: P.get('view') || 'tv', side: PIP ? '0.1' : '0', track: T.id }); if (sign) q.set('sign', sign); if (P.has('manual')) q.set('manual', '1');
   const fr = stage.fr = el('iframe', { title: 'Race picture', tabIndex: -1, src: new URL('../stage.html?' + q, import.meta.url).href }); $('scene').append(fr); stage.races = 0;
   fr.onload = async () => {
     try { const api = fr.contentWindow.__stage; if (!api) throw new Error('stage did not start'); await Promise.race([api.ready, new Promise((_, no) => setTimeout(() => no(new Error('stage timed out')), 90000))]); if (stage.fr !== fr) return; stage.api = api; api.onshot((s) => { shown = s; driver(); }); if (room) api.warm(room.settings.cls); api.onlost(() => broken('graphics context lost')); startStage(); }
@@ -96,7 +97,7 @@ function helpOn(d) {
 }
 function enter(d) {
   if (!help) helpOn(d);
-  const n = net = connect({ url: new URL(d.ws, location.href).href.replace(/^http/, 'ws'), ticket: d.ticket, onText: (m) => { linkAt = 0; if (net === n) text(m); }, onStates: (ts, l) => { if (net === n) states(ts, l); },
+  sign = d.sign || ''; const n = net = connect({ url: new URL(d.ws, location.href).href.replace(/^http/, 'ws'), ticket: d.ticket, onText: (m) => { linkAt = 0; if (net === n) text(m); }, onStates: (ts, l) => { if (net === n) states(ts, l); },
     onLink: (s) => { if (net !== n) return; if (s === 'open') linkAt = 0; else { linkAt ||= performance.now(); if (s === 'lost') { n.close(); net = null; } } } });
 }
 

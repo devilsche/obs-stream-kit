@@ -23,11 +23,11 @@ def test_parse_errors(text):
 
 
 def test_tracks_are_the_same_in_chat_and_game_and_an_unknown_one_is_named():
-    assert list(chat.TRACKS) == list(NEW.tracks) and set(chat.TRACK_OF.values()) == {t for t in chat.TRACKS if not t.endswith("-rain")} and not set(chat.TRACK_OF) & set(chat.CLASS_OF)
+    assert list(chat.TRACKS) == list(NEW.tracks) and set(chat.TRACK_OF.values()) == {t for t in chat.TRACKS if "-" not in t} and not set(chat.TRACK_OF) & set(chat.CLASS_OF)
     src = "".join(open("race/js/tracks/%s.js" % t, encoding="utf-8").read() for t in chat._TRACK_WORDS)
-    assert all("name: '%s'" % n.removesuffix(", rain") in src for n in chat.TRACKS.values())
+    assert all("name: '%s'" % n.removesuffix(", rain").removesuffix(", fog") in src for n in chat.TRACKS.values())
     err = chat.parse("open bus moonbase")[2]
-    assert "moonbase" in err and "coast" in err and "classic" in err and all(t in chat.HELP for t in chat._TRACK_WORDS) and "[rain]" in chat.HELP
+    assert "moonbase" in err and "coast" in err and "classic" in err and all(t in chat.HELP for t in chat._TRACK_WORDS) and "random]" in chat.HELP
 
 
 def test_roles():
@@ -206,3 +206,12 @@ def test_tyre_choice_is_checked():
     from race_srv.room import TYRES
     src = open("race/js/tyres.js", encoding="utf-8").read()
     assert TYRES[0] == "" and all(t + ":" in src for t in TYRES[1:])
+
+
+@pytest.mark.parametrize("text, want", [("open coast foggy", {"track": "coast-fog"}), ("open ridge sunny", {"track": "ridge"}), ("open rainy", {"track": "forest-rain"}), ("open coast random", {"track": "coast", "weather": "random"}), ("open random", {"weather": "random"})])
+def test_weather_words_pick_the_variant(text, want):
+    assert chat.parse(text) == ("open", want, None)
+
+
+def test_fog_keeps_the_dry_limits():
+    assert NEW.tracks["coast-fog"] is NEW.tracks["coast"] and all(c["lap"]["ridge-fog"] == c["lap"]["ridge"] for c in NEW.cars.values())

@@ -1,5 +1,6 @@
 /* Race – Regenhimmel und nasses Licht (world.js bei T.wet). Die Strecken beschreiben ihren Sonnentag; hier wird daraus derselbe Ort unter einer geschlossenen Wolkendecke.
  *   overcast(S)        ändert den Himmel sky einer Strecke: Sonne nur noch als Ahnung, grauer Dunst, gleichmäßiges Licht von oben
+ *   foggy(S)           dichter Nebel bei trockener Strecke (T.fog): heller, gleichmäßiger Dunst, der nach rund 200 m alles schluckt
  *   clouds(tone)       Himmelsbild (gleiche Aufteilung wie sky.jpg) · dull(tone) Umgebungsbild für Spiegelungen
  *   WET                GLSL für Fahrbahn und Gelände (braucht vn(), h2(), pond, time): ringe(p, t) Tropfenringe als Neigung */
 import * as THREE from 'three';
@@ -9,6 +10,10 @@ export function overcast(S) {
   const tone = S.rain?.tone || [0.47, 0.52, 0.57], n = (l) => l.map(Number), mid = (l) => { const m = (l[0] + l[1] + l[2]) / 3; return l.map((x) => m + (x - m) * 0.25); };
   return Object.assign(S, { tone, warm: tone.map(String), fog: tone.map((x) => x * 0.92), density: Math.max(0.0021, S.density * 2.4), light: 0xdfe8f2, power: 0.85, env: 1.0, cap: 9, grade: '', disc: '', rise: 'smoothstep(-.01, .22, n.y)', air: undefined,
     leaf: [grey(mid(n(S.leaf[0])), 0.2), grey(mid(n(S.leaf[1])), 1.35)], blade: [grey(mid(n(S.blade[0])), 0.2), grey(mid(n(S.blade[1])), 1.3), grey(n(S.blade[2]), 0.85), grey(n(S.blade[3]), 0.8)] });
+}
+export function foggy(S) {
+  const tone = S.mist || [0.60, 0.63, 0.65]; overcast(S);
+  return Object.assign(S, { tone, warm: tone.map(String), fog: tone.map((x) => x * 0.96), density: 0.0072, light: 0xeef2f5, power: 0.7, rise: 'smoothstep(.10, .75, n.y)' });
 }
 export function clouds(tone, W = 768, H = 450) {
   const d = new Uint8Array(W * H * 4), srgb = (x) => Math.round(255 * (x < 0.0031308 ? x * 12.92 : 1.055 * Math.pow(Math.min(1, x), 1 / 2.4) - 0.055));

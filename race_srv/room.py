@@ -185,6 +185,7 @@ class Room:
         self.first_finish = self.results = None
         self.human_finish = 0.0     # wann der bisher letzte Mensch ins Ziel kam
         self.track = next(iter(data.tracks))
+        self.random = False         # Wetter auslosen, nach jedem Rennen neu
         self.laps, self.damage, self.level, self.fill = LAPS_START, 1.0, 0.6, 6
         cl = data.classes()
         self.cls = "classic" if "classic" in cl else cl[0]
@@ -212,13 +213,13 @@ class Room:
     def settings(self):
         return {"cls": self.cls, "track": self.track, "laps": self.laps, "damage": self.damage, "level": self.level,
                 "fill": self.fill, "classes": self.data.classes(), "cars": self.data.of_class(self.cls), "free": self.data.free(self.cls),
-                "tracks": list(self.data.tracks), "max": MAX_CARS, "drops": self.drops if self._zoned() else None,
+                "tracks": list(self.data.tracks), "random": self.random, "max": MAX_CARS, "drops": self.drops if self._zoned() else None,
                 "weapons": self._armed() if self.data.arms else None, "armed": self._armed(), "held": self.held, "items": self.items}
 
     def info(self):
         host = next((m.name for m in self.members.values() if m.host), None)
         return {"code": self.code, "phase": self.phase, "settings": self.settings(), "viewers": self.viewers(), "need": MIN_VIEWERS, "auto": self.auto_at() is not None, "host": host, "race_id": self.race_id,
-                "players": sum(m.playing for m in self.members.values()), "watching": sum(m.online and not m.playing for m in self.members.values())}
+                "drivers": [{"name": m.name, "car": m.car} for m in self.members.values() if m.playing], "players": sum(m.playing for m in self.members.values()), "watching": sum(m.online and not m.playing for m in self.members.values())}
 
     def lobby_msg(self):
         return {"t": "lobby", "phase": self.phase, "settings": self.settings(), "viewers": self.viewers(), "need": MIN_VIEWERS, "auto_at": self.auto_at(), "list": [m.public() for m in self.members.values() if m.online or m.playing]}
@@ -427,6 +428,13 @@ class Room:
         if self.phase != "lobby":
             return False
         self.active = now
+        # Wetter: mit Angabe gilt es für die genannte oder die aktuelle Strecke, eine Strecke ohne Angabe ist wörtlich gemeint
+        sky, at = msg.get("weather"), msg.get("track") if isinstance(msg.get("track"), str) and msg["track"] in self.data.tracks else None
+        if isinstance(sky, str) and (sky == "random" or sky in trk.SKIES):
+            self.random = sky == "random"
+            msg = dict(msg, track=self._sky(at or self.track) if self.random else self.data.under(at or self.track, sky))
+        elif at:
+            self.random = False
         # Strecke nur für bestimmte Klassen: die gewählte Strecke zieht die Klasse mit, eine andere Klasse führt zurück auf eine offene Strecke
         want = msg.get("track") if isinstance(msg.get("track"), str) and msg["track"] in self.data.tracks else None
         cls = msg.get("cls") if isinstance(msg.get("cls"), str) and msg["cls"] in self.data.classes() else None
@@ -449,11 +457,7 @@ class Room:
                     if m.chat and not m.online:
                         m.color, m.who = self._free_color(m), "hippie" if self.cls == "bus" else "man"
         if isinstance(msg.get("track"), str) and msg["track"] in self.data.tracks and msg["track"] != self.track:
-            self.track = msg["track"]
-            for m in self.members.values():
-                m.ready = False
-                if m.playing and (m.online or m.hold):
-                    m.hold = now + HOLD
+            self._move(msg["track"], now)
         v = num(msg.get("laps"), LAPS_MIN, LAPS_MAX)
         self.laps = int(v) if v is not None else self.laps
         v = num(msg.get("fill"), 0, MAX_CARS)
@@ -465,6 +469,17 @@ class Room:
         if isinstance(msg.get("weapons"), bool):
             self.weapons = msg["weapons"]
         return True
+
+    def _sky(self, track):
+        return self.data.under(track, self.rng.choice(list(trk.SKIES)))
+
+    def _move(self, track, now):
+        """Andere Strecke: alle Seiten laden neu, so lange bleibt jeder Platz reserviert."""
+        self.track = track
+        for m in self.members.values():
+            m.ready = False
+            if m.playing and (m.online or m.hold):
+                m.hold = now + HOLD
 
     def _paint(self, car, used=None):
         """Lack eines KI-Gegners: am weitesten weg von allen schon vergebenen, gleiches Modell zählt voll (wie race/js/paint.js)."""
@@ -530,10 +545,10 @@ class Room:
     def again(self, now):
         """Dasselbe noch einmal, mit denselben Fahrern: nach dem Ziel, mitten im Rennen oder aus der Lobby. → wie start()"""
         if self.phase != "lobby":
-            self.back_to_lobby(now)
+            self.back_to_lobby(now, False)      # gleiches Wetter: sonst müssten erst alle neu laden
         return self.start(now, True)
 
-    def back_to_lobby(self, now):
+    def back_to_lobby(self, now, roll=True):
         grid, self.grid = self.grid if self.phase == "done" else [], []
         self.phase, self.phase_at, self.start_at = "lobby", now, None
         self.cars, self.zone, self.arms, self.gifts = {}, None, None, None
@@ -542,6 +557,10 @@ class Room:
             if m.id not in self.members:
                 self.members[m.id] = m
                 m.playing = m.chat = True
+        if roll and self.random:
+            track = self._sky(self.track)
+            if track != self.track:
+                self._move(track, now)
 
     def _tidy(self, over=False):
         """Niemand ist mehr bereit, wer weg ist, gibt seinen Platz frei. over = Rennen gefahren: auch die Plätze per Chat enden."""

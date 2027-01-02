@@ -37,7 +37,7 @@ function duty(T, L) {
 chooser((T, l) => l.reduce((a, b) => (lapTime(T, b) < lapTime(T, a) ? b : a)));   // Automatik der Reifenwahl
 export function lapTime(T, sp) { sp = rig(T, sp); const { times } = of(T); if (!times.has(sp)) { let t = 0; for (const v of ideal(T, sp).v) t += T.ds / v; times.set(sp, t); } return times.get(sp); }
 // Runde, die die KI auf Hard wirklich fährt: gerechnet mal gemessenes Verhältnis (ai-pace.js), es schwankt je Auto und Strecke um bis zu 8 %
-export const real = (T, sp) => lapTime(T, sp) * (sp.pace?.[TRACKS.indexOf(T.id)] || 1);
+export const real = (T, sp) => lapTime(T, sp) * (sp.pace?.[TRACKS.indexOf(T.fog ? T.base : T.id)] || 1);
 // Kleine Anpassung der Leistung (und ein Hauch Grip), nur für die KI: Ein BMW 2002 bleibt langsamer als ein M3, aber nicht hoffnungslos.
 // KEEP = Anteil des echten Abstands je Runde, der erhalten bleibt; schnellere Autos einer Klasse bleiben damit vorn.
 const KEEP = 0.6;

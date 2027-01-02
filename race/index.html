@@ -55,7 +55,7 @@
           <label class="field" id="outfitRow" hidden>Duck outfit <select id="outfit"></select></label>
         </fieldset>
         <fieldset id="fView" hidden><legend>Viewer</legend>
-          <div class="views" id="vwViews" role="group" aria-label="Camera"><button type="button" class="btn" value="orbit">Turntable</button><button type="button" class="btn" value="front">Front</button><button type="button" class="btn" value="side">Side</button><button type="button" class="btn" value="rear">Rear</button><button type="button" class="btn" value="top">Top</button><button type="button" class="btn" value="inside">Inside</button><button type="button" class="btn" value="fwheel">Front wheel</button><button type="button" class="btn" value="rwheel">Rear wheel</button></div>
+          <div class="views" id="vwViews" role="group" aria-label="Camera"><button type="button" class="btn" value="orbit">Turntable</button><button type="button" class="btn" value="front">Front</button><button type="button" class="btn" value="side">Side</button><button type="button" class="btn" value="rear">Rear</button><button type="button" class="btn" value="top">Top</button><button type="button" class="btn" value="inside">Cockpit</button><button type="button" class="btn" value="fwheel">Front wheel</button><button type="button" class="btn" value="rwheel">Rear wheel</button></div>
           <label class="field">Steering <input type="range" id="vwSteer" min="-100" max="100" value="0" step="5"></label>
           <button type="button" class="btn small" id="vwZero">Straighten wheels</button>
           <label class="tick"><input type="checkbox" id="vwSpin"> Spin the wheels</label>
@@ -98,8 +98,8 @@
     </section>
 
     <dialog id="tracks" class="box-d wide" aria-labelledby="tTitle">
-      <h2 id="tTitle">Choose a track</h2><p class="note">The page reloads when you pick another track.</p>
-      <fieldset class="weather"><legend>Weather</legend><label class="tick"><input type="radio" name="weather" value="dry"> Dry</label><label class="tick"><input type="radio" name="weather" value="rain"> Rain</label></fieldset>
+      <h2 id="tTitle">Choose a track</h2><p class="note">Another track loads when the race starts. Random weather is drawn at every start.</p>
+      <fieldset class="weather"><legend>Weather</legend><label class="tick"><input type="radio" name="weather" value="sun"> Sunny</label><label class="tick"><input type="radio" name="weather" value="fog"> Foggy</label><label class="tick"><input type="radio" name="weather" value="rain"> Rainy</label><label class="tick"><input type="radio" name="weather" value="random"> Random</label></fieldset>
       <ul id="trackList" class="tcards"></ul>
       <div class="acts"><button type="button" class="btn shut">Cancel</button></div>
     </dialog>

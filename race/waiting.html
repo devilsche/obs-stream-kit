@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{name} – Race lobby</title>
+  <base href="{base}"><link rel="stylesheet" href="waiting.css">
+</head>
+<body>
+  <main>
+    <p class="chan">{name}</p>
+    <h1 id="head" tabindex="-1">Race lobby</h1>
+    <p id="text" role="status">Checking for an open room</p>
+    <section id="room" hidden aria-label="Open room">
+      <img id="pic" alt="">
+      <dl><div><dt>Track</dt><dd id="track"></dd></div><div><dt>Class</dt><dd id="cls"></dd></div><div><dt>Laps</dt><dd id="laps"></dd></div><div><dt>Drivers</dt><dd id="count"></dd></div></dl>
+      <ul id="drivers" aria-label="Drivers in this room"></ul>
+    </section>
+    <div class="acts">
+      <a id="sign" class="btn gold" hidden>Sign in with Twitch</a>
+      <button type="button" id="join" class="btn gold" hidden>Join room</button>
+      <button type="button" id="here" class="btn gold" hidden>Continue in this tab</button>
+      <button type="button" id="open" class="btn gold" hidden>Open a room</button>
+      <a id="solo" class="btn" hidden>Single race</a>
+    </div>
+    <p id="who" class="small" hidden></p>
+  </main>
+  <script type="application/json" id="cfg">{cfg}</script>
+  <script type="module" src="js/waiting.js"></script>
+</body>
+</html>

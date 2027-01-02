@@ -18,7 +18,8 @@ Testserver lässt ohne Anmeldung fahren.
 |---|---|---|
 | `/race/` | Streamer, im Dashboard angemeldet, mit „race“ und „race-beta“ | das Spiel, „Host multiplayer“, „Records“ |
 | `/race/net/notes` | nur Admin | Notizen aus dem Viewer lesen und speichern (`data/race-notes.json`) |
-| `/race/<code>/` | jeder mit dem Link; fahren nur mit Twitch-Anmeldung | der Raum; ist er zu, kommt eine Hinweisseite |
+| `/race/<code>/` | jeder mit dem Link; fahren nur mit Twitch-Anmeldung | der Raum; ist er zu, führt der Link zur Lobby-Seite des Kanals (Cookie `race_room` merkt den Kanal zum Code), sonst kommt eine Hinweisseite |
+| `/race/lobby/<kanal>/`, `…/state` | jeder; Namen der Fahrer nur angemeldet | feste Adresse je Kanal (Twitch-Name klein, sonst Kürzel des Tenants), siehe „Lobby-Seite“ |
 | `/race/a/…` | öffentlich | Dateien des Spiels und `data/race/*.glb`, `*.webp`, `*.avif`, sonst nichts aus `data/race` |
 | `/race/net/room`, `/race/records`, `/race/<code>/records` | wie oben | Räume steuern, Bestenliste; `?table=month` oder `all` = Wertung nach Punkten, `?solo=1` = Einzelrennen |
 | `/race/<code>/shop` | angemeldete Zuschauer | Guthaben und Preise (GET), Kauf (POST `{car}`) |
@@ -131,6 +132,13 @@ Neue Strecke: `race/js/tracks/<id>.js` (Punkte, Ränder, Gelände), `<id>-world.
   nicht starten, solange jemand fehlt. Wer gerade noch das Ergebnis sieht, wechselt danach.
 - Die OBS-Quelle baut Karte, Stand und 3D-Rahmen für die Strecke des Raums neu auf; die Reserve (`carrier.js`) rechnet auf derselben.
 - `race_gp_result.track` gibt es seit Anfang an, alte Zeilen stehen auf `forest`: keine Migration. `/race/records?track=<id>`, ohne Angabe `forest`.
+
+### Lobby-Seite
+`race/waiting.html` + `race/js/waiting.js`: zeigt, ob ein Raum offen ist, mit Strecke, Klasse, Runden und Fahrern, und fragt alle 3 s nach. Öffnet ein Raum, während jemand angemeldet wartet, geht es von selbst hinein. Der Chat (`!gp`) und „Share room“ geben immer diese Adresse weiter; der Link zum Raum selbst steht in der Antwort von `/race/net/room` als `enter`.
+Ist der Raum zu, führt das Spiel nach Ergebnis und Menü hierher zurück, das Fenster fürs Streamen (`?follow=1`) wechselt weiter selbst. `race/js/onetab.js` hält je Kanal einen Tab: ein zweiter meldet „Already open in your other tab“ und kann übernehmen.
+
+### Wetter
+`sun`, `fog`, `rain` oder `random`. Nebel ist wie Regen eine eigene Strecke `<id>-fog` (`fog()` in `track.js`) mit eigenen Rekorden, aber trockenem Halt und dem Gegnertempo der Sonnenfassung. `set` nimmt `{track, weather}`; eine Strecke ohne `weather` ist wörtlich gemeint. Bei `random` lost der Raum beim Einstellen und nach jedem Rennen neu aus, eine Wiederholung („Race again“) behält das Wetter. Vorschaubilder nach Umbauten: `scripts/build_race_clips.mjs … <id>-fog`.
 
 ### Regen
 Jede Strecke gibt es zusätzlich als `<id>-rain` (`rain()` in `track.js`: `base`, `wet: 1`). Für Lobby, Rekorde und Übertragung ist das eine eigene Strecke, Bestzeiten bleiben also getrennt; `net.json` führt sie nur als `{base}`, Verlauf und Leitplanken teilt sie mit der trockenen.

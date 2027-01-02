@@ -13,7 +13,7 @@ function spot(T) {
 }
 export function createPlate({ T, shadow }) {
   const scene = new THREE.Scene(), home = spot(T), sun = new THREE.DirectionalLight(0xffffff, 1), dir = new THREE.Vector3(0, 1, 0), R = 15, none = new THREE.DataTexture(new Uint8Array([20, 20, 24, 255]), 1, 1); none.needsUpdate = true;
-  scene.fog = new THREE.FogExp2(0x888888, 0.00001); sun.castShadow = true; sun.shadow.mapSize.set(shadow, shadow); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: 420 });
+  scene.userData.plate = true; scene.fog = new THREE.FogExp2(0x888888, 0.00001); sun.castShadow = true; sun.shadow.mapSize.set(shadow, shadow); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 10, far: 420 });
   const u = { t: { value: none }, home: { value: new THREE.Matrix3() }, away: { value: new THREE.Matrix3() }, o: { value: home.p } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: u, vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
     fragmentShader: `varying vec3 w; uniform sampler2D t; uniform mat3 home, away; uniform vec3 o;

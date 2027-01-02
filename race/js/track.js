@@ -19,8 +19,15 @@ export const WET = 0.052;         // Schlaglöcher ab dieser Tiefe (m) sind Pfü
 export const STEP = 2;            // Abstand der Stützpunkte in Metern
 // Jede Strecke gibt es auch bei Regen: gleicher Verlauf, eigene Kennung (damit eigene Rekorde, eigene Wahl in Lobby und Chat). base = trockene Strecke, wet = Regen
 const rain = (d) => ({ ...d, id: d.id + '-rain', base: d.id, wet: 1, name: d.name + ', rain', short: (d.short || d.name) + ' rain', about: d.about.replace(/, (high noon|evening sun)/, '') + ', heavy rain' });
+// Nebel: trockene Fahrbahn und gleiche Haftung wie bei Sonne, nur die Sicht ist kurz
+const fog = (d) => ({ ...d, id: d.id + '-fog', base: d.id, fog: 1, name: d.name + ', fog', short: (d.short || d.name) + ' fog', about: d.about.replace(/, (high noon|evening sun)/, '') + ', thick fog' });
 const DRY = [forest, coast, dustline, ridge];
-export const TRACKS = Object.fromEntries([...DRY, ...DRY.map(rain)].map((d) => [d.id, d]));
+export const TRACKS = Object.fromEntries([...DRY, ...DRY.map(rain), ...DRY.map(fog)].map((d) => [d.id, d]));
+// Wetter einer Strecke: 'sun' | 'fog' | 'rain'. under(id, wetter) = dieselbe Strecke bei diesem Wetter
+export const SKIES = { sun: 'Sunny', fog: 'Foggy', rain: 'Rainy' };
+export const skyOf = (id) => (TRACKS[id]?.wet ? 'rain' : TRACKS[id]?.fog ? 'fog' : 'sun');
+export const under = (id, sky) => (TRACKS[id]?.base || id) + (sky === 'sun' ? '' : '-' + sky);
+export const anySky = () => Object.keys(SKIES)[Math.floor(Math.random() * 3)];
 export const LOOSE = 0.78;        // Halt auf Schotter gegenüber Asphalt, falls ein Fahrzeug keinen eigenen Wert hat (loose, kommt vom Reifentyp: tyres.js)
 export const SOFT = 6.15;         // ab diesem Abstand zur Mitte liegt der Schotter lose
 /* Matsch- und Sandstellen: D.patches = { kind: 6 | 7, list: [[s, q, halbe Länge, halbe Breite], …] }. blot() < 1 = darin; blotGL baut dieselbe Form für den Shader
@@ -76,7 +83,7 @@ export function build(id = 'forest') {
   // +x ist bei Blick nach +z links → rechts = (−TZ, TX) …: q + = rechts
   for (let i = 0; i < N; i++) BANK[i] = Math.max(-0.06, Math.min(0.06, K[i] * 3.2));
   blur(BANK, 8, 2);
-  const T = { id: D.id, base: D.base || D.id, wet: D.wet || 0, name: D.name, def: D, N, ds, length: total, X, Y, Z, TX, TZ, K, BANK, tunnel: null };
+  const T = { id: D.id, base: D.base || D.id, wet: D.wet || 0, fog: D.fog || 0, name: D.name, def: D, N, ds, length: total, X, Y, Z, TX, TZ, K, BANK, tunnel: null };
   const LO = new Float64Array(N); if (D.dirt) for (let i = 0; i < N; i++) LO[i] = D.dirt(T, i); T.loose = (i) => LO[((i % N) + N) % N];
   // Belag an Punkt i, Abstand q (ohne Vorzeichen), Seite, s = genaue Stelle: 0 Asphalt, 1 Randstein, 2 Gras, 3 Kiesbett, 4 festgefahrener Schotter, 5 loser Schotter, 6 Matsch und Wasserlöcher, 7 Sand, 8 Pfütze auf Asphalt (nur bei Regen)
   let PL = null; T.pools = () => (T.wet ? (PL ||= pools(T, arc(T))) : null); const HOLE = 0.006 - WET * (T.wet ? 0.6 : 1);   // bei Regen laufen auch flache Schlaglöcher voll
