@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entry and exit bench</title>
+  <link rel="stylesheet" href="bench.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body>
+  <a class="skip" href="#play">Skip to playback</a>
+  <header>
+    <h1>Entry and exit bench</h1>
+    <label>Vehicle <select id="car"></select></label>
+    <label>Scenario <select id="scene"></select></label>
+    <button type="button" id="all">Overview</button>
+    <p id="say" role="status"></p>
+  </header>
+  <main>
+    <section class="stage" aria-label="Preview">
+      <canvas id="view" tabindex="0" aria-label="3D preview. Arrow keys turn the view, plus and minus zoom."></canvas>
+      <div class="bar">
+        <button type="button" id="play">Play</button>
+        <input type="range" id="time" min="0" max="1" step="0.01" aria-label="Time">
+        <output id="clock">0.00 s</output>
+        <label>Speed <select id="speed"><option value="1">1x</option><option value="0.5">0.5x</option><option value="0.25">0.25x</option></select></label>
+      </div>
+      <div class="bar" role="group" aria-label="View">
+        <button type="button" data-view="left">Left</button><button type="button" data-view="front">Front</button><button type="button" data-view="back">Back</button><button type="button" data-view="top">Top</button><button type="button" data-view="free">Angled</button>
+        <label><input type="checkbox" id="xray"> See-through vehicle</label>
+        <label><input type="checkbox" id="marks" checked> Show key points</label>
+      </div>
+    </section>
+    <aside>
+      <section aria-labelledby="hMark"><h2 id="hMark">Verdict</h2>
+        <fieldset><legend class="sr">Verdict</legend><label><input type="radio" name="mark" value="open"> Open</label><label><input type="radio" name="mark" value="good"> Good</label><label><input type="radio" name="mark" value="rework"> Needs work</label></fieldset>
+        <label for="note">Note</label><textarea id="note" rows="3"></textarea>
+        <button type="button" id="save" class="gold">Save vehicle</button>
+      </section>
+      <section aria-labelledby="hFound"><h2 id="hFound">Problems</h2><ul id="found"></ul></section>
+      <section aria-labelledby="hKeys"><h2 id="hKeys">Key points</h2>
+        <label>Part <select id="part"></select></label>
+        <div class="scroll" tabindex="0" role="region" aria-labelledby="hKeys"><table><thead id="kHead"></thead><tbody id="kBody"></tbody></table></div>
+        <div class="bar"><button type="button" id="add">Add at current time</button><button type="button" id="reset">Reset scenario</button></div>
+      </section>
+    </aside>
+  </main>
+  <dialog id="table" aria-labelledby="hAll"><h2 id="hAll">All vehicles</h2><p>The number is the count of measured problems. Select a cell to open the scenario.</p><div class="scroll wide"><table><thead id="aHead"></thead><tbody id="aBody"></tbody></table></div><button type="button" id="shut">Close</button></dialog>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
