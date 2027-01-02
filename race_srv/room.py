@@ -76,7 +76,7 @@ def paint_gap(a, b):
     return ((2 + m / 256) * (r - x) ** 2 + 4 * (g - y) ** 2 + (2 + (255 - m) / 256) * (u - z) ** 2) ** 0.5
 
 
-TYRES = ("", "own", "rain", "offroad")      # Reifenwahl, wie CHOICE in race/js/tyres.js
+TYRES = ("", "own", "rain", "winter", "offroad")      # Reifenwahl, wie CHOICE in race/js/tyres.js
 DECOS = ("mix", "none", "twotone", "accent", "luckor", "entry", "hoxbox", "luke", "sunset", "surf", "flower", "stripes", "flames", "skull", "heritage", "works", "endure", "shards", "duck", "ducks")      # wie DESIGNS in race/js/livery.js
 NAMES = ("Rossi", "Lang", "Weber", "Costa", "Novak", "Berg", "Moreau", "Kelly", "Sato", "Lund", "Pires", "Voss")
 _OUTFIT = re.compile(r"^[a-zA-Z0-9_-]{1,40}$")
@@ -471,7 +471,7 @@ class Room:
         return True
 
     def _sky(self, track):
-        return self.data.under(track, self.rng.choice(list(trk.SKIES)))
+        return self.data.under(track, self.rng.choice(self.data.skies(track)))
 
     def _move(self, track, now):
         """Andere Strecke: alle Seiten laden neu, so lange bleibt jeder Platz reserviert."""

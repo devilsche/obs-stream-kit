@@ -1,10 +1,10 @@
 /* Race – Luft am „Ridge pass“: Pollen im Sonnenlicht, unter Bäumen fallende Nadeln. Ein Kasten voller Teilchen wandert mit der Kamera; am Kastenrand und dicht vor der
- * Linse sind sie durchsichtig, im Auto gibt es keine (dustfree.js). Bei prefers-reduced-motion entfällt alles.
+ * Linse sind sie durchsichtig, im Auto gibt es keine (dustfree.js). Bei prefers-reduced-motion, abends, nachts und im Winter entfällt alles.
  *   air(kit, wald) → { tune(dt, cam, dunkel) }   wald(x, z) → 0..1 = Bäume an diesem Ort */
 import { still } from '../core.js';
 import { CAB } from '../dustfree.js';
-export function air({ THREE, scene, rand, time, FARLIT, FAR, SUN, rich, renderer }, wald) {
-  if (still || !rich) return { tune() {} };
+export function air({ THREE, scene, rand, time, FARLIT, FAR, SUN, rich, renderer, hour }, wald) {
+  if (still || !rich || hour) return { tune() {} };
   const r = rand(911), n = rich > 1 ? 2400 : 1200, q = new Float32Array(n * 4), k = new Float32Array(n), BOX = 18; for (let i = 0; i < n; i++) { q.set([r(), r(), r(), r()], i * 4); k[i] = i % 3 ? 0 : 1; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('q', new THREE.BufferAttribute(q, 4)); g.setAttribute('k', new THREE.BufferAttribute(k, 1));
   const uni = { time, hh: { value: 900 }, amt: { value: new THREE.Vector2(1, 0) }, sun: { value: new THREE.Vector3(...(Array.isArray(SUN) ? SUN : [SUN.x, SUN.y, SUN.z])).normalize() }, farMap: FAR.farMap, farM: FAR.farM, ...CAB };

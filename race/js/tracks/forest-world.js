@@ -22,7 +22,7 @@ export function yard(T) {
   function gnd(x, z) { const y = T.ground(x, z); if (Math.abs(x) > 95 || z < -180 || z > 220) return y; T.locate(x, z, -1, pad); const n = pad.i < T.N / 2 ? pad.i : pad.i - T.N, a = Math.abs(pad.q); if (n < -80 || n > 100 || a > 90) return y; const w = soften(-80, -52, n) * (1 - soften(78, 100, n)) * soften(13, 17, a) * (1 - soften(pad.q > 0 ? 50 : 36, 88, a)); return y + (T.Y[pad.i] - 0.12 - y) * w; }
   return gnd;
 }
-export function build({ THREE, T, N, scene, opts, rich, files, loc, gnd, rand, soften, shade, band, ground, inst, trees, cards }) {
+export function build({ THREE, T, N, scene, opts, rich, files, loc, gnd, rand, soften, shade, fixed, band, ground, inst, trees, cards }) {
   const { tuD, tuN, peD, peN, liD, liN, meD, fir, firN, leaf, leafN, fir2, fir2N, plants, props, pit } = files, R = HALF, K = KERB, [bx0, bz0, bx1, bz1] = T.bounds;
   // Rasen nah an der Bahn, Wiese dahinter, Waldboden unter Bäumen; unter dichtem Gras dunkler, dort stehen die Halme
   const GRASS = `
@@ -61,7 +61,7 @@ export function build({ THREE, T, N, scene, opts, rich, files, loc, gnd, rand, s
       const w = Math.min(S, nx - ci), h = Math.min(S, nz - cj), P = [], Q = [], B = [], I = [], at = (i, j) => H[Math.min(nz, Math.max(0, j)) * (nx + 1) + Math.min(nx, Math.max(0, i))];
       for (let j = 0; j <= h; j++) for (let i = 0; i <= w; i++) { const a = ci + i, b = cj + j; P.push(bx0 - PAD + a * C, at(a, b), bz0 - PAD + b * C); const dx = at(a - 1, b) - at(a + 1, b), dz = at(a, b - 1) - at(a, b + 1), l = Math.hypot(dx, 2 * C, dz); Q.push(dx / l, 2 * C / l, dz / l); B.push(0, 0, 0, A[b * (nx + 1) + a]); }
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = j * (w + 1) + i, c = a + w + 1; I.push(a, c, a + 1, a + 1, c, c + 1); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('a', new THREE.Float32BufferAttribute(B, 4)); g.setIndex(I); const m = new THREE.Mesh(g, land); m.receiveShadow = true; m.renderOrder = 1; scene.add(m);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('a', new THREE.Float32BufferAttribute(B, 4)); g.setIndex(I); const m = new THREE.Mesh(g, land); m.receiveShadow = true; m.renderOrder = 1; scene.add(fixed(m));
     } }
 
   const rnd = rand(77), firs = [], firs2 = [], leaves = [], free = (x, z) => { T.locate(x, z, -1, loc); const s = loc.i, inPaddock = (s < 80 || s > N - 60) && ((loc.q > 0 && loc.q < 46) || (loc.q < 0 && loc.q > -48 && (s < 60 || s > N - 20))); const zone = ZONES.some((o) => (loc.q > 0 ? 1 : -1) === o.sd && Math.abs(s - o.i) < o.n && Math.abs(loc.q) < T.rail(s, o.sd) + o.deep); return !inPaddock && !zone && Math.hypot(x - T.X[loc.i], z - T.Z[loc.i]) - T.rail(loc.i, loc.q < 0 ? -1 : 1); };
@@ -94,6 +94,6 @@ export function build({ THREE, T, N, scene, opts, rich, files, loc, gnd, rand, s
   /* ---------- Berge am Horizont: Kranz aus Hügeln, schließt am Rand des Geländes an ---------- */
   { const SEG = rich ? 420 : 240, cx = (bx0 + bx1) / 2, cz = (bz0 + bz1) / 2, hx = (bx1 - bx0) / 2 + PAD - 12, hz = (bz1 - bz0) / 2 + PAD - 12, OFF = [-14, 40, 110, 190, 280, 380, 500, 640, 800, 980, 1180, 1420, 1700], P = [], A = [], I = [], w = OFF.length;
     for (let i = 0; i <= SEG; i++) { const a = (i % SEG) / SEG * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), rb = Math.min(hx / Math.max(1e-6, Math.abs(c)), hz / Math.max(1e-6, Math.abs(s))), edge = gnd(cx + c * rb * 0.995, cz + s * rb * 0.995); OFF.forEach((o, j) => { const d = rb + o * (1 + rb / 2600), x = cx + c * d, z = cz + s * d, u = Math.max(0, o) / 1700, rg = 1 - Math.abs(noise(x * 0.0019 + 70, z * 0.0019 + 70) * 2 - 1), h = 10 + 330 * Math.pow(u, 0.8) * (0.25 + 0.75 * rg * rg) + 60 * u * noise(x * 0.009 + 9, z * 0.009 + 9) + 7 * noise(x * 0.11, z * 0.11), k = soften(0, 210, o); P.push(x, j ? edge * (1 - k) + h * k : edge - 3, z); A.push(0, 0, 0, 0); if (i < SEG && j < w - 1) { const p = i * w + j; I.push(p, p + 1, p + w, p + 1, p + w + 1, p + w); } }); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('a', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I); g.computeVertexNormals(); peaks.side = THREE.DoubleSide; const m = new THREE.Mesh(g, peaks); m.frustumCulled = false; m.renderOrder = 1; scene.add(m); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('a', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I); g.computeVertexNormals(); peaks.side = THREE.DoubleSide; const m = new THREE.Mesh(g, peaks); m.frustumCulled = false; m.renderOrder = 1; scene.add(fixed(m)); }
   return { trees: firs.length + firs2.length + leaves.length, box: [-12, 48], stand: { i: 25, q: -(T.rail(25, -1) + 15), title: 'FOREST GP' }, scenery: PLAN(pit) };
 }

@@ -57,7 +57,7 @@ function front(K, env, m) {
 function uaz(K, env) {
   Object.assign(K.mats, {
     blech: ['plastic', '#6e7563'], innen: ['plastic', '#7f8571'], tuer: ['leather', '#5b4a35'], sitz: ['leather', '#7b4b2c'], keder: ['leather', '#2c1d14'], schwarzmetall: [null, '#1b1c1c', 0.4, 0.5], reflex: [null, '#2c2f31', 0.85, 0.3], linse: [null, '#aeb4b4', 0.5, 0.18], blinkrot: [null, '#5e2a18', 0, 0.4], antenne: [null, '#3a3b3a', 0.6, 0.5], gitter: [null, '#26261f', 0.3, 0.6], tiefe: [null, '#080808', 0, 0.95], scheibe: [null, '#0b1012', 0.1, 0.05], weiss: [null, '#d8d6cc', 0, 0.6], dichtung: [null, '#141414', 0, 0.85], matte: ['plastic', '#1d1e1f'], bakelit: [null, '#111113', 0, 0.36], stahl: [null, '#9a9d9f', 0.9, 0.42],
-    leiter: [null, '#33382a', 0.3, 0.6], lack: [null, '#ffffff', 0.3, 0.4], rot: [null, '#a31d16', 0.1, 0.36], holz: ['wood', '#7a5a38'], leder: ['leather', '#8a6a45'], schwarz: ['plastic', '#1a1b1c'], seat: ['leather', '#8a5532'], seat2: ['leather', '#3a2416'], seatbox: ['plastic', '#4c5145']
+    stossstange: [null, '#1d1f1e', 0.55, 0.36], leiter: [null, '#33382a', 0.3, 0.6], lack: [null, '#ffffff', 0.3, 0.4], rot: [null, '#a31d16', 0.1, 0.36], holz: ['wood', '#7a5a38'], leder: ['leather', '#8a6a45'], schwarz: ['plastic', '#1a1b1c'], seat: ['leather', '#8a5532'], seat2: ['leather', '#3a2416'], seatbox: ['plastic', '#4c5145']
   });
   const m = (g, x) => new RegExp('\\|' + x + '$').test(g.full), old = (s) => inside(s, [0.2, 1.13, 0.18, 0.66, 1.54, 0.56]) && s.t > 9 || s.lo[1] > 1.76 && inside({ lo: [Math.min(Math.abs(s.lo[0]), Math.abs(s.hi[0])), s.lo[1], s.lo[2]], hi: [Math.max(Math.abs(s.lo[0]), Math.abs(s.hi[0])), s.hi[1], s.hi[2]] }, [0.2, 1.76, 0.29, 0.66, 1.95, 0.4]);
   split(K, env, (g) => m(g, 'Interior_4') || m(g, 'Number'), () => false);
@@ -68,6 +68,10 @@ function uaz(K, env) {
   split(K, env, (g) => m(g, 'Paint_body'), ({ c, n }) => { const ax = Math.abs(c[0]), out = n[0] * Math.sign(c[0]); return ax > 0.74 && out < -0.4 && c[1] > 0.62 && c[1] < 1.45 && c[2] > -1.3 && c[2] < 0.7 ? (c[1] < 1.16 && c[1] > 0.72 ? 'tuer' : 'innen') : c[2] < -1.2 && n[2] > 0.6 && ax < 0.8 && c[1] > 0.7 && c[1] < 1.35 || c[2] > 0.3 && c[2] < 0.95 && c[1] > 0.6 && c[1] < 1.2 && ax < 0.93 && (n[2] < -0.2 || out < -0.2) ? 'innen' : null; }, [[1, 1.16, [-0.96, 0.6, -1.3, 0.96, 1.5, 0.7]], [1, 0.72, [-0.96, 0.5, -1.3, 0.96, 1.5, 0.7]]]);
   split(K, env, (g) => m(g, 'Roof'), () => false);
   hardtop(K, env, m);
+  // Stoßstange: schmales gerundetes Profil statt des klobigen Kastens, die Enden ziehen sich nach hinten; die Halter des Modells bleiben
+  split(K, env, (g) => m(g, 'Pain_bump'), (s) => (s.hi[0] - s.lo[0] > 1.7 && s.lo[2] > 1.7 ? false : null)); const bend = (x) => 0.2 * Math.max(0, (Math.abs(x) - 0.5) / 0.42) ** 2.2;
+  K.add('stossstange', box(1.84, 0.118, 0.05, 0.018, [40, 8, 6], (v) => { v.z -= bend(v.x); v.y -= 0.012 * (Math.abs(v.x) / 0.92) ** 4; }), [0, 0.668, 1.998]); K.add('stossstange', box(1.78, 0.03, 0.06, 0.012, [40, 4, 4], (v) => { v.z -= bend(v.x); }), [0, 0.737, 1.972]);
+  for (const s of [1, -1]) K.add('stossstange', box(0.07, 0.09, 0.2, 0.01, [4, 4, 4]), [s * 0.37, 0.672, 1.885]);
   leiter(K);
   front(K, env, m);
   tighten(env);

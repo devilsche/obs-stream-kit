@@ -82,7 +82,7 @@ export function createZone({ W, T, log = [], solo = false, laps = 3, random, tel
   }
   // Druckwelle auf die eigenen Autos: hebt, schiebt weg, verbeult, macht aber nie den Garaus
   function blast(h) {
-    for (const c of cars) { if (c.remote || c.dmg.wreck) continue; const dx = c.cur.x - h.x, dz = c.cur.z - h.z, d = Math.hypot(dx, dz), f = 1 - (d - 1.5) / 6.5; if (f <= 0) continue; const k = Math.min(1, f), l = d || 1; W.push(c, dx / l * 4.5 * k, 3.8 * k, dz / l * 4.5 * k, (random || Math.random)() < 0.5 ? -1.1 * k : 1.1 * k);
+    for (const c of cars) { if (c.remote || c.dmg.wreck) continue; const dx = c.cur.x - h.x, dz = c.cur.z - h.z, d = Math.hypot(dx, dz), f = 1 - (d - 1.5) / 6.5; if (f <= 0) continue; const k = Math.min(1, f), l = d || 1; W.push(c, dx / l * 4.5 * k, 3.8 * k, dz / l * 4.5 * k, (random || Math.random)() < 0.5 ? -0.45 * k : 0.45 * k);
       if (c.dmg.total < 0.85) W.hurt(c, { x: c.cur.x - dx / l * 1.2, y: c.cur.y + 0.4, z: c.cur.z - dz / l * 1.2, nx: dx / l, ny: 0, nz: dz / l }, 1, 3 + 6 * k); }
   }
   const view = (c) => ({ slot: c.slot, prog: c.prog, s: c.loc.s, q: c.loc.q, v: c.fwd, done: !!c.done, ai: !c.mine, hurt: c.dmg.total > 0.05 }), half = (c) => c.dims.wheels.FL.x + c.dims.wheels.FL.w / 2;

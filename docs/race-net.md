@@ -140,11 +140,11 @@ Neue Strecke: `race/js/tracks/<id>.js` (Punkte, Ränder, Gelände), `<id>-world.
 Ist der Raum zu, führt das Spiel nach Ergebnis und Menü hierher zurück, das Fenster fürs Streamen (`?follow=1`) wechselt weiter selbst. `race/js/onetab.js` hält je Kanal einen Tab: ein zweiter meldet „Already open in your other tab“ und kann übernehmen.
 
 ### Wetter
-`sun`, `fog`, `rain` oder `random`. Nebel ist wie Regen eine eigene Strecke `<id>-fog` (`fog()` in `track.js`) mit eigenen Rekorden, aber trockenem Halt und dem Gegnertempo der Sonnenfassung. `set` nimmt `{track, weather}`; eine Strecke ohne `weather` ist wörtlich gemeint. Bei `random` lost der Raum beim Einstellen und nach jedem Rennen neu aus, eine Wiederholung („Race again“) behält das Wetter. Vorschaubilder nach Umbauten: `scripts/build_race_clips.mjs … <id>-fog`.
+`sun`, `dusk`, `night`, `fog`, `rain`, `snow` oder `random` (`SKIES` in `track.js` und `race_srv/track.py`). `<id>-dusk` und `<id>-night` haben Halt und Gegnertempo der Sonnenfassung (`T.like`), `<id>-snow` gibt es nur auf Forest und Ridge mit eigenem Tempo (`build_race_pace.mjs all -snow`). Nebel ist wie Regen eine eigene Strecke `<id>-fog` (`fog()` in `track.js`) mit eigenen Rekorden, aber trockenem Halt und dem Gegnertempo der Sonnenfassung. `set` nimmt `{track, weather}`; eine Strecke ohne `weather` ist wörtlich gemeint. Bei `random` lost der Raum beim Einstellen und nach jedem Rennen neu aus, eine Wiederholung („Race again“) behält das Wetter. Vorschaubilder nach Umbauten: `scripts/build_race_clips.mjs … <id>-fog`.
 
 ### Regen
 Jede Strecke gibt es zusätzlich als `<id>-rain` (`rain()` in `track.js`: `base`, `wet: 1`). Für Lobby, Rekorde und Übertragung ist das eine eigene Strecke, Bestzeiten bleiben also getrennt; `net.json` führt sie nur als `{base}`, Verlauf und Leitplanken teilt sie mit der trockenen.
-- Die Reifenwahl (`tyre`: leer = Automatik, `own`, `rain`, `offroad`) schickt jeder Spieler mit `join`, der Dienst prüft sie gegen `TYRES` in `room.py`. Automatik nimmt je Auto und Strecke den Reifen mit der schnellsten gerechneten Runde.
+- Die Reifenwahl (`tyre`: leer = Automatik, `own`, `rain`, `winter`, `offroad`) schickt jeder Spieler mit `join`, der Dienst prüft sie gegen `TYRES` in `room.py`. Automatik nimmt je Auto und Strecke den Reifen mit der schnellsten gerechneten Runde.
 - Gegnertempo bei Regen nach Änderungen an Physik oder Reifen neu messen: `node scripts/build_race_pace.mjs all -rain`.
 
 ### Tempo der Gegner

@@ -49,7 +49,7 @@ export function createZoneView({ T, scene, SUN, merge, mat, flat, paint, box, cr
       if (u <= 0 && !o.said) { o.said = true; say('land', c.x, c.y, c.z); for (let k = 0; k < 12; k++) { const a = k / 12 * 2 * PI; puff(c.x + cos(a), c.y + 0.4, c.z + sin(a), cos(a) * 4.5, 1, sin(a) * 4.5, 1.6, 6, 1.8, DUST, 0.5); } }
       const near = cars.some((x) => abs(x.v.x - c.x) + abs(x.v.z - c.z) < 420); if (!c.open && u < 8 && near && (o.smoke -= dt) < 0) { o.smoke = 0.24; puff(c.x, c.y + h + 1.6, c.z, 1 + random() - 0.5, 3.4, random() - 0.5, 1, 7, 5, [0.62, 0.12, 0.07], 0.5); }
     }
-    craters.update(dt, cars); for (const o of zone.oils) once('o' + o.e, () => spot(o, [[0, 0, [0.012, 0.011, 0.016, 0.96]], [0.7, 0, [0.012, 0.011, 0.016, 0.95]], [1, 0, [0.03, 0.025, 0.04, 0.6]], [1.2, 0, [0.03, 0.025, 0.04, 0]]], tar)); for (const k of all.keys()) if (k[0] === 'o' && !zone.oils.some((o) => 'o' + o.e === k)) gone(k);
+    craters.update(dt, cars); for (const o of zone.oils) once('o' + o.e, () => spot(o, [[0, 0, [0.012, 0.011, 0.016, 0.96]], [0.6, 0, [0.012, 0.011, 0.016, 0.96]], /* schillernder Rand: auch auf dunklem Asphalt zu sehen */ [0.74, 0, [0.055, 0.02, 0.085, 0.94]], [0.88, 0, [0.016, 0.065, 0.085, 0.9]], [1, 0, [0.10, 0.065, 0.025, 0.65]], [1.2, 0, [0.05, 0.035, 0.02, 0]]], tar)); for (const k of all.keys()) if (k[0] === 'o' && !zone.oils.some((o) => 'o' + o.e === k)) gone(k);
   }
   const prime = craters.prime;
   function plane(zone, clock) { if (!zone) return null; for (const c of zone.crates.values()) { const u = c.at - OVER - clock; if (u < 9 && u > -9) { const a = Math.atan2(T.TX[c.i], T.TZ[c.i]) + (c.n % 2 ? 0.4 : -0.4); return [c.x, c.y + HIGH, c.z, sin(a), cos(a), -u]; } } return null; }

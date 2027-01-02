@@ -552,7 +552,7 @@ export const SPECS = {
     torque: 300, rpm: [850, 6200], curve: [[0, 0.58], [0.32, 0.88], [0.55, 1], [0.82, 0.95], [1, 0.8]], inertia: 0.2,
     gears: [3.78, 2.35, 1.6, 1.18, 0.95], final: 4.3, shift: 0.19, up: 5950, down: 3600, split: [0.45, 0.55], lsd: 1.3,
     grip: 1.145, stab: 1, hood: [1.209, 0.85], man: [-0.04, 0.08, 0.98], eye: [0.43, 1.6, -0.1488], com: 0.42, front: 0.53, spring: [1.45, 1.5], damp: 0.52, roll: [3800, 3100], brake: 2600, bias: 0.6,
-    drag: 0.68, aero: 0.3, sag: [0.084, 0.076], room: [0.13, 0.07], travel: [0.04, 0.27], skin: ['uaz', 'streif'], colors: ['#43452f', '#75633c', '#a9a593', '#5f241c', '#2c4354', '#2b2d2b']
+    drag: 0.68, aero: 0.3, sag: [0.084, 0.076], room: [0.13, 0.07], travel: [0.04, 0.27], patina: 'worn', skin: ['uaz', 'streif'], colors: ['#383a27', '#75633c', '#a9a593', '#5f241c', '#2c4354', '#2b2d2b']
   },
   ponyc: { // PUBG Pony Coupe = Hyundai Pony Coupe Concept von 1974 (als Karosserie der eng verwandte DeLorean), race-tuned: Vierzylinder mit Turbolader, 205 statt 82 PS, breitere Reifen
     cls: 'pubg', wear: 0.35, name: 'PUBG Pony Coupe', year: 1974, engine: 't4', drive: 'Rear-wheel drive', power: 205, mass: 1130,

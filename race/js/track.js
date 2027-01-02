@@ -21,13 +21,17 @@ export const STEP = 2;            // Abstand der Stützpunkte in Metern
 const rain = (d) => ({ ...d, id: d.id + '-rain', base: d.id, wet: 1, name: d.name + ', rain', short: (d.short || d.name) + ' rain', about: d.about.replace(/, (high noon|evening sun)/, '') + ', heavy rain' });
 // Nebel: trockene Fahrbahn und gleiche Haftung wie bei Sonne, nur die Sicht ist kurz
 const fog = (d) => ({ ...d, id: d.id + '-fog', base: d.id, fog: 1, name: d.name + ', fog', short: (d.short || d.name) + ' fog', about: d.about.replace(/, (high noon|evening sun)/, '') + ', thick fog' });
+// Abendrot und Nacht: trocken wie bei Sonne. Winter: Schneedecke, in den Spuren nasser Belag, dazu Eisplatten (Untergrund 8) und eigener Halt je Reifen (tyres.js)
+const plain = (d) => d.about.replace(/, (high noon|evening sun)/, ''), at = (d, k, n, t) => ({ ...d, id: d.id + '-' + k, base: d.id, [k]: 1, name: d.name + ', ' + n, short: (d.short || d.name) + ' ' + n, about: plain(d) + ', ' + t });
+const dusk = (d) => at(d, 'dusk', 'sunset', 'low evening sun'), night = (d) => at(d, 'night', 'night', 'headlights and moonlight'), snow = (d) => at(d, 'snow', 'snow', 'snow and ice');
 const DRY = [forest, coast, dustline, ridge];
-export const TRACKS = Object.fromEntries([...DRY, ...DRY.map(rain), ...DRY.map(fog)].map((d) => [d.id, d]));
-// Wetter einer Strecke: 'sun' | 'fog' | 'rain'. under(id, wetter) = dieselbe Strecke bei diesem Wetter
-export const SKIES = { sun: 'Sunny', fog: 'Foggy', rain: 'Rainy' };
-export const skyOf = (id) => (TRACKS[id]?.wet ? 'rain' : TRACKS[id]?.fog ? 'fog' : 'sun');
-export const under = (id, sky) => (TRACKS[id]?.base || id) + (sky === 'sun' ? '' : '-' + sky);
-export const anySky = () => Object.keys(SKIES)[Math.floor(Math.random() * 3)];
+export const TRACKS = Object.fromEntries([...DRY, ...DRY.map(rain), ...DRY.map(fog), ...DRY.map(dusk), ...DRY.map(night), ...[forest, ridge].map(snow)].map((d) => [d.id, d]));
+// Wetter einer Strecke. under(id, wetter) = dieselbe Strecke bei diesem Wetter; gibt es sie so nicht (Schnee am Meer und in der Wüste), bleibt die Sonne
+export const SKIES = { sun: 'Sunny', dusk: 'Sunset', night: 'Night', fog: 'Foggy', rain: 'Rainy', snow: 'Snowy' };
+export const skyOf = (id) => { const d = TRACKS[id] || {}; return d.wet ? 'rain' : ['fog', 'dusk', 'night', 'snow'].find((k) => d[k]) || 'sun'; };
+export const under = (id, sky) => { const b = TRACKS[id]?.base || id, k = b + '-' + sky; return TRACKS[k] ? k : b; };
+export const skies = (id) => Object.keys(SKIES).filter((k) => k === 'sun' || skyOf(under(id, k)) === k);
+export const anySky = (id) => { const l = skies(id); return l[Math.floor(Math.random() * l.length)]; };
 export const LOOSE = 0.78;        // Halt auf Schotter gegenüber Asphalt, falls ein Fahrzeug keinen eigenen Wert hat (loose, kommt vom Reifentyp: tyres.js)
 export const SOFT = 6.15;         // ab diesem Abstand zur Mitte liegt der Schotter lose
 /* Matsch- und Sandstellen: D.patches = { kind: 6 | 7, list: [[s, q, halbe Länge, halbe Breite], …] }. blot() < 1 = darin; blotGL baut dieselbe Form für den Shader
@@ -83,15 +87,16 @@ export function build(id = 'forest') {
   // +x ist bei Blick nach +z links → rechts = (−TZ, TX) …: q + = rechts
   for (let i = 0; i < N; i++) BANK[i] = Math.max(-0.06, Math.min(0.06, K[i] * 3.2));
   blur(BANK, 8, 2);
-  const T = { id: D.id, base: D.base || D.id, wet: D.wet || 0, fog: D.fog || 0, name: D.name, def: D, N, ds, length: total, X, Y, Z, TX, TZ, K, BANK, tunnel: null };
+  const T = { id: D.id, base: D.base || D.id, wet: D.wet || 0, fog: D.fog || 0, dusk: D.dusk || 0, night: D.night || 0, snow: D.snow || 0, like: D.wet || D.snow ? D.id : D.base || D.id, name: D.name, def: D, N, ds, length: total, X, Y, Z, TX, TZ, K, BANK, tunnel: null };
   const LO = new Float64Array(N); if (D.dirt) for (let i = 0; i < N; i++) LO[i] = D.dirt(T, i); T.loose = (i) => LO[((i % N) + N) % N];
   // Belag an Punkt i, Abstand q (ohne Vorzeichen), Seite, s = genaue Stelle: 0 Asphalt, 1 Randstein, 2 Gras, 3 Kiesbett, 4 festgefahrener Schotter, 5 loser Schotter, 6 Matsch und Wasserlöcher, 7 Sand, 8 Pfütze auf Asphalt (nur bei Regen)
-  let PL = null; T.pools = () => (T.wet ? (PL ||= pools(T, arc(T))) : null); const HOLE = 0.006 - WET * (T.wet ? 0.6 : 1);   // bei Regen laufen auch flache Schlaglöcher voll
+  let PL = null; T.pools = () => (T.wet || T.snow ? (PL ||= pools(T, arc(T))) : null); const HOLE = 0.006 - WET * (T.wet ? 0.6 : 1);   // bei Regen laufen auch flache Schlaglöcher voll
   const PT = D.patches?.list, near = PT && Array.from({ length: N }, (_, i) => PT.filter((p) => Math.abs(i * ds - p[0]) < p[2] * 1.25 + 2 * ds)), side2 = D.sand ? 7 : 2;
   T.mud = (i, q, s = i * ds) => { if (near && D.patches.kind === 6 && near[i].length) for (const p of near[i]) if (blot(p, s, q) < 1) return true; return false; };   // echte Matschstelle, q mit Vorzeichen; sonst ist 6 eine Pfütze auf festem Schotter
   T.kind = (i, q, sd, s = i * ds) => {
     if (near && near[i].length && q < HALF + 0.6) for (const p of near[i]) if (blot(p, s, q * sd) < 1) return D.patches.kind;
-    const wet = T.wet && q < HALF && T.pools().at(s, q * sd) > POND;
+    const wet = (T.wet || T.snow) && q < HALF && T.pools().at(s, q * sd) > POND;
+    if (wet && T.snow) return 8;   // Eisplatte
     if (LO[i] > 0.5) return q >= HALF + 0.6 ? side2 : wet || T.bump && T.bump(s, q * sd) < HOLE ? 6 : q > SOFT ? 5 : 4;
     return q < HALF ? (wet ? 8 : 0) : q < HALF + KERB ? 1 : T.gravel(i, sd) > 0.4 && q > HALF + KERB + 3 ? 3 : side2;
   };

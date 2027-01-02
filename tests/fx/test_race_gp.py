@@ -25,7 +25,7 @@ def test_parse_errors(text):
 def test_tracks_are_the_same_in_chat_and_game_and_an_unknown_one_is_named():
     assert list(chat.TRACKS) == list(NEW.tracks) and set(chat.TRACK_OF.values()) == {t for t in chat.TRACKS if "-" not in t} and not set(chat.TRACK_OF) & set(chat.CLASS_OF)
     src = "".join(open("race/js/tracks/%s.js" % t, encoding="utf-8").read() for t in chat._TRACK_WORDS)
-    assert all("name: '%s'" % n.removesuffix(", rain").removesuffix(", fog") in src for n in chat.TRACKS.values())
+    assert all("name: '%s'" % n.split(", ")[0] in src for n in chat.TRACKS.values())
     err = chat.parse("open bus moonbase")[2]
     assert "moonbase" in err and "coast" in err and "classic" in err and all(t in chat.HELP for t in chat._TRACK_WORDS) and "random]" in chat.HELP
 
@@ -208,9 +208,22 @@ def test_tyre_choice_is_checked():
     assert TYRES[0] == "" and all(t + ":" in src for t in TYRES[1:])
 
 
-@pytest.mark.parametrize("text, want", [("open coast foggy", {"track": "coast-fog"}), ("open ridge sunny", {"track": "ridge"}), ("open rainy", {"track": "forest-rain"}), ("open coast random", {"track": "coast", "weather": "random"}), ("open random", {"weather": "random"})])
+@pytest.mark.parametrize("text, want", [("open coast foggy", {"track": "coast-fog"}), ("open coast night", {"track": "coast-night"}), ("open ridge snow", {"track": "ridge-snow"}), ("open sunset", {"track": "forest-dusk"}), ("open ridge sunny", {"track": "ridge"}), ("open rainy", {"track": "forest-rain"}), ("open coast random", {"track": "coast", "weather": "random"}), ("open random", {"weather": "random"})])
 def test_weather_words_pick_the_variant(text, want):
     assert chat.parse(text) == ("open", want, None)
+
+
+def test_no_snow_at_the_sea_or_in_the_desert():
+    for t in ("coast", "dustline"):
+        cmd, _, say = chat.parse("open %s snow" % t)
+        assert cmd is None and "No snow" in say
+        assert NEW.under(t, "snow") == t and "snow" not in NEW.skies(t)
+    assert NEW.skies("ridge-rain") == ["sun", "dusk", "night", "fog", "rain", "snow"]
+
+
+def test_dusk_and_night_keep_the_dry_limits_snow_is_slower():
+    for c in NEW.cars.values():
+        assert c["lap"]["coast-dusk"] == c["lap"]["coast-night"] == c["lap"]["coast"] and c["lap"]["ridge-snow"] > c["lap"]["ridge"]
 
 
 def test_fog_keeps_the_dry_limits():

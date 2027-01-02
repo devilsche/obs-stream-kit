@@ -9,19 +9,21 @@ import { linked } from './linkage.js';
 const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }', MAX = 6, WH = 6, STORM_R = '230., 95., 210.';   // Halbachsen wie STORM in tracks/dustline-show.js: quer, hoch, längs
 
 // Warten, bis der Treiber alle bestellten Shader fertig hat, ohne die Seite anzuhalten: jede andere Anfrage an die Grafikkarte (Größe ändern, zeichnen) stünde so lange still
-export async function settle(R, max = 20000) { const t = performance.now(); while (R.info.programs.some((p) => !p.isReady()) && performance.now() - t < max) await new Promise((r) => setTimeout(r, 25)); }
+export async function settle(R, max = 20000, tell = null) { const t = performance.now(), open = () => R.info.programs.reduce((n, p) => n + !p.isReady(), 0), all = tell ? open() : 0; for (let n; (n = open()) && performance.now() - t < max;) { if (tell) tell(1 - n / Math.max(all, n)); await new Promise((r) => setTimeout(r, 25)); } }
 
 export function createPost(R, opts) {
   const HF = THREE.HalfFloatType; let w = 0, h = 0, rt, mb;
-  const box = { c: [], b: [], i: [], p: [], m: [], wc: [], wa: [], wt: new Array(MAX).fill(0), wo: Array.from({ length: MAX }, () => new THREE.Vector2()) }; for (let k = 0; k < MAX * WH; k++) { box.wc.push(new THREE.Vector4()); box.wa.push(new THREE.Vector4()); } for (let k = 0; k < MAX; k++) box.m.push(new THREE.Matrix4()); for (let k = 0; k < MAX; k++) { box.c.push(new THREE.Vector3()); box.b.push(new THREE.Vector3()); box.i.push(new THREE.Matrix4()); box.p.push(new THREE.Matrix4()); }
-  const blur = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { S: opts.blurSamples }, uniforms: { t: { value: null }, d: { value: null }, iVP: { value: new THREE.Matrix4() }, pVP: { value: new THREE.Matrix4() }, n: { value: 0 }, bc: { value: box.c }, bb: { value: box.b }, bi: { value: box.i }, bp: { value: box.p }, bm: { value: box.m }, wc: { value: box.wc }, wa: { value: box.wa }, wt: { value: box.wt }, wo: { value: box.wo }, ck: { value: 0 }, amt: { value: 1 }, asp: { value: 1 }, fr: { value: 0 }, eyeP: { value: new THREE.Vector3() }, sk: { value: new THREE.Vector4() }, sc: { value: new THREE.Vector3() }, st: { value: new THREE.Vector3(0, 0, 1) }, ray: { value: null }, mi: { value: new THREE.Vector4() }, mc: { value: new THREE.Vector3() }, ms: { value: new THREE.Vector3() }, sunD: { value: new THREE.Vector3(0, 1, 0) }, cVP: { value: new THREE.Matrix4() } }, vertexShader: VS,
-    fragmentShader: `varying vec2 v; uniform sampler2D ray; uniform vec4 mi; uniform vec3 mc, ms, sunD; uniform vec3 eyeP, sc, st; uniform vec4 sk; uniform sampler2D t, d; uniform mat4 iVP, pVP, bi[${MAX}], bp[${MAX}], bm[${MAX}]; uniform vec4 wc[${MAX * WH}], wa[${MAX * WH}]; uniform vec3 bc[${MAX}], bb[${MAX}]; uniform float wt[${MAX}], ck; uniform vec2 wo[${MAX}]; uniform int n; uniform float amt, asp, fr;
+  const box = { r: Array.from({ length: MAX }, () => new THREE.Vector4(2, 2, -2, -2)), c: [], b: [], i: [], p: [], m: [], wc: [], wa: [], wt: new Array(MAX).fill(0), wo: Array.from({ length: MAX }, () => new THREE.Vector2()) }; for (let k = 0; k < MAX * WH; k++) { box.wc.push(new THREE.Vector4()); box.wa.push(new THREE.Vector4()); } for (let k = 0; k < MAX; k++) box.m.push(new THREE.Matrix4()); for (let k = 0; k < MAX; k++) { box.c.push(new THREE.Vector3()); box.b.push(new THREE.Vector3()); box.i.push(new THREE.Matrix4()); box.p.push(new THREE.Matrix4()); }
+  const blur = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { S: opts.blurSamples }, uniforms: { t: { value: null }, d: { value: null }, iVP: { value: new THREE.Matrix4() }, pVP: { value: new THREE.Matrix4() }, n: { value: 0 }, rc: { value: box.r }, bc: { value: box.c }, bb: { value: box.b }, bi: { value: box.i }, bp: { value: box.p }, bm: { value: box.m }, wc: { value: box.wc }, wa: { value: box.wa }, wt: { value: box.wt }, wo: { value: box.wo }, ck: { value: 0 }, amt: { value: 1 }, asp: { value: 1 }, fr: { value: 0 }, eyeP: { value: new THREE.Vector3() }, sk: { value: new THREE.Vector4() }, sc: { value: new THREE.Vector3() }, st: { value: new THREE.Vector3(0, 0, 1) }, ray: { value: null }, mi: { value: new THREE.Vector4() }, mc: { value: new THREE.Vector3() }, ms: { value: new THREE.Vector3() }, sunD: { value: new THREE.Vector3(0, 1, 0) }, cVP: { value: new THREE.Matrix4() } }, vertexShader: VS,
+    fragmentShader: `varying vec2 v; uniform sampler2D ray; uniform vec4 mi; uniform vec3 mc, ms, sunD; uniform vec3 eyeP, sc, st; uniform vec4 sk; uniform sampler2D t, d; uniform mat4 iVP, pVP, bi[${MAX}], bp[${MAX}], bm[${MAX}]; uniform vec4 wc[${MAX * WH}], wa[${MAX * WH}]; uniform vec4 rc[${MAX}]; uniform vec3 bc[${MAX}], bb[${MAX}]; uniform float wt[${MAX}], ck; uniform vec2 wo[${MAX}]; uniform int n; uniform float amt, asp, fr;
       vec3 world(vec2 u){ float z = texture2D(d, u).r; vec4 p = iVP * vec4(vec3(u, z) * 2. - 1., 1.); return p.xyz / p.w; }
       // Räder (außen knapp, da sitzt der Kotflügel; innen weiter, damit der Blick durch die Felge dazugehört): wc = Mitte und Halbmesser, wa = Achse (x, z), halbe Breite, Drehwinkel des Bildes
       // wo = äußerste Kante der Räder und wie weit „hinter der Felge“ noch zum Rad zählt (bei freistehenden Rädern fast nichts, dort sitzen Federn und Lenker); ck = Cockpit: das eigene Auto (Nummer 0) bleibt scharf
       bool on(vec4 c, vec4 w, vec3 l, float deep){ vec3 q = l - c.xyz; if (dot(q.yz, q.yz) > c.w * c.w * 1.1) return false; vec3 a = vec3(w.x, 0., w.y); float x = dot(q, a), o = c.x < 0. ? -x : x; return o < w.z + .008 && o > -w.z - deep && length(q - a * x) < c.w + .004; }
       int wheel(int k, vec3 l){ if (l.y > wt[k]) return -1; for (int j = k * ${WH}; j < (k + 1) * ${WH}; j++) { if (wc[j].w <= 0.) break; if (on(wc[j], wa[j], l, wo[k].y)) return j; } return -1; }
       int who(vec3 p, out vec3 l){ for (int k = 0; k < ${MAX}; k++) { if (k >= n) break; l = (bi[k] * vec4(p, 1.)).xyz; vec3 q = l - bc[k]; if (abs(q.x) > max(bb[k].x, wo[k].x) || abs(q.z) > bb[k].z || q.y > bb[k].y || q.y < -bb[k].y - .6) continue; if (q.y > -bb[k].y && abs(q.x) < bb[k].x) return k; if (wheel(k, l) >= 0) return k; } return -1; }
+      // rc = Rechteck jedes Autos im Bild: wer in keinem liegt, gehört zu keinem Auto und spart die ganze Suche
+      bool near1(vec2 u){ for (int k = 0; k < ${MAX}; k++) { if (k >= n) break; if (all(greaterThanEqual(u, rc[k].xy)) && all(lessThanEqual(u, rc[k].zw))) return true; } return false; }
       // Sandsturm (Strecke „Dustline“): Staubkörper als Ellipsoid, Weg des Sehstrahls darin bis zur Szene; der Staub kreist um die senkrechte Achse durch die Mitte und steigt dabei; sk = Stärke, Zeit, –, –
       float h3(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
       float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(h3(i), h3(i+vec3(1,0,0)), f.x), mix(h3(i+vec3(0,1,0)), h3(i+vec3(1,1,0)), f.x), f.y), mix(mix(h3(i+vec3(0,0,1)), h3(i+vec3(1,0,1)), f.x), mix(h3(i+vec3(0,1,1)), h3(i+vec3(1,1,1)), f.x), f.y), f.z); }
@@ -50,7 +52,7 @@ export function createPost(R, opts) {
       #else
       #define SHINE(x) (x)
       #endif
-      void main(){ vec3 p = world(v), l; int me = who(p, l); vec3 q = p; for (int k = 0; k < ${MAX}; k++) if (k == me) q = (bp[k] * vec4(l, 1.)).xyz;
+      void main(){ vec3 p = world(v), l = vec3(0.); int me = near1(v) ? who(p, l) : -1; vec3 q = p; for (int k = 0; k < ${MAX}; k++) if (k == me) q = (bp[k] * vec4(l, 1.)).xyz;
         vec4 o = pVP * vec4(q, 1.); vec2 e = (v - (o.xy / o.w * .5 + .5)) * amt; bool own = me == 0 && ck > .5; if (o.w <= 0. || own) e = vec2(0.); float m = length(e * vec2(asp, 1.)); e *= min(1., .055 / max(m, 1e-5));
         vec4 c = texture2D(t, v); int wi = me < 0 || own ? -1 : wheel(me, l); float deep = .28; for (int k = 0; k < ${MAX}; k++) if (k == me) deep = wo[k].y;
         if (wi >= 0 && abs(wa[wi].w) > .02) { // Rad: Proben auf der Kreisbahn um die Achse
@@ -60,7 +62,7 @@ export function createPost(R, opts) {
         if (m < .0012 || c.a > 2.) {   // c.a > 2: Reklametafel (billboards.js), bleibt lesbar
           gl_FragColor = vec4(storm(SHINE(c.rgb), p), 1.); return; }
         float j = fract(sin(dot(gl_FragCoord.xy + fr, vec2(12.9898, 78.233))) * 43758.5453) - .5; vec3 s = c.rgb; float w = 1.;
-        for (int k = 0; k < S; k++) { vec2 u = v + e * ((float(k) + .5 + j) / float(S) - .5); vec3 l2; int a = who(world(u), l2); if (a != me) continue; vec4 b = texture2D(t, u); if (b.a > 2.) continue; s += min(b.rgb, vec3(24.)); w += 1.; }
+        for (int k = 0; k < S; k++) { vec2 u = v + e * ((float(k) + .5 + j) / float(S) - .5); vec3 l2; int a = near1(u) ? who(world(u), l2) : -1; if (a != me) continue; vec4 b = texture2D(t, u); if (b.a > 2.) continue; s += min(b.rgb, vec3(24.)); w += 1.; }
         gl_FragColor = vec4(storm(SHINE(s / w), p), 1.); }` });
   const out = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, ex: { value: 0.98 }, px: { value: new THREE.Vector2() }, hit: { value: 0 }, sh: { value: 0.22 } }, vertexShader: VS,
     fragmentShader: `varying vec2 v; uniform sampler2D t; uniform float ex, hit, sh; uniform vec2 px;
@@ -86,7 +88,7 @@ export function createPost(R, opts) {
   // Die Bildschirm-Shader zuerst in Auftrag geben: der große (Bewegungsunschärfe) wäre sonst der letzte in der Schlange und hielte das erste Bild auf
   { const t = new THREE.WebGLRenderTarget(4, 4, { type: HF, depthBuffer: false }), sc = new THREE.Scene(), c = new THREE.Camera(), g = new THREE.PlaneGeometry(2, 2).deleteAttribute('normal'), add = (l) => { sc.clear(); for (const m of l) sc.add(new THREE.Mesh(g, m)); };
     add([blur, ...(bloom ? [bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial] : [])]); R.setRenderTarget(t); R.compile(sc, c); add([out]); R.setRenderTarget(null); R.compile(sc, c); t.dispose(); g.dispose(); }
-  const pVP = new THREE.Matrix4(), VP = new THREE.Matrix4(); let first = true, fr = 0;
+  const q4 = new THREE.Vector4(), pVP = new THREE.Matrix4(), VP = new THREE.Matrix4(); let first = true, fr = 0;
   function size(W, H) {
     if (W === w && H === h) return; w = W; h = H; if (rt) { rt.depthTexture.dispose(); rt.dispose(); mb.dispose(); }
     rt = new THREE.WebGLRenderTarget(w, h, { type: HF, samples: opts.msaa, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); mb = new THREE.WebGLRenderTarget(w, h, { type: HF, depthBuffer: false });
@@ -100,7 +102,7 @@ export function createPost(R, opts) {
   const STEP = 11, NEW = 3, PART = 60;
   async function warm(scene, cam, tell) {
     if (!rt) { await R.compileAsync(scene, cam); scene.userData.finish?.(); return; }
-    R.setRenderTarget(rt); let p; try { p = R.compileAsync(scene, cam); } finally { R.setRenderTarget(null); } await p; await settle(R); scene.userData.finish?.();
+    R.setRenderTarget(rt); let p; try { p = R.compileAsync(scene, cam); } finally { R.setRenderTarget(null); } await settle(R, 20000, tell && ((k) => tell(0.35 * k))); await p; scene.userData.finish?.();
     const all = [], lit = []; scene.traverseVisible((o) => { if (o.isLight) lit.push(o); else if (o.isMesh || o.isPoints || o.isLine || o.isSprite) all.push(o); });
     const by = new Map(); for (const o of all) { const k = [o.material].flat()[0]; if (!by.has(k)) by.set(k, []); by.get(k).push(o); } lit.forEach((o) => o.layers.enable(STEP));
     const parts = []; let part = null, mats = 0; for (const l of by.values()) for (let i = 0; i < l.length; i += PART) { if (!part || mats >= NEW || part.length >= PART) { parts.push(part = []); mats = 0; } mats++; part.push(...l.slice(i, i + PART)); }
@@ -108,7 +110,7 @@ export function createPost(R, opts) {
       for (let i = 0; i < parts.length; i++) {
         const off = [], mask = cam.layers.mask; for (const o of parts[i]) { o.layers.enable(STEP); if (o.frustumCulled) { off.push(o); o.frustumCulled = false; } }
         cam.layers.set(STEP); try { R.setRenderTarget(rt); R.render(scene, cam); } finally { R.setRenderTarget(null); cam.layers.mask = mask; off.forEach((o) => { o.frustumCulled = true; }); parts[i].forEach((o) => o.layers.disable(STEP)); }
-        tell?.((i + 1) / parts.length); await new Promise((r) => setTimeout(r));
+        tell?.(0.35 + 0.65 * (i + 1) / parts.length); await new Promise((r) => setTimeout(r));
       }
     } finally { lit.forEach((o) => o.layers.disable(STEP)); }
   }
@@ -144,7 +146,9 @@ export function createPost(R, opts) {
     // Verschlusszeit unabhängig von der Bildrate: immer die Bewegung von rund 1/75 s
     u.amt.value = first ? 0 : Math.min(1.6, (1 / 75) / Math.max(dt, 0.004)) * opts.blur; u.ck.value = opts.sharp ? 1 : 0;
     cars.slice(0, MAX).forEach((c, k) => { const b = c.tpl.box; box.c[k].set(0, (b.y1 + b.y0) / 2 + 0.03, (b.z0 + b.z1) / 2); box.b[k].set(b.x + 0.08, (b.y1 - b.y0) / 2 + 0.1, (b.z1 - b.z0) / 2 + 0.1); box.i[k].copy(c.now).invert(); box.p[k].copy(c.prev); box.m[k].multiplyMatrices(VP, c.now);
-      box.wt[k] = -9; box.wo[k].set(0, linked(c.tpl.id) ? 0.03 : 0.28); for (let j = 0; j < WH; j++) { const s = c.spin?.[j], i = k * WH + j; if (!s) { box.wc[i].w = 0; break; } box.wc[i].set(s.x, s.y, s.z, s.r); box.wt[k] = Math.max(box.wt[k], s.y + s.r + 0.01); box.wo[k].x = Math.max(box.wo[k].x, Math.abs(s.x) + s.w + Math.abs(s.az) * s.r + 0.03); box.wa[i].set(s.ax, s.az, s.w, Math.max(-1.15, Math.min(1.15, s.turn * u.amt.value))); } });
+      box.wt[k] = -9; box.wo[k].set(0, linked(c.tpl.id) ? 0.03 : 0.28); for (let j = 0; j < WH; j++) { const s = c.spin?.[j], i = k * WH + j; if (!s) { box.wc[i].w = 0; break; } box.wc[i].set(s.x, s.y, s.z, s.r); box.wt[k] = Math.max(box.wt[k], s.y + s.r + 0.01); box.wo[k].x = Math.max(box.wo[k].x, Math.abs(s.x) + s.w + Math.abs(s.az) * s.r + 0.03); box.wa[i].set(s.ax, s.az, s.w, Math.max(-1.15, Math.min(1.15, s.turn * u.amt.value))); }
+      // Rechteck im Bild: acht Ecken des größten Kastens, den who() prüft; steht eine hinter der Kamera, gilt das ganze Bild
+      const R4 = box.r[k].set(9, 9, -9, -9), X = Math.max(box.b[k].x, box.wo[k].x); for (let j = 0; j < 8; j++) { q4.set((j & 1 ? X : -X), box.c[k].y + (j & 2 ? box.b[k].y : -box.b[k].y - 0.6), box.c[k].z + (j & 4 ? box.b[k].z : -box.b[k].z), 1).applyMatrix4(box.m[k]); if (q4.w < 0.05) { R4.set(-1, -1, 2, 2); break; } const x = q4.x / q4.w * 0.5 + 0.5, y = q4.y / q4.w * 0.5 + 0.5; R4.set(Math.min(R4.x, x), Math.min(R4.y, y), Math.max(R4.z, x), Math.max(R4.w, y)); } });
     const mist = air && !scene.userData.plate; u.mi.value.w = mist ? 1 : 0;   // Vorschau einer anderen Strecke (plate.js): ihr Bild hat keine Tiefe, der Dunst der geladenen läge als weiße Wand davor
     if (mist) { beam.uniforms.d.value = rt.depthTexture; R.setRenderTarget(r1); qr.render(R); soft.uniforms.t.value = r1.texture; R.setRenderTarget(r2); qs.render(R); u.ray.value = r2.texture; }
     R.setRenderTarget(mb); qb.render(R); if (bloom) bloom.render(R, null, mb, dt, false); pVP.copy(VP); first = false;

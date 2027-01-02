@@ -57,39 +57,6 @@
       }
     }
 
-    @keyframes float1 {
-      0%   { transform: translateY(0px)   translateX(0px); }
-      25%  { transform: translateY(-28px) translateX(12px); }
-      50%  { transform: translateY(-14px) translateX(25px); }
-      75%  { transform: translateY(-36px) translateX(8px); }
-      100% { transform: translateY(0px)   translateX(0px); }
-    }
-    @keyframes float2 {
-      0%   { transform: translateY(0px)   translateX(0px); }
-      30%  { transform: translateY(-20px) translateX(-15px); }
-      60%  { transform: translateY(-40px) translateX(5px); }
-      100% { transform: translateY(0px)   translateX(0px); }
-    }
-    @keyframes float3 {
-      0%   { transform: translateY(0px)   translateX(0px); }
-      40%  { transform: translateY(-32px) translateX(18px); }
-      70%  { transform: translateY(-18px) translateX(-10px); }
-      100% { transform: translateY(0px)   translateX(0px); }
-    }
-    @keyframes float4 {
-      0%   { transform: translateY(0px)   translateX(0px); }
-      20%  { transform: translateY(-22px) translateX(-20px); }
-      55%  { transform: translateY(-45px) translateX(12px); }
-      80%  { transform: translateY(-30px) translateX(-5px); }
-      100% { transform: translateY(0px)   translateX(0px); }
-    }
-    @keyframes float5 {
-      0%   { transform: translateY(0px)   translateX(0px); }
-      35%  { transform: translateY(-38px) translateX(22px); }
-      65%  { transform: translateY(-20px) translateX(-8px); }
-      100% { transform: translateY(0px)   translateX(0px); }
-    }
-
     /* ─── Layout ─────────────────────────────────────────────────── */
 
     /* Headlines/markante Texte folgen der Display-Schrift des Themes,
@@ -126,98 +93,6 @@
         transparent 95%
       );
       z-index: 20;
-    }
-
-    /* ─── Particles ──────────────────────────────────────────────── */
-
-    .particle {
-      position: absolute;
-      border-radius: 50%;
-      pointer-events: none;
-      z-index: 5;
-    }
-
-    /* Purple particles */
-    .particle--p1 {
-      width: 8px; height: 8px;
-      background: var(--color-purple);
-      box-shadow: 0 0 10px 3px color-mix(in srgb, var(--color-purple) 70%, transparent);
-      top: 12%; left: 8%;
-      animation: float1 18s ease-in-out infinite;
-    }
-    .particle--p2 {
-      width: 6px; height: 6px;
-      background: var(--color-purple);
-      box-shadow: 0 0 8px 2px color-mix(in srgb, var(--color-purple) 60%, transparent);
-      top: 68%; left: 14%;
-      animation: float3 22s ease-in-out infinite;
-      animation-delay: -4s;
-    }
-    .particle--p3 {
-      width: 10px; height: 10px;
-      background: var(--color-purple);
-      box-shadow: 0 0 14px 4px color-mix(in srgb, var(--color-purple) 65%, transparent);
-      top: 35%; left: 55%;
-      animation: float2 26s ease-in-out infinite;
-      animation-delay: -8s;
-    }
-    .particle--p4 {
-      width: 7px; height: 7px;
-      background: var(--color-purple);
-      box-shadow: 0 0 10px 3px color-mix(in srgb, var(--color-purple) 60%, transparent);
-      top: 82%; left: 38%;
-      animation: float4 20s ease-in-out infinite;
-      animation-delay: -12s;
-    }
-    .particle--p5 {
-      width: 5px; height: 5px;
-      background: var(--color-purple);
-      box-shadow: 0 0 7px 2px color-mix(in srgb, var(--color-purple) 55%, transparent);
-      top: 22%; left: 70%;
-      animation: float5 17s ease-in-out infinite;
-      animation-delay: -3s;
-    }
-
-    /* Gold particles */
-    .particle--g1 {
-      width: 6px; height: 6px;
-      background: var(--color-gold);
-      box-shadow: 0 0 10px 3px color-mix(in srgb, var(--color-gold) 75%, transparent);
-      top: 55%; left: 6%;
-      animation: float2 24s ease-in-out infinite;
-      animation-delay: -6s;
-    }
-    .particle--g2 {
-      width: 8px; height: 8px;
-      background: var(--color-gold);
-      box-shadow: 0 0 12px 3px color-mix(in srgb, var(--color-gold) 70%, transparent);
-      top: 18%; left: 42%;
-      animation: float4 30s ease-in-out infinite;
-      animation-delay: -15s;
-    }
-    .particle--g3 {
-      width: 5px; height: 5px;
-      background: var(--color-gold);
-      box-shadow: 0 0 7px 2px color-mix(in srgb, var(--color-gold) 65%, transparent);
-      top: 75%; left: 65%;
-      animation: float1 19s ease-in-out infinite;
-      animation-delay: -9s;
-    }
-    .particle--g4 {
-      width: 9px; height: 9px;
-      background: var(--color-gold);
-      box-shadow: 0 0 13px 4px color-mix(in srgb, var(--color-gold) 70%, transparent);
-      top: 42%; left: 75%;
-      animation: float3 15s ease-in-out infinite;
-      animation-delay: -2s;
-    }
-    .particle--g5 {
-      width: 7px; height: 7px;
-      background: var(--color-gold);
-      box-shadow: 0 0 10px 3px color-mix(in srgb, var(--color-gold) 60%, transparent);
-      top: 88%; left: 28%;
-      animation: float5 28s ease-in-out infinite;
-      animation-delay: -20s;
     }
 
     /* ─── LEFT: Clip Player Area ─────────────────────────────────── */
@@ -455,7 +330,7 @@
     /* Expanded mode: BE RIGHT BACK */
     .sidebar__brb-expanded {
       position: absolute;
-      top: 0;
+      top: 260px;   /* unter dem Zeichen #sign */
       left: 0;
       right: 0;
       height: 60px;
@@ -570,30 +445,22 @@
       font-weight: 400;
       letter-spacing: 3px;
       text-transform: uppercase;
-      color: var(--color-text-muted);
+      color: color-mix(in srgb, var(--color-text) 78%, transparent);
       animation: fadeInUp 0.8s ease-out 0.5s both;
     }
+
+    /* Kulisse aus Lichtpunkten (js/scene-stage.js); ohne WebGL bleibt der Farbverlauf des body */
+    #stage { position: absolute; inset: 0; width: 1920px; height: 1080px; opacity: 0; transition: opacity 1.2s ease; }
+    #stage.on { opacity: 1; }
+    #sign { width: 260px; height: 260px; flex: none; }
   </style>
   <link rel="stylesheet" href="../widgets/_theme.css">
 </head>
 <body>
+  <canvas id="stage" data-mood="brb" aria-hidden="true"></canvas>
 
   <!-- Bottom accent bar -->
   <div class="bottom-bar"></div>
-
-  <!-- Floating particles – purple -->
-  <div class="particle particle--p1"></div>
-  <div class="particle particle--p2"></div>
-  <div class="particle particle--p3"></div>
-  <div class="particle particle--p4"></div>
-  <div class="particle particle--p5"></div>
-
-  <!-- Floating particles – gold -->
-  <div class="particle particle--g1"></div>
-  <div class="particle particle--g2"></div>
-  <div class="particle particle--g3"></div>
-  <div class="particle particle--g4"></div>
-  <div class="particle particle--g5"></div>
 
   <!-- LEFT: Clip player area -->
   <div class="clip-area">
@@ -621,6 +488,7 @@
   <!-- RIGHT: Sidebar -->
   <div class="sidebar">
     <div class="sidebar__content">
+      <canvas id="sign" aria-hidden="true"></canvas>
       <span class="sidebar__brb" id="brbLetters"><span>B</span><span>R</span><span>B</span></span>
       <span class="sidebar__brb-expanded" id="brbExpanded"><span>BE</span><span>RIGHT</span><span>BACK</span></span>
       <div class="sidebar__divider"></div>
@@ -628,6 +496,8 @@
     </div>
   </div>
 
+  <script src="../js/swarm.js"></script>
+  <script src="../js/scene-stage.js"></script>
   <script src="../js/clip-player.js"></script>
   <script>
     // OBS-Source bleibt exakt 1920×1080, egal wie OBS skaliert.

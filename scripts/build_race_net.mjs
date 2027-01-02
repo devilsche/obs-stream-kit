@@ -21,7 +21,7 @@ for (const [id, s0] of Object.entries(SPECS)) {
   // Höchsttempo: volle Leistung gegen Luft und Rollen in der Ebene
   const P = s.power * 735.5; let v = 10; while (v < 150 && P > (s.drag * v * v + 0.012 * s.mass * 9.81) * v) v += 0.1; if (s.vmax) v = Math.min(v, s.vmax);   // Begrenzer
   const lap = {};
-  for (const t of ids) { if (TR.TRACKS[t].fog) { lap[t] = lap[TR.TRACKS[t].base]; continue; } const T = built[t]; lap[t] = Math.min(...Object.keys(CHOICE).map((k) => best(T, rig(T, tyred(s0, k))))); }   // schnellste Reifen
+  for (const t of ids) { if (built[t].like !== t) { lap[t] = lap[TR.TRACKS[t].base]; continue; } const T = built[t]; lap[t] = Math.min(...Object.keys(CHOICE).map((k) => best(T, rig(T, tyred(s0, k))))); }   // schnellste Reifen
   function best(T, s) { const L = TR.line(T, s.grip * 1.04, s.aero / s.mass / 9.81, (u) => Math.max(0.3, Math.min(s.grip * 8, P / (s.mass * Math.max(8, u))) - s.drag * u * u / s.mass), s.grip * 10, v, 1.7, Math.min(1, (s.loose || TR.LOOSE) * 1.05)); let sum = 0; for (const u of L.v) sum += T.ds / u; return r(sum * 0.92); }
   cars[id] = { cls: s.cls, name: s.name, mass: s.mass, power: s.power, colors: s.colors, vtop: r(v, 1), lap };
 }

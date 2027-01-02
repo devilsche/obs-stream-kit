@@ -1,0 +1,30 @@
+/* Alerts mit Schwarm (js/swarm.js): Follow, Gift Sub, Raid. Oben die Form aus Lichtpunkten, darunter eine schmale Tafel mit dem Text. Das Spiel bleibt ringsum frei, es wird nichts abgedunkelt.
+ * data-k am <body>: follow | gift | raid. Farben, Schrift und Ecken kommen aus dem Theme. */
+@font-face { font-family: 'DM Sans'; src: url('../assets/DM-Sans.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: block; }
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --color-gold: var(--theme-accent, #f2b705); --color-bg: var(--theme-bg, #0d0d1a); --color-deep: var(--theme-surface, #1a0d2e); --color-purple: var(--theme-primary, #5e2a79); --color-soft: var(--theme-accent-2, #c9a0dc); --color-text: var(--theme-text, #ffffff); --color-dim: var(--theme-text-dim, #cccccc); --form: 190px; --name: 46px; }
+body[data-k="gift"] { --form: 250px; --name: 54px; }
+body[data-k="raid"] { --form: 290px; --name: 68px; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: transparent; font-family: var(--theme-font-body, 'DM Sans', sans-serif); }
+#swarm { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+.stage { position: absolute; left: 0; right: 0; top: 56px; display: flex; flex-direction: column; align-items: center; }
+html[data-pos="center"] .stage { top: 290px; }
+.form { height: var(--form); width: 1100px; display: flex; align-items: center; justify-content: center; }
+/* Ohne WebGL steht hier die Zahl bzw. bleibt der Platz leer */
+.plain { font: 900 180px/1 var(--theme-font-display, 'DM Sans'), sans-serif; color: var(--color-gold); }
+.plate { position: relative; margin-top: 22px; min-width: 440px; max-width: 1180px; padding: 20px 56px 22px; text-align: center; border-radius: var(--theme-radius, 14px); background: linear-gradient(180deg, color-mix(in srgb, var(--color-deep) 90%, transparent), color-mix(in srgb, var(--color-bg) 84%, transparent)); box-shadow: 0 14px 44px rgb(0 0 0 / .42); opacity: 0; clip-path: inset(-60px 50% -80px 50%); animation: open .7s cubic-bezier(.2, .9, .25, 1) var(--at, .75s) forwards; }
+.plate::before { content: ''; position: absolute; left: 8%; right: 8%; top: 0; height: 3px; background: linear-gradient(90deg, transparent, var(--color-gold) 25%, var(--color-gold) 75%, transparent); transform: scaleX(0); animation: draw .9s cubic-bezier(.2, .8, .2, 1) calc(var(--at, .75s) + .15s) forwards; }
+.label { font: 700 20px/1.2 var(--theme-font-display, 'DM Sans'), sans-serif; letter-spacing: 5px; text-transform: uppercase; color: var(--color-gold); }
+.name { font: 900 var(--name)/1.12 var(--theme-font-display, 'DM Sans'), sans-serif; color: var(--color-text); overflow-wrap: anywhere; margin-top: 4px; }
+.text { font-size: 24px; line-height: 1.35; font-weight: 500; color: var(--color-dim); margin-top: 4px; overflow-wrap: anywhere; }
+.text:empty, .badge:empty { display: none; }
+.small { font-size: 20px; }
+.badge { display: inline-block; margin-left: 14px; padding: 3px 12px 4px; border-radius: 99px; font-size: 17px; font-weight: 700; letter-spacing: .5px; vertical-align: 1px; color: var(--color-text); background: var(--color-purple); text-transform: none; }
+.badge[data-tier="2"] { background: color-mix(in srgb, var(--color-purple) 55%, var(--color-soft)); color: #140a1e; }
+.badge[data-tier="3"] { background: var(--color-gold); color: #1a1200; }
+body[data-size="large"] .label { font-size: 30px; }
+body.end .plate { animation: shut .45s cubic-bezier(.6, 0, .8, .2) forwards; }
+@keyframes open { from { opacity: 0; clip-path: inset(-60px 50% -80px 50%); } 30% { opacity: 1; } to { opacity: 1; clip-path: inset(-60px -60px -80px -60px); } }
+@keyframes shut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-14px) scale(.97); } }
+@keyframes draw { to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .plate, body.end .plate { animation: fade .3s linear forwards; clip-path: none; } body.end .plate { animation-direction: reverse; } .plate::before { animation: none; transform: none; } @keyframes fade { to { opacity: 1; } } }

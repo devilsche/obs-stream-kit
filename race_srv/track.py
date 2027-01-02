@@ -17,7 +17,7 @@ MARGIN = 0.94      # gerechnete Bestrunde auf der Ideallinie aus net.json, mit R
 CUT = 6.5 + 1.1 + 1.0      # halbe Fahrbahn + Randstein (track.js HALF, KERB) + 1 m: weiter außen steht das ganze Auto neben der Strecke
 
 
-SKIES = {"sun": "", "fog": "-fog", "rain": "-rain"}      # Wetter → Endung der Strecke, wie under() in race/js/track.js
+SKIES = {"sun": "", "dusk": "-dusk", "night": "-night", "fog": "-fog", "rain": "-rain", "snow": "-snow"}      # Wetter → Endung der Strecke, wie under() in race/js/track.js
 
 
 class Track:
@@ -93,9 +93,14 @@ class Data:
         self.arms = raw.get("arms")
 
     def under(self, track, sky):
-        """Dieselbe Strecke bei diesem Wetter (sun | fog | rain)."""
+        """Dieselbe Strecke bei diesem Wetter (Schlüssel aus SKIES); gibt es sie so nicht, bleibt die Sonne."""
         b = self.base[track]
         return b + SKIES[sky] if b + SKIES[sky] in self.tracks else b
+
+    def skies(self, track):
+        """Wetter, das es auf dieser Strecke gibt."""
+        b = self.base[track]
+        return [k for k, e in SKIES.items() if b + e in self.tracks]
 
     def fits(self, track, cls):
         """Darf diese Klasse auf dieser Strecke fahren? (only in race/js/tracks/<id>.js)"""

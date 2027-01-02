@@ -1,14 +1,16 @@
-/* Race – altes Metall für Modelle ohne Bilder (Buggy): abgeplatzter Lack mit Rost darunter und blanker, angelaufener Stahl aus Fotos (Poly Haven, CC0),
+/* Race – altes Metall für Modelle ohne Bilder (Buggy) und abgenutzten Lack (UAZ): abgeplatzter Lack mit Rost darunter und blanker, angelaufener Stahl aus Fotos (Poly Haven, CC0),
  * aus drei Richtungen aufgelegt wie die Stoffe in cabin.js. assets/metal_flake.webp: R, G = Relief, B = Rang 0…1, ab wann eine Stelle rostet; assets/metal_rust.webp = Farbe des Rosts.
  *   ready()         Bilder laden (einmal, nur für Autos mit spec.patina)
- *   patina(mat)     nach allen anderen Eingriffen ins Material aufrufen; Werkstoffe nach Namen, übrige bleiben, wie sie sind */
+ *   patina(mat, art)     nach allen anderen Eingriffen ins Material aufrufen; Werkstoffe nach Namen, übrige bleiben, wie sie sind */
 import * as THREE from 'three';
 // [Kachel in m, Anteil Rost 0…1, zusätzlich unten, Rauheit und Metall des heilen Teils, Helligkeit des Rosts, Relief]
 const LOOK = [[/lack/, [0.95, 0.13, 0.2, 0.34, 0.25, 0.9, 0.8]], [/auspuff/, [0.34, 0.5, 0, 0.42, 0.85, 0.85, 1]], [/rohr|bruecke|lenker/, [0.42, 0.2, 0.12, 0.5, 0.3, 0.75, 1]], [/motor2?$|guss|topf|boden|fass/, [0.5, 0.16, 0.08, 0.55, 0.6, 0.6, 0.9]], [/schale|innen|daempfer|felge|stern/, [0.45, 0.22, 0.05, 0.5, 0.5, 0.7, 0.8]]];
+// 'worn' (UAZ): ein altes Dienstfahrzeug, kein Wrack – abgeplatzt vor allem unten und an wenigen Stellen oben; Radschrauben und Felgen angelaufen
+const WORN = [[/lack|Paint_body/, [1.15, 0.055, 0.24, 0.5, 0.15, 0.62, 0.5]], [/Pain_bump|stossstange/, [0.5, 0.2, 0.05, 0.42, 0.5, 0.6, 0.8]], [/leiter|^material$|Chrome/, [0.4, 0.26, 0.1, 0.6, 0.35, 0.6, 0.7]]];
 const T = {}; let job;
 export const ready = () => (job ||= Promise.all(['flake', 'rust'].map(async (k) => { const t = await new THREE.TextureLoader().loadAsync(`assets/metal_${k}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (k === 'rust') t.colorSpace = THREE.SRGBColorSpace; T[k] = t; })));
-export function patina(m) {
-  const L = LOOK.find(([r]) => r.test(m.name))?.[1]; if (!L || !T.flake || m.userData.cabin) return m;
+export function patina(m, kind) {
+  const L = (kind === 'worn' ? WORN : LOOK).find(([r]) => r.test(m.name))?.[1]; if (!L || !T.flake || m.userData.cabin) return m;
   const own = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile'), f = m.onBeforeCompile, k = own ? m.customProgramCacheKey.bind(m) : () => '';
   m.onBeforeCompile = (s, r) => {
     if (own) f.call(m, s, r); s.uniforms.ptF = { value: T.flake }; s.uniforms.ptR = { value: T.rust }; s.uniforms.ptA = { value: new THREE.Vector4(1 / L[0], L[1], L[2], L[3]) }; s.uniforms.ptB = { value: new THREE.Vector3(L[4], L[5], L[6]) };

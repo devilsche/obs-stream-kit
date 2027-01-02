@@ -43,10 +43,10 @@ export function createMenu(on) { let { track } = on;
 
   /* ---------- Reifen: je Auto gemerkt, für Regen getrennt ---------- */
   function rubber() {
-    const s = SPECS[id], k = store.get('tyre.' + (on.course?.wet ? 'wet.' : '') + id, ''), auto = on.course ? rig(on.course, s).tyre : s.tyre, name = (t) => (TYRES[t] || TYRES.road).name, sel = $('tyre');
+    const s = SPECS[id], k = store.get('tyre.' + (on.course?.wet ? 'wet.' : on.course?.snow ? 'snow.' : '') + id, ''), auto = on.course ? rig(on.course, s).tyre : s.tyre, name = (t) => (TYRES[t] || TYRES.road).name, sel = $('tyre');
     sel.replaceChildren(...Object.entries(CHOICE).filter(([c]) => c !== s.tyre).map(([c, t]) => new Option(c === '' ? `${t} (${name(auto)})` : c === 'own' ? `${t} (${name(s.tyre)})` : t, c, false, c === k))); if (sel.value !== k) sel.value = ''; $('sTyre').textContent = name(on.course ? rig(on.course, tyred(s, sel.value)).tyre : tyred(s, sel.value).tyre);
   }
-  $('tyre').addEventListener('change', () => { store.set('tyre.' + (on.course?.wet ? 'wet.' : '') + id, $('tyre').value); rubber(); bus.emit('choice', choice()); });
+  $('tyre').addEventListener('change', () => { store.set('tyre.' + (on.course?.wet ? 'wet.' : on.course?.snow ? 'snow.' : '') + id, $('tyre').value); rubber(); bus.emit('choice', choice()); });
 
   /* ---------- Fahrer ---------- */
   async function crewForm() {
@@ -79,7 +79,7 @@ export function createMenu(on) { let { track } = on;
     $('results').hidden = false; if (first) (o.net ? $('rMenu') : $('rAgain')).focus();
   }
 
-  const choice = () => ({ cls, id, color: color(), who: crew.who, outfit: crew.outfit, stick: crew.stick, deco: crew.deco, tyre: store.get('tyre.' + (on.course?.wet ? 'wet.' : '') + id, '') });
+  const choice = () => ({ cls, id, color: color(), who: crew.who, outfit: crew.outfit, stick: crew.stick, deco: crew.deco, tyre: store.get('tyre.' + (on.course?.wet ? 'wet.' : on.course?.snow ? 'snow.' : '') + id, '') });
   return {
     ready() { list(); classes(); setClass(cls); }, choice,
     // andere Strecke vorgemerkt: Klassen und Reifen richten sich danach

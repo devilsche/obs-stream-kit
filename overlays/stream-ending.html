@@ -100,31 +100,6 @@
       justify-content: center;
     }
 
-    /* ─── Geometric accent lines ─────────────────────────────────── */
-
-    .accent-line {
-      position: absolute;
-      height: 1px;
-      width: 100%;
-      pointer-events: none;
-    }
-    .accent-line--top {
-      top: 180px;
-      background: linear-gradient(90deg, transparent 0%, var(--color-purple) 30%, var(--color-gold) 50%, var(--color-purple) 70%, transparent 100%);
-      opacity: 0.35;
-    }
-    .accent-line--mid {
-      top: 50%;
-      transform: translateY(-50%) scaleX(0.6);
-      background: linear-gradient(90deg, transparent 0%, var(--color-purple-light) 40%, var(--color-purple-light) 60%, transparent 100%);
-      opacity: 0.3;
-    }
-    .accent-line--bottom-inner {
-      bottom: 220px;
-      background: linear-gradient(90deg, transparent 0%, var(--color-gold) 35%, var(--color-purple) 65%, transparent 100%);
-      opacity: 0.4;
-    }
-
     /* ─── Bottom accent bar ──────────────────────────────────────── */
 
     .bottom-bar {
@@ -142,129 +117,6 @@
       );
     }
 
-    /* ─── Particles ──────────────────────────────────────────────── */
-
-    .particle {
-      position: absolute;
-      border-radius: 50%;
-      pointer-events: none;
-    }
-
-    /* Purple particles */
-    .particle--p1 {
-      width: 8px; height: 8px;
-      background: var(--color-purple);
-      box-shadow: 0 0 10px 3px color-mix(in srgb, var(--color-purple) 70%, transparent);
-      top: 12%; left: 8%;
-      animation: floatDown 14s ease-in-out infinite;
-    }
-    .particle--p2 {
-      width: 6px; height: 6px;
-      background: var(--color-purple);
-      box-shadow: 0 0 8px 2px color-mix(in srgb, var(--color-purple) 60%, transparent);
-      top: 68%; left: 14%;
-      animation: floatDown3 16s ease-in-out infinite;
-      animation-delay: -4s;
-    }
-    .particle--p3 {
-      width: 10px; height: 10px;
-      background: var(--color-purple);
-      box-shadow: 0 0 14px 4px color-mix(in srgb, var(--color-purple) 65%, transparent);
-      top: 35%; left: 78%;
-      animation: floatDown2 18s ease-in-out infinite;
-      animation-delay: -8s;
-    }
-    .particle--p4 {
-      width: 7px; height: 7px;
-      background: var(--color-purple);
-      box-shadow: 0 0 10px 3px color-mix(in srgb, var(--color-purple) 60%, transparent);
-      top: 22%; left: 55%;
-      animation: floatDown4 15s ease-in-out infinite;
-      animation-delay: -5s;
-    }
-    .particle--p5 {
-      width: 5px; height: 5px;
-      background: var(--color-purple);
-      box-shadow: 0 0 7px 2px color-mix(in srgb, var(--color-purple) 55%, transparent);
-      top: 55%; left: 88%;
-      animation: floatDown5 13s ease-in-out infinite;
-      animation-delay: -3s;
-    }
-    .particle--p6 {
-      width: 6px; height: 6px;
-      background: var(--color-purple);
-      box-shadow: 0 0 8px 2px color-mix(in srgb, var(--color-purple) 65%, transparent);
-      top: 48%; left: 35%;
-      animation: floatDown3 9s ease-in-out infinite;
-      animation-delay: -2s;
-    }
-    .particle--p7 {
-      width: 9px; height: 9px;
-      background: var(--color-purple);
-      box-shadow: 0 0 12px 3px color-mix(in srgb, var(--color-purple) 70%, transparent);
-      top: 78%; left: 62%;
-      animation: floatDown 10s ease-in-out infinite;
-      animation-delay: -6s;
-    }
-
-    /* Gold particles */
-    .particle--g1 {
-      width: 6px; height: 6px;
-      background: var(--color-gold);
-      box-shadow: 0 0 10px 3px color-mix(in srgb, var(--color-gold) 75%, transparent);
-      top: 18%; left: 6%;
-      animation: floatDown2 17s ease-in-out infinite;
-      animation-delay: -6s;
-    }
-    .particle--g2 {
-      width: 8px; height: 8px;
-      background: var(--color-gold);
-      box-shadow: 0 0 12px 3px color-mix(in srgb, var(--color-gold) 70%, transparent);
-      top: 8%; left: 48%;
-      animation: floatDown4 20s ease-in-out infinite;
-      animation-delay: -7s;
-    }
-    .particle--g3 {
-      width: 5px; height: 5px;
-      background: var(--color-gold);
-      box-shadow: 0 0 7px 2px color-mix(in srgb, var(--color-gold) 65%, transparent);
-      top: 42%; left: 85%;
-      animation: floatDown 14s ease-in-out infinite;
-      animation-delay: -4s;
-    }
-    .particle--g4 {
-      width: 9px; height: 9px;
-      background: var(--color-gold);
-      box-shadow: 0 0 13px 4px color-mix(in srgb, var(--color-gold) 70%, transparent);
-      top: 15%; left: 92%;
-      animation: floatDown3 12s ease-in-out infinite;
-      animation-delay: -2s;
-    }
-    .particle--g5 {
-      width: 7px; height: 7px;
-      background: var(--color-gold);
-      box-shadow: 0 0 10px 3px color-mix(in srgb, var(--color-gold) 60%, transparent);
-      top: 60%; left: 28%;
-      animation: floatDown5 19s ease-in-out infinite;
-      animation-delay: -9s;
-    }
-    .particle--g6 {
-      width: 5px; height: 5px;
-      background: var(--color-gold);
-      box-shadow: 0 0 8px 2px color-mix(in srgb, var(--color-gold) 70%, transparent);
-      top: 32%; left: 25%;
-      animation: floatDown4 8s ease-in-out infinite;
-      animation-delay: -3s;
-    }
-    .particle--g7 {
-      width: 7px; height: 7px;
-      background: var(--color-gold);
-      box-shadow: 0 0 11px 3px color-mix(in srgb, var(--color-gold) 65%, transparent);
-      top: 65%; left: 70%;
-      animation: floatDown2 9s ease-in-out infinite;
-      animation-delay: -5s;
-    }
-
     /* ─── Main content ───────────────────────────────────────────── */
 
     .main-layout {
@@ -275,7 +127,7 @@
       justify-content: center;
       gap: 80px;
       width: 100%;
-      padding: 0 120px;
+      padding: 0 120px 130px;   /* über dem Horizont der Kulisse */
     }
 
     .content {
@@ -446,7 +298,7 @@
       font-weight: 400;
       letter-spacing: 5px;
       text-transform: uppercase;
-      color: var(--color-text-muted);
+      color: color-mix(in srgb, var(--color-text) 78%, transparent);
       opacity: 0;
     }
 
@@ -480,44 +332,31 @@
       overflow: hidden;
       transition: none;
     }
+
+    /* Kulisse aus Lichtpunkten (js/scene-stage.js); ohne WebGL bleibt der Farbverlauf des body */
+    #stage { position: absolute; inset: 0; width: 1920px; height: 1080px; opacity: 0; transition: opacity 1.2s ease; }
+    #stage.on { opacity: 1; }
+    .side { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+    #sign { width: 520px; height: 260px; flex: none; }
   </style>
   <link rel="stylesheet" href="../widgets/_theme.css">
 </head>
 <body>
-
-  <!-- Geometric accent lines -->
-  <div class="accent-line accent-line--top"></div>
-  <div class="accent-line accent-line--mid"></div>
-  <div class="accent-line accent-line--bottom-inner"></div>
+  <canvas id="stage" data-mood="end" aria-hidden="true"></canvas>
 
   <!-- Bottom accent bar -->
   <div class="bottom-bar"></div>
 
-  <!-- Floating particles – purple -->
-  <div class="particle particle--p1"></div>
-  <div class="particle particle--p2"></div>
-  <div class="particle particle--p3"></div>
-  <div class="particle particle--p4"></div>
-  <div class="particle particle--p5"></div>
-  <div class="particle particle--p6"></div>
-  <div class="particle particle--p7"></div>
-
-  <!-- Floating particles – gold -->
-  <div class="particle particle--g1"></div>
-  <div class="particle particle--g2"></div>
-  <div class="particle particle--g3"></div>
-  <div class="particle particle--g4"></div>
-  <div class="particle particle--g5"></div>
-  <div class="particle particle--g6"></div>
-  <div class="particle particle--g7"></div>
-
   <!-- Main content -->
   <div class="main-layout">
+    <div class="side">
+      <canvas id="sign" aria-hidden="true"></canvas>
     <div class="content" id="content">
       <h1 class="title-danke" id="titleDanke">Thanks for</h1>
       <h1 class="title-zuschauen" id="titleZuschauen">Watching</h1>
       <div class="divider" id="divider"></div>
       <p class="subtitle" id="subtitle">See you next time</p>
+    </div>
     </div>
     <div class="clip-wrapper">
       <div class="clip-player" id="clipContainer">
@@ -538,6 +377,8 @@
   </div>
   <div class="tear-container" id="tearContainer"></div>
 
+  <script src="../js/swarm.js"></script>
+  <script src="../js/scene-stage.js"></script>
   <script src="../js/clip-player.js"></script>
   <script>
     (function () {

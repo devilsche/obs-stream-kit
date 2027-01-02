@@ -477,8 +477,8 @@ def control():
                 return _json({"ok": False, "say": "Unknown track. Tracks: " + ", ".join(chat.TRACKS)}, 400)
             o["track"] = b["track"]
         if b.get("weather") is not None:
-            if b["weather"] not in ("sun", "fog", "rain", "random"):
-                return _json({"ok": False, "say": "Weather: sun, fog, rain or random."}, 400)
+            if b["weather"] not in (*chat.SKIES, "random"):
+                return _json({"ok": False, "say": "Weather: " + ", ".join(chat.SKIES) + " or random."}, 400)
             o["weather"] = b["weather"]
         if chat.clash(o):
             return _json({"ok": False, "say": chat.clash(o)}, 400)
