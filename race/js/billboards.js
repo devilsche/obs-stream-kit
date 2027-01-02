@@ -1,8 +1,8 @@
-/* Race – Reklametafeln am Streckenrand: Werbung für Entry (myentry.info) und zufällige Termine von dort, bei jedem Rennstart neue.
+/* Race – Reklametafeln am Streckenrand: Werbung für Entry (myentry.info) mit zufälligen Terminen von dort, bei jedem Rennstart neue, dazwischen Hoxbox (hoxbox.de).
  *   open(T, ads) → (x, z) => bool      false, wo Bäume die Sicht auf eine Tafel verdecken würden (world.js lässt sie dort weg)
  *   createBillboards({ T, scene, aniso, mat, kit }, ads, old) → { refresh() }
  * ads = [[Punkt, Seite], …] aus dem Plan der Strecke; old: verwitterte Holztafeln statt Stahl. Die Texte holt refresh() im Hintergrund von net/ads
- * (race_srv/billboards.py); ohne Antwort bleibt die Werbung für Entry stehen. Jede dritte Tafel wirbt immer für Entry selbst. */
+ * (race_srv/billboards.py); ohne Antwort bleibt die Werbung für Entry stehen. Fest: je Strecke abwechselnd Entry selbst und Hoxbox (own). */
 import * as THREE from 'three';
 const W = 16, H = 8, LOW = 3.2, OFF = 1.5, PX = 1024, PY = 512, VIOLET = '#3d1560', GOLD = '#f2b705';
 const SPOTS = [['Find your', 'next show'], ['Concerts', 'near you'], ['Never miss', 'a show']];
@@ -30,6 +30,12 @@ function brand(x, logo, n) {
   x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.fillStyle = '#ffffff'; const t = SPOTS[n % SPOTS.length]; const size = Math.min(...t.map((s) => lines(x, s, 460, 110, 1)[1])); x.font = `800 ${size}px "DM Sans", Arial, sans-serif`; t.forEach((s, k) => x.fillText(s, 548, 180 + k * size * 1.12));
   x.textAlign = 'center'; x.fillStyle = VIOLET; x.font = '800 112px "DM Sans", Arial, sans-serif'; x.fillText('myentry.info', PX / 2, PY - 28);
 }
+// Hoxbox: Schriftzug auf dunklem Grund, daneben der Kartenfächer der Spieleseite
+function hoxbox(x, word, n) {
+  const g = x.createRadialGradient(PX * 0.8, 0, 40, PX * 0.8, 0, 900); g.addColorStop(0, '#3a2147'); g.addColorStop(1, '#17121f'); x.fillStyle = g; x.fillRect(0, 0, PX, PY); if (word) x.drawImage(word, 24, 66, 640, 160); else { x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff7ec'; x.font = '800 120px "DM Sans", Arial, sans-serif'; x.fillText('Hoxbox.de', 40, 190, 660); }
+  [['#e2474c', -0.3, 'M0 -44 42 34 -42 34Z'], ['#f4b41f', -0.1, 'M44 0A44 44 0 1 1 -44 0A44 44 0 1 1 44 0Z'], ['#22a06b', 0.1, 'M-38 -38H38V38H-38Z'], ['#3573e0', 0.3, 'M0 -52 52 0 0 52 -52 0Z']].forEach(([c, a, p]) => { x.save(); x.translate(884, 560); x.rotate(a); x.translate(0, -330); x.fillStyle = '#fff7ec'; x.beginPath(); x.roundRect(-76, -112, 152, 224, 20); x.fill(); x.fillStyle = c; x.beginPath(); x.roundRect(-66, -102, 132, 204, 13); x.fill(); x.fillStyle = '#fff7ec'; x.fill(new Path2D(p)); x.restore(); });
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.fillStyle = '#ffc15e'; const t = [['Game night', 'in your browser'], ['Open a lobby,', 'send the link']][n % 2], size = Math.min(...t.map((s) => lines(x, s, 620, 92, 1)[1])); x.font = `800 ${size}px "DM Sans", Arial, sans-serif`; t.forEach((s, k) => x.fillText(s, 44, 356 + k * size * 1.14));
+}
 function event(x, e, img, logo) {
   // Wenig Text, so groß wie möglich: links das Bild, rechts der Name, darunter Tag und Stadt als Band über die ganze Breite
   const w = 400, foot = 128, h = PY - foot, k = Math.max(w / img.width, h / img.height), a = w / k, b = h / k; x.fillStyle = VIOLET; x.fillRect(0, 0, PX, PY);
@@ -55,7 +61,7 @@ function source(near) {
 }
 
 export function createBillboards(k, ads = [], old = false) {
-  const { T, scene, aniso, road, put, B, RD, V, M4, gnd, shade } = k, list = [], wood = 0x5a4028, steel = 0x7d8287, back = old ? 0x6b4e32 : 0x2a2d32; let logo = null, run = 0;
+  const { T, scene, aniso, road, put, B, RD, V, M4, gnd, shade } = k, list = [], wood = 0x5a4028, steel = 0x7d8287, back = old ? 0x6b4e32 : 0x2a2d32; let logo = null, word = null, run = 0;
   // Eigenleuchten: im Gegenlicht bleibt die Schrift lesbar
   ads.forEach(([i, sd], n) => {
     // örtlich: +z zum ankommenden Fahrer, x quer zur Bahn; leicht zur Fahrbahn gedreht
@@ -67,10 +73,10 @@ export function createBillboards(k, ads = [], old = false) {
     put(g, at);
     const c = document.createElement('canvas'); c.width = PX; c.height = PY; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
     const o = new THREE.Mesh(new THREE.PlaneGeometry(W, H), shade(sharp(new THREE.MeshStandardMaterial({ map: t, roughness: old ? 0.92 : 0.6, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.16 })))); o.applyMatrix4(at.clone().multiply(M4().makeTranslation(0, y, 0.02))); o.receiveShadow = true; o.name = 'billboard'; scene.add(o);
-    const b = { x: c.getContext('2d'), t, n, own: n % 3 === 0 }; list.push(b); paint(b);
+    const b = { x: c.getContext('2d'), t, n, own: n % 3 === 0 || n % 6 === 5, hox: n % 6 === 3 || n % 6 === 5 }; list.push(b); paint(b);
   });
-  function paint(b, e, img) { if (e) event(b.x, e, img, logo); else brand(b.x, logo, b.n / 3 | 0); if (old) weather(b.x, b.n + 1); b.t.needsUpdate = true; }
-  const ready = Promise.all([image('assets/sticker_entry.webp'), document.fonts?.load('800 60px "DM Sans"')]).then(([l]) => { logo = l; list.forEach((b) => { if (!b.e) paint(b); }); }).catch(() => {});
+  function paint(b, e, img) { if (e) event(b.x, e, img, logo); else if (b.hox) hoxbox(b.x, word, b.n >> 2); else brand(b.x, logo, b.n / 3 | 0); if (old) weather(b.x, b.n + 1); b.t.needsUpdate = true; }
+  const ready = Promise.all([image('assets/sticker_entry.webp'), image('assets/word_hoxbox.webp'), document.fonts?.load('800 60px "DM Sans"')]).then(([l, w]) => { logo = l; word = w; list.forEach((b) => { if (!b.e) paint(b); }); }).catch(() => {});
   // neue Termine; eine Tafel nach der anderen, damit das Hochladen der Bilder nicht in einem Bild zusammenfällt
   // at = [Breite, Länge] vom Fahrer selbst eingetragen (place.js): nur Termine von dort
   async function refresh(at) {

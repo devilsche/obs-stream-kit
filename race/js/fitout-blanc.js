@@ -18,7 +18,7 @@ export function blanc() {
     const X = 74 + w * 0.54 + 22, B = w - X - 22, c = X + B / 2; txt(x, 'Dual motor', X, 32, 27, '#ffffff', 700); x.fillStyle = '#121a21'; x.beginPath(); x.roundRect(X, 56, B, 118, 14); x.fill(); x.fillStyle = '#26323c'; x.beginPath(); x.moveTo(c - 140, 142); x.lineTo(c - 132, 116); x.quadraticCurveTo(c - 60, 100, c - 40, 84); x.quadraticCurveTo(c + 20, 62, c + 84, 92); x.lineTo(c + 138, 104); x.lineTo(c + 140, 142); x.closePath(); x.fill();
     x.fillStyle = '#2b7f97'; x.fillRect(c - 62, 128, 124, 13); x.fillStyle = '#57d3f2'; for (const s of [-1, 1]) { x.fillRect(c + s * 94 - 12, 122, 24, 14); x.beginPath(); x.arc(c + s * 94, 146, 17, 0, 7); x.lineWidth = 6; x.strokeStyle = '#8f9ba7'; x.stroke(); }
     [['Peak power', '330 hp'], ['Torque', '640 Nm']].forEach(([a, b], i) => { const y = 204 + i * 36; txt(x, a, X, y, 23, '#9fb0bd'); txt(x, b, X + B, y, 25, '#ffffff', 700, 'right'); }); ['Map', 'Radio', 'Car', 'Phone'].forEach((t, i) => { const q = (B - 30) / 4, a = X + i * (q + 10); x.fillStyle = i === 2 ? '#2b7f97' : '#1a2731'; x.beginPath(); x.roundRect(a, h - 116, q, 84, 12); x.fill(); txt(x, t, a + q / 2, h - 74, 22, '#eaf4f8', 700, 'center'); });
-  }, { r: 0.004, glow: 0xc0c0c0 });
+  }, { r: 0.004, glow: 0xc0c0c0, live: { c: '#57d3f2' } });
   screen(body, [-0.002, 1.047, 0.4325], [0.12, 0.6, -0.79], 0.072, 0.052, (x, w, h) => { x.fillStyle = '#06080a'; x.fillRect(0, 0, w, h); txt(x, '21.0', w / 2, h * 0.42, 128, '#ffffff', 700, 'center'); txt(x, 'AUTO', w / 2, h * 0.8, 52, '#57d3f2', 700, 'center'); }, { res: 384, glow: 0xa0a0a0 });
   return { body, steer: new THREE.Group() };
 }

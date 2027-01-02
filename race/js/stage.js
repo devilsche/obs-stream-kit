@@ -35,7 +35,7 @@ const GFX = {   // wie GFX in main.js, Spiegel klein und nur in der Cockpit-Eins
 const canvas = $('view'), R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false });
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.info.autoReset = false; R.toneMapping = THREE.NoToneMapping;
 const T = build(P.get('track') || undefined), cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.3, 5000), tmp = new THREE.Vector3(), cw = new THREE.Vector3(), eye = { position: new THREE.Vector3() };
-let W, world, post, mirrors = null, fx, debris, tags, race, D, S = null, audio = null, on = false, dead = false, link = null, own = [], wait = [], run = 0, scale = Q.scale, onshot = null, onlost = null, shown = null, pod = null, manual = P.has('manual'), slow = { t: 0, n: 0, bad: 0 }, meter = null;
+let W, world, post, mirrors = null, fx, debris, tags, race, D, S = null, audio = null, on = false, dead = false, link = null, own = [], wait = [], run = 0, scale = Q.scale, onshot = null, onlost = null, shown = null, pod = null, manual = P.has('manual'), slow = { t: 0, n: 0, bad: 0, good: 0, back: 4, wait: 0, up: 99 }, meter = null;
 
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (dead) return; on = false; dead = true; if (onlost) onlost(); });
 function size() { if (!innerWidth || !innerHeight || !post) return; const w = Math.max(320, Math.round(innerWidth * scale)), h = Math.max(180, Math.round(innerHeight * scale)); if (canvas.width !== w || canvas.height !== h) R.setSize(w, h, false); post.size(w, h); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); tags.size(); D.resize(cam.aspect); }
@@ -81,7 +81,7 @@ function free() { run++; if (!dead && post) stop(); dead = true; on = false; if 
 const GLASS = ['#cfe3e6', '#9fb8bc'], BITS = ['#15161a', '#1d1e22', '#8b9095'];
 function crashes() {
   for (const h of W.dents) {
-    const c = h.car, m = c.model; if (!m) continue; const s = c.cur; m.root.quaternion.set(s.qx, s.qy, s.qz, s.qw); m.root.position.set(s.x, s.y, s.z); cw.set(h.x, h.y, h.z).applyQuaternion(m.root.quaternion).add(m.root.position); sound(() => audio.crash(h, cw.distanceTo(cam.position), false)); if (!W.damage) continue; m.dent(h);
+    const c = h.car, m = c.model; if (!m) continue; const s = c.cur; m.root.quaternion.set(s.qx, s.qy, s.qz, s.qw); m.root.position.set(s.x, s.y, s.z); cw.set(h.x, h.y, h.z).applyQuaternion(m.root.quaternion).add(m.root.position); sound(() => audio.crash(h, cw.distanceTo(cam.position), false)); if (h.dv > 5) D.note('crash', c.slot, h.dv); if (!W.damage) continue; m.dent(h);
     const near = cw.distanceTo(cam.position) < 170; if (near && h.dv > 3) debris.shards(cw.x, cw.y, cw.z, s.vx, s.vy, s.vz, Math.min(34, Math.round((h.dv - 2) * 2.2)), [m.color, ...BITS, ...(h.dv > 7 ? GLASS : [])]); if (near) fx.sparks(cw.x, cw.y, cw.z, s.vx, 0, s.vz, Math.min(40, Math.round(h.dv * 2)));
     const fr = h.nz < -0.5 && h.z > 0, re = h.nz > 0.5 && h.z < 0; if ((fr || re) && (h.dv > 8.5 || c.dmg.zone[fr ? 0 : 1] > 0.6)) { const b = m.bumper(fr); if (b) debris.big(b[0], [s.vx * 0.7, 2.2, s.vz * 0.7], [Math.random() * 4 - 2, Math.random() * 3 - 1.5, Math.random() * 4 - 2], 0.16, b[1]); }
     if (h.lost >= 0) { const w = m.wheel(h.lost), k = h.lost % 2 ? 1 : -1; if (w) debris.big(w[0], [s.vx * 0.85 + c.rx * k * 3, 3.4, s.vz * 0.85 + c.rz * k * 3], [3, 2, 3], w[2], w[1], true); }
@@ -97,11 +97,13 @@ function honour(dt) { const cut = pod.cut; pod.cut = false; if (!cut) pod.t += d
 let lastT = 0; function frame(now) { if (dead) return; requestAnimationFrame(frame); const raw = Math.min(0.25, (now - lastT) / 1000) || 0.016; lastT = now; if (!on) return; tick(Math.min(raw, 0.1)); watch(raw); }
 // Zu langsam für die Grafik: lieber weicher als ruckelnd. OBS zeigt 60 Bilder, schon 45 sieht man; das Spiel nebenan rechnet auf derselben Karte.
 // Die Bildrate springt oft erst nach der zweiten Stufe (60 oder 30, dazwischen nichts). Bringen beide nichts (Quelle in OBS auf 30 Bilder gestellt, Prozessor am Anschlag), gehen sie zurück und es bleibt dabei.
+// Läuft es wieder rund, kommt die Auflösung stufenweise zurück; hält eine Stufe nicht, wartet der nächste Versuch doppelt so lang.
 function watch(dt) {
   if (race.clock > 0 && !pod) { meter.t += dt; meter.n++; if (dt > 1 / 40) meter.low++; meter.worst = Math.max(meter.worst, dt); }
   slow.t += dt; slow.n++; if (slow.t < 2) return; const fps = slow.n / slow.t; slow.t = slow.n = 0; if (slow.stop && fps >= 24) return;
   const w = slow.was; if (w && fps > w.fps * 1.04) slow.was = null; else if (w && w.n > 1 && w.fps >= 24) { scale = w.scale; slow.was = null; slow.stop = true; size(); return; }
-  slow.bad = fps < 50 ? slow.bad + 1 : 0; if (slow.bad >= (slow.was ? 1 : 2) && scale > 0.5) { slow.bad = 0; slow.was ||= { fps, scale, n: 0 }; slow.was.n++; scale = Math.max(0.5, scale - 0.15); size(); }
+  slow.up += 2; slow.wait -= 2; slow.good = fps > 57 ? slow.good + 1 : 0; if (slow.good >= 3 && scale < Q.scale && slow.wait <= 0) { slow.good = 0; slow.up = 0; slow.was = null; scale = Math.min(Q.scale, scale + 0.15); size(); return; } if (slow.up > 60 && scale >= Q.scale) slow.back = 4;
+  slow.bad = fps < 50 ? slow.bad + 1 : 0; if (slow.bad >= (slow.was ? 1 : 2) && scale > 0.5) { slow.bad = 0; slow.was ||= { fps, scale, n: 0 }; slow.was.n++; if (slow.up < 16) slow.back = Math.min(60, slow.back * 2); slow.wait = slow.back; scale = Math.max(0.5, scale - 0.15); size(); }
 }
 function tick(dt) {
   const cars = race.cars; race.before(dt); W.step(dt, (d) => { if (!pod) race.step(d); }); race.after();

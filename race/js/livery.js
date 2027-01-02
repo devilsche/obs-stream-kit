@@ -6,9 +6,9 @@
  * Aufbau des Bildes: drei Zeilen – linke Seite, rechte Seite, Aufsicht. Gezeichnet wird in Metern, Bug links; die rechte Seite ist gespiegelt,
  * Schrift und Bilder (g.pic, g.word) drehen sich dort zurück, damit sie lesbar bleiben. */
 import * as THREE from 'three';
-export const DESIGNS = { none: 'Plain paint', twotone: 'Two-tone', accent: 'Pinstripes', luckor: 'LuCKoR HD', entry: 'Entry', luke: 'Luke', sunset: 'Sunset', surf: 'Surf', flower: 'Flower power', stripes: 'Racing stripes', flames: 'Flames', skull: 'Skull', heritage: 'Heritage stripe', works: 'Works team', endure: 'Endurance', shards: 'Shards', duck: 'My duck', ducks: 'Duck squad', mix: 'Surprise, new every race' };
+export const DESIGNS = { none: 'Plain paint', twotone: 'Two-tone', accent: 'Pinstripes', luckor: 'LuCKoR HD', entry: 'Entry', hoxbox: 'Hoxbox', luke: 'Luke', sunset: 'Sunset', surf: 'Surf', flower: 'Flower power', stripes: 'Racing stripes', flames: 'Flames', skull: 'Skull', heritage: 'Heritage stripe', works: 'Works team', endure: 'Endurance', shards: 'Shards', duck: 'My duck', ducks: 'Duck squad', mix: 'Surprise, new every race' };
 // Die gewählte Lackfarbe bleibt immer sichtbar, Designs liegen nur darauf. Mischung je Rennen: gut die Hälfte auffällig, der Rest dezent oder einfarbig, nichts doppelt
-const LOUD = { nice: ['flames', 'skull', 'stripes', 'heritage', 'luckor', 'luke'], bus: ['sunset', 'surf', 'flower', 'luke', 'luckor', 'ducks'], muscle: ['flames', 'stripes', 'heritage', 'endure', 'luckor', 'entry'], truck: ['works', 'luckor', 'endure', 'entry', 'flames', 'shards', 'luke'], gt: ['works', 'endure', 'shards', 'heritage', 'luckor', 'entry', 'stripes', 'luke'], tuning: ['shards', 'luckor', 'works', 'flames', 'endure', 'stripes', 'entry', 'luke', 'duck'], small: ['stripes', 'works', 'luckor', 'heritage', 'luke', 'shards', 'flames', 'entry', 'ducks', 'duck'], pubg: ['works', 'luckor', 'shards', 'stripes', 'endure', 'luke', 'flames', 'entry'] }, ANY = ['heritage', 'works', 'endure', 'luckor', 'shards', 'stripes', 'entry', 'flames', 'luke'], CALM = ['twotone', 'none', 'accent'];
+const LOUD = { nice: ['flames', 'skull', 'stripes', 'heritage', 'luckor', 'luke'], bus: ['sunset', 'surf', 'flower', 'luke', 'luckor', 'ducks'], muscle: ['flames', 'stripes', 'heritage', 'endure', 'luckor', 'entry', 'hoxbox'], truck: ['works', 'luckor', 'endure', 'entry', 'hoxbox', 'flames', 'shards', 'luke'], gt: ['works', 'endure', 'shards', 'heritage', 'luckor', 'entry', 'hoxbox', 'stripes', 'luke'], tuning: ['shards', 'luckor', 'works', 'flames', 'endure', 'stripes', 'entry', 'hoxbox', 'luke', 'duck'], small: ['stripes', 'works', 'luckor', 'heritage', 'luke', 'shards', 'flames', 'entry', 'hoxbox', 'ducks', 'duck'], pubg: ['works', 'luckor', 'shards', 'stripes', 'endure', 'luke', 'flames', 'entry', 'hoxbox'] }, ANY = ['heritage', 'works', 'endure', 'luckor', 'shards', 'stripes', 'entry', 'hoxbox', 'flames', 'luke'], CALM = ['twotone', 'none', 'accent'];
 export const DUCKS = new Set(['duck', 'ducks']);
 export const seedOf = (t) => { let h = 7; for (const c of t) h = (h * 31 + c.codePointAt(0)) % 2147483629; return h + 1; };
 // list = [{ cls, deco }] in Startreihenfolge → Design je Platz; gleicher seed, gleiches Ergebnis (alle Mitspieler sehen dasselbe)
@@ -16,7 +16,7 @@ export function deal(list, seed) {
   const R = rnd(seed), mix = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }, used = new Set(list.map((e) => e.deco)), calm = mix(CALM); let k = Math.floor(R() * 5), c = 0;
   return list.map((e) => { if (e.deco && e.deco !== 'mix') return e.deco; if (k++ % 5 > (e.cls === 'pubg' ? 0 : 2)) return e.cls === 'pubg' ? 'none' : calm[c++ % calm.length]; const p = mix(LOUD[e.cls] || ANY), d = p.find((x) => !used.has(x)) || calm[c++ % calm.length]; used.add(d); return d; });
 }
-const PIC = { rally: 'models/sticker_luke.webp', luckor: 'assets/sticker_luckor.webp', entry: 'assets/sticker_entry.webp', luke: 'models/sticker_luke.webp' }, IMG = {};
+const PIC = { rally: 'models/sticker_luke.webp', luckor: 'assets/sticker_luckor.webp', entry: 'assets/sticker_entry.webp', hoxbox: 'assets/sticker_hoxbox.webp', luke: 'models/sticker_luke.webp' }, IMG = {};
 const image = (k) => (IMG[k] ||= new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = PIC[k]; }));
 const TAU = Math.PI * 2, W = 2048, H = 1536, ROW = H / 3;
 const rnd = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -100,6 +100,11 @@ const DRAW = {
     shape(g, fade(g, 0, 0, L, 0, [0, '#8b3fd0'], [1, '#3b1670']), top ? [[L * 0.88, 0], [L + 0.1, 0], [L + 0.1, D], [L * 0.98, D]] : [[-0.1, D * 0.93], [L * 0.35, D * 0.97, L * 0.6, D * 0.92, L + 0.1, D * 0.78], [L + 0.1, D + 0.1], [-0.1, D + 0.1]]);
     shape(g, fade(g, 0, 0, L, 0, [0, '#ffd75a'], [1, '#f2a405']), top ? [[L * 0.77, 0], [L * 0.8, 0], [L * 0.9, D], [L * 0.87, D]] : [[L * 0.1, D * 0.9], [L * 0.3, D * 0.86, L * 0.4, D * 0.3, L + 0.1, D * 0.22], [L + 0.1, D * 0.3], [L * 0.4, D * 0.36, L * 0.32, D * 0.9, L * 0.12, D * 0.93]]);
     if (!top) { const s = e.spot(2.2, L * 0.5); e.pic('entry', s.x, s.y, s.w * 1.06, -0.06); };
+  },
+  hoxbox(g, L, D, top, e) {   // vier Spielfarben als schräge Karten, hinten dunkel auslaufend
+    const C = ['#e2474c', '#f4b41f', '#22a06b', '#3573e0'], a = L * 0.5, b = L * 0.115, k = D * 0.42; shape(g, '#17121f', [[a + 4 * b, -0.1], [L + 0.1, -0.1], [L + 0.1, D + 0.1], [a + 4 * b - k, D + 0.1]]);
+    C.forEach((c, i) => { const x = a + i * b; shape(g, '#fff7ec', [[x, -0.1], [x + b * 0.86, -0.1], [x + b * 0.86 - k, D + 0.1], [x - k, D + 0.1]]); shape(g, c, [[x + b * 0.07, -0.1], [x + b * 0.79, -0.1], [x + b * 0.79 - k, D + 0.1], [x + b * 0.07 - k, D + 0.1]]); });
+    if (!top) { const s = e.spot(2.2, L * 0.5); e.pic('hoxbox', s.x, s.y, s.w * 1.1, -0.06); }
   },
   luke(g, L, D, top, e) {
     const dark = e.light ? '#5e2a79' : '#f5f5f2'; shape(g, dark, [[L * 0.45, -0.1], [L * 0.465, -0.1], [L * 0.285, D + 0.1], [L * 0.27, D + 0.1]]); shape(g, '#f2b705', [[L * 0.385, -0.1], [L * 0.42, -0.1], [L * 0.24, D + 0.1], [L * 0.205, D + 0.1]]);

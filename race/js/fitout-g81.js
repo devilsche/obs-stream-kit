@@ -16,7 +16,7 @@ export function g81() {
     map(x, 0, 0, w * 0.56, h, { ...NIGHT, way: '#39a0ff' }, 29); x.fillStyle = '#080a0e'; x.fillRect(w * 0.56, 0, w * 0.44, h); x.fillStyle = 'rgba(8,10,14,.88)'; x.fillRect(0, 0, w, 46); [['#58b5ff', 0], ['#1a3f9c', 1], ['#d02a24', 2]].forEach(([c, i]) => { x.fillStyle = c; x.fillRect(i * w / 3, 46, w / 3, 4); });
     txt(x, 'Navigation', 24, 24, 26, '#e9ecf0'); txt(x, '14:32', w * 0.54, 24, 26, '#e9ecf0', 600, 'right'); txt(x, 'M Mode  Track', w * 0.59, 24, 26, '#e9ecf0', 700); plan(x, w * 0.65, h * 0.56, h * 0.66, '#39a0ff');
     [['Tyre', '2.4 bar'], ['Oil', '104 °C'], ['Boost', '1.7 bar'], ['Torque', '650 Nm']].forEach(([a, v], i) => { const y = 92 + i * 80; txt(x, a, w * 0.755, y, 24, '#9aa3b0'); txt(x, v, w - 22, y, 26, '#ffffff', 700, 'right'); bar(x, w * 0.755, y + 22, w * 0.245 - 22, 7, [0.6, 0.55, 0.8, 0.9][i], i === 1 ? '#ff7a2a' : '#39a0ff'); });
-  });
+  }, { live: { c: '#39a0ff' } });
   return done(body);
 }
 export function revuelto() {
@@ -26,7 +26,7 @@ export function revuelto() {
     const Y = 74 + h * 0.36; x.fillStyle = G; x.fillRect(0, Y, w, 4); plan(x, w * 0.27, Y + 190, 290, G); [['V12', '825 hp', 0.86], ['Front axle', '2 x 150 hp', 0.64], ['Battery', '78 %', 0.78]].forEach(([a, v, k], i) => { const y = Y + 62 + i * 104; txt(x, a, w * 0.52, y, 28, '#a3abb6'); txt(x, v, w * 0.52, y + 34, 31, '#fff', 700); bar(x, w * 0.52, y + 56, w * 0.42, 8, k, G); });
     // sechseckige Tasten
     ['Media', 'Phone', 'Car', 'Climate'].forEach((t, i) => { const X = w * (0.14 + i * 0.24), y = h - 92, r = 62; x.fillStyle = '#1d2027'; x.beginPath(); for (let k = 0; k < 6; k++) x.lineTo(X + Math.cos(k * Math.PI / 3) * r, y + Math.sin(k * Math.PI / 3) * r); x.closePath(); x.fill(); x.strokeStyle = i === 2 ? G : '#454b56'; x.lineWidth = 4; x.stroke(); txt(x, t, X, y, 23, '#dfe3e8', 600, 'center'); });
-  });
+  }, { live: { c: '#ffb400' } });
   screen(body, [-0.3745, 0.6715, 0.7665], [-0.08, 0.34, -0.94], 0.224, 0.055, (x, w, h) => {
     x.fillStyle = '#07080b'; x.fillRect(0, 0, w, h); txt(x, 'Revuelto', w / 2, h / 2, 64, '#ffffff', 700, 'center'); x.fillStyle = G; x.fillRect(w / 2 - 150, h / 2 + 50, 300, 5);   // im Cockpit liegt die laufende Anzeige davor (dash-gt.js)
   });

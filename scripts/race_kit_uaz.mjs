@@ -5,7 +5,7 @@ import { Kit, V, box, cyl, ball, tube, wheel, seat, gauge, torus, raw, lamp } fr
 import * as THREE from '../race/vendor/three.module.js';
 import { tighten, whip, mirrored, rund, lay, ext } from './race_kit_stollen.mjs';
 import { split } from './race_kit_split.mjs';
-export const UHR = { n: [0, 0.55, -0.835], v: [0.262, 1.268, 0.462], t: [0.6, 1.268, 0.462] };   // Zifferblätter (DIALS in race/js/dash.js)
+export const UHR = { n: [0, 0.55, -0.835], v: [0.515, 1.318, 0.495], t: [0.345, 1.318, 0.495] };   // Zifferblätter (DIALS in race/js/dash.js)
 const inside = (s, b) => [0, 1, 2].every((k) => s.lo[k] >= b[k] - 0.006 && s.hi[k] <= b[k + 3] + 0.006);
 const SX = (y) => 0.861 - 0.158 * (y - 1.3), SZ = (y) => -2.045 + 0.13 * (y - 1.3);   // Lage der Seiten- und der Rückwand über der Gürtellinie
 /* Festes Dach: Blechdach mit runder Kante und Regenrinne, Seitenteile hinter den Türen und Rückwand mit eingelassenen Scheiben */

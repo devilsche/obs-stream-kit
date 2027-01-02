@@ -5,7 +5,7 @@ import { noise } from '../track.js';
 import { BRIDGE, FORD, BED, gorge, high } from './dustline.js';
 export const ZONES = [{ i: 292, sd: 1, food: 'TACOS', bg: '#a3341c' }, { i: 698, sd: 1, food: 'CHILI', bg: '#7d2417' }, { i: 1452, sd: 1, food: 'COLD DRINKS', bg: '#1f5a63' }, { i: 1726, sd: 1 }, { i: 1868, sd: -1, food: 'COFFEE', bg: '#3b2417' }].map((z) => ({ n: 14, deep: 20, ...z }));
 export const ADS = [[262, -1], [420, -1], [600, 1], [790, 1], [1300, 1], [1600, -1], [1670, 1]];   // Reklametafeln: [Punkt, Seite] (billboards.js)
-const BRANDS = [['DUSTLINE GP', '#5b2412', '#ffc46b'], ['GRIP LAB', '#e8e8ea', '#b01218'], ['MESA FUEL', '#1f5a63', '#ffe3b0'], ['KERB KINGS', '#b01218', '#ffffff'], ['SALTBUSH', '#d9a441', '#2a1a10'], ['OAK + IRON', '#1a1b1f', '#e0a408']];
+const BRANDS = [['DUSTLINE GP', '#5b2412', '#ffc46b'], ['HOXBOX.DE', '#17121f', '#ffc15e'], ['GRIP LAB', '#e8e8ea', '#b01218'], ['MESA FUEL', '#1f5a63', '#ffe3b0'], ['KERB KINGS', '#b01218', '#ffffff'], ['SALTBUSH', '#d9a441', '#2a1a10'], ['OAK + IRON', '#1a1b1f', '#e0a408']];
 export const PLAN = (o) => ({
   sheet: 2048, tone: 0x5b2412, ads: ADS, adsOld: true, brands: BRANDS, zones: ZONES, gantries: [[0, 'START  /  FINISH', 'DUSTLINE GP', '#5b2412', '#ffc46b', true], [196, 'MESA FUEL', 'MESA FUEL', '#1f5a63', '#ffe3b0'], [-128, 'SALTBUSH', 'SALTBUSH', '#d9a441', '#2a1a10']],
   foot: 0, towers: [[270, 1], [560, -1], [676, 1], [1395, 1], [1476, -1], [1752, 1], [1848, -1]], crane: [306, 1], nopost: (i) => (i > 905 && i < 1270) || Math.abs(i - BRIDGE / 2) < 40 || Math.abs(i - FORD / 2) < 36,

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mat, slab } from './fitout.js';
 import { screen, txt } from './fitout-screens.js';
+import { lcd } from './fitout-more.js';
 const TAU = Math.PI * 2;
 const at = (g, m, p, n, to) => { const o = new THREE.Mesh(g, m); o.position.set(...p); if (n) o.lookAt(p[0] + n[0], p[1] + n[1], p[2] + n[2]); o.receiveShadow = true; to.add(o); return o; };
 // Emblem der Nabe: rotes Emaille in verchromter Fassung, das H als erhabener Guss mit Fasen (Maße in Metern, +z zum Fahrer)
@@ -33,6 +34,7 @@ export function civic() {
   const spot = raise(radio, [...Array.from({ length: 6 }, (_, i) => [232 + i * 91, 178, 82, 58]), ...[0, 1, 2].map((i) => [798, 34 + i * 70, 190, 58])]), vol = new THREE.Group(), [vx, vy] = spot(116, 118); vol.position.set(vx, vy, 0); radio.add(vol);
   at(new THREE.LatheGeometry([[0.0122, 0], [0.0122, 0.0015], [0.0108, 0.0025], [0.0102, 0.0095], [0.0094, 0.0107], [0, 0.0109]].map(([r, z]) => new THREE.Vector2(r, z)), 48).rotateX(Math.PI / 2), mat({ color: 0x1b1c1f, roughness: 0.42, side: THREE.DoubleSide }), [0, 0, 0], null, vol); at(new THREE.TorusGeometry(0.0118, 0.0006, 8, 48), ring, [0, 0, 0.0018], null, vol); at(slab(0.0011, 0.006, 0.0008, 0.0004, 0.0002), mat({ color: 0xff8a2a, roughness: 0.5 }), [0, 0.0058, 0.0111], null, vol);
   // Klimabedienung: Tasten oben, zwei Schieber unten
+  lcd(body, [-0.0003, 0.7678, 0.4777], N, 0.0985, 0.021, '#ffb14a', '#07090c');   // Senderanzeige läuft im Rennen mit
   const keys = screen(body, [-0.042, 0.7205, 0.4488], [0, 0.44, -0.898], 0.196, 0.02, (x, w, h) => { x.fillStyle = '#17181b'; x.fillRect(0, 0, w, h); ['A/C', 'FACE', 'BI', 'FEET', 'MIX', 'DEF', 'REAR'].forEach((t, i) => { x.fillStyle = '#2c2f35'; x.beginPath(); x.roundRect(12 + i * 145, 12, 132, h - 24, 10); x.fill(); txt(x, t, 78 + i * 145, h / 2 + 8, 32, '#e6e8eb', 700, 'center'); x.fillStyle = i === 0 || i === 5 ? '#ffb02a' : '#4b4e55'; x.fillRect(52 + i * 145, 22, 52, 7); }); }, { glow: 0x8c8c8c });
   raise(keys, Array.from({ length: 7 }, (_, i) => [12 + i * 145, 12, 132, keys.material.map.image.height - 24]), 0.0018);
   const slide = screen(body, [-0.042, 0.7012, 0.4345], [0, 0.4, -0.917], 0.18, 0.015, (x, w, h) => { x.fillStyle = '#101114'; x.fillRect(0, 0, w, h); const g = x.createLinearGradient(60, 0, 480, 0); g.addColorStop(0, '#2b7bd6'); g.addColorStop(1, '#d6342b'); x.fillStyle = g; x.fillRect(60, h / 2 - 7, 420, 14); x.fillStyle = '#d9dbde'; x.fillRect(560, h / 2 - 5, 400, 8); for (const X of [230, 720]) { x.fillStyle = '#e9ebee'; x.fillRect(X, 10, 26, h - 20); } txt(x, 'OFF', 530, h - 14, 20, '#c9ccd1', 700, 'center'); txt(x, 'HI', 984, h / 2, 24, '#c9ccd1', 700, 'center'); }, { glow: 0x8c8c8c });

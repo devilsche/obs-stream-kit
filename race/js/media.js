@@ -1,0 +1,60 @@
+/* Race – Mediasysteme im Cockpit: statt eines festen Bilds die laufende Fahrt. Karte in Fahrtrichtung mit Strecke, Gegnern und nächster Kurve, dazu Platz, Runde, Schaden, im
+ * Waffenmodus MG und zweite Waffe.
+ *   screen(…, { live: { c: Akzentfarbe, k: 'info' } }) in fitout-*.js markiert einen Schirm; ohne k zeigt er Karte und Werte, mit 'info' nur die Werte, mit 'map' nur die Karte,
+ *   mit 'lcd' eine Radiozeile, mit 'lamps' Warnleuchten und Waffen
+ *   feed(T, race)              woher die Daten kommen: race = { cars, standings(), arms, laps, damage } oder null (Menü: dann bleibt das feste Bild)
+ *   createMedia(wurzel) → { show(an), draw(car, dt), free } oder null, wenn das Auto keinen Schirm hat */
+import * as THREE from 'three';
+const F = '"DM Sans", Arial, sans-serif', HURT = ['#7d8b99', '#f2d13c', '#ff8a2a', '#ff3b2e'], LAND = '#12171d', ROAD = '#5f6b79', EDGE = '#05070a', RATE = 0.1;
+let T = null, race = null, bends = null;
+export function feed(t, r) { if (t !== T) bends = null; T = t; race = r; }
+const txt = (x, t, X, Y, s, c, w = 700, al = 'left', max) => { x.font = `${w} ${s}px ${F}`; x.fillStyle = c; x.textAlign = al; x.textBaseline = 'middle'; x.fillText(t, X, Y, max); };
+/** Kurven der Strecke: [Anfang in m, Richtung −1 links / +1 rechts, Winkel] */
+function corners() {
+  if (bends) return bends; const n = T.N, h = Math.max(1, Math.round(12 / T.ds)), at = (i) => { const a = (i + n) % n, b = (i + h) % n; return Math.atan2(T.X[b] - T.X[a], T.Z[b] - T.Z[a]); }, out = []; let on = null;
+  for (let i = 0; i < n; i += 2) { let d = at(i + h) - at(i); d = Math.atan2(Math.sin(d), Math.cos(d)); const s = Math.abs(d) > 0.1 ? -Math.sign(d) : 0; if (on && s !== on[1]) { if (on[2] > 0.3) out.push(on); on = null; } if (s && !on) on = [i * T.ds, s, 0]; if (on) on[2] += Math.abs(d) * 2 / h; } if (on && on[2] > 0.3) out.push(on); return (bends = out);
+}
+function map(x, car, X, Y, w, h, c) {
+  x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip(); x.fillStyle = LAND; x.fillRect(X, Y, w, h); const p = car.cur, fx = 2 * (p.qx * p.qz + p.qw * p.qy), fz = 1 - 2 * (p.qx * p.qx + p.qy * p.qy), l = Math.hypot(fx, fz) || 1, ux = fx / l, uz = fz / l, k = h / 300, ox = X + w / 2, oy = Y + h * 0.74, to = (a, b) => { const dx = a - p.x, dz = b - p.z; return [ox + (-dx * uz + dz * ux) * k, oy - (dx * ux + dz * uz) * k]; };
+  const n = T.N, st = Math.max(1, Math.round(6 / T.ds)), i0 = Math.floor((car.loc?.s || 0) / T.ds), lane = (a, b, col, wd) => { x.strokeStyle = col; x.lineWidth = wd; x.beginPath(); for (let i = a; i <= b; i += st) { const j = ((i % n) + n) % n, q = to(T.X[j], T.Z[j]); x.lineTo(q[0], q[1]); } x.stroke(); }; x.lineJoin = x.lineCap = 'round'; const wd = Math.max(13 * k, h * 0.035);
+  lane(0, n + st, EDGE, wd * 1.7); lane(0, n + st, ROAD, wd); lane(i0, i0 + Math.round(420 / T.ds), c, wd); const g = to(T.X[0], T.Z[0]), g2 = to(T.X[st], T.Z[st]); x.save(); x.translate(...g); x.rotate(Math.atan2(g2[1] - g[1], g2[0] - g[0])); x.fillStyle = '#ffffff'; x.fillRect(-h * 0.012, -wd, h * 0.024, wd * 2); x.restore();
+  for (const o of race.cars) { if (o === car || o.done) continue; const q = to(o.cur.x, o.cur.z); x.beginPath(); x.arc(q[0], q[1], h * 0.034, 0, 7); x.fillStyle = o.human || o.remote && !/^ai-/.test(o.uid) ? '#7fb6ff' : '#ff5a4d'; x.fill(); x.lineWidth = h * 0.01; x.strokeStyle = '#000'; x.stroke(); }
+  x.translate(ox, oy); x.scale(h / 420, h / 420); x.beginPath(); x.moveTo(0, -34); x.lineTo(23, 26); x.lineTo(0, 12); x.lineTo(-23, 26); x.closePath(); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 5; x.strokeStyle = '#000'; x.stroke(); x.restore();
+  // nächste Kurve
+  const s = car.loc?.s || 0, L = T.length, b = corners().map((q) => [(q[0] - s + L) % L, q]).sort((a, e) => a[0] - e[0])[0]; if (!b) return; const H = h * 0.24, W = H * 2.5; x.fillStyle = 'rgba(5,7,10,.88)'; x.beginPath(); x.roundRect(X + h * 0.03, Y + h * 0.03, W, H, H * 0.16); x.fill();
+  x.save(); x.translate(X + h * 0.03 + H * 0.5, Y + h * 0.03 + H * 0.5); x.scale(b[1][1] * H / 100, H / 100); x.strokeStyle = '#fff'; x.lineWidth = 12; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(-16, 32); x.lineTo(-16, -2); x.quadraticCurveTo(-16, -18, 0, -18); x.lineTo(24, -18); x.moveTo(10, -33); x.lineTo(26, -18); x.lineTo(10, -3); x.stroke(); x.restore(); txt(x, Math.round(b[0] / 10) * 10 + ' m', X + h * 0.03 + H * 0.92, Y + h * 0.03 + H * 0.53, H * 0.5, '#fff', 700, 'left', W - H);
+}
+/** Auto von oben: vorn, hinten, links, rechts nach Schaden gefärbt (dmg.zone wie in hud.js) */
+function hull(x, d, cx, cy, h) {
+  const k = h / 104, col = (v) => HURT[v > 0.6 ? 3 : v > 0.25 ? 2 : v > 0.02 ? 1 : 0]; x.save(); x.translate(cx - 30 * k, cy - h / 2); x.scale(k, k);
+  ['M14 20Q15 4 30 4T46 20L42 26H18Z', 'M14 86 18 78H42L46 86Q45 100 30 100T14 86Z', 'M13 24 18 30V74L13 82Z', 'M47 24 42 30V74L47 82Z'].forEach((p, i) => { x.fillStyle = col(d.zone?.[i] || 0); x.fill(new Path2D(p)); }); x.fillStyle = '#4a5663'; x.fillRect(21, 34, 18, 36); x.restore();
+}
+const SEC = { rocket: 'Rockets', mine: 'Mines', oil: 'Oil' };
+function info(x, car, X, Y, w, h, c) {
+  x.fillStyle = '#090c10'; x.fillRect(X, Y, w, h); const st = race.standings(), pos = st.findIndex((s) => s.c === car) + 1, arms = race.arms, a = arms?.arm(car), m = Math.min(w, h * 1.15) * 0.06, top = h * (w > h * 1.5 ? 0.34 : 0.27), s = Math.min(top * 0.62, w * 0.17), low = h - top - m * 2, d = car.dmg, pct = Math.round(d.total * 100);
+  x.fillStyle = c; x.fillRect(X + m, Y + top, w - 2 * m, Math.max(2, h * 0.008)); txt(x, pos ? 'P' + pos : 'P–', X + m, Y + top * 0.54, s * 1.15, '#fff', 800); txt(x, `Lap ${Math.min(Math.max(1, car.lap || 1), race.laps)}/${race.laps}`, X + w - m, Y + top * 0.54, s * 0.78, '#fff', 700, 'right', w * 0.56);
+  const ch = Math.min(low * 0.94, w * 0.62), cw = ch * 0.62, tx = X + m + cw + m * 0.8, tw = X + w - m - tx, cy = Y + top + m + low / 2; hull(x, d, X + m + cw / 2, cy, ch); const r = Math.min(low * 0.2, tw * 0.25), rows = [];
+  if (race.damage || pct) rows.push(['Damage', pct + ' %', pct > 60 ? HURT[3] : pct > 25 ? HURT[2] : '#fff', d.total]); if (a) { rows.push([a.hot ? 'Overheated' : a.belt ? 'Rapid fire' : 'Gun', a.belt ? String(a.belt) : Math.round(a.heat * 100) + ' %', a.hot ? HURT[3] : '#fff', a.belt ? 1 : a.heat]); rows.push([a.item ? SEC[a.item.w] : 'No item', a.item ? 'x ' + a.item.n : '', c]); } else rows.push(['Best', car.best ? (car.best / 60 | 0) + ':' + (car.best % 60).toFixed(1).padStart(4, '0') : '–', '#fff']);
+  const q = low / rows.length; rows.forEach(([n, v, k, b], i) => { const y = Y + top + m + q * i + q * 0.42, f = Math.min(r, q * 0.42); txt(x, n, tx, y - (rows.length < 3 ? f * 0.55 : 0), f * (rows.length < 3 ? 0.72 : 0.8), rows.length < 3 ? '#a9b3bf' : '#dfe5eb', 600, 'left', tw * (rows.length < 3 ? 1 : 0.56)); txt(x, v, rows.length < 3 ? tx : tx + tw, y + (rows.length < 3 ? f * 0.45 : 0), f * (rows.length < 3 ? 1.15 : 0.85), k, 800, rows.length < 3 ? 'left' : 'right', tw * (rows.length < 3 ? 1 : 0.42)); if (b !== undefined) { const Y2 = y + f * (rows.length < 3 ? 1.12 : 0.62), H = Math.max(3, q * 0.07); x.fillStyle = '#28313b'; x.fillRect(tx, Y2, tw, H); x.fillStyle = k === '#fff' ? c : k; x.fillRect(tx, Y2, tw * Math.min(1, b), H); } });
+}
+/** Anzeigezeile eines Radios: wechselt zwischen Platz, Runde und Schaden, mit Waffen dazu MG und zweite Waffe */
+function lcd(x, car, W, H, c, bg) {
+  x.fillStyle = bg; x.fillRect(0, 0, W, H); const pos = race.standings().findIndex((s) => s.c === car) + 1, a = race.arms?.arm(car), pct = Math.round(car.dmg.total * 100), L = [['P' + (pos || '–'), `LAP ${Math.min(Math.max(1, car.lap || 1), race.laps)}/${race.laps}`]]; if (race.damage || pct) L.push(['DAMAGE', pct + ' %']); if (a) { L.push([a.hot ? 'GUN HOT' : 'GUN', a.belt ? 'x ' + a.belt : Math.round(a.heat * 100) + ' %']); if (a.item) L.push([SEC[a.item.w].toUpperCase(), 'x ' + a.item.n]); }
+  const urgent = a?.hot ? L.findIndex((l) => l[0] === 'GUN HOT') : -1, [l, r] = L[urgent >= 0 ? urgent : Math.floor(performance.now() / 2200) % L.length], s = Math.min(H * 0.74, W * 0.12); txt(x, l, W * 0.04, H * 0.54, s, c, 700, 'left', W * 0.56); txt(x, r, W * 0.96, H * 0.54, s, c, 700, 'right', W * 0.38);
+}
+/** Feld mit Warnleuchten (gepanzerte Fahrzeuge): Schaden je Seite, Räder, Motor; darunter MG und zweite Waffe oder Platz und Runde */
+function lamps(x, car, W, H) {
+  x.fillStyle = '#17191a'; x.fillRect(0, 0, W, H); const d = car.dmg, z = d.zone || [], a = race.arms?.arm(car), wheel = d.wheel?.length ? 1 - Math.min(...d.wheel) : 0, lost = d.lost?.some?.(Boolean), lv = (v) => (v > 0.6 ? 3 : v > 0.25 ? 2 : v > 0.02 ? 1 : 0), blink = Math.floor(performance.now() / 260) % 2;
+  [['FRONT', lv(z[0] || 0)], ['REAR', lv(z[1] || 0)], ['LEFT', lv(z[2] || 0)], ['RIGHT', lv(z[3] || 0)], ['WHEELS', lost ? 3 : lv(wheel)], ['HULL', d.wreck ? 3 : lv(d.total || 0)]].forEach(([t, v], i) => { const X = W * (0.18 + 0.32 * (i % 3)), Y = H * (0.15 + 0.28 * (i / 3 | 0)), r = H * 0.075, on = v && (v < 3 || blink), c = on ? HURT[v] : '#3a2a22'; if (on) { const g = x.createRadialGradient(X, Y, r * 0.5, X, Y, r * 2.2); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)'); x.globalAlpha = 0.5; x.fillStyle = g; x.fillRect(X - r * 2.2, Y - r * 2.2, r * 4.4, r * 4.4); x.globalAlpha = 1; } x.beginPath(); x.arc(X, Y, r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = H * 0.018; x.strokeStyle = '#9b9d98'; x.stroke(); txt(x, t, X, Y + H * 0.135, H * 0.075, '#dcdacb', 700, 'center'); });
+  x.fillStyle = '#4b4e4a'; x.fillRect(W * 0.05, H * 0.625, W * 0.9, H * 0.012); const pos = race.standings().findIndex((s) => s.c === car) + 1;
+  if (a) { const X = W * 0.27, bw = W * 0.68, c = a.hot ? HURT[3] : a.belt ? '#7fe0a0' : a.heat > 0.7 ? HURT[2] : '#e9c74a'; txt(x, a.hot ? 'HOT' : 'GUN', W * 0.05, H * 0.735, H * 0.11, a.hot && blink ? HURT[3] : '#dcdacb', 800, 'left', W * 0.2); x.fillStyle = '#2b2e2c'; x.fillRect(X, H * 0.69, bw, H * 0.09); x.fillStyle = c; x.fillRect(X, H * 0.69, bw * (a.belt ? 1 : Math.min(1, a.heat)), H * 0.09); txt(x, a.item ? SEC[a.item.w].toUpperCase() + '  x ' + a.item.n : 'NO SECOND WEAPON', W * 0.05, H * 0.89, H * 0.1, a.item ? '#f0a53a' : '#8d8f88', 700, 'left', W * 0.9); } else { txt(x, 'P' + (pos || '–'), W * 0.05, H * 0.81, H * 0.22, '#f0a53a', 800); txt(x, `LAP ${Math.min(Math.max(1, car.lap || 1), race.laps)}/${race.laps}`, W * 0.95, H * 0.81, H * 0.15, '#dcdacb', 700, 'right'); }
+}
+export function createMedia(root) {
+  const l = []; root.traverse((m) => { if (m.userData.live) l.push(m); }); if (!l.length) return null; let t = 0, on = false;
+  const S = l.map((m, i) => { const { w, h, c = '#39a0ff', k, bg } = m.userData.live, W = w >= h ? 640 : Math.round(640 * w / h), H = w >= h ? Math.round(640 * h / w) : 640, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const old = m.material, mat = new THREE.MeshBasicMaterial({ map: tex, color: old.color, fog: false }); return { m, W, H, x: cv.getContext('2d'), c, k, bg, tex, old, mat }; });
+  const set = (v) => { if (v === on) return; on = v; t = 0; for (const s of S) s.m.material = v ? s.mat : s.old; };
+  return { show(v) { if (!v) set(false); this.want = v; }, draw(car, dt) {
+    const go = this.want && !!(T && race && car.cur); set(go); if (!go || (t -= dt) > 0) return; t = RATE;
+    for (const { x, W, H, c, k, bg, tex } of S) { if (k === 'lcd') lcd(x, car, W, H, c, bg || '#07090c'); else if (k === 'lamps') lamps(x, car, W, H); else if (k === 'info') info(x, car, 0, 0, W, H, c); else if (k === 'map') map(x, car, 0, 0, W, H, c); else if (W > H * 1.3) { const q = Math.round(W * (W > H * 2.2 ? 0.5 : 0.53)); map(x, car, 0, 0, q, H, c); info(x, car, q, 0, W - q, H, c); } else { const q = Math.round(H * 0.5); map(x, car, 0, 0, W, q, c); info(x, car, 0, q, W, H - q, c); } tex.needsUpdate = true; }
+  }, free() { set(false); for (const s of S) { s.tex.dispose(); s.mat.dispose(); } } };
+}

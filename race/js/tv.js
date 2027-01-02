@@ -7,7 +7,7 @@ export function createTv({ T, scene, cam, mirror }) {
   let D = null, on = false; const look = new THREE.Object3D();
   function rows(race) {
     const st = race.standings(), people = st.some((s) => !s.time && s.c.human); let gap = 0;
-    const l = st.map((s) => { const r = { slot: s.c.slot, uid: s.uid, name: s.name, place: s.place, prog: s.c.prog, done: s.time, gap: s.gap, ahead: Math.max(0, s.gap - gap), human: !!s.c.human, bot: !!s.c.bot, speed: s.c.speed, seen: !people || !!s.c.human }; gap = s.gap; return r; });
+    const l = st.map((s) => { const r = { slot: s.c.slot, uid: s.uid, name: s.name, place: s.place, prog: s.c.prog, done: s.time, gap: s.gap, ahead: Math.max(0, s.gap - gap), human: !!s.c.human, bot: !!s.c.bot, speed: s.c.speed, best: s.best, seen: !people || !!s.c.human }; gap = s.gap; return r; });
     if (l[0]) l[0].goal = race.opt.laps * T.length; return l;
   }
   return {

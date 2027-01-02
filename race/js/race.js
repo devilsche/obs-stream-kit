@@ -7,6 +7,7 @@
  * nice: true = Fahrmodus „Have a nice day“ (race/js/guns.js; dann ohne Redzone), im Mehrspieler arms: { start, log, send } vom Raum; .second(c) setzt die zweite Waffe ein
  * gifts: { log, send } = Hilfen von Zuschauern im Mehrspieler (gifts.js); .show(dt, cam) zeichnet Auspuffflammen (pipes.js) und Schilde
  * Ereignisse über core.js bus: 'gift' (ereignis, alt), 'arms' (ereignis), 'zone' (ereignis, alt), 'go', 'count' (n), 'lap' (c, n, zeit, beste), 'solo' (c, zeit, neben der Strecke: eigene Runde allein gegen die KI), 'finish' (c, zeit, beste), 'wreck' (c), 'over' (c, liegt auf dem Dach: ja/nein), 'reset' (c). */
+import { feed } from './media.js';   // Bildschirme im Cockpit
 import * as THREE from 'three';
 import { SPECS } from './specs.js';
 import { make } from './cars.js';
@@ -58,11 +59,11 @@ export function createRace({ T, W, world, fx, debris, R, cam }) {
     if (!arms && opt.cls === GA.ARMED) { armsView ||= createGunView({ T, scene: world.scene, fx }); armsView.mount(cars, null); dressed = true; }   // ohne Waffen: nur die Motoraufbauten
     if (opt.net && opt.gifts) gifts = createGifts({ ...opt.gifts, tell: (e, old) => bus.emit('gift', e, old) });
     if (zone && world.airdrop) await world.airdrop();   // vor dem Vorwärmen der Shader
-    GA.trim(ids, 0); W.hits.length = W.dents.length = 0; W.resetProps(world.stack); fx.clear(); debris.clear(); return cars.slice(0, n);
+    GA.trim(ids, 0); W.hits.length = W.dents.length = 0; W.resetProps(world.stack); fx.clear(); debris.clear(); feed(T, { cars, standings, arms, laps: opt.laps, damage: W.damage > 0 }); return cars.slice(0, n);
   }
   // Modell und Vorlage loslassen: wer das Auto noch kennt (Ton, Netz), hielte sonst je Rennen rund 17 MB fest; Maße bleiben lesbar
   const free = (c) => { const { box, wheels } = c.dims; c.model.free(); c.remove(); c.dims = { box, wheels }; c.model = null; };
-  function end() { if (gifts) gifts.clear(); gifts = null; flames.clear(); shields.clear(); if (zone) zone.clear(); if (arms) arms.clear(); if (arms || dressed) armsView.clear(); dressed = false; zone = arms = null; cars.forEach(free); cars = []; form = null; }
+  function end() { feed(T, null); if (gifts) gifts.clear(); gifts = null; flames.clear(); shields.clear(); if (zone) zone.clear(); if (arms) arms.clear(); if (arms || dressed) armsView.clear(); dressed = false; zone = arms = null; cars.forEach(free); cars = []; form = null; }
   function drop(c) { const i = cars.indexOf(c); if (i < 0) return; cars.splice(i, 1); free(c); }
 
   // heil zurück auf die Bahn, dorthin, wo gerade niemand kommt

@@ -29,6 +29,6 @@ export function sprinter() {
     txt(x, 'Race transport', 26, 33, 32, '#ffffff', 700); txt(x, '14:32', w - 26, 33, 32, '#ffffff', 700, 'right');
     [['Next turn', '350 m'], ['Cargo', 'Empty'], ['Coolant', '92 °C']].forEach(([a, b], i) => { const p = (B - T - 16) / 3, y = T + 12 + i * p; x.fillStyle = i ? '#17222f' : '#0f5f86'; x.beginPath(); x.roundRect(M + 14, y, w - M - 28, p - 10, 12); x.fill(); txt(x, a, M + 34, y + p * 0.28, 26, '#a9bccb'); txt(x, b, M + 34, y + p * 0.64, 38, '#ffffff', 700); });
     ['Navi', 'Radio', 'Phone', 'Van'].forEach((t, i) => { const q = (w - 50) / 4, a = 10 + i * (q + 10); x.fillStyle = i ? '#1b2734' : '#12709e'; x.beginPath(); x.roundRect(a, B + 12, q, 62, 12); x.fill(); txt(x, t, a + q / 2, B + 44, 30, '#eef5fa', 700, 'center'); });
-  }, { glow: 0xc4c4c4 });
+  }, { glow: 0xc4c4c4, live: { c: '#35c2ff' } });
   return { body, steer: new THREE.Group() };
 }

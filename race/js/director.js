@@ -11,6 +11,7 @@
  *
  * Streckenkameras werden einmal gesucht: an jeder Kurve und auf den langen Stücken stehen Kandidaten knapp hinter der Leitplanke. Es zählt, wie
  * lange man ein Auto von dort ohne Baum, Hügel oder Bauwerk dazwischen sieht. Was zu kurz ist, fällt weg.
+ *     D.note('crash', platz, wucht)  Unfall melden (Wucht = Tempoänderung in m/s); Ausfälle, Überschläge, Überholmanöver und die schnellste Runde erkennt die Regie selbst
  * Ruhe: jede Einstellung steht mindestens MIN s; danach wird erst geschnitten, wenn das Bild leer würde oder MAX erreicht ist. */
 import * as THREE from 'three';
 import { clamp, still } from './core.js';
@@ -45,14 +46,15 @@ export function findSites(T, scene) {
     }
     if (best && !out.some((o) => Math.hypot(o.pos[0] - best.pos[0], o.pos[2] - best.pos[2]) < 25)) out.push(best);
   }
-  // Ziel: Kamera hinter der Linie, sieht das Feld die Gerade herunterkommen
-  const f = Math.round(9 / T.ds), q = -(T.rail(f, -1) - 0.3); T.point(f, q, P); const finish = { i: f, sd: -1, pos: [P[0], T.surf(f, q) + 2.6, P[2]], a: 330, b: 70, s: f * T.ds, finish: true };
+  // Ziel: erhöht ein Stück hinter der Linie, fast in Fahrtrichtung: das Feld kommt auf die Kamera zu, sie muss kaum schwenken. Weiter hinten ist ruhiger, geht aber nur mit freier Sicht auf die Linie und die Gerade davor
+  let finish = null; for (const m of [62, 50, 40, 30, 20]) for (const sd of [-1, 1]) { if (finish) continue; const f = Math.round(m / T.ds), q = sd * (T.rail(f, sd) + 0.35); T.point(f, q, P); const c = [P[0], T.surf(f, q) + 4.6, P[2]]; if (T.under(f) || tree(...c) || m > 20 && ![0, -40, -90, -150].every((d) => { const i = (Math.round(d / T.ds) + N) % N; return clear(c, i) && open(c, i); })) continue; finish = { i: f, sd, pos: c, a: 330, b: m, s: f * T.ds, finish: true }; }
+  if (!finish) { const f = Math.round(20 / T.ds), q = -(T.rail(f, -1) - 0.3); T.point(f, q, P); finish = { i: f, sd: -1, pos: [P[0], T.surf(f, q) + 3.4, P[2]], a: 330, b: 20, s: f * T.ds, finish: true }; }
   return { list: out.sort((a, b) => a.s - b.s), finish, tree };
 }
 
 export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', side: shift = 0, aspect = 16 / 9, mirror = null }) {
   const { list: sites, finish, tree } = findSites(T, scene), wrap = (d) => d - T.length * Math.round(d / T.length), P = [0, 0, 0], L = {};
-  const at = V3(), aim = V3(), pos = V3(), dir = V3(), tmp = V3(), tmp2 = V3(), focus = V3(), Y = new THREE.Vector3(0, 1, 0); let cars = [], shot = null, age = 0, fov = 40, snap = true, last = [], lastSite = null, forced = null, pair = null, pack = null, grid = 0, sat = null, near0 = cam.near, ended = 0, air = {};
+  const at = V3(), aim = V3(), pos = V3(), dir = V3(), tmp = V3(), tmp2 = V3(), focus = V3(), Y = new THREE.Vector3(0, 1, 0); let cars = [], shot = null, age = 0, fov = 40, snap = true, last = [], lastSite = null, forced = null, pair = null, pack = null, grid = 0, sat = null, near0 = cam.near, ended = 0, air = {}, news = [], fast = null, order = new Map(), passed = null, off = V3(), pan = V3(), hold = 0;
   const roof = (s) => { if (!T.tunnel) return false; const a = T.tunnel.a * T.ds, b = T.tunnel.b * T.ds; return s > a - 130 && s < b + 60; };   // hier kann kein Hubschrauber folgen
   // Cockpit: Fahrerkopf aus, Instrumente und Spiegel an; die Kamera darf dann näher an die Teile heran
   function sit(c) { if (sat === c) return; if (sat?.model) sat.model.cockpit(false, mirror); sat = c; if (c) c.model.cockpit(true, mirror); cam.near = c ? Math.min(0.12, near0) : near0; cam.updateProjectionMatrix(); }
@@ -69,12 +71,30 @@ export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', side
     return best[1];
   }
 
+  /* ---------- Was ist gerade wichtig? ---------- */
+  // Unfall vor Überholmanöver vor Zweikampf vor schnellster Runde. Meldungen verfallen: wer zu spät schneidet, zeigt nur noch Staub
+  const WORTH = { crash: 6, fast: 9 };
+  function note(kind, slot, power = 1) { const o = news.find((x) => x.kind === kind && x.slot === slot); if (o) { o.power = Math.max(o.power, power); o.t = Math.min(o.t, 1); return; } news.push({ kind, slot, power, t: 0 }); }
+  function watch(dt, rows, clock) {
+    for (const o of news) o.t += dt; news = news.filter((o) => o.t < WORTH[o.kind]); passed = passed && (passed.t += dt) < 4 ? passed : null;
+    for (const c of cars) { const bad = !!c.dmg?.wreck || c.uy < 0.35; if (bad && !c.aired) note('crash', c.slot, 30); c.aired = bad; }   // liegt auf dem Dach oder ist ausgefallen
+    // Platztausch auf der Strecke: die Einstellung bleibt, bis das Manöver ausgefahren ist
+    for (const r of rows) { const p = order.get(r.slot); if (clock > 6 && p && r.place < p && !r.done && r.speed > 8) { const b = rows[r.place]; if (b && b.ahead < 1.5) passed = { a: r.slot, b: b.slot, t: 0 }; } order.set(r.slot, r.place); }
+    let best = null; for (const r of rows) if (r.best && (!best || r.best < best.best)) best = r; if (best && (!fast || best.best < fast.time - 1e-4)) { if (fast && clock > 20) note('fast', best.slot); fast = { slot: best.slot, time: best.best }; }
+  }
+  function urgent(rows) {   // Unfall im Bild zeigen; nie in der Zielankunft des Ersten, nie zweimal derselbe
+    const o = news.filter((x) => x.kind === 'crash' && x.power >= 7).sort((a, b) => b.power - a.power)[0]; if (!o || age < 1.1 || o.t > 3.5) return null; const c = bySlot(o.slot); if (!c || !rows.some((r) => r.slot === o.slot)) return null; news = news.filter((x) => x.kind !== 'crash');
+    if (shot && shot.kind === 'crash') { shot.max = Math.max(shot.max, age + 3); return null; } if (shot && !/onboard|hood/.test(shot.kind) && Math.hypot(c.v.x - at.x, c.v.z - at.z) < 12 && (shot.slot === o.slot || shot.pair?.includes(o.slot))) { shot.max = Math.max(shot.max, age + 4); shot.min = Math.max(shot.min, age + 3.5); return null; }   // ist schon zu sehen: dranbleiben
+    return { kind: 'crash', slot: o.slot, pair: null, pack: null, min: 4, max: 6.5 };
+  }
+
   /* ---------- Welche Einstellung? ---------- */
   function siteFor(c) {   // Streckenkamera, an der dieses Auto gleich vorbeikommt und lange genug im Bild bleibt
     const v = Math.max(14, c.speed); let best = null, top = 0; for (const o of sites) { if (o === lastSite) continue; const d = wrap(o.s - c.loc.s); if (d > o.a - 4 || d < 25) continue; const t = (d + Math.min(o.b, 45)) / v; if (t < NEED) continue; const n = Math.min(t, 8) + (d < 200 ? 1 : 0); if (n > top) { top = n; best = o; } } return best;
   }
   function next(rows, host, clock) {
-    const r = choose(rows, host), c = r && bySlot(r.slot); if (!c) return null; if (!forced && rows.every((x) => x.done)) return { slot: rows[0].slot, pair: null, kind: last[0] === 'heli' || roof(c.loc.s) ? 'chase' : 'heli', min: 6, max: MAX }; const base = { slot: r.slot, pair, pack, min: MIN, max: MAX }; if (forced) return { ...base, ...forced, min: 1e9, max: 1e9 };
+    let r = choose(rows, host); const f = !pack && !(pair && r && r.ahead < 0.9) && mode === 'auto' && news.find((x) => x.kind === 'fast'), g = f && rows.find((x) => x.slot === f.slot && !x.done); if (g) { r = g; pair = null; news = news.filter((x) => x !== f); }   // kein enger Kampf: den Fahrer der schnellsten Runde zeigen
+    const c = r && bySlot(r.slot); if (!c) return null; if (!forced && rows.every((x) => x.done)) return { slot: rows[0].slot, pair: null, kind: last[0] === 'heli' || roof(c.loc.s) ? 'chase' : 'heli', min: 6, max: MAX }; const base = { slot: r.slot, pair, pack, min: MIN, max: MAX }; if (forced) return { ...base, ...forced, min: 1e9, max: 1e9 };
     const duel = !pack && pair && pair[1] === r.slot && r.ahead < 1.2, close = /^(onboard|bird|hood|front)$/;
     if (clock > 5) { const o = siteFor(c); if (o && (pack ? last[0] !== 'track' || last[1] !== 'track' || last[2] !== 'track' : duel ? close.test(last[0]) && Math.random() < 0.65 : last[0] !== 'track' || last[1] !== 'track')) return { ...base, kind: 'track', site: o, max: 16 }; }
     const fit = c.spec.eye && !c.dmg?.wreck && !(c.uy < 0.5), W = pack ? { heli: 3, chase: 1, bird: 0.8 } : duel ? { onboard: 3, bird: 2.4, front: 1.5, hood: 1.2, chase: 1.2, heli: 0.8 } : { chase: 3, heli: 2, front: 1.2, onboard: 0.8, hood: 0.3, bird: 0.3 };
@@ -83,14 +103,19 @@ export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', side
   }
   // Ist die laufende Einstellung am Ende?
   function over(rows, clock) {
-    if (!shot) return true; const c = bySlot(shot.slot), r = rows.find((x) => x.slot === shot.slot); if (!c || !r) return true; if (shot.until !== undefined) return clock > shot.until; if (age >= shot.max || ((shot.kind === 'heli' || shot.kind === 'bird') && !shot.forced && roof(c.loc.s)) || (shot.kind === 'onboard' && (c.dmg?.wreck || c.uy < 0.3))) return true;
+    if (!shot) return true; const c = bySlot(shot.slot), r = rows.find((x) => x.slot === shot.slot); if (!c || !r) return true; if (shot.until !== undefined) return clock > shot.until; if (shot.kind === 'crash') return age > shot.max; if (age >= shot.max && !(passed && shot.pair?.includes(passed.a) && passed.t < 2.5 && age < shot.max + 3) || ((shot.kind === 'heli' || shot.kind === 'bird') && !shot.forced && roof(c.loc.s)) || (shot.kind === 'onboard' && (c.dmg?.wreck || c.uy < 0.3))) return true;
     if (shot.kind === 'track') { const d = wrap(shot.site.s - c.loc.s); return d < -shot.site.b || (age > MIN && d > shot.site.a + 20); } if (r.done && clock > r.done + 2.5 && rows.some((x) => !x.done)) return true;
+    if (passed && shot.pair?.includes(passed.a) && passed.t < 2.5 && age < shot.max + 3) return false;   // Überholmanöver ausfahren lassen
     if (age < shot.min) return false; if (rows.some((x) => !x.done) && siteFor(c) && shot.kind !== 'track') return true; return age > shot.max - 1;
   }
 
   // In den Leitplanken bleiben, über der Fahrbahn
   function inside(p, min = 0.7) { T.locate(p.x, p.z, -1, L); const lim = T.rail(L.i, L.q < 0 ? -1 : 1) - 0.5; if (Math.abs(L.q) > lim) { const o = Math.sign(L.q) * (Math.abs(L.q) - lim); p.x += T.TZ[L.i] * o; p.z -= T.TX[L.i] * o; } p.y = Math.max(p.y, T.surf(L.i, clamp(L.q, -lim, lim)) + min); return p; }
   const ease = (a, b, k, dt) => a + (b - a) * (snap ? 1 : 1 - Math.exp(-dt * k)), glide = (a, b, k, dt) => { if (snap) a.copy(b); else a.lerp(b, 1 - Math.exp(-dt * k)); return a; };
+  // gedämpfte Feder ohne Überschwingen: läuft weich an und aus, v merkt sich das Tempo
+  const V = V3(), float = (a, b, v, w, dt) => { if (snap) { a.copy(b); v.set(0, 0, 0); return a; } const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n; i++) for (const k of ['x', 'y', 'z']) { v[k] += ((b[k] - a[k]) * w * w - v[k] * 2 * w) * h; a[k] += v[k] * h; } return a; };
+  // Streckenkamera in der Nähe eines Unfalls
+  const near = (c) => { let best = null, top = 95; for (const o of sites) { const d = wrap(o.s - c.loc.s), m = Math.hypot(o.pos[0] - c.v.x, o.pos[2] - c.v.z); if (d > o.a - 6 || d < -o.b + 6 || m > top || m < 9) continue; top = m; best = o; } return best; };
   const spot = (c, up, out) => out.set(c.v.x, c.v.y + up, c.v.z), tall = (c) => c.dims.box.y1, vfov = (wide, d) => 2 * Math.atan(Math.tan(Math.atan(wide / 2 / Math.max(1, d))) / aspect) * 180 / Math.PI;
 
   /* ---------- Immer von oben ---------- */
@@ -136,22 +161,35 @@ export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', side
   }
 
   function update(dt, clock, rows, host) {
-    age += dt; for (const k in air) air[k] *= Math.exp(-dt / 45); if (shot) air[shot.slot] = (air[shot.slot] || 0) + dt; let cut = false; const lead = rows.find((r) => !r.done), run = rows[0]; if (!cars.length || !run) return null; const total = run.goal || 0;
+    age += dt; for (const k in air) air[k] *= Math.exp(-dt / 45); if (shot) air[shot.slot] = (air[shot.slot] || 0) + dt; watch(dt, rows, clock); let cut = false; const lead = rows.find((r) => !r.done), run = rows[0]; if (!cars.length || !run) return null; const total = run.goal || 0;
     let cut2 = null; if ((view === 'top' || view === 'film') && !forced) { cut2 = (view === 'top' ? above : film)(dt, clock, rows, host); if (!cut2) return null; if (cut2.done) return { car: cut2.c, focus, cut: cut2.cut, kind: view, zoom: Math.tan(cam.fov * Math.PI / 360) / 0.55 }; cut = cut2.cut; }
     // Ziel: rechtzeitig vor dem Sieger steht die Zielkamera und bleibt, bis die Verfolger durch sind
     const home = total && lead && !forced && clock > 10 ? total - lead.prog : 1e9;
     const line = home < 300 && home > 60 && bySlot(lead.slot)?.speed > 5 && (!rows.some((r) => r.done) || lead.gap < 12 || lead.human);
     let want = null; if (cut2) { /* Tunnel: der Verfolger ist schon gewählt */ } else if (forced) { if (!shot || !shot.forced) want = 'force'; } else if (clock < -2.2) { if (shot?.kind !== 'grid') want = { kind: 'grid', slot: run.slot, until: -2.2 }; } else if (clock < 3.2) { if (shot?.kind !== 'lights') want = { kind: 'lights', slot: run.slot, until: 3.2 }; } else if (line && shot?.kind !== 'finish') want = { kind: 'finish', site: finish, slot: lead.slot, until: 1e9 };
-    if (!want && shot?.kind === 'finish') { const c = bySlot(shot.slot), n = lead && total - lead.prog < 260 ? lead : null; if (n && n.slot !== shot.slot && wrap(finish.s - c.loc.s) < -12) { shot.slot = n.slot; } else if (wrap(finish.s - c.loc.s) < -finish.b && wrap(finish.s - c.loc.s) > -400) shot = null; }
-    if (want === 'force') { shot = { ...next(rows, host, clock), forced: true }; cut = true; } else if (want) { shot = want; cut = true; } else if (!cut2 && over(rows, clock)) { const n = next(rows, host, clock); if (n) { if (shot) { last.unshift(shot.kind === 'finish' ? 'track' : shot.kind); last.length = Math.min(last.length, 3); } if (n.kind === 'track') lastSite = n.site; shot = n; cut = true; } }
+    // Die Zielkamera fährt nicht mit durch: sie bleibt auf der Linie stehen, solange gleich noch einer kommt, und wird dann weggeschnitten
+    if (!want && shot?.kind === 'finish') { const c = bySlot(shot.slot), n = lead && (total - lead.prog < 260 || (total - lead.prog) / Math.max(10, lead.speed) < 5) ? lead : null, over = wrap(c.loc.s) > 0 && wrap(c.loc.s) < 400; if (n && n.slot !== shot.slot && over) { shot.slot = n.slot; hold = 0; } else if (over && (hold += dt) > 2.2) { shot = null; hold = 0; } }
+    if (!want && !cut2 && !forced && shot?.kind !== 'finish' && clock > 3.2 && mode !== 'host') want = urgent(rows);
+    if (want === 'force') { shot = { ...next(rows, host, clock), forced: true }; cut = true; } else if (want) { shot = want; cut = true; } else if (!cut2 && over(rows, clock)) { const n = next(rows, host, clock); if (n) { if (shot) { last.unshift(shot.kind === 'finish' || shot.kind === 'crash' ? 'track' : shot.kind); last.length = Math.min(last.length, 3); } if (n.kind === 'track') lastSite = n.site; shot = n; cut = true; } }
     if (!shot) return null; if (cut) { snap = true; if (!cut2) age = 0; } const c = bySlot(shot.slot); if (!c) { shot = null; return null; } const v = c.v, sp = c.speed, box = c.dims.box, len = box.z1 - box.z0; let f = 40; cam.up.set(0, 1, 0);
 
     // Zweiter im Bild: der Gegner des Duells, wenn er nah genug ist
     const mate = shot.pair ? bySlot(shot.pair[0] === shot.slot ? shot.pair[1] : shot.pair[0]) : null, gap = mate ? Math.hypot(mate.v.x - v.x, mate.v.z - v.z) : 1e9;
     // Dreikampf: Mitte und Ausdehnung der Gruppe; wer abreißen lässt, zählt nicht mehr
     const crew = (shot.pack || shot.pair || []).filter((x) => x !== shot.slot).map(bySlot).filter((x) => x && Math.hypot(x.v.x - v.x, x.v.z - v.z) < 34), trio = crew.length > 1, reach = Math.max(0, ...crew.map((x) => Math.hypot(x.v.x - v.x, x.v.z - v.z))), mid = (up, out) => { spot(c, up, out); for (const x of crew) out.add(spot(x, up, tmp2)); return out.divideScalar(crew.length + 1); };
-    if (shot.kind === 'track' || shot.kind === 'finish') {
-      pos.set(...shot.site.pos); spot(c, tall(c) * 0.5, at); tmp2.copy(at).sub(pos).normalize(); const side = Math.abs(tmp2.x * c.rx + tmp2.z * c.rz), across = Math.sqrt(Math.max(0, 1 - side * side)); let wide = Math.max(6.5, (len * across + 2 * side) * 2.1); if (trio) { at.copy(mid(0.7, tmp)); wide += reach * 2 * across * 0.95; } else if (mate && gap < 32) { at.lerp(spot(mate, tall(mate) * 0.5, tmp), 0.45); wide += gap * across * 0.95; } if (shot.kind === 'finish') wide += 3; glide(aim, at, 9, dt); f = clamp(vfov(wide, pos.distanceTo(aim)), 5.5, 52); fov = ease(fov, f, 2.2, dt); cam.position.copy(pos); cam.lookAt(aim);
+    if (shot.kind === 'finish') {
+      // Blick folgt dem Nächsten bis an die Linie und wartet dort; Schwenk und Brennweite sind träge wie ein Stativkopf
+      pos.set(...shot.site.pos); const d = Math.min(0, wrap(c.loc.s)), i = ((Math.round(Math.max(d, -260) / T.ds) % T.N) + T.N) % T.N; if (d > -260 && d < 0) spot(c, 0.9, at); else { T.point(i, 0, P); at.set(P[0], P[1] + 0.9, P[2]); } T.point(0, 0, P); tmp.set(P[0], P[1] + 1.1, P[2]); at.lerp(tmp, clamp(1 + d / 45, 0, 1)); float(aim, at, pan, 2.1, dt);
+      f = clamp(vfov(11.5, pos.distanceTo(aim)), 6, 40); fov = ease(fov, f, 1.4, dt); cam.position.copy(pos); cam.lookAt(aim);
+    } else if (shot.kind === 'crash') {
+      // Unfall: nächste Streckenkamera mit freier Sicht, sonst von schräg oben; der Ausschnitt ist weit genug für Trümmer und alle Beteiligten
+      spot(c, 0.7, at); if (cut) { shot.site = near(c); tmp.set(c.cur.vx || 0, 0, c.cur.vz || 0); if (tmp.length() < 3) tmp.set(c.fx, 0, c.fz); dir.copy(tmp.normalize()); } float(aim, at, pan, 5, dt);
+      if (shot.site) { pos.set(...shot.site.pos); f = clamp(vfov(15 + len, pos.distanceTo(aim)), 8, 50); } else { const a = (still ? 0 : age * 5) * RAD, x = dir.x * Math.cos(a) - dir.z * Math.sin(a), z = dir.x * Math.sin(a) + dir.z * Math.cos(a); tmp.set(aim.x - x * (11 + len) - z * 5, aim.y + 6.5, aim.z - z * (11 + len) + x * 5); inside(tmp, 2.5); glide(pos, tmp, 2.5, dt); f = 44; }
+      fov = ease(fov, f, 1.6, dt); cam.position.copy(pos); cam.lookAt(aim);
+    } else if (shot.kind === 'track') {
+      pos.set(...shot.site.pos); spot(c, tall(c) * 0.5, at); tmp2.copy(at).sub(pos).normalize(); const side = Math.abs(tmp2.x * c.rx + tmp2.z * c.rz), across = Math.sqrt(Math.max(0, 1 - side * side)); let wide = Math.max(6.5, (len * across + 2 * side) * 2.1); tmp.copy(at); if (trio) { tmp.copy(mid(0.7, V)); wide += reach * 2 * across * 0.95; } else if (mate && gap < 32) { tmp.lerp(spot(mate, tall(mate) * 0.5, tmp2), 0.45); wide += gap * across * 0.95; }
+      glide(off, tmp.sub(at), 1.8, dt); at.add(off); glide(aim, at, 9, dt);   // wer dazukommt oder abreißt, verschiebt das Bild weich statt mit einem Ruck
+      f = clamp(vfov(wide, pos.distanceTo(aim)), 5.5, 52); fov = ease(fov, f, 2.2, dt); cam.position.copy(pos); cam.lookAt(aim);
     } else if (shot.kind === 'grid') {   // langsame Fahrt am Feld entlang, von vorn nach hinten
       const u = still ? 0.4 : clamp(age * 0.11, 0, 1), s = 9 - u * (grid - 14); T.point(Math.round(s / T.ds), 0, P); const i = ((Math.floor(s / T.ds) % T.N) + T.N) % T.N, q = 5.4, fr = s / T.ds - Math.floor(s / T.ds); T.point(i, q, P); pos.set(P[0] + T.TX[i] * fr * T.ds, P[1] + 1.9, P[2] + T.TZ[i] * fr * T.ds); T.point(i - 9, -0.6, P); aim.set(P[0] + T.TX[i] * fr * T.ds, P[1] + 0.7, P[2] + T.TZ[i] * fr * T.ds); fov = 44; cam.position.copy(pos); cam.lookAt(aim);
     } else if (shot.kind === 'lights') { const i = -Math.round((grid + 13) / T.ds); T.point(i, 4.2, P); pos.set(P[0], P[1] + 4.6 + tall(c) * 0.5, P[2]); T.point(0, 0, P); aim.set(P[0], P[1] + 2.9, P[2]); fov = clamp(vfov(19, grid + 13), 14, 40) + (still ? 0 : age * 0.25); cam.position.copy(pos); cam.lookAt(aim);
@@ -170,5 +208,5 @@ export function createDirector({ T, scene, cam, mode = 'auto', view = 'tv', side
     cam.fov = fov; cam.updateProjectionMatrix(); snap = false; focus.copy(shot.kind === 'grid' || shot.kind === 'lights' ? tmp.copy(cam.position).lerp(aim, 0.5) : spot(c, 0, tmp));
     return { car: c, focus, cut, kind: shot.kind, inside: inboard, zoom: Math.tan(cam.fov * Math.PI / 360) / 0.55 };
   }
-  return { update, sites, finish, start(list) { sit(null); cars = list; near0 = cam.near; air = {}; shot = lastSite = pair = null; last = []; age = 0; snap = true; grid = Math.max(20, ...list.map((c) => -wrap(c.loc.s))); }, stop() { sit(null); cars = []; shot = null; }, resize(a) { aspect = a; }, get shot() { return shot; }, get age() { return age; }, force(kind, site) { forced = kind ? { kind, site } : null; shot = null; } };
+  return { update, note, sites, finish, start(list) { sit(null); cars = list; near0 = cam.near; air = {}; shot = lastSite = pair = passed = fast = null; news = []; order = new Map(); hold = 0; for (const c of list) c.aired = false; last = []; age = 0; snap = true; grid = Math.max(20, ...list.map((c) => -wrap(c.loc.s))); }, stop() { sit(null); cars = []; shot = null; }, resize(a) { aspect = a; }, get shot() { return shot; }, get age() { return age; }, force(kind, site) { forced = kind ? { kind, site } : null; shot = null; } };
 }

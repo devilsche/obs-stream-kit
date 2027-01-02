@@ -46,7 +46,7 @@ export const SPECS = {
     cls: 'classic', tyre: 'road', name: 'Ford Capri Group B', year: 1982, engine: 't4', drive: 'Rear-wheel drive', power: 245, mass: 1080,
     torque: 300, rpm: [1100, 7600], curve: [[0, 0.4], [0.35, 0.68], [0.6, 1], [0.85, 0.92], [1, 0.76]], inertia: 0.16,
     gears: [2.99, 2.0, 1.5, 1.2, 1.0], final: 4.1, shift: 0.16, up: 7300, down: 4700, split: [0, 1], lsd: 1.4,
-    grip: 1.11, stab: 0.7, hood: [1.35, 0.6], man: [0.05, 0, 0.98], eye: [0.345, 1.0, -0.37], com: 0.38, front: 0.52, spring: [2.2, 2.3], damp: 0.64, roll: [11000, 8000], brake: 1900, bias: 0.6,
+    grip: 1.11, stab: 0.7, hood: [1.35, 0.6], man: [0.05, 0, 0.98], eye: [0.345, 1.0, -0.37], look: 0.1, com: 0.38, front: 0.52, spring: [2.2, 2.3], damp: 0.64, roll: [11000, 8000], brake: 1900, bias: 0.6,
     drag: 0.56, aero: 0.8, travel: [0.04, 0.13], colors: ['#e9eaeb', '#1c4f9c', '#c4161c', '#e8b90c', '#1f6b3a', '#26282c']
   },
   delta: { // Serie 215 PS bei 1340 kg; Renntrimm nach Gruppe A: 220 PS, 45 kg leichter ausgeräumt, Sportreifen
@@ -194,7 +194,7 @@ export const SPECS = {
     cls: 'bus', name: 'VW T2 Kombi (race-tuned)', year: 1973, engine: 'b4a', drive: 'Rear-wheel drive', power: 172, mass: 1210,
     torque: 228, rpm: [900, 6000], curve: [[0, 0.6], [0.3, 0.87], [0.55, 1], [0.78, 0.95], [0.92, 0.84], [1, 0.72]], inertia: 0.18,
     gears: [3.4, 1.98, 1.36, 1.0], final: 4.05, shift: 0.2, up: 5700, down: 3300, split: [0, 1], lsd: 1.35,
-    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [0.03, 0, 0.98], lady: [0.04, 0, 0.98], eye: [0.375, 1.57, 1.02], com: 0.61, front: 0.47, spring: [1.6, 1.65], damp: 0.57, roll: [5000, 3200], brake: 2150, bias: 0.7,
+    grip: 1.06, stab: 1, hood: [1.0, 0.8], man: [0.03, 0, 0.98], lady: [0.04, 0, 0.98], eye: [0.375, 1.57, 1.02], look: 0.1, com: 0.61, front: 0.47, spring: [1.6, 1.65], damp: 0.57, roll: [5000, 3200], brake: 2150, bias: 0.7,
     drag: 0.66, aero: 0.3, sag: [0.065, 0.06], travel: [0.05, 0.17], yaw: 1.9, upright: 0.8, hull: [[-2.12, 2.28, 0.34, 1.28], [-2.0, 1.98, 1.2, 1.92, 0.9]], colors: ['#d2691e', '#3c6ea8', '#5f8f3e', '#b32d22', '#c9a227', '#2e7f78']
   },
   t3: { // Renn-Bulli: 2,5-l-Wasserboxer statt 112 PS
@@ -446,14 +446,14 @@ export const SPECS = {
     cls: 'truck', name: 'Mercedes-Benz Actros "Naftal"', year: 2008, engine: 'd6', drive: 'Rear-wheel drive', power: 1180, mass: 7100,
     torque: 5900, rpm: [600, 2500], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 4,
     gears: [4.3, 3.05, 2.2, 1.66, 1.27, 1.0], final: 2.7, shift: 0.2, up: 2270, down: 1280, split: [0, 1], lsd: 1.35,
-    grip: 0.98, stab: 1, man: [0.07, -0.008, 0.96], eye: [0.643, 2.648, 1.88], com: 0.88, front: 0.56, spring: [2, 2.1], damp: 0.7, roll: [5000, 4500], brake: 12000, bias: 0.6,
+    grip: 0.98, stab: 1, man: [0.07, -0.008, 0.96], eye: [0.643, 2.648, 1.88], look: 0.08, com: 0.88, front: 0.56, spring: [2, 2.1], damp: 0.7, roll: [5000, 4500], brake: 12000, bias: 0.6,
     drag: 4.6, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 110, clutch: 300, hand: 20000, yaw: 3, dual: 0.17, upright: 1.1, hull: [[-2.55, 3.1, 0.5, 1.15], [0.95, 3.0, 1.0, 3.45, 0.86]], colors: ['#ffffff', '#f2c500', '#1f58c8', '#c8102e', '#1d7a46', '#26282c']
   },
   ct680: {
     cls: 'truck', name: 'Caterpillar CT680', year: 2013, engine: 'd6', drive: '6x4, tandem rear axle', power: 1250, mass: 8600,
     torque: 6900, rpm: [600, 2400], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 4.4,
     gears: [4.6, 3.2, 2.28, 1.7, 1.28, 1.0], final: 2.72, shift: 0.2, up: 2180, down: 1220, split: [0, 1], lsd: 1.35,
-    grip: 0.99, stab: 1, man: [-0.1, -0.01, 0.98], eye: [0.479, 2.6, 1.1], com: 0.92, front: 0.46, spring: [2, 2.2], damp: 0.7, roll: [14000, 12000], brake: 13500, bias: 0.52,
+    grip: 0.99, stab: 1, man: [-0.1, -0.01, 0.98], eye: [0.479, 2.6, 1.1], look: 0.07, com: 0.92, front: 0.46, spring: [2, 2.2], damp: 0.7, roll: [14000, 12000], brake: 13500, bias: 0.52,
     drag: 4.8, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 130, clutch: 340, hand: 26000, yaw: 4, dual: 0.17, upright: 1.1, hull: [[-4.5, 3.8, 0.5, 1.4], [0.7, 2.3, 1.2, 2.95, 0.82]], colors: ['#f2b705', '#ffffff', '#c8102e', '#1f58c8', '#26282c', '#2c7a4b']
   },
   ural: {
@@ -467,7 +467,7 @@ export const SPECS = {
     cls: 'truck', name: 'DAF XF 95 (race-tuned)', year: 2004, engine: 'd6', drive: '6x4, tandem rear axle', power: 1220, mass: 8000,
     torque: 6400, rpm: [600, 2400], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 4.3,
     gears: [4.6, 3.2, 2.28, 1.7, 1.28, 1.0], final: 2.72, shift: 0.2, up: 2180, down: 1220, split: [0, 1], lsd: 1.35,
-    grip: 0.985, stab: 1, man: [0, 0, 0.98], eye: [0.802, 2.65, 2.59], com: 0.9, front: 0.5, spring: [1.7, 1.8], damp: 0.7, roll: [5000, 4500], brake: 13000, bias: 0.55,
+    grip: 0.985, stab: 1, man: [0, 0, 0.98], eye: [0.802, 2.65, 2.59], look: 0.12, com: 0.9, front: 0.5, spring: [1.7, 1.8], damp: 0.7, roll: [5000, 4500], brake: 13000, bias: 0.55,
     drag: 4.7, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 130, clutch: 340, hand: 24000, yaw: 3.6, dual: 0.17, upright: 1.1, hull: [[-3.8, 3.65, 0.5, 1.35, 0.84], [1.42, 3.6, 1.2, 3.5, 0.8]], colors: ['#a3201c', '#ffffff', '#1f58c8', '#f2b705', '#1d6b45', '#26282c']
   },
   scania: { // Sattelzugmaschine 4x2 mit Topline-Haus; 12,7-l-Sechszylinder auf Renn-Truck-Leistung gebracht (Serie 440 PS, 2300 Nm), 7,3 t leer, Zwölfgang auf sechs Stufen
@@ -481,7 +481,7 @@ export const SPECS = {
     cls: 'truck', name: 'Volvo VNL 860 (race-tuned)', year: 2024, engine: 'd6', drive: '6x4, tandem rear axle', power: 1290, mass: 8400,
     torque: 7000, rpm: [600, 2400], curve: [[0, 0.5], [0.22, 0.9], [0.4, 1], [0.6, 0.84], [0.8, 0.66], [1, 0.4]], inertia: 4.4,
     gears: [4.6, 3.2, 2.28, 1.7, 1.28, 1.0], final: 2.72, shift: 0.2, up: 2180, down: 1220, split: [0, 1], lsd: 1.35,
-    grip: 0.98, stab: 1, man: [0, 0, 0.98], eye: [0.6235, 2.47, 1.6], com: 0.9, front: 0.48, spring: [1.5, 1.6], damp: 0.7, roll: [6000, 4500], brake: 13500, bias: 0.54,
+    grip: 0.98, stab: 1, man: [0, 0, 0.98], eye: [0.6235, 2.47, 1.6], look: 0.1, com: 0.9, front: 0.48, spring: [1.5, 1.6], damp: 0.7, roll: [6000, 4500], brake: 13500, bias: 0.54,
     drag: 4.6, aero: 0.8, travel: [0.05, 0.15], vmax: 44.4, wheel: 130, clutch: 340, hand: 26000, yaw: 4, dual: 0.17, upright: 1.1, hull: [[-4.4, 4.15, 0.5, 1.25, 0.86], [-1.1, 2.7, 1.2, 3.7, 0.8]], colors: ['#12508f', '#ffffff', '#a3151c', '#1d1f23', '#c9781a', '#0f5a4a']
   },
   zima: { // PUBG Zima = Lada Niva; race-tuned: 1,7-l mit Doppelvergaser und Nockenwelle, 205 statt 80 PS, grobe Stollenreifen, 40 mm tiefer gefedert
@@ -565,7 +565,7 @@ export const SPECS = {
     cls: 'pubg', wear: 0.6, body: 'bus', name: 'PUBG Porter', year: 1975, engine: 'd4', drive: 'Rear-wheel drive', power: 270, mass: 1650,
     torque: 540, rpm: [700, 4600], curve: [[0, 0.6], [0.3, 0.95], [0.5, 1], [0.8, 0.9], [1, 0.7]], inertia: 0.3,
     gears: [4.1, 2.5, 1.7, 1.25, 1.0], final: 3.6, shift: 0.22, up: 4300, down: 2500, split: [0, 1], lsd: 1.35,
-    grip: 1.21, stab: 0.9, hood: [2.2, 0.6], man: [0.06, 0.02, 0.98], eye: [0.438, 1.66, 1.12], com: 0.6, front: 0.52, spring: [1.9, 2], damp: 0.62, roll: [11000, 8000], brake: 2850, bias: 0.6,
+    grip: 1.21, stab: 0.9, hood: [2.2, 0.6], man: [0.06, 0, 0.98], eye: [0.438, 1.7, 1.18], look: 0.1, com: 0.6, front: 0.52, spring: [1.9, 2], damp: 0.62, roll: [11000, 8000], brake: 2850, bias: 0.6,
     drag: 0.85, aero: 0.2, travel: [0.05, 0.16], yaw: 1.7, upright: 1, hull: [[-2.4, 2.22, 0.4, 1.1], [0.95, 2.1, 1.05, 1.92, 0.78]], colors: ['#d8d3c9', '#34557f', '#4a7b78', '#b08a35', '#8a2f27', '#505b42']
   },
   brdm: { // PUBG BRDM-2: Spähpanzer mit 5,5-l-V8 (GAZ-41); race-tuned: 850 statt 140 PS, 7000 → 6400 kg, breite Bremsen – fährt auf Augenhöhe mit den Autos der Klasse
@@ -586,7 +586,7 @@ export const SPECS = {
     cls: 'pubg', wear: 0.9, name: 'PUBG Tukshai', year: 2010, engine: 'i4', drive: 'Rear-wheel drive', power: 95, mass: 520,
     torque: 100, rpm: [1200, 9500], curve: [[0, 0.5], [0.35, 0.82], [0.65, 1], [0.85, 0.96], [1, 0.84]], inertia: 0.08,
     gears: [2.9, 2.0, 1.5, 1.2, 1.0], final: 4.4, shift: 0.14, up: 9100, down: 5600, split: [0, 1], lsd: 1.3, wheel: 14,
-    grip: 1.13, stab: 1, hood: [0.95, 0.4], man: [0.02, -0.02, 0.98], eye: [0, 1.47, 0.07], duck: [0.13, -0.17], com: 0.24, front: 0.42, spring: [2.1, 2.2], damp: 0.7, roll: [0, 3000], brake: 900, bias: 0.5,
+    grip: 1.13, stab: 1, hood: [0.95, 0.4], man: [0.02, -0.02, 0.98], eye: [0, 1.47, 0.07], look: 0.1, duck: [0.13, -0.17], com: 0.24, front: 0.42, spring: [2.1, 2.2], damp: 0.7, roll: [0, 3000], brake: 900, bias: 0.5,
     drag: 0.55, aero: 0.1, travel: [0.04, 0.13], yaw: 1.9, upright: 1, hull: [[-1.35, 1.15, 0.3, 0.98], [-1.3, 0.85, 0.95, 1.72, 0.92]], colors: ['#cc741a', '#b8952c', '#3f7350', '#33587f', '#94291f', '#c9c2b0']
   },
   belair: { // Umbau: V8 mit 6,7 l statt 4,6 l, rund 420 PS, Scheibenbremsen, breite Hinterreifen, Rammbügel und Waffenhalter; ab Werk 1957 höchstens 283 PS nach alter Norm

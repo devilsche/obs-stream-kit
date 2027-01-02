@@ -1,7 +1,7 @@
 /* Race – Strecke „Forest“: was wo am Rand steht (gelesen von scenery.js). Zahlen sind Streckenpunkte (2 m), negativ = vor der Linie. */
 export const ZONES = [{ i: 408, sd: 1, food: 'BRATWURST', bg: '#b01218' }, { i: 545, sd: -1, food: 'COFFEE', bg: '#3b2417' }, { i: 668, sd: 1 }, { i: 846, sd: -1, food: 'BURGERS', bg: '#14432a' }, { i: 1300, sd: 1, food: 'FRIES', bg: '#0f2d52' }, { i: 1482, sd: -1, food: 'BRATWURST', bg: '#b01218' }, { i: 1585, sd: 1 }].map((z) => ({ n: 15, deep: 21, ...z }));
 export const ADS = [[330, 1], [612, -1], [780, 1], [1070, 1], [1225, -1], [1425, 1], [1645, 1]];   // Reklametafeln: [Punkt, Seite] (billboards.js)
-const BRANDS = [['FOREST GP', '#3f1a55', '#f2b705'], ['GRIP LAB', '#e8e8ea', '#b01218'], ['KERB KINGS', '#b01218', '#ffffff'], ['VOLTRA', '#0f2d52', '#7fd4ff'], ['NORDTAL', '#14432a', '#f3f3f5'], ['OAK + IRON', '#1a1b1f', '#e0a408']];
+const BRANDS = [['FOREST GP', '#3f1a55', '#f2b705'], ['HOXBOX.DE', '#17121f', '#ffc15e'], ['GRIP LAB', '#e8e8ea', '#b01218'], ['KERB KINGS', '#b01218', '#ffffff'], ['VOLTRA', '#0f2d52', '#7fd4ff'], ['NORDTAL', '#14432a', '#f3f3f5'], ['OAK + IRON', '#1a1b1f', '#e0a408']];
 export const PLAN = (pit) => ({
   pit, ads: ADS, brands: BRANDS, zones: ZONES, gantries: [[0, 'START  /  FINISH', 'FOREST GP', '#3f1a55', '#f2b705', true], [165, 'KERB KINGS', 'KERB KINGS', '#b01218', '#ffffff'], [-170, 'NORDTAL', 'NORDTAL', '#14432a', '#f3f3f5']],
   arch: { i: 936, text: 'OAK + IRON        FOREST GP        OAK + IRON' }, foot: 205, towers: [[372, 1], [508, -1], [612, 1], [806, -1], [1262, 1], [1452, -1], [1548, 1], [118, -1]], crane: [432, 1],

@@ -12,6 +12,7 @@ import { g81, revuelto } from './fitout-g81.js';
 import { fhr, ural } from './fitout-truck.js';
 import { naftal } from './fitout-naftal.js';
 import { civic, e36 } from './fitout-civic.js';
+import * as MORE from './fitout-more.js';
 import { xf95 } from './fitout-xf95.js';
 import { scania } from './fitout-scania.js';
 import { vnl } from './fitout-vnl.js';
@@ -42,7 +43,10 @@ function mustang(rim) {
   const put = (g, m, x, y, z, rx = 0, to = body) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.rotation.x = rx; o.receiveShadow = true; to.add(o); return o; };
   // Instrumententräger mit überstehender Haube
   const CX = 0.39, T = 0.2, hood = new THREE.Group(); hood.position.set(CX, 0.952, 0.264); hood.rotation.x = -T; body.add(hood);
-  put(slab(0.36, 0.16, 0.12, 0.03, 0.012), pad, 0, 0, 0.036, 0, hood); put(slab(0.372, 0.022, 0.15, 0.01, 0.009), pad, CX, 1.031, 0.285, 0.05); for (const s of [-1, 1]) put(slab(0.018, 0.15, 0.06, 0.008, 0.006), pad, s * 0.176, 0, -0.03, 0, hood);
+  // ein Stück: Rahmen mit Öffnung, hinten bis ins Brett
+  { const o = new THREE.Shape(), hw = 0.19, top = 0.108, bot = -0.088, r = 0.045; o.moveTo(-hw + 0.02, bot); o.lineTo(hw - 0.02, bot); o.absarc(hw - 0.02, bot + 0.02, 0.02, -TAU / 4, 0); o.lineTo(hw, top - r); o.absarc(hw - r, top - r, r, 0, TAU / 4); o.lineTo(-hw + r, top); o.absarc(-hw + r, top - r, r, TAU / 4, TAU / 2); o.lineTo(-hw, bot + 0.02); o.absarc(-hw + 0.02, bot + 0.02, 0.02, TAU / 2, TAU * 0.75);
+    const h = new THREE.Path(), a = 0.158, t = 0.084, b = -0.074, q = 0.026; h.moveTo(-a + q, t); h.absarc(-a + q, t - q, q, TAU / 4, TAU / 2); h.lineTo(-a, b + q); h.absarc(-a + q, b + q, q, TAU / 2, TAU * 0.75); h.lineTo(a - q, b); h.absarc(a - q, b + q, q, -TAU / 4, 0); h.lineTo(a, t - q); h.absarc(a - q, t - q, q, 0, TAU / 4); o.holes.push(h);
+    const g = new THREE.ExtrudeGeometry(o, { depth: 0.14, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.008, bevelSegments: 5, curveSegments: 20 }), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z < 0.05) p.setZ(i, z - 0.004 * Math.max(0, p.getY(i) + 0.06) / 0.15); } g.computeVertexNormals(); put(g, pad, 0, 0, -0.05, 0, hood); put(slab(0.34, 0.16, 0.08, 0.02, 0.006), pad, 0, -0.002, 0.034, 0, hood); }
   const face = put(slab(0.318, 0.142, 0.012, 0.02, 0.003), alu, 0, -0.004, -0.026, 0, hood); face.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = i % 2 ? v * 7 + 0.5 : v * 3 + 0.5; });
   const ring = (x, y, r) => { put(new THREE.CylinderGeometry(r * 1.12, r * 1.02, 0.02, 40, 1, true), black, x, y, -0.04, Math.PI / 2, hood).material = black; const o = put(new THREE.TorusGeometry(r * 1.1, r * 0.075, 12, 48), chrome, x, y, -0.05, 0, hood); return o; };
   for (const s of [-1, 1]) ring(s * 0.098, -0.012, 0.043);
@@ -73,4 +77,4 @@ function mustang(rim) {
   return { body, steer };
 }
 export { mat, skin, pic, slab, gauge, brushed };
-export function fit(kind, rim) { const make = kind === 'stang' ? mustang : kind === 'vette' ? vette : kind === 'e92' ? e92 : { g81, revuelto, fhr, ural, naftal, xf95, scania, vnl, idbuzz, daily, sprinter, capri, civic, e36, t2, t3, mirado, uaz, brdm, blanc, picobus, ponyc, gt4, nissanz }[kind] || SCREENS[kind]; if (!make) return null; const f = (CACHE[kind] ||= make(rim())); return { body: f.body.clone(), steer: f.steer.clone() }; }
+export function fit(kind, rim) { const make = kind === 'stang' ? mustang : kind === 'vette' ? vette : kind === 'e92' ? e92 : { g81, revuelto, fhr, ural, naftal, xf95, scania, vnl, idbuzz, daily, sprinter, capri, civic, e36: MORE.e36(e36), hotrod: MORE.hotrod, ct680: MORE.ct680, moon: MORE.moon, t1low: MORE.t1low, t1: MORE.t1, z350: MORE.z350, t2, t3, mirado, uaz, brdm, blanc, picobus, ponyc, gt4, nissanz }[kind] || SCREENS[kind]; if (!make) return null; const f = (CACHE[kind] ||= make(rim())); return { body: f.body.clone(), steer: f.steer.clone() }; }

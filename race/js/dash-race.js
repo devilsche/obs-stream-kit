@@ -1,5 +1,5 @@
 /* Race – Bildschirme der Rennwagen (Klasse gt), je Auto eigene Bildsprache:
- *   gt3r Rennanzeige mit farbigen Kästen · f296 Tastenfelder um die graue Gangtafel, Drehzahlband · a4dtm helles LCD mit dunkler Schrift
+ *   gt3r Rennanzeige mit wenigen großen Feldern · f296 Tastenfelder um die graue Gangtafel, Drehzahlband · a4dtm helles LCD mit dunkler Schrift
  *   RACE[kind](b, max, red) → (x, car) zeichnet auf 1024 × 512; die Breite wird so gestreckt, dass die Schrift auf dem Schirm unverzerrt steht
  *   shift(kind, spec) → { group, draw(car), free } Schaltlampen über dem Schirm oder null
  *   car.lapT = laufende Runde, car.best, car.last in Sekunden (race.js); ohne Rennen stehen Striche */
@@ -15,19 +15,23 @@ const gapOf = (c) => (c.last > 0 && c.best > 0 ? (c.last - c.best >= 0 ? '+' : '
 const wide = (W, make) => (b, max, red) => { const k = 1024 / W; b.save(); b.scale(k, 1); const f = make(b, max, red, W); b.restore(); return (x, c) => { x.save(); x.scale(k, 1); f(x, c); x.restore(); }; };
 
 export const RACE = {
-  gt3r: wide(1330, (b, max, red, W) => {
-    const C = '#58b6d8', lab = (t, x, y, w, col = C) => { box(b, x, y, w, 40, 4, col); txt(b, t, x + w / 2, y + 22, 27, '#05080b', 700); };
-    box(b, 536, 92, 258, 312, 8, '#0b0f14', C, 5); lab('GEAR', 536, 92, 258, '#f0921e');
-    for (const [t, y] of [['LAP TIME', 92], ['LAST', 204], ['BEST', 316]]) { box(b, 818, y, 300, 100, 8, '#0b0f14', C); lab(t, 818, y, 300); }
-    box(b, 216, 92, 296, 212, 8, '#0b0f14', C); lab('SPEED  km/h', 216, 92, 296); box(b, 216, 316, 142, 100, 8, '#0b0f14', C); lab('LAP', 216, 316, 142); box(b, 370, 316, 142, 100, 8, '#0b0f14', C); lab('CAR', 370, 316, 142);
-    for (let v = 0; v <= max; v++) txt(b, String(v), 60 + (W - 120) * v / max, 68, 28, v >= red ? '#ff5b50' : '#cfd6dd', 700);
-    box(b, 1144, 316, 146, 100, 8, '#0b0f14', '#f0921e'); lab('DELTA', 1144, 316, 146, '#f0921e');
+  gt3r: wide(1330, (b, max, red, W) => {   // nur was man beim Fahren braucht: Drehzahl, Gang, Tempo, Rundenzeit mit Abstand, Schaden
+    const C = '#58b6d8'; for (let v = 0; v <= max; v++) txt(b, String(v), 40 + (W - 80) * v / max, 96, 36, v >= red ? '#ff5b50' : '#cfd6dd', 700);
+    box(b, 505, 130, 320, 362, 12, '#0b0f14', C, 6); txt(b, 'km/h', 250, 330, 44, '#9aa3b0', 600); txt(b, 'LAP TIME', 1085, 160, 40, C); txt(b, 'DELTA', 1085, 316, 40, '#f0921e');
     return (x, c) => {
-      const r = rev(c), hot = r > red - 0.35, n = 48; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, on = t * max <= r; x.fillStyle = on ? (hot ? '#ff3626' : t * max > red - 1.2 ? '#ffc428' : '#37d06a') : t * max > red ? '#4a1512' : '#1a2027'; x.fillRect(60 + (W - 120) * i / n, 14, (W - 120) / n - 5, 34); }
-      txt(x, gear(c), 665, 276, 250, hot ? '#ff4a38' : '#ffffff'); txt(x, kmh(c), 364, 222, 138); txt(x, time(c.lapT), 968, 164, 50); txt(x, time(c.last), 968, 276, 50, '#c9ced6'); txt(x, time(c.best), 968, 388, 50, '#c78bff');
-      txt(x, String(Math.max(1, c.lap || 1)), 287, 388, 50); const [d, k] = hurt(c); txt(x, d, 441, 388, 44, k); txt(x, gapOf(c), 1217, 388, 42);
-      for (const [t, on, X, Y, col] of [['ABS', abs(c), 40, 92, '#3d7bff'], ['TC', tcs(c), 40, 176, '#ff4438'], ['MAP 1', false, 40, 260, '#37d06a'], ['PIT', c.held, 40, 344, '#ffc428'], ['TYRE', false, 1144, 92, '#f0921e'], ['DRY', true, 1144, 204, '#58b6d8']]) { box(x, X, Y, 146, X < 100 ? 68 : 96, 8, on ? col : '#0b0f14', col); txt(x, t, X + 73, Y + (X < 100 ? 36 : 50), 36, on ? '#05080b' : col); }
-      box(x, 40, 436, W - 80, 58, 8, '#0b0f14', '#2b323b'); [['BRAKE', c.brake, '#ff4438', 60], ['THROTTLE', c.gas, '#37d06a', W / 2 + 12]].forEach(([t, v, col, X]) => { txt(x, t, X, 467, 27, '#9aa3b0', 600, 'left'); x.fillStyle = '#1a2027'; x.fillRect(X + 160, 454, 440, 24); x.fillStyle = col; x.fillRect(X + 160, 454, 440 * clamp(v), 24); });
+      const r = rev(c), hot = r > red - 0.35, n = 40; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, on = t * max <= r; x.fillStyle = on ? (hot ? '#ff3626' : t * max > red - 1.2 ? '#ffc428' : '#37d06a') : t * max > red ? '#4a1512' : '#1a2027'; x.fillRect(40 + (W - 80) * i / n, 12, (W - 80) / n - 6, 54); }
+      txt(x, gear(c), 665, 320, 330, hot ? '#ff4a38' : '#ffffff', 800); txt(x, kmh(c), 250, 224, 186, '#ffffff', 800); txt(x, time(c.lapT), 1085, 232, 92); const g = gapOf(c); txt(x, g, 1085, 388, 92, g[0] === '+' ? '#ff6a5c' : g[0] === '-' && g[1] !== '-' ? '#6fe08a' : '#cfd6dd');
+      const [d, k] = hurt(c); txt(x, 'CAR', 50, 440, 44, '#9aa3b0', 600, 'left'); txt(x, d, 450, 440, 76, k, 800, 'right'); for (const [t, on, X, col] of [['ABS', abs(c), 960, '#3d7bff'], ['TC', tcs(c), 1210, '#ffc428']]) txt(x, t, X, 468, 52, on ? col : '#2b323b', 800);
+    };
+  }),
+  // Umbau mit Nachrüstbildschirm: Drehzahlband oben, Gang in der Mitte, links Tempo, rechts Ladedruck und Temperaturen
+  moon: wide(893, (b, max, red) => {
+    const C = '#ff7a2a'; txt(b, 'km/h', 168, 316, 40, '#9aa3b0'); txt(b, 'LAP', 60, 404, 32, '#9aa3b0', 700, 'left'); txt(b, 'BEST', 60, 464, 32, '#9aa3b0', 700, 'left'); for (const [t, y] of [['BOOST', 150], ['OIL', 232], ['CAR', 314]]) txt(b, t, 600, y, 34, '#9aa3b0', 700, 'left'); txt(b, 'bar', 838, 150, 26, '#9aa3b0', 600, 'right'); txt(b, '°C', 838, 232, 26, '#9aa3b0', 600, 'right');
+    for (let v = 0; v <= max; v++) txt(b, String(v), 46 + 801 * v / max, 92, 28, v >= red ? '#ff5b50' : '#cfd6dd'); b.fillStyle = C; b.fillRect(46, 366, 801, 4); let p = 0, oil = 84;
+    return (x, c) => {
+      const r = rev(c), n = 32, hot = r > red - 0.35; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * max; x.fillStyle = t <= r ? (hot ? '#ff3626' : t > red - 1 ? '#ffc428' : C) : t > red ? '#4a1512' : '#1c2127'; x.fillRect(46 + 801 * i / n, 20, 801 / n - 5, 44); }
+      p += (c.gas * Math.min(1, r / max * 1.6) * 1.4 - p) * 0.25; oil += (84 + 22 * r / max + 30 * (c.dmg.zone?.[1] || 0) - oil) * 0.004; const [d, k] = hurt(c); txt(x, gear(c), 446, 232, 214, hot ? '#ff4a38' : '#ffffff', 800); txt(x, kmh(c), 168, 216, 132, '#ffffff', 800); txt(x, Math.max(0, p).toFixed(1), 790, 150, 54, '#ffffff', 700, 'right'); txt(x, String(Math.round(oil)), 790, 232, 54, oil > 125 ? '#ff5a48' : '#ffffff', 700, 'right'); txt(x, d, 838, 314, 50, k, 700, 'right');
+      txt(x, time(c.lapT), 330, 404, 46, '#ffffff', 700, 'right'); txt(x, time(c.best), 330, 464, 46, '#c78bff', 700, 'right'); for (const [t, on, X, col] of [['TC', tcs(c), 470, '#ffc428'], ['ABS', abs(c), 600, '#5aa0ff'], ['LAP ' + Math.max(1, c.lap || 1), true, 760, '#cfd6dd']]) txt(x, t, X, 434, 42, on ? col : '#2b323b', 700);
     };
   }),
   // wenige große Felder um die graue Gangtafel: der Schirm ist im Bild nur gut 200 Punkte breit, Kleingedrucktes verschwimmt dort

@@ -14,6 +14,7 @@ import { ao } from './ao.js';
 import { cabin, KIND, ready } from './cabin.js';
 import { dents, hurtable, MAXD, MAXH } from './damage.js';
 import { createDash, MIRUV } from './dash.js';
+import { createMedia } from './media.js';
 import { fit } from './fitout.js';
 import { rimOf } from './driver.js';
 import { pedals, trim } from './pedals.js';
@@ -127,7 +128,7 @@ function decal(m, U) {
 }
 let clearTex; const NOTEX = () => (clearTex ||= new THREE.DataTexture(new Uint8Array(4), 1, 1));
 export function make(tpl, color, spec) {
-  const hub = { value: new THREE.Vector4() }, root = new THREE.Group(), lods = [], own = [], D = dents(), { box } = tpl, paint = [], brake = [], hood = spec?.hood || [box.z1 - 0.75, 0.6], ST = { t: { value: NOTEX() }, r: { value: new THREE.Vector4(0, hood[0], hood[1], 0) }, dt: { value: NOTEX() }, dr: { value: new THREE.Vector4() }, dx: { value: 1 }, da: { value: 0 } }; let nd = 0, dash = null, mir = null, gone = [0, 0, 0, 0], out = [false, false];
+  const hub = { value: new THREE.Vector4() }, root = new THREE.Group(), lods = [], own = [], D = dents(), { box } = tpl, paint = [], brake = [], hood = spec?.hood || [box.z1 - 0.75, 0.6], ST = { t: { value: NOTEX() }, r: { value: new THREE.Vector4(0, hood[0], hood[1], 0) }, dt: { value: NOTEX() }, dr: { value: new THREE.Vector4() }, dx: { value: 1 }, da: { value: 0 } }; let nd = 0, dash = null, media = null, mir = null, gone = [0, 0, 0, 0], out = [false, false];
   const cab = spec?.cls === 'truck' && tpl.steer && box.z1 - tpl.steer.c[2] < 1.6;   // Frontlenker: das Armaturenbrett sitzt direkt hinter dem Blech; die Einbauten davor gehen nicht mit, also bleibt der Innenraum stehen
   const cl = tpl.scene.clone(true), mats = new Map(), tint = (m, k) => { const c = m.clone(); c.userData = { role: k, inner: m.userData.inner, cabin: m.userData.cabin, rain: !!spec?.airy }; return c; };
   cl.traverse((o) => { if (!o.isMesh) return; const k = o.userData.role, n = part(o), hull = /^body/.test(n), key = o.material.uuid + hull + (n === 'steer'); if (!mats.has(key)) { let m = tint(o.material, k); if (hull && !(cab && m.userData.inner)) hurtable(m, D, k === 'paint' || k === 'accent' ? 'paint' : k === 'glass' ? 'glass' : k === 'red' || k === 'tail' ? 'lamp' : 'part'); if (hull && k === 'paint') decal(m, ST); cabin(m, n === 'steer'); ao(m, o.geometry, { wheel: /^(hub)?[FR][LR]2?$/.test(n), bus: spec?.cls === 'bus' || spec?.body === 'bus' }); if (spec?.wear) wear(m, spec.wear, { wheel: /^(hub)?[FR][LR]2?$/.test(n), rust: spec.rust, oxid: spec.oxid }); if (spec?.patina) patina(m); if (hull && linked(tpl.id)) link(m, hub); shade(m); if (k === 'paint') { m.color.set(color); paint.push(m); } if (k === 'red' || k === 'tail') brake.push(m); own.push(m); mats.set(key, m); } o.material = mats.get(key); });
@@ -155,20 +156,21 @@ export function make(tpl, color, spec) {
   o.pose = (v, car, cam, me, dt = 0) => {
     o.prev.copy(o.now); root.position.set(v.x, v.y, v.z); root.quaternion.set(v.qx, v.qy, v.qz, v.qw); root.updateMatrix(); root.matrixWorld.copy(root.matrix); o.now.copy(root.matrix);
     const d = cam.position.distanceTo(root.position), l = me || d < 16 ? 0 : d < 70 ? 1 : 2; if (l !== o.lod) { lods[o.lod].g.visible = false; lods[l].g.visible = true; o.lod = l; if (o.driver) o.driver.lod(l); seat(); }
-    const P = lods[l].parts, dm = car.dmg; let ns = 0;
+    const P = lods[l].parts, dm = car.dmg; let ns = 0, st = v.steer, turn = 0;
+    // Lenkung: bei Tempo 1:7, zum Anschlag hin direkter (1:3), damit eine knappe halbe Umdrehung reicht; nie schneller, als Hände drehen. Die Räder hängen am Lenkrad: ihr Bild folgt seiner Stellung
+    if (P.steer) { const a = Math.abs(v.steer), g = tpl.steer.grips; turn = ease(hand, g ? -v.steer : -v.steer * 7 / (1 + 0.93 * a), 20, dt, 7.5); st = g ? -turn : -turn / (7 - 0.93 * Math.abs(turn)); }
     // Lage und Drehung der Räder für die Bewegungsunschärfe (post.js): Mitte, Halbmesser, Achse, halbe Breite, Drehung seit dem letzten Bild
-    const roll = (n, x, y, z, w) => { if (dm.lost[n] || Math.abs(x) < 0.05 && n % 2) return; const s = (o.spin[ns] ??= {}), f = n < 2 ? v.steer : 0; let d = v.rot[n] - (s.rot ?? v.rot[n]); d += Math.PI * 2 * Math.round(((car.fwd || 0) / w.r * dt - d) / (Math.PI * 2)); s.rot = v.rot[n]; s.x = x; s.y = y; s.z = z; s.r = w.r; s.w = w.w / 2; s.ax = Math.cos(f); s.az = Math.sin(f); s.turn = d; ns++; };
+    const roll = (n, x, y, z, w) => { if (dm.lost[n] || Math.abs(x) < 0.05 && n % 2) return; const s = (o.spin[ns] ??= {}), f = n < 2 ? st : 0; let d = v.rot[n] - (s.rot ?? v.rot[n]); d += Math.PI * 2 * Math.round(((car.fwd || 0) / w.r * dt - d) / (Math.PI * 2)); s.rot = v.rot[n]; s.x = x; s.y = y; s.z = z; s.r = w.r; s.w = w.w / 2; s.ax = Math.cos(f); s.az = Math.sin(f); s.turn = d; ns++; };
     for (let n = 0; n < 4; n++) {
       const tw = n > 1 && tpl.twin, w = tpl.wheels[IDS[n]], y = w.y + squash(car.attach[n] - v.susp[n] - w.y, car.spec.room?.[n >> 1]), a = P[IDS[n]], h = P['hub' + IDS[n]], bent = (1 - dm.wheel[n]) * (n % 2 ? -0.7 : 0.7); if (gone[n] && !dm.lost[n]) gone[n] = 0; hub.value.setComponent(n, dm.lost[n] ? 0 : y - w.y);
-      Q.setFromAxisAngle(Y, (n < 2 ? -v.steer : 0) + bent * 0.35); if (bent) Q.multiply(QX.setFromAxisAngle(Z, -bent)); if (tw) { // Doppelachse: beide Räder folgen dem Boden, der durch Vorder- und Hinterrad bekannt ist
+      Q.setFromAxisAngle(Y, (n < 2 ? -st : 0) + bent * 0.35); if (bent) Q.multiply(QX.setFromAxisAngle(Z, -bent)); if (tw) { // Doppelachse: beide Räder folgen dem Boden, der durch Vorder- und Hinterrad bekannt ist
         const s = tw[IDS[n]], f = tpl.wheels[IDS[n - 2]], yf = car.attach[n - 2] - v.susp[n - 2] - f.r; if (s) { const k = (yf - y + w.r) / (f.z - w.z); QX.setFromAxisAngle(X, v.rot[n]); for (const [nm, z] of s) { const yy = y + clampY(k * (z - w.z)); roll(n, w.x, yy, z, w); const g = P[nm], hb = P['hub' + nm]; if (g) { g.visible = !dm.lost[n]; g.position.set(w.x, yy, z); g.quaternion.copy(Q).multiply(QX); } if (hb) { hb.position.set(w.x, yy, z); hb.quaternion.copy(Q); } } continue; } }
       if (w.cam) Q.multiply(QX.setFromAxisAngle(AZ, w.cam));   // Sturz außerhalb der Drehung, sonst eiert das Rad
       const wx = w.vx ?? w.x; roll(n, wx, y, w.z, w); if (a) { a.visible = !dm.lost[n] && !(n === 0 && w.vx !== undefined && dm.lost[1]); a.position.set(wx, y, w.z); a.quaternion.copy(Q).multiply(QX.setFromAxisAngle(X, v.rot[n])); } if (h) { h.position.set(wx, y, w.z); h.quaternion.copy(Q); }
     }
     o.spin.length = ns;
-    if (P.steer) { // kleine Ausschläge (Tempo) 1:12 wie echt, große (Rangieren) laufen gegen knapp eine halbe Umdrehung; nie schneller, als Hände drehen
-      const a = Math.abs(v.steer), soll = tpl.steer.grips ? -v.steer : -Math.sign(v.steer) * 2.7 * (1 - Math.exp(-a * 12 / 2.7)), turn = ease(hand, soll, 20, dt, 7.5); P.steer.quaternion.setFromAxisAngle(AX, turn); if (o.driver) { o.driver.pose(turn, car, dt); if (ped && l === 0 && o.driver.step) ped.set(o.driver.step); } }
-    if (dash) dash.draw(car, dt);
+    if (P.steer) { P.steer.quaternion.setFromAxisAngle(AX, turn); if (o.driver) { o.driver.pose(turn, car, dt); if (ped && l === 0 && o.driver.step) ped.set(o.driver.step); } }
+    if (dash) dash.draw(car, dt); if (media) media.draw(car, dt);
     if (wipe) o.turned = wipe.set(dt, car.speed || 0, WX.wet && !DRY.value && !dm.wreck, l < 2);
     sh.pose(v, car, dm, root); const on = dm.wreck ? 0 : car.brake > 0.1 ? 0.9 : WX.wet ? 0.34 : 0.05; for (const m of brake) m.emissiveIntensity = on * (dm.zone[1] > 0.55 ? 0.12 : 1);
   };
@@ -210,9 +212,9 @@ export function make(tpl, color, spec) {
   o.cockpit = (on, tex) => {
     if (on) lining ||= line(); if (lining) for (const b of lining) b.visible = on;
     if (o.driver) o.driver.cockpit(on); lods[0].g.traverse((c) => { if (c.userData.away) c.visible = !on; });   // Käfigrohre vor der Scheibe (Bauregel away)
-    if (on && !dash && lods[0].parts.steer) { dash = createDash(tpl.id, o.spec || { rpm: [1000, 8000] }); lods[0].g.add(dash.group); } if (dash) dash.group.visible = on;
+    if (on && !dash && lods[0].parts.steer) { dash = createDash(tpl.id, o.spec || { rpm: [1000, 8000] }); lods[0].g.add(dash.group); } if (dash) dash.group.visible = on; if (on && extra) media ||= createMedia(extra.body); if (media) media.show(on);
     for (const k in MIRUV) { const m = lods[0].parts[k]; if (!m) continue; m.traverse((c) => { if (!c.isMesh) return; if (!c.userData.std) c.userData.std = c.material; if (on && tex) { if (!c.userData.glass) { const [a, b, y0, y1] = glassUV(tpl, k), g = c.geometry.clone(), u = g.attributes.uv, U = new Float32Array(u.count * 2); for (let i = 0; i < u.count; i++) { U[i * 2] = 1 - (a + (b - a) * u.getX(i)); U[i * 2 + 1] = y0 + (y1 - y0) * u.getY(i); } g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); c.userData.glass = new THREE.MeshBasicMaterial({ map: tex, color: 0xd9dee2, fog: false }); c.geometry = g; own.push(g, c.userData.glass); } c.material = c.userData.glass; } else c.material = c.userData.std; }); }
   };
-  o.setColor = (c) => paint.forEach((m) => m.color.set(c)); o.color = color; o.free = () => { if (wipe) wipe.free(); if (o.driver) o.driver.free(); root.removeFromParent(); own.forEach((m) => m.dispose()); if (dash) dash.free(); if (ped) ped.free(); if (spares) spares.forEach(([g, free]) => { g.removeFromParent(); free(); }); };
+  o.setColor = (c) => paint.forEach((m) => m.color.set(c)); o.color = color; o.free = () => { if (wipe) wipe.free(); if (o.driver) o.driver.free(); root.removeFromParent(); own.forEach((m) => m.dispose()); if (dash) dash.free(); if (media) media.free(); if (ped) ped.free(); if (spares) spares.forEach(([g, free]) => { g.removeFromParent(); free(); }); };
   return o;
 }

@@ -2,7 +2,7 @@
  * Zahlen sind Streckenpunkte (2 m), negativ = vor der Linie. Örtliche Achsen der Häuser: −x = Meerseite, y oben, Meter. */
 export const ZONES = [{ i: 498, sd: -1, food: 'GELATO', bg: '#0f5a66' }, { i: 706, sd: 1, food: 'FRITTI', bg: '#b0481a' }, { i: 905, sd: -1 }, { i: 1212, sd: -1, food: 'COFFEE', bg: '#3b2417' }, { i: 1345, sd: -1 }, { i: 1424, sd: 1, food: 'LEMONADE', bg: '#a8841a' }, { i: 1640, sd: 1, food: 'PIZZA', bg: '#8c1f1a' }].map((z) => ({ n: 14, deep: 20, ...z }));
 export const ADS = [[235, -1], [420, 1], [620, -1], [810, 1], [1150, -1], [1270, 1], [1580, -1], [1770, -1]];   // Reklametafeln: [Punkt, Seite] (billboards.js)
-const BRANDS = [['COAST GP', '#0e4a5c', '#ffd27a'], ['GRIP LAB', '#e8e8ea', '#b01218'], ['BLUE BAY', '#0f2d52', '#9fdcff'], ['KERB KINGS', '#b01218', '#ffffff'], ['LIMONE', '#e0b21c', '#1a1b1f'], ['OAK + IRON', '#1a1b1f', '#e0a408']];
+const BRANDS = [['COAST GP', '#0e4a5c', '#ffd27a'], ['HOXBOX.DE', '#17121f', '#ffc15e'], ['GRIP LAB', '#e8e8ea', '#b01218'], ['BLUE BAY', '#0f2d52', '#9fdcff'], ['KERB KINGS', '#b01218', '#ffffff'], ['LIMONE', '#e0b21c', '#1a1b1f'], ['OAK + IRON', '#1a1b1f', '#e0a408']];
 export const MOLE = [[22, 356], [96, 354], [140, 326], [156, 276], [158, 196]];
 
 export const PLAN = (o) => ({

@@ -195,7 +195,7 @@ const GLASS = ['#cfe3e6', '#9fb8bc'], BITS = ['#15161a', '#1d1e22', '#8b9095'];
 function crashes() {
   for (const h of W.dents) {
     const c = h.car, m = c.model; if (!m) continue; const s = c.cur, q = m.root.quaternion.set(s.qx, s.qy, s.qz, s.qw); m.root.position.set(s.x, s.y, s.z); cw.set(h.x, h.y, h.z).applyQuaternion(q).add(m.root.position);
-    sound(() => audio.crash(h, c === me ? 0 : cw.distanceTo(cam.position), c === me)); if (!W.damage) continue; m.dent(h);
+    sound(() => audio.crash(h, c === me ? 0 : cw.distanceTo(cam.position), c === me)); if (h.dv > 5 && tv.on) tv.director.note('crash', c.slot, h.dv); if (!W.damage) continue; m.dent(h);
     const near = cw.distanceTo(cam.position) < 160; if (near && h.dv > 3) debris.shards(cw.x, cw.y, cw.z, s.vx, s.vy, s.vz, Math.min(34, Math.round((h.dv - 2) * 2.2)), [m.color, ...BITS, ...(h.dv > 7 ? GLASS : [])]);
     if (near) fx.sparks(cw.x, cw.y, cw.z, s.vx, 0, s.vz, Math.min(40, Math.round(h.dv * 2)));
     const fr = h.nz < -0.5 && h.z > 0, re = h.nz > 0.5 && h.z < 0; if ((fr || re) && (h.dv > 8.5 || c.dmg.zone[fr ? 0 : 1] > 0.6)) { const b = m.bumper(fr); if (b) debris.big(b[0], [s.vx * 0.7, 2.2, s.vz * 0.7], [Math.random() * 4 - 2, Math.random() * 3 - 1.5, Math.random() * 4 - 2], 0.16, b[1]); }
