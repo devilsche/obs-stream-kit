@@ -71,7 +71,7 @@
  *   lift    [[Muster, Meter], …] Teile entlang ihrer Normalen verschieben (+ nach außen), wenn sie fast deckungsgleich auf anderem Blech liegen und flackern
  *   trike   Dreirad: ein Vorderrad in der Mitte. Zahl = halber Abstand der beiden gedachten Vorderräder, mit denen die Physik rechnet (Meter); sichtbar ist
  *           nur FL in der Mitte (extras.wheels.F?.vx = 0). fork = Muster der Teile, die mit dem Vorderrad lenken (Gabel, Schutzblech)
- *   bar     { axis: [x, y, z], grips: [x, y, z] } Lenker statt Lenkrad: Achse der Lenksäule und Mitte des linken Griffs (Autoachsen); steer = Punkt auf der Säule
+ *   bar     { axis: [x, y, z], grips: [x, y, z], dir: [x, y, z]? } Lenker statt Lenkrad: Achse der Lenksäule, Mitte des linken Griffs und seine Richtung nach außen (Autoachsen); steer = Punkt auf der Säule
  *   pump    Reifen mit eingedrückter Standfläche wieder rund machen (Mitte aus der Felge), sonst holpern sie beim Drehen
  *   hinge   [[Muster, x oder y, [p, q], Grad], …] offene Klappen schließen: Knoten um ihr Scharnier drehen (y: Punkt [x, z] der Hochachse, x: Punkt [y, z]
  *           der Querachse), Punkt in Einheiten und Achsen des Originals, zählt vor allen anderen Regeln
@@ -100,6 +100,7 @@
  *   even    [[Muster, [u0, v0, u1, v1], …], …] Relief im Normalenbild dort einebnen (erhabene Markenschrift am Reifen)
  *   bare    Bildkoordinaten von Werkstoffen ohne Bild weglassen (SketchUp-Modelle): sonst ist jede Kante eine Naht und nichts lässt sich vereinfachen
  *   lhd     Rechtslenker an der Mittelachse spiegeln (nur wenn keine Schrift dabei falsch wird); alle Kisten und Punkte gelten für das gespiegelte Auto
+ *   tread   true oder Muster: glatte Reifen durch welche mit Profil ersetzen (true = tyre)
  *   arc     [vorn, hinten] so oft den Umfang der Räder feiner und runder unterteilen; kit = Datei in scripts/, aus der der Bausatz parts kommt
  *           Teile des Bausatzes mit at = 'FL' … 'RR' (oder 'hubFL' …) gehören zum Rad (Felgen, Bremsen)
  *           Werkstoff „antenne“ zählt nicht zur Kiste des Autos (Kollision, Kameras)
@@ -462,6 +463,15 @@ for (const car of cars) {
   if (car.calipers) { const m = src.createMaterial('caliper'); for (const k in W) { const g = caliper(k, W[k], car.calipers, m); parts.push(g); (groups['hub' + k] ??= []).push(g); } }
   if (car.trike) W.FR = W.FL;
   const mid = (W.FL.c[2] + (W.RL2 ? (W.RL.c[2] + W.RL2.c[2]) / 2 : W.RL.c[2])) / 2, ground = Math.min(...Object.values(W).map((w) => w.lo[1]));
+  if (car.tread) {   // glatte Reifen des Modells durch einen mit Rillen, Blöcken und Flanke ersetzen; Felge, Breite und Halbmesser bleiben
+    const { Kit } = await import('./race_bus_parts.mjs'), { tyre, WHEEL_MATS } = await import('./race_kit_wheels.mjs'), mats = {}, material = (n) => (mats[n] ??= src.createMaterial(n));
+    for (const k of Object.keys(W)) {
+      const w = W[k], old = groups[k].filter((g) => rx(car.tread === true ? car.tyre : car.tread).test(g.full)), rest = groups[k].filter((g) => !old.includes(g)), far = (l, f, b) => l.reduce((m, g) => { for (const v of new Set(g.I)) m = f(m, Math.hypot(g.P[v * 3 + 1] - w.c[1], g.P[v * 3 + 2] - w.c[2])); return m; }, b);
+      if (!old.length || !rest.length) throw new Error(car.id + ': Reifen und Felge nicht getrennt ' + k + ' ' + groups[k].map((g) => g.full)); const lo = Math.min(...old.map((g) => g.lo[0])), hi = Math.max(...old.map((g) => g.hi[0])), R = far(old, Math.max, 0), edge = far(rest, Math.max, 0), rim = Math.min(edge, R - 0.03) - 0.009;
+      console.log(car.id, k, 'Reifen R', R.toFixed(3), 'Felge', edge.toFixed(3), 'innen', far(old, Math.min, 9).toFixed(3), 'breit', (hi - lo).toFixed(3)); const q = new Kit('reifen'); Object.assign(q.mats, WHEEL_MATS); tyre(q, (lo + hi) / 2, w.c[1], w.c[2], { R, rim, w: hi - lo, blocks: Math.round(R * 190), grooves: 4, flat: true });
+      const neu = q.out({ ground: 0, mid: 0, material }); for (const g of neu) g.at = k; parts = parts.filter((g) => !old.includes(g)); parts.push(...neu); groups[k] = [...rest, ...neu];
+    }
+  }
   if (car.parts) for (const g of await (await import(car.kit ? './' + car.kit : './race_bus_parts.mjs')).build(car.parts, { body: groups.body, groups, W, sharp, swap: (old, neu) => { parts = parts.filter((q) => !old.includes(q)); parts.push(...neu); }, ground, mid, wheels: Object.fromEntries(Object.entries(W).map(([k, w]) => [k, { x: w.c[0], y: w.c[1] - ground, z: w.c[2] - mid, r: w.r, w: w.w }])), material: (n) => src.createMaterial(n) })) { parts.push(g); (groups[g.at || 'body'] ??= []).push(g); }
   // Lenkrad und Spiegelgläser aus der Karosserie lösen (Punkte aus cars.json auf Modellmaß zurückrechnen)
   const raw = (p) => [p[0], p[1] + ground, p[2] + mid], fine = {}, info = {};
@@ -477,7 +487,7 @@ for (const car of cars) {
       if (!car.held && ok && q !== rim && far < -0.04 && q.I.length <= 24) ok = false;
       if (!car.held && ok && q !== rim && low < (far > -0.03 ? -0.2 : -0.075)) ok = false;
        const to = ok ? take : stay; for (const v of q.I) to.push(v); } if (!take.length) continue; fine.steer.push(part(g, take)); const i = groups.body.indexOf(g); groups.body[i] = Object.assign(part(g, stay), { cut: part(g, take) }); }
-    info.steer = { c: [c[0], c[1] - ground, c[2] - mid], axis: ax, r: R, ...(car.bar ? { grips: car.bar.grips } : {}) };
+    info.steer = { c: [c[0], c[1] - ground, c[2] - mid], axis: ax, r: R, ...(car.bar ? { grips: car.bar.grips, ...(car.bar.dir ? { dir: car.bar.dir } : {}) } : {}) };
   }
   for (const [a, b, r, src] of car.rods || []) {   // Stab von a nach b (Meter), Halbmesser r, Material nach Muster
     const d = b.map((v, k) => v - a[k]), l = Math.hypot(...d), e = d.map((v) => v / l), s = Math.abs(e[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], X = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], u0 = X(e, s), ul = Math.hypot(...u0), u = u0.map((v) => v / ul), w = X(e, u), P = [], Q = [], I = [], N = 12;

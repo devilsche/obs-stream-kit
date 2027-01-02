@@ -291,6 +291,20 @@ def test_phase_endpoint_for_streamerbot(client, monkeypatch):  # noqa: F811
         assert client.get("/s/tok/api/race/phase").json == want
 
 
+def test_phase_keeps_the_game_small_until_the_results_are_gone():
+    from app import views_race_net as v
+    v._pace.clear()
+    ask = lambda p, t: v._paced(7, p, t)  # noqa: E731
+    assert ask("lobby", 0) == "lobby" and ask("lobby", 9) == "lobby" and ask("lobby", 11) == "load"      # erst sicher zurückholen, dann im Sekundentakt
+    assert ask("load", 20) == "countdown" and ask("race", 30) == "race"
+    assert ask("done", 100) == "race" and ask("done", 105) == "race" and ask("lobby", 107) == "done"      # Streamer ist schon wieder in der Lobby
+    assert ask("none", 136) == "done" and ask("none", 138) == "none" and 7 not in v._pace
+    ask("race", 200)
+    assert ask("lobby", 201) == "lobby" and ask("lobby", 212) == "load"      # abgebrochen: gleich zurück
+    ask("race", 300), ask("done", 310)
+    assert ask("load", 320) == "countdown"      # nächstes Rennen gleich hinterher
+
+
 def test_live_endpoint_gives_a_view_ticket(client, monkeypatch):  # noqa: F811
     from flask import g
     from app import views_race_net as v

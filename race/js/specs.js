@@ -586,7 +586,7 @@ export const SPECS = {
     cls: 'pubg', wear: 0.9, name: 'PUBG Tukshai', year: 2010, engine: 'i4', drive: 'Rear-wheel drive', power: 95, mass: 520,
     torque: 100, rpm: [1200, 9500], curve: [[0, 0.5], [0.35, 0.82], [0.65, 1], [0.85, 0.96], [1, 0.84]], inertia: 0.08,
     gears: [2.9, 2.0, 1.5, 1.2, 1.0], final: 4.4, shift: 0.14, up: 9100, down: 5600, split: [0, 1], lsd: 1.3, wheel: 14,
-    grip: 1.13, stab: 1, hood: [0.95, 0.4], man: [0.02, -0.02, 0.98], eye: [0, 1.47, 0.07], look: 0.1, duck: [0.13, -0.17], com: 0.24, front: 0.42, spring: [2.1, 2.2], damp: 0.7, roll: [0, 3000], brake: 900, bias: 0.5,
+    grip: 1.13, stab: 1, hood: [0.95, 0.4], man: [0.02, -0.02, 0.98], eye: [0, 1.47, 0.07], look: 0.1, com: 0.24, front: 0.42, spring: [2.1, 2.2], damp: 0.7, roll: [0, 3000], brake: 900, bias: 0.5,
     drag: 0.55, aero: 0.1, travel: [0.04, 0.13], yaw: 1.9, upright: 1, hull: [[-1.35, 1.15, 0.3, 0.98], [-1.3, 0.85, 0.95, 1.72, 0.92]], colors: ['#cc741a', '#b8952c', '#3f7350', '#33587f', '#94291f', '#c9c2b0']
   },
   belair: { // Umbau: V8 mit 6,7 l statt 4,6 l, rund 420 PS, Scheibenbremsen, breite Hinterreifen, Rammbügel und Waffenhalter; ab Werk 1957 höchstens 283 PS nach alter Norm

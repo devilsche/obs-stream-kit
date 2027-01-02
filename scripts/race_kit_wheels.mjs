@@ -1,6 +1,6 @@
 /* Race – Stahlräder für Lieferwagen und Kleinfahrzeuge, deren Modell nur grobe oder unpassende Räder mitbringt.
  *   steelWheel(K, x, y, z, side, o)  Reifen, Schüsselfelge mit runden Fenstern, Muttern, Nabenkappe; Achse = x, side = +1 links / −1 rechts (Außenseite)
- *       o = { R, rim, w, dual, dish, holes, nuts, cap: Halbmesser der Chromkappe oder 0, white: Weißwandring, blocks: Stollen je Seite, paint: Werkstoff der Felge }
+ *       o = { R, rim, w, dual, dish, holes, nuts, cap: Halbmesser der Chromkappe oder 0, white: Weißwandring, flat: Blöcke kaum über der Lauffläche, blocks: Stollen je Seite, paint: Werkstoff der Felge }
  *   drum(K, …)                       Bremstrommel und Achsstummel, steht fest (Knoten hub…)
  *   replace(env, k, fill)            Rad k (FL …) im Bauablauf austauschen: fill(Kit Rad, Kit Trommel, { x, y, z, side }) */
 import * as B from './race_bus_parts.mjs';
@@ -9,11 +9,11 @@ const { Kit, cyl, torus, ball, crease, TAU } = B;
 export const WHEEL_MATS = { gummi: [null, '#17171a', 0, 0.86], profil: [null, '#0c0c0e', 0, 0.95], felge: [null, '#e4e2da', 0.15, 0.36], tief: [null, '#26282b', 0.3, 0.6], zink: [null, '#a6aaae', 0.9, 0.34], weisswand: [null, '#e8e5dc', 0, 0.6], trommel: [null, '#3a3836', 0.6, 0.62] };
 // Drehkörper um x: Punkte [Halbmesser, x]; Normalen zeigen vom Querschnitt nach außen (Umlauf im Uhrzeigersinn von der Außenseite her)
 const spin = (pts, n = 72, deg = 32) => crease(new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(r, x)), n).rotateZ(-Math.PI / 2), deg);
-export function tyre(K, x, y, z, { R, rim, w, blocks = 44, white = 0, grooves = 3 }) {
+export function tyre(K, x, y, z, { R, rim, w, blocks = 44, white = 0, grooves = 3, flat = false }) {
   const h = w / 2, sh = Math.min(0.022, w * 0.12), P = [[rim - 0.004, -h * 0.72], [rim + 0.004, -h * 0.8]], side = (s) => { const q = [[rim + 0.012, 0.86], [rim + (R - rim) * 0.3, 0.965], [rim + (R - rim) * 0.52, 1], [rim + (R - rim) * 0.76, 0.985], [R - sh, 0.93], [R - sh * 0.45, 0.88], [R - 0.0025, 0.8]].map(([r, k]) => [r, s * h * k]); return s < 0 ? q : q.reverse(); };
   P.push(...side(-1)); for (let i = 0; i < grooves; i++) { const c = (i + 1) / (grooves + 1) * 1.5 - 0.75, g = 0.0045; P.push([R, h * c - g], [R - 0.007, h * c - g + 0.0012], [R - 0.007, h * c + g - 0.0012], [R, h * c + g]); } P.push(...side(1), [rim + 0.004, h * 0.8], [rim - 0.004, h * 0.72]);
   K.add('gummi', spin(P, 80, 28), [x, y, z]);
-  for (let i = 0; i < blocks; i++) for (const s of [-1, 1]) { const a = (i + (s > 0 ? 0.5 : 0)) / blocks * TAU, b = new THREE.BoxGeometry(h * 0.24, 0.006, 0.0085).translate(s * h * 0.79, R - 0.0018, 0).rotateX(a); K.add('profil', b, [x, y, z]); }
+  for (let i = 0; i < blocks; i++) for (const s of [-1, 1]) { const a = (i + (s > 0 ? 0.5 : 0)) / blocks * TAU, b = new THREE.BoxGeometry(h * (flat ? 0.2 : 0.24), 0.006, flat ? 0.006 : 0.0085).translate(s * h * (flat ? 0.74 : 0.79), R - (flat ? 0.0025 : 0.0018), 0).rotateX(a); K.add('profil', b, [x, y, z]); }
   for (const s of [-1, 1]) { K.add('gummi', torus(rim + (R - rim) * 0.62, 0.0022, 6, 72).rotateY(Math.PI / 2), [x + s * h * 0.995, y, z]); if (white) K.add('weisswand', spin(s > 0 ? [[rim + 0.016, h * 0.905], [rim + 0.016 + white, h * 0.985]] : [[rim + 0.016 + white, -h * 0.985], [rim + 0.016, -h * 0.905]], 72).translate(s * 0.0022, 0, 0), [x, y, z]); }
 }
 function disc(K, m, x, y, z, s, r0, r1, holes, hr, at, t = 0.006) {

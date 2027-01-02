@@ -8,7 +8,7 @@ const { Kit, V, box, cyl, ball, tube, torus, TAU, raw, crease, lerp, clamp, mirr
 const M4 = () => new THREE.Matrix4(), aim = (at, n) => M4().compose(V(...at), new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(...n).normalize()), V(1, 1, 1)), put = (K, m, g, M, x = 0, y = 0, z = 0, r = [0, 0, 0], role) => K.add(m, g, 0, M.clone().multiply(M4().makeTranslation(x, y, z)).multiply(M4().makeRotationFromEuler(new THREE.Euler(...r))), role);
 const both = (f) => { f(1); f(-1); };
 const MATS = {
-  hull: [null, '#ffffff', 0, 0.45], black: [null, '#17181a', 0.05, 0.55], under: [null, '#131415', 0, 0.9], lining: ['plastic', '#8f8877'], alu: [null, '#8c8f91', 0.8, 0.42], seal: [null, '#0e0e10', 0, 0.7], tarp: [null, '#211e1c', 0, 0.78], tarpin: ['wool', '#5a5249'], pane: [null, '#c9d4d2', 0, 0.06], steel: [null, '#85888a', 0.85, 0.42], dark: [null, '#232527', 0.5, 0.5],
+  hull: [null, '#ffffff', 0, 0.45], black: [null, '#17181a', 0.05, 0.55], under: [null, '#131415', 0, 0.9], dash: ['plastic', '#2c2b2b'], lining: ['plastic', '#8f8877'], alu: [null, '#8c8f91', 0.8, 0.42], seal: [null, '#0e0e10', 0, 0.7], tarp: [null, '#211e1c', 0, 0.78], tarpin: ['wool', '#5a5249'], pane: [null, '#c9d4d2', 0, 0.06], steel: [null, '#85888a', 0.85, 0.42], dark: [null, '#232527', 0.5, 0.5],
   guard: [null, '#36433c', 0.1, 0.6], amber: [null, '#b8500e', 0, 0.3], bulb: [null, '#efe9d6', 0, 0.22], refl: [null, '#a8a69c', 0.9, 0.25], ring: [null, '#d8cfae', 0, 0.5], sign: [null, '#c9c2ae', 0, 0.6], strap: ['leather', '#2a2624'], rusty: [null, '#4a3327', 0.4, 0.7]
 };
 const curve = (T) => { const n = T.length, d = T.slice(1).map((p, i) => (p[1] - T[i][1]) / (p[0] - T[i][0])), m = T.map((_, i) => (!i ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]))); return (z) => { if (z <= T[0][0]) return T[0][1]; if (z >= T[n - 1][0]) return T[n - 1][1]; let i = 0; while (z > T[i + 1][0]) i++; const h = T[i + 1][0] - T[i][0], t = (z - T[i][0]) / h, a = t * t, b = a * t; return (2 * b - 3 * a + 1) * T[i][1] + (b - 2 * a + t) * h * m[i] + (3 * a - 2 * b) * T[i + 1][1] + (b - a) * h * m[i + 1]; }; };
@@ -105,8 +105,13 @@ export async function build(name, env) {
     K.add('dark', box(0.014, 0.07, 0.03, 0.004, [4, 4, 4]), [s * 0.655, 1.24, 0.503]); });
   // Rückbank: Lehne mit vier Bügeln am Sitzkasten; Uhren und Lampen in einem Gehäuse auf dem Armaturenbrett
   for (const x of [-0.43, -0.144, 0.144, 0.43]) pipe(K, 'dark', [[x, 0.89, -1.102], [x, 0.8, -1.086], [x, 0.745, -1.05], [x, 0.7, -1.005]], 0.011, 0.04);
-  for (const [x, y, z, r, l] of [[0.03, 1.114, 0.676, 0.0515, 0.075], [-0.065, 1.114, 0.682, 0.0245, 0.07]]) K.add('dark', cyl(r, r * 0.9, l, 36), [x, y - 0.342 * (l / 2 + 0.006), z + 0.94 * (l / 2 + 0.006)], [Math.PI / 2 + 0.349 + Math.PI, 0, 0]);
+  for (const [x, y, z, r, l] of [[0.03, 1.122, 0.758, 0.0515, 0.06], [-0.06, 1.104, 0.751, 0.0245, 0.05]]) K.add('dark', cyl(r, r * 0.9, l, 36), [x, y - 0.342 * (l / 2 + 0.006), z + 0.94 * (l / 2 + 0.006)], [Math.PI / 2 + 0.349 + Math.PI, 0, 0]);
   K.add('dark', box(0.18, 0.05, 0.085, 0.01, [6, 6, 6]), [-0.004, 1.063, 0.772]);
+  // Armaturenwand mit Öffnung für die Lenksäule: länglich, weil die Säule schräg hindurchgeht, mit Gummiwulst; dahinter bleibt Luft
+  { const X = 0.49, Y0 = 0.71, Y1 = 1.01, Z0 = 0.777, hy = 0.878, rx = 0.041, ry = 0.062, sh = new THREE.Shape(round([[-X, Y0], [X, Y0], [X, Y1], [-X, Y1], [-X, Y0]], 0.012).map((q) => new THREE.Vector2(...q))), h = new THREE.Path(); h.absellipse(0, hy, rx, ry, 0, TAU, true); sh.holes.push(h);
+    K.add('dash', new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 2, curveSegments: 40 }), [0, 0, Z0 + 0.002]);
+    K.add('under', box(0.34, 0.26, 0.004, 0.0015, [2, 2, 2]), [0, hy - 0.03, Z0 + 0.07]);
+    K.add('seal', torus(1, 0.1, 10, 56).scale(rx + 0.002, ry + 0.002, 0.075), [0, hy, Z0 + 0.002]); }
   // Unterboden, Gummimatte und Bremspedal
   K.add('under', box(1.1, 0.06, 1.2, 0.01, [4, 4, 4]), [0, 0.325, 0.13]);
   const out = K.out(env), F = env.wheels.FL; out.push(...fork({ ...F, x: 0 }).out(env).map((g) => Object.assign(g, { at: 'hubFL' }))); return out;

@@ -31,6 +31,7 @@ import json
 import os
 import re
 import secrets
+import time
 import urllib.parse
 
 from flask import Blueprint, abort, current_app, g, jsonify, make_response, redirect, request, send_file, session
@@ -562,6 +563,30 @@ def live_perf(token):
     return _no_store(make_response(""), 204)
 
 
+# Takt für die Aktion in Streamer.bot, die das Spiel verkleinert. Sie fragt bei „lobby“ alle 2,5 s, bei „load“ jede Sekunde nach und holt das Spiel
+# 27 s nach „done“ oder sofort bei „lobby“ zurück. Die Quelle zeigt nach dem Ziel 32,5 s lang Auslauf, Siegerehrung und Ergebnis (race/js/live.js):
+# so lange bleibt das Spiel klein, auch wenn der Raum längst wieder in der Lobby oder zu ist.
+RUN_OUT, HOLD, BACK = 6, 31, 10       # Sekunden: länger „race“ · dann „done“ · dann „lobby“, damit es sicher zurückkommt
+_pace = {}                            # Kanal → Zeit des Ziels, None = Rennen läuft
+
+
+def _paced(tid, p, now):
+    if p in ("load", "countdown", "race"):
+        _pace[tid] = None
+        return "countdown" if p == "load" else p      # schon beim Laden verkleinern: das Spiel soll an seinem Platz sein, bevor das Rennbild kommt
+    if _pace.get(tid, 0) is None:
+        _pace[tid] = now if p == "done" else now - RUN_OUT - HOLD      # ohne Ziel abgebrochen: gleich zurück
+    age = now - _pace.setdefault(tid, now - RUN_OUT - HOLD)
+    if age < RUN_OUT:
+        return "race"
+    if age < RUN_OUT + HOLD:
+        return "done"
+    if p == "none":
+        _pace.pop(tid, None)
+        return p
+    return "load" if p == "lobby" and age > RUN_OUT + HOLD + BACK else p
+
+
 @bp_race_net.route("/s/<token>/api/race/phase")
 def phase(token):
     """Fragt Streamer.bot im Sekundentakt, solange ein Raum offen ist; ohne Ticket und Teilnehmer."""
@@ -572,8 +597,7 @@ def phase(token):
     now = auth.call("status", tenant=g.tenant_id)
     if not now.get("ok") and now.get("error") != "no room open":
         return _json({"ok": False, "phase": ""})      # Dienst gerade nicht da: nicht mit „kein Raum“ verwechseln
-    p = now["room"]["phase"] if now.get("ok") else "none"
-    return _json({"ok": True, "phase": "countdown" if p == "load" else p})      # schon beim Laden verkleinern: das Spiel soll an seinem Platz sein, bevor das Rennbild kommt
+    return _json({"ok": True, "phase": _paced(g.tenant_id, now["room"]["phase"] if now.get("ok") else "none", time.time())})
 
 
 # ---- Bestenliste ----

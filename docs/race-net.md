@@ -108,8 +108,10 @@ ersten drei auf der Zielgeraden (9 s) → Ergebnis → Ausblenden.
 | `pip` | `0`, `1` | Loch oben links (24, 24, 640×360) für das verkleinerte Spiel, Rangliste darunter |
 | `sound`, `volume` | `0`/`1`, `0`–`1` | Ton, Standard aus |
 
-Spiel verkleinern: Streamer.bot fragt nach `!gp open`/`!gp start` die Phase ab (`/s/<token>/api/race/phase`) und schaltet in OBS die Move-Filter
-„Race - start“ (sobald das Rennen lädt; das Rennbild wartet mit `pip=1` gut 3 s darauf) und „Race - end“ (nach Siegerehrung und Ergebnis oder wenn der Raum zu ist).
+Spiel verkleinern: Die Quelle stößt mit `pip=1` in OBS selbst die Aktion „Race GP Scene“ in Streamer.bot an (WebSocket-Server auf `ws://127.0.0.1:8080/`; andere Namen
+mit `sbaction`, `sbws`), sobald ein Raum offen ist, auch ohne `!gp open`. Die Aktion fragt die Phase ab (`/s/<token>/api/race/phase`) und schaltet in OBS die Move-Filter
+„Race - start“ (sobald das Rennen lädt; das Rennbild wartet mit `pip=1` knapp 4 s darauf) und „Race - end“. Siegerehrung
+und Ergebnis laufen immer zu Ende, auch wenn der Raum schon wieder in der Lobby oder zu ist; so lange meldet der Server weiter „done“ (`_paced` in `app/views_race_net.py`).
 
 - `race/js/live.js` (Verbindung, Tafeln), `live-model.js` (Stand, Abstände), `race/stage.html` + `stage.js` (3D in einem Rahmen, der nach dem
   Schließen des Raums und nach fünf Rennen verworfen wird), `director.js` (Kamerastandorte und Schnitt).

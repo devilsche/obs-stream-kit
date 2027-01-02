@@ -2,6 +2,7 @@
  *   kein Raum → unsichtbar, nichts geladen · Raum offen → Lobby · Rennen → 3D-Bild mit Rangliste, Fahrer, Karte · Ziel → Siegerehrung → Ergebnis, danach ausgeblendet
  * Adresse: mode=full|panel (panel = ohne 3D) · side=left|right · gfx=low|mid|high · cam=auto|leader|host · view=tv|top|film · sound=0|1 · volume=0..1
  *          pip=1: oben links bleibt ein Loch von 640×360 für das verkleinerte Spiel (OBS schiebt es dorthin), Lobby und Rangliste rücken darunter
+ *          sbaction=Name: Aktion in Streamer.bot, die das Spiel verkleinert (Standard „Race GP Scene“), sbws=Adresse seines WebSocket-Servers auf diesem Rechner
  *
  * Das 3D-Bild (stage.html) läuft in einem Rahmen: er entsteht, wenn ein Raum da ist, und wird danach weggeworfen. So gibt der Browser
  * Grafikspeicher, Physik und Modelle sicher frei, auch nach Stunden. Fällt das 3D aus, laufen die Anzeigen ohne Bild weiter.
@@ -14,15 +15,22 @@ import { SPECS } from './specs.js';
 import { createModel } from './live-model.js';
 import { card, winners, LENGTH } from './podium-card.js';
 
-const FULL = P.get('mode') !== 'panel', POLL = 4000, RESULTS = 14000, LAST = 3500, FRESH = 5, CLASS = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', gt: 'Race cars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG', nice: 'Armed cruisers' }, STATUS = { dnf: 'Did not finish', invalid: 'Not counted' };
+const FULL = P.get('mode') !== 'panel', POLL = 4000, RESULTS = 20000, LAST = 3500, FRESH = 5, CLASS = { classic: 'Classics', muscle: 'Muscle', sport: 'Sports', super: 'Supercars', gt: 'Race cars', tuning: 'Tuning', small: 'Small tuning', bus: 'Bus race', truck: 'Trucks', pubg: 'PUBG', nice: 'Armed cruisers' }, STATUS = { dnf: 'Did not finish', invalid: 'Not counted' };
 const PIP = P.get('pip') === '1', API = (window.__SERVE_BASE__ || '/') + 'api/race/live', live = $('live'), later = new Set(); let T = build(), M = createModel(T);
 const after = (ms, f) => { const t = setTimeout(() => { later.delete(t); f(); }, ms); later.add(t); return t; }, quiet = () => { later.forEach(clearTimeout); later.clear(); };
 let net = null, code = '', url = '', room = null, race = null, startAt = null, view = 'off', shown = null, over = '', linkAt = 0, dents = [], armLog = [];
 live.dataset.mode = FULL ? 'full' : 'panel'; live.dataset.side = P.get('side') === 'right' ? 'right' : 'left'; live.dataset.pip = PIP ? 'on' : 'off';
 const put = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; }, laps = (n) => n + (n === 1 ? ' lap' : ' laps'), carName = (id) => SPECS[id]?.name || id || '';
 const show = (v) => { if (v === view) return; view = v; live.dataset.view = v; }, pic = (on) => { live.dataset.pic = on ? 'on' : 'off'; if (on) live.dataset.load = 'off'; };
-// pip: beim Start rutscht zuerst das Spiel in sein Fenster (Streamer.bot fragt alle 2,5 s nach), erst dann kommt das Rennbild; so lange steht eine ruhige Fläche dahinter
-const SHRINK = 3400; let shrink = 0;
+// pip: beim Start rutscht zuerst das Spiel in sein Fenster (Streamer.bot fragt in der Lobby jede Sekunde nach, der Filter braucht 0,7 s), erst dann kommt das Rennbild; so lange steht eine ruhige Fläche dahinter
+const SHRINK = 3800; let shrink = 0;
+// Der Raum geht auch ohne !gp open auf (Lobby-Seite): deshalb stößt die Quelle die Aktion selbst an. Läuft sie schon, tut ein zweiter Aufruf nichts. Nur in OBS, nur auf diesem Rechner
+function nudge() {
+  if (!PIP || !window.obsstudio) return; let ws; const at = P.get('sbws') || 'ws://127.0.0.1:8080/'; if (!/^ws:\/\/(127\.0\.0\.1|localhost)[:/]/.test(at)) return;
+  try { ws = new WebSocket(at); } catch { return; } const t = setTimeout(() => ws.close(), 5000), end = () => { clearTimeout(t); ws.close(); };
+  ws.onopen = () => { ws.send(JSON.stringify({ request: 'DoAction', id: 'race-scene', action: { name: P.get('sbaction') || 'Race GP Scene' } })); }; ws.onerror = () => { clearTimeout(t); console.warn('Race live: Streamer.bot not reachable, the game stays full size'); };
+  ws.onmessage = ({ data }) => { try { const m = JSON.parse(data); if (m.id !== 'race-scene') return; if (m.status !== 'ok') console.warn('Race live: Streamer.bot did not run the action –', m.error || m.status); end(); } catch { end(); } };
+}
 
 /* ---------- 3D-Bild ---------- */
 let sign = '';   // Schriftzug am Berg von Coast, kommt mit der Auskunft zum Raum
@@ -51,8 +59,12 @@ function course(id) { if (!id || id === T.id) return; if (!known(id)) { console.
 
 /* ---------- Ablauf ---------- */
 function off() { live.dataset.load = 'off'; quiet(); C.hide(); show('off'); pic(false); race = null; startAt = null; dents = []; shown = null; $('flash').classList.remove('show'); $('lights').classList.remove('show'); }
-function closeRoom() { off(); helpOff(); room = null; over = ''; code = ''; if (net) net.close(); net = null; setTimeout(() => { if (!room) { M.clear(); closeStage(); stage.fails = 0; } }, 1300); }   // erst ausblenden, dann freigeben
+function closeRoom() { gone = false; off(); helpOff(); room = null; over = ''; code = ''; if (net) net.close(); net = null; setTimeout(() => { if (!room) { M.clear(); closeStage(); stage.fails = 0; } }, 1300); }   // erst ausblenden, dann freigeben
+// Siegerehrung und Ergebnis laufen immer zu Ende, auch wenn der Raum schon wieder in der Lobby oder zu ist; finale() holt das danach nach
+let gone = false; const ending = () => !!race && over === race.race_id && view !== 'off' && later.size > 0;
+function finale() { if (gone) closeRoom(); else if (room?.phase === 'lobby') lobby(room); }
 function lobby(m) {
+  if (m.phase === 'lobby' && ending()) { room = m; return; }
   if (m.phase === 'lobby' || !race) course(m.settings.track);
   if (stage.api && room?.settings.cls !== m.settings.cls) stage.api.warm(m.settings.cls);
   room = m; if (m.phase === 'lobby') { live.dataset.load = 'off'; if (race) { race = null; startAt = null; quiet(); C.hide(); pic(false); setTimeout(() => { if (!race) endStage(); }, 1300); } drawLobby(); show('lobby'); openStage(); }
@@ -60,11 +72,11 @@ function lobby(m) {
 }
 function started(m) {
   const fresh = !race || race.race_id !== m.race_id; if (m.race_id === over) return; course(m.track); race = m; startAt = m.start_at; M.begin(m); if (!fresh) { m.armLog = armLog; if (m.arms) { const s = { k: 'sync', ...m.arms }; armLog.push(s); if (stage.api) stage.api.arm(s); } if (stage.api) stage.api.own(m.own); board(); return; }
-  quiet(); C.hide(); if (pic_on()) pic(false); armLog = []; m.armLog = armLog; dents = []; shown = null; $('bdBest').hidden = true; if (PIP) { shrink = performance.now(); live.dataset.load = 'on'; } board(); if (FULL && !stage.api) openStage(); if (stage.api) startStage(); if (!FULL || stage.fails > 2) show('race'); else { drawLobby(); show('lobby'); }
+  nudge(); quiet(); C.hide(); if (pic_on()) pic(false); armLog = []; m.armLog = armLog; dents = []; shown = null; $('bdBest').hidden = true; if (PIP) { shrink = performance.now(); live.dataset.load = 'on'; } board(); if (FULL && !stage.api) openStage(); if (stage.api) startStage(); if (!FULL || stage.fails > 2) show('race'); else { drawLobby(); show('lobby'); }
 }
 function results(m) {
   if (!race || race.race_id !== m.race_id || over === m.race_id) return; over = m.race_id; drawResults(m);
-  const top = winners(m.list), tail = () => { show('results'); after(RESULTS, () => { show('off'); pic(false); race = null; startAt = null; dents = []; setTimeout(() => { if (!race) endStage(); }, 1300); }); };
+  const top = winners(m.list), tail = () => { show('results'); after(RESULTS, () => { show('off'); pic(false); race = null; startAt = null; dents = []; setTimeout(() => { if (!race) endStage(); finale(); }, 1300); }); };
   after(pic_on() ? LAST : 800, () => { if (!top.length) { tail(); return; } if (pic_on()) try { stage.api.podium(top); } catch (e) { console.error('Siegerehrung:', e); } show('podium'); C.show(top); after(LENGTH * 1000, () => { C.hide(); tail(); }); });
 }
 const C = card(live, carName), pic_on = () => live.dataset.pic === 'on';
@@ -75,7 +87,7 @@ function text(m) {
   else if (m.t === 'gift') { if (race?.gifts) race.gifts.push(m.ev); if (stage.api) stage.api.gift(m.ev); if (m.ev.k === 'gift') flash(`${m.ev.by} sent ${race?.cars.find((c) => c.slot === m.ev.slot)?.name || 'a driver'} a ${GIFTS[m.ev.w].toLowerCase()}`); }
   else if (m.t === 'arm') { armLog.push(m); if (stage.api) stage.api.arm(m); }
   else if (m.t === 'own') { M.owners(m.list); if (stage.api) stage.api.own(m.list); } else if (m.t === 'dent') { dents.push(m); if (dents.length > 60) dents.shift(); if (stage.on) stage.api.dent(m); }
-  else if (m.t === 'lap') { const rec = M.lap(m); if (stage.api) stage.api.lap(m); if (m.rec) flash(`New ${m.rec} record ${fmt(m.time)}  ${race?.cars.find((c) => c.slot === m.slot)?.name || ''}`, true); else if (rec) flash(`Fastest lap ${fmt(rec.time)}  ${rec.name}`); board(); } else if (m.t === 'results') results(m); else if (m.t === 'closed') closeRoom();
+  else if (m.t === 'lap') { const rec = M.lap(m); if (stage.api) stage.api.lap(m); if (m.rec) flash(`New ${m.rec} record ${fmt(m.time)}  ${race?.cars.find((c) => c.slot === m.slot)?.name || ''}`, true); else if (rec) flash(`Fastest lap ${fmt(rec.time)}  ${rec.name}`); board(); } else if (m.t === 'results') results(m); else if (m.t === 'closed') { if (ending()) { gone = true; if (net) net.close(); net = null; linkAt = 0; helpOff(); } else closeRoom(); }
 }
 function states(ts, l) { M.push(ts, l); if (stage.api && stage.want) stage.api.states(ts, l); }
 
@@ -84,7 +96,7 @@ async function poll() {
   let wait = POLL;
   if (!net) try {
     const r = await fetch(API, { cache: 'no-store' }); if (r.status === 403 || r.status === 404) wait = 60000; const d = r.ok ? await r.json() : null;
-    if (d && d.open) { if (code && d.code !== code) closeRoom(); code = d.code; url = d.url; enter(d); } else if (d && room) closeRoom(); else if (!r.ok) wait = Math.max(wait, 10000);
+    if (d && d.open) { if (code && d.code !== code) closeRoom(); code = d.code; url = d.url; enter(d); } else if (d && room && !gone) closeRoom(); else if (!r.ok) wait = Math.max(wait, 10000);
   } catch { wait = 8000; }
   setTimeout(poll, wait);
 }
@@ -96,6 +108,7 @@ function helpOn(d) {
   w.onerror = (e) => again(e.message || 'worker failed'); w.onmessage = ({ data }) => { if (data.t === 'lost' || data.t === 'error') again(data.msg || 'connection lost'); }; w.postMessage({ url: new URL(d.ws, location.href).href.replace(/^http/, 'ws'), ticket: d.ticket });
 }
 function enter(d) {
+  nudge();
   if (!help) helpOn(d);
   sign = d.sign || ''; const n = net = connect({ url: new URL(d.ws, location.href).href.replace(/^http/, 'ws'), ticket: d.ticket, onText: (m) => { linkAt = 0; if (net === n) text(m); }, onStates: (ts, l) => { if (net === n) states(ts, l); },
     onLink: (s) => { if (net !== n) return; if (s === 'open') linkAt = 0; else { linkAt ||= performance.now(); if (s === 'lost') { n.close(); net = null; } } } });
